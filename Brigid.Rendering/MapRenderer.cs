@@ -142,7 +142,8 @@ public sealed class MapRenderer : IDisposable
             spriteBatch,
             mapFile,
             camera,
-            animationTick);
+            animationTick,
+            Color.White);
 
         (var fgMinX, var fgMinY, var fgMaxX, var fgMaxY)
             = camera.GetVisibleTileBounds(mapFile.Width, mapFile.Height, ForegroundExtraMargin);
@@ -164,12 +165,16 @@ public sealed class MapRenderer : IDisposable
     /// <summary>
     ///     Draws background tiles in y-major order (floor tiles, no overlap concerns).
     ///     Uses the background tile atlas when available for single-draw-call batching.
+    ///     <paramref name="tint" /> is an RGB multiply applied to every ground tile (the Phase-1 per-map ground dye);
+    ///     pass <see cref="Color.White" /> for no color grade. Applied uniformly on the atlas, cycling-override, and
+    ///     fallback-texture draw paths so animated/cycling tiles grade identically to static ones.
     /// </summary>
     public void DrawBackground(
         SpriteBatch spriteBatch,
         MapFile mapFile,
         Camera camera,
-        int animationTick)
+        int animationTick,
+        Color tint)
     {
         (var bgMinX, var bgMinY, var bgMaxX, var bgMaxY) = camera.GetVisibleTileBounds(mapFile.Width, mapFile.Height);
 
@@ -210,7 +215,7 @@ public sealed class MapRenderer : IDisposable
                             region.Value.Atlas,
                             screenPos,
                             region.Value.SourceRect,
-                            Color.White);
+                            tint);
 
                         continue;
                     }
@@ -220,7 +225,7 @@ public sealed class MapRenderer : IDisposable
                 var bgTexture = GetOrCreateBgTexture(bgIndex);
 
                 if (bgTexture is not null)
-                    spriteBatch.Draw(bgTexture, screenPos, Color.White);
+                    spriteBatch.Draw(bgTexture, screenPos, tint);
             }
         }
     }

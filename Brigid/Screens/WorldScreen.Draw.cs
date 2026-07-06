@@ -72,11 +72,15 @@ public sealed partial class WorldScreen
             //background tiles + tile cursor: batched (many draws, no blend changes)
             spriteBatch.Begin(samplerState: GlobalSettings.Sampler, rasterizerState: ScissorRasterizerState, transformMatrix: transform);
 
+            var groundDye = DataContext.GroundDye.GetMapTint(CurrentMapId);
+            var groundTint = new Color(groundDye.R, groundDye.G, groundDye.B);
+
             MapRenderer.DrawBackground(
                 spriteBatch,
                 MapFile,
                 Camera,
-                AnimationTick);
+                AnimationTick,
+                groundTint);
             DrawTileCursor(spriteBatch);
             spriteBatch.End();
 

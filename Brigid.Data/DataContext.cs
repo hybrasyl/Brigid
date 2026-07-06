@@ -23,6 +23,12 @@ public static class DataContext
 
     public static EffectsRepository Effects { get; private set; } = null!;
 
+    /// <summary>
+    ///     Client-authored per-map ground-tile dye lookup (Phase-1 flat multiply). Always non-null after
+    ///     <see cref="Initialize" />; maps with no authored dye resolve to <see cref="Models.GroundDye.None" />.
+    /// </summary>
+    public static GroundDyeTable GroundDye { get; private set; } = null!;
+
     public static LightMaskRepository LightMasks { get; private set; } = null!;
 
     /// <summary>
@@ -63,6 +69,7 @@ public static class DataContext
         AislingDrawData = new AislingDrawDataRepository();
         CreatureSprites = new CreatureSpriteRepository();
         Effects = new EffectsRepository();
+        GroundDye = new GroundDyeTable();
         LightMasks = new LightMaskRepository();
         LocalPlayerSettings = new LocalPlayerSettingsRepository();
         MapsFiles = new MapFileRepository();
