@@ -24,12 +24,19 @@ public static class DataContext
     public static EffectsRepository Effects { get; private set; } = null!;
 
     /// <summary>
-    ///     Client-authored per-map ground-tile dye lookup (Phase-1 flat multiply). Always non-null after
-    ///     <see cref="Initialize" />; maps with no authored dye resolve to <see cref="Models.GroundDye.None" />.
+    ///     Client-authored per-map ground-tile dye lookup (per-terrain-class multiply). Always non-null after
+    ///     <see cref="Initialize" />; maps with no authored dye resolve to <see cref="Models.GroundDyeSet.None" />.
     /// </summary>
     public static GroundDyeTable GroundDye { get; private set; } = null!;
 
     public static LightMaskRepository LightMasks { get; private set; } = null!;
+
+    /// <summary>
+    ///     Client-authored background-tile terrain classification (plant/dirt/stone/water) feeding the per-terrain
+    ///     ground dye. Always non-null after <see cref="Initialize" />; unclassified tiles are
+    ///     <see cref="Models.TerrainClass.Default" />.
+    /// </summary>
+    public static TerrainClassTable TerrainClasses { get; private set; } = null!;
 
     /// <summary>
     ///     The lobby server hostname or IP address.
@@ -76,6 +83,7 @@ public static class DataContext
         Messages = MessageTable.Load();
         MetaFiles = new MetaFileRepository();
         PanelSprites = new PanelSpriteRepository();
+        TerrainClasses = new TerrainClassTable();
         Tiles = new TileRepository();
         UserControls = new UiComponentRepository();
     }

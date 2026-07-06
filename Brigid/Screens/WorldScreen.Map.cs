@@ -160,6 +160,7 @@ public sealed partial class WorldScreen
             MapRenderer.PreloadMapTiles(
                 Device,
                 MapFile,
+                CurrentMapId,
                 MapLoading.SetProgress,
                 static id => DoorTable.GetVariants((ushort)id).Select(static v => (int)v));
             TabMapRenderer.Generate(Device, MapFile);

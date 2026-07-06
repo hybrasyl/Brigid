@@ -19,6 +19,11 @@ public sealed class MapRenderer : IDisposable
     private readonly Dictionary<int, SKImage> BgImageCache = [];
     private readonly Lock BgImageCacheLock = new();
     private readonly Dictionary<int, Texture2D> BgTextureCache = [];
+
+    //per-map ground dye: original (pre-animation) bg tile id -> resolved multiply color. Populated in PreloadMapTiles
+    //from the current map's GroundDyeSet + terrain classification; empty when the map has no dye (every tile white).
+    private readonly Dictionary<int, Color> BgTileTints = [];
+    private Color DefaultGroundTint = Color.White;
     private readonly Dictionary<int, SKImage> FgImageCache = [];
     private readonly Lock FgImageCacheLock = new();
     private readonly Dictionary<int, Texture2D> FgTextureCache = [];
@@ -64,6 +69,8 @@ public sealed class MapRenderer : IDisposable
         BgImageCache.Clear();
         FgTextureCache.Clear();
         FgImageCache.Clear();
+        BgTileTints.Clear();
+        DefaultGroundTint = Color.White;
 
         MissingBgTile?.Dispose();
         MissingBgTile = null;
@@ -142,8 +149,7 @@ public sealed class MapRenderer : IDisposable
             spriteBatch,
             mapFile,
             camera,
-            animationTick,
-            Color.White);
+            animationTick);
 
         (var fgMinX, var fgMinY, var fgMaxX, var fgMaxY)
             = camera.GetVisibleTileBounds(mapFile.Width, mapFile.Height, ForegroundExtraMargin);
@@ -165,16 +171,16 @@ public sealed class MapRenderer : IDisposable
     /// <summary>
     ///     Draws background tiles in y-major order (floor tiles, no overlap concerns).
     ///     Uses the background tile atlas when available for single-draw-call batching.
-    ///     <paramref name="tint" /> is an RGB multiply applied to every ground tile (the Phase-1 per-map ground dye);
-    ///     pass <see cref="Color.White" /> for no color grade. Applied uniformly on the atlas, cycling-override, and
-    ///     fallback-texture draw paths so animated/cycling tiles grade identically to static ones.
+    ///     Each tile is multiplied by its per-map ground dye (the per-terrain color grade precomputed in
+    ///     <see cref="PreloadMapTiles" />), resolved by the tile's <em>original</em> (pre-animation) id so animation
+    ///     frames inherit their base tile's dye. The multiply is applied on the atlas, cycling-override, and
+    ///     fallback-texture draw paths alike; an undyed map resolves every tile to <see cref="Color.White" />.
     /// </summary>
     public void DrawBackground(
         SpriteBatch spriteBatch,
         MapFile mapFile,
         Camera camera,
-        int animationTick,
-        Color tint)
+        int animationTick)
     {
         (var bgMinX, var bgMinY, var bgMaxX, var bgMaxY) = camera.GetVisibleTileBounds(mapFile.Width, mapFile.Height);
 
@@ -182,12 +188,14 @@ public sealed class MapRenderer : IDisposable
         {
             for (var x = bgMinX; x <= bgMaxX; x++)
             {
-                int bgIndex = mapFile.Tiles[x, y].Background;
+                var originalBg = mapFile.Tiles[x, y].Background;
 
-                if (bgIndex <= 0)
+                if (originalBg <= 0)
                     continue;
 
-                bgIndex = ResolveAnimatedTileId(bgIndex, DataContext.Tiles.GetBgAnimation(bgIndex), animationTick);
+                var bgIndex = ResolveAnimatedTileId(originalBg, DataContext.Tiles.GetBgAnimation(originalBg), animationTick);
+
+                var tint = BgTileTints.TryGetValue(originalBg, out var tileTint) ? tileTint : DefaultGroundTint;
 
                 var worldPos = Camera.TileToWorld(x, y, mapFile.Height);
                 var screenPos = camera.WorldToScreen(worldPos);
@@ -542,6 +550,7 @@ public sealed class MapRenderer : IDisposable
     public void PreloadMapTiles(
         GraphicsDevice device,
         MapFile mapFile,
+        int mapId,
         Action<float>? onProgress = null,
         Func<int, IEnumerable<int>>? expandFgVariants = null)
     {
@@ -580,6 +589,10 @@ public sealed class MapRenderer : IDisposable
         //base frame of an animated tile.
         var primaryBgIds = new HashSet<int>(uniqueBgTileIds);
         var primaryFgIds = new HashSet<int>(uniqueFgTileIds);
+
+        //resolve this map's per-terrain ground dye for every background tile it uses (keyed on the original,
+        //pre-animation ids in primaryBgIds — DrawBackground looks up the same key).
+        BuildGroundTints(mapId, primaryBgIds);
 
         //expand animated bg tiles: add all animation frame ids to the set
         var bgAnimEntries = new HashSet<TileAnimationEntry>(ReferenceEqualityComparer.Instance);
@@ -736,6 +749,46 @@ public sealed class MapRenderer : IDisposable
 
         onProgress?.Invoke(1f);
     }
+
+    /// <summary>
+    ///     Precomputes the per-tile ground-dye multiply for the current map: for each background tile id the map uses,
+    ///     resolve its <see cref="TerrainClass" /> (authored classification, with water auto-seeded from
+    ///     <c>gndattr.tbl</c> when unclassified) and look up the map's <c>GroundDyeSet</c> color for that class. Leaves
+    ///     the table empty when the map has no dye, so <see cref="DrawBackground" /> falls back to the white default.
+    /// </summary>
+    private void BuildGroundTints(int mapId, HashSet<int> bgTileIds)
+    {
+        BgTileTints.Clear();
+
+        var set = DataContext.GroundDye.GetSet(mapId);
+
+        //the default-class color is the miss fallback for DrawBackground; only tiles that differ from it get a dict
+        //entry, so BgTileTints stays small (most tiles on a map share one class) and the scalar is authoritative.
+        DefaultGroundTint = ToColor(set.Default);
+
+        if (!set.HasAnyDye)
+            return;
+
+        var groundAttrs = DataContext.Tiles.GroundAttributes;
+
+        foreach (var tileId in bgTileIds)
+        {
+            var cls = DataContext.TerrainClasses.Classify(tileId);
+
+            //water auto-seeds from gndattr for tiles the author didn't explicitly classify.
+            if ((cls == TerrainClass.Default)
+                && groundAttrs.TryGetValue(tileId, out var attr)
+                && attr.IsWater)
+                cls = TerrainClass.Water;
+
+            var color = ToColor(set.For(cls));
+
+            if (color != DefaultGroundTint)
+                BgTileTints[tileId] = color;
+        }
+    }
+
+    private static Color ToColor(GroundDye dye) => new(dye.R, dye.G, dye.B);
 
     /// <summary>
     ///     Resolves an animated tile to its current frame's tile ID. Returns the original ID if not animated.

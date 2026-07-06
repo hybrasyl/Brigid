@@ -17,4 +17,7 @@ public readonly record struct GroundDye(byte R, byte G, byte B)
 {
     /// <summary>Identity multiply — leaves the tile unchanged. The default when a map has no authored dye.</summary>
     public static GroundDye None => new(255, 255, 255);
+
+    /// <summary>True when this dye actually changes the tile (any channel below full white).</summary>
+    public bool IsDye => (R != 255) || (G != 255) || (B != 255);
 }
