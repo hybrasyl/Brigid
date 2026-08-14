@@ -69,6 +69,11 @@ public delegate void DialogChangedHandler();
 public delegate void MenuChangedHandler();
 
 /// <summary>
+///     Fired when a board session opens (other toggle-group panels should close).
+/// </summary>
+public delegate void SessionOpenedHandler();
+
+/// <summary>
 ///     Fired when the board session is closed (all panels should hide).
 /// </summary>
 public delegate void SessionClosedHandler();
@@ -369,19 +374,9 @@ public delegate void ClosedHandler();
 public delegate void DeletePostHandler(short postId);
 
 /// <summary>
-///     A new post was requested.
-/// </summary>
-public delegate void NewPostHandler();
-
-/// <summary>
 ///     Navigate to the next item.
 /// </summary>
 public delegate void NextHandler();
-
-/// <summary>
-///     Navigate to the previous item.
-/// </summary>
-public delegate void PrevHandler();
 
 /// <summary>
 ///     Navigate up one level.
@@ -409,29 +404,18 @@ public delegate void ViewPostHandler(short postId);
 public delegate void ViewBoardHandler(ushort boardId);
 
 /// <summary>
-///     An article was sent (subject + body).
+///     A step to the neighbouring post while reading. <paramref name="currentPostId" /> is the cursor;
+///     <paramref name="forward" /> is true for the next (older) post, false for the previous (newer) one.
 /// </summary>
-public delegate void ArticleSendHandler(string subject, string body);
+public delegate void StepPostHandler(short currentPostId, bool forward);
 
 /// <summary>
-///     A new mail was requested.
+///     A composed post was submitted. <paramref name="recipient" /> is null for a bulletin-board post and the
+///     addressee for mail.
 /// </summary>
-public delegate void NewMailHandler();
+public delegate void SubmitPostHandler(string? recipient, string subject, string body);
 
-/// <summary>
-///     A reply to a post was requested.
-/// </summary>
-public delegate void ReplyPostHandler(short postId);
 
-/// <summary>
-///     A quit action was triggered.
-/// </summary>
-public delegate void QuitHandler();
-
-/// <summary>
-///     A mail was sent (recipient, subject, body).
-/// </summary>
-public delegate void MailSendHandler(string recipient, string subject, string body);
 #endregion
 
 #region Controls/World/Popups/Dialog Delegates

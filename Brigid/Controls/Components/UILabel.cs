@@ -1,4 +1,5 @@
 #region
+using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -82,6 +83,47 @@ public class UILabel : UIElement
     public bool WordWrap { get; set; }
 
     /// <summary>
+    ///     Explicit glyph pixel size, or null for the default. Affects ink only — lines still sit on the
+    ///     <see cref="TextRenderer.CHAR_HEIGHT" /> grid, so a label set smaller does not pack more lines into the
+    ///     same box.
+    /// </summary>
+    //re-invalidate on change, like ShadowStyle: the cached measurement is size-dependent, and a label whose Text was
+    //assigned before its FontSize would otherwise keep a width measured at the previous size — which then trips
+    //ShrinkToFit and squeezes that one line, so a font switch left neighbouring lines visibly different.
+    public int? FontSize
+    {
+        get => TextElement.FontSize;
+
+        set
+        {
+            if (TextElement.FontSize == value)
+                return;
+
+            TextElement.FontSize = value;
+            Invalidate(TextElement.Text, TextElement.Color);
+        }
+    }
+
+    /// <summary>
+    ///     Persistent letter-spacing stacked on the global default tracking. Set to <c>-FontEngine.DEFAULT_TRACKING</c>
+    ///     to draw at the face's natural advances, which is what autofit-sized text wants — see
+    ///     <see cref="TextElement.CharacterSpacing" />.
+    /// </summary>
+    public float CharacterSpacing
+    {
+        get => TextElement.CharacterSpacing;
+
+        set
+        {
+            if (TextElement.CharacterSpacing.Equals(value))
+                return;
+
+            TextElement.CharacterSpacing = value;
+            Invalidate(TextElement.Text, TextElement.Color);
+        }
+    }
+
+    /// <summary>
     ///     Total pixel height of the rendered content. For wrapped text, this may exceed the label bounds.
     /// </summary>
     public int ContentHeight => TextElement.Height;
@@ -147,13 +189,13 @@ public class UILabel : UIElement
                 HorizontalAlignment.Right  => innerX + (int)(innerW - fittedWidth),
                 _                          => innerX
             };
-            var textY = innerY + (int)(((VerticalAlignment == VerticalAlignment.Top ? TextElement.Height : innerH) - TextRenderer.CHAR_HEIGHT) / 2f);
+            //centred on TextElement.Height (shadow margin included), matching the non-shrink branch below, so a
+            //shadowed label doesn't shift vertically when it crosses the shrink threshold
+            var textY = innerY + (int)(((VerticalAlignment == VerticalAlignment.Top ? TextElement.Height : innerH) - TextElement.Height) / 2f);
             var pos = new Vector2(textX, textY);
 
-            if (ClipRect.IsEmpty)
-                TextRenderer.DrawText(spriteBatch, pos, TextElement.Text, TextElement.Color, ColorCodesEnabled, Opacity, spacing);
-            else
-                TextRenderer.DrawTextClipped(spriteBatch, pos, TextElement.Text, TextElement.Color, ClipRect, ColorCodesEnabled, Opacity, spacing);
+            //route through TextElement so a shrunk line still gets its ShadowStyle passes — TextRenderer has no shadow concept
+            TextElement.Draw(spriteBatch, pos, ClipRect, opacity: Opacity, characterSpacing: spacing);
         } else
         {
             var bounds = new Rectangle(
@@ -196,21 +238,21 @@ public class UILabel : UIElement
 
         //pre-selection segment
         if (selStart > 0)
-            DrawTextClipped(spriteBatch, new Vector2(drawX, drawY), text[..selStart], TextElement.Color, ColorCodesEnabled);
+            DrawRun(spriteBatch, new Vector2(drawX, drawY), text[..selStart], TextElement.Color);
 
         //selection segment: white rect + black text
-        var selStartX = drawX + (selStart > 0 ? TextRenderer.MeasureWidth(text[..selStart]) : 0);
+        var selStartX = drawX + (selStart > 0 ? TextElement.Measure(text[..selStart]) : 0);
         var selText = text[selStart..selEnd];
-        var selWidth = TextRenderer.MeasureWidth(selText);
+        var selWidth = TextElement.Measure(selText);
 
         DrawRectClipped(spriteBatch, new Rectangle(selStartX, drawY, selWidth, TextRenderer.CHAR_HEIGHT), Color.White);
-        DrawTextClipped(spriteBatch, new Vector2(selStartX, drawY), selText, Color.Black, ColorCodesEnabled);
+        DrawRun(spriteBatch, new Vector2(selStartX, drawY), selText, Color.Black);
 
         //post-selection segment
         if (selEnd < text.Length)
         {
             var postX = selStartX + selWidth;
-            DrawTextClipped(spriteBatch, new Vector2(postX, drawY), text[selEnd..], TextElement.Color, ColorCodesEnabled);
+            DrawRun(spriteBatch, new Vector2(postX, drawY), text[selEnd..], TextElement.Color);
         }
     }
 
@@ -242,30 +284,43 @@ public class UILabel : UIElement
 
                 //pre-selection segment
                 if (hlStart > 0)
-                    DrawTextClipped(spriteBatch, new Vector2(innerX, lineY), lineText[..hlStart], TextElement.Color, ColorCodesEnabled);
+                    DrawRun(spriteBatch, new Vector2(innerX, lineY), lineText[..hlStart], TextElement.Color);
 
                 //selection segment: white rect + black text
-                var hlX = innerX + (hlStart > 0 ? TextRenderer.MeasureWidth(lineText[..hlStart]) : 0);
+                var hlX = innerX + (hlStart > 0 ? TextElement.Measure(lineText[..hlStart]) : 0);
                 var hlText = lineText[hlStart..hlEnd];
-                var hlWidth = TextRenderer.MeasureWidth(hlText);
+                var hlWidth = TextElement.Measure(hlText);
 
                 DrawRectClipped(spriteBatch, new Rectangle(hlX, lineY, hlWidth, TextRenderer.CHAR_HEIGHT), Color.White);
-                DrawTextClipped(spriteBatch, new Vector2(hlX, lineY), hlText, Color.Black, ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(hlX, lineY), hlText, Color.Black);
 
                 //post-selection segment
                 if (hlEnd < lineText.Length)
                 {
                     var postX = hlX + hlWidth;
-                    DrawTextClipped(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], TextElement.Color, ColorCodesEnabled);
+                    DrawRun(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], TextElement.Color);
                 }
             } else if (lineText.Length > 0)
-                DrawTextClipped(spriteBatch, new Vector2(innerX, lineY), lineText, TextElement.Color, ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(innerX, lineY), lineText, TextElement.Color);
 
             charOffset = lineEndIdx;
         }
     }
 
     private string PlainText => TextElement.Text;
+
+    //one place the element's size and spacing reach a draw. Every selection branch below bypasses TextElement.Draw
+    //(it draws whole runs in one colour, these draw segments in two), so without this they silently render at the
+    //default size while the ordinary path honours FontSize — which is exactly how they were missed.
+    private void DrawRun(SpriteBatch spriteBatch, Vector2 position, string text, Color color)
+        => DrawTextClipped(
+            spriteBatch,
+            position,
+            text,
+            color,
+            ColorCodesEnabled,
+            size: TextElement.FontSize,
+            characterSpacing: TextElement.CharacterSpacing);
 
     private void Invalidate(string text, Color color)
     {
@@ -461,7 +516,7 @@ public class UILabel : UIElement
             }
 
             var nextI = i + 1;
-            var charWidth = prevWidth + TextRenderer.MeasureCharWidth(text[i]);
+            var charWidth = prevWidth + TextElement.MeasureChar(text[i]);
             var midpoint = (prevWidth + charWidth) / 2;
 
             if (localX < midpoint)
@@ -511,7 +566,7 @@ public class UILabel : UIElement
             }
 
             var nextI = i + 1;
-            var charWidth = prevWidth + TextRenderer.MeasureCharWidth(lineText[i]);
+            var charWidth = prevWidth + TextElement.MeasureChar(lineText[i]);
             var midpoint = (prevWidth + charWidth) / 2;
 
             if (localX < midpoint)
@@ -650,6 +705,11 @@ public class UILabel : UIElement
 
         ClampPositions();
 
+        //copy / select-all resolve through the keybind registry (ReadView context) so they honour rebindings and
+        //the per-OS primary modifier. Caret nav below stays literal.
+        if (TryHandleReadCommand(e))
+            return;
+
         var shift = e.Shift;
         var ctrl = e.Ctrl;
         var isWrapped = TextElement.WrappedLines is not null;
@@ -736,19 +796,30 @@ public class UILabel : UIElement
                 e.Handled = true;
 
                 break;
+        }
+    }
 
-            case Keys.A when ctrl && shift && (PlainText.Length > 0):
+    //resolves the read-only view commands (copy, select-all) through the keybind registry. Returns true when a
+    //command was handled; false otherwise (including a failed guard) so OnKeyDown falls through to caret nav.
+    private bool TryHandleReadCommand(KeyDownEvent e)
+    {
+        switch (Keybinds.Resolve(e, KeybindContext.ReadView))
+        {
+            case CommandId.Read_SelectAll when PlainText.Length > 0:
                 SelectionAnchor = 0;
                 CursorPosition = PlainText.Length;
                 e.Handled = true;
 
-                break;
+                return true;
 
-            case Keys.C when ctrl && HasSelection:
+            case CommandId.Read_Copy when HasSelection:
                 Clipboard.SetText(StripColorCodes(PlainText[SelectionStart..Math.Min(SelectionEnd, PlainText.Length)]));
                 e.Handled = true;
 
-                break;
+                return true;
+
+            default:
+                return false;
         }
     }
 }

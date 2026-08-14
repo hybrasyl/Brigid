@@ -1,4 +1,5 @@
 #region
+using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -29,6 +30,10 @@ public class UITextBox : UIElement
     private long LastClickTime;
     private int LastClickPosition = -1;
     private List<int> LineStarts = [0];
+
+    //parallel to LineStarts: entry i is true when line i ends at a soft wrap rather than a newline or the end of
+    //the text. Only a soft wrap's boundary spaces are dropped from the line's text — see GetLineText.
+    private List<bool> SoftLineEnds = [false];
     private int SelectionAnchor;
 
     //── single-level undo/redo (one step back, one forward) ──
@@ -132,6 +137,55 @@ public class UITextBox : UIElement
 
     public string Text { get; set; } = string.Empty;
 
+    /// <summary>
+    ///     Explicit glyph pixel size, or null for the default. Changing it resets the layout cache: line breaks, caret
+    ///     pixel positions and hit-testing are all measured at this size.
+    /// </summary>
+    public int? FontSize
+    {
+        get => TextElement.FontSize;
+
+        set
+        {
+            if (TextElement.FontSize == value)
+                return;
+
+            TextElement.FontSize = value;
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>Persistent letter spacing stacked on the global tracking; see <see cref="TextElement.CharacterSpacing" />.</summary>
+    public float CharacterSpacing
+    {
+        get => TextElement.CharacterSpacing;
+
+        set
+        {
+            if (TextElement.CharacterSpacing.Equals(value))
+                return;
+
+            TextElement.CharacterSpacing = value;
+            InvalidateLayout();
+        }
+    }
+
+    //the element's size and spacing reach every draw through here. Repeating the pair at each call site is what let
+    //UILabel's equivalents get missed; one helper means there is nothing left to forget.
+    private void DrawRun(SpriteBatch spriteBatch, Vector2 position, string text, Color color)
+        => DrawTextClipped(
+            spriteBatch,
+            position,
+            text,
+            color,
+            ColorCodesEnabled,
+            size: FontSize,
+            characterSpacing: CharacterSpacing);
+
+    //force ComputeLineLayout to re-run: it early-outs on unchanged width+text, and neither changes when only the
+    //glyph metrics do
+    private void InvalidateLayout() => CachedLayoutWidth = -1;
+
     public static bool IsAnyFocused
     {
         get
@@ -202,6 +256,7 @@ public class UITextBox : UIElement
         CachedLayoutWidth = innerWidth;
         CachedLayoutText = Text;
         LineStarts = [0];
+        SoftLineEnds = [false];
 
         if (string.IsNullOrEmpty(Text) || (innerWidth <= 0))
             return;
@@ -219,7 +274,7 @@ public class UITextBox : UIElement
                 pos = paraEnd + 1;
 
                 if ((nlIndex >= 0) && (pos <= Text.Length))
-                    LineStarts.Add(pos);
+                    StartLine(pos, false);
 
                 continue;
             }
@@ -229,7 +284,7 @@ public class UITextBox : UIElement
 
             while (remaining.Length > 0)
             {
-                var lineEnd = TextRenderer.FindLineBreak(remaining, innerWidth, ColorCodesEnabled);
+                var lineEnd = TextRenderer.FindLineBreak(remaining, innerWidth, ColorCodesEnabled, FontSize, CharacterSpacing);
                 var consumed = lineEnd;
 
                 while ((consumed < remaining.Length) && (remaining[consumed] == ' '))
@@ -239,18 +294,26 @@ public class UITextBox : UIElement
                 paraOffset += consumed;
 
                 if (remaining.Length > 0)
-                    LineStarts.Add(paraOffset);
+                    StartLine(paraOffset, true);
             }
 
             pos = paraEnd + 1;
 
             if ((nlIndex >= 0) && (pos <= Text.Length))
-                LineStarts.Add(pos);
+                StartLine(pos, false);
         }
 
         //ensure trailing \n produces a final empty line
         if ((Text.Length > 0) && (Text[^1] == '\n') && (LineStarts[^1] != Text.Length))
-            LineStarts.Add(Text.Length);
+            StartLine(Text.Length, false);
+
+        //opens a new line at start, recording how the line it displaces ended
+        void StartLine(int start, bool previousEndedSoft)
+        {
+            SoftLineEnds[^1] = previousEndedSoft;
+            LineStarts.Add(start);
+            SoftLineEnds.Add(false);
+        }
     }
 
     public void ClearSelection() => SelectionAnchor = CursorPosition;
@@ -380,29 +443,24 @@ public class UITextBox : UIElement
 
                 //pre-selection segment
                 if (hlStart > 0)
-                    DrawTextClipped(spriteBatch, new Vector2(textX, lineY), lineText[..hlStart], ForegroundColor, ColorCodesEnabled);
+                    DrawRun(spriteBatch, new Vector2(textX, lineY), lineText[..hlStart], ForegroundColor);
 
                 //selection segment: white rect + black text
-                var hlX = textX + (hlStart > 0 ? TextRenderer.MeasureWidth(lineText[..hlStart]) : 0);
+                var hlX = textX + (hlStart > 0 ? TextElement.Measure(lineText[..hlStart]) : 0);
                 var hlText = lineText[hlStart..hlEnd];
-                var hlWidth = TextRenderer.MeasureWidth(hlText);
+                var hlWidth = TextElement.Measure(hlText);
 
                 DrawRectClipped(spriteBatch, new Rectangle(hlX, lineY, hlWidth, TextRenderer.CHAR_HEIGHT), Color.White);
-                DrawTextClipped(spriteBatch, new Vector2(hlX, lineY), hlText, Color.Black, ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(hlX, lineY), hlText, Color.Black);
 
                 //post-selection segment
                 if (hlEnd < lineText.Length)
                 {
                     var postX = hlX + hlWidth;
-                    DrawTextClipped(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], ForegroundColor, ColorCodesEnabled);
+                    DrawRun(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], ForegroundColor);
                 }
             } else if (lineText.Length > 0)
-                DrawTextClipped(
-                    spriteBatch,
-                    new Vector2(textX, lineY),
-                    lineText,
-                    ForegroundColor,
-                    ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(textX, lineY), lineText, ForegroundColor);
         }
 
         if (!IsFocused || !CursorVisible || IsReadOnly)
@@ -414,7 +472,7 @@ public class UITextBox : UIElement
         {
             var cLineText = GetLineText(cursorLine);
             var colOffset = Math.Min(CursorPosition - LineStarts[cursorLine], cLineText.Length);
-            var cursorX = textX + (colOffset > 0 ? TextRenderer.MeasureWidth(cLineText[..colOffset]) : 0);
+            var cursorX = textX + (colOffset > 0 ? TextElement.Measure(cLineText[..colOffset]) : 0);
             var cursorY = textY + (cursorLine - firstLine) * TextRenderer.CHAR_HEIGHT;
 
             DrawRectClipped(
@@ -441,8 +499,8 @@ public class UITextBox : UIElement
 
         if ((Prefix.Length > 0) && IsFocused)
         {
-            prefixWidth = TextRenderer.MeasureWidth(Prefix);
-            DrawTextClipped(spriteBatch, new Vector2(sx + PaddingLeft, textY), Prefix, ForegroundColor);
+            prefixWidth = TextElement.Measure(Prefix);
+            DrawRun(spriteBatch, new Vector2(sx + PaddingLeft, textY), Prefix, ForegroundColor);
         }
 
         //when focused, scroll horizontally so the caret stays visible; unfocused boxes render from the start (or via
@@ -463,21 +521,21 @@ public class UITextBox : UIElement
 
             //pre-selection segment
             if (selStart > 0)
-                DrawTextClipped(spriteBatch, new Vector2(textStartX, textY), displayText[..selStart], ForegroundColor, ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(textStartX, textY), displayText[..selStart], ForegroundColor);
 
             //selection segment: white rect + black text
-            var selStartX = textStartX + (selStart > 0 ? TextRenderer.MeasureWidth(displayText[..selStart]) : 0);
+            var selStartX = textStartX + (selStart > 0 ? TextElement.Measure(displayText[..selStart]) : 0);
             var selText = displayText[selStart..selEnd];
-            var selWidth = TextRenderer.MeasureWidth(selText);
+            var selWidth = TextElement.Measure(selText);
 
             DrawRectClipped(spriteBatch, new Rectangle(selStartX, textY, selWidth, TextRenderer.CHAR_HEIGHT), Color.White);
-            DrawTextClipped(spriteBatch, new Vector2(selStartX, textY), selText, Color.Black, ColorCodesEnabled);
+            DrawRun(spriteBatch, new Vector2(selStartX, textY), selText, Color.Black);
 
             //post-selection segment
             if (selEnd < displayText.Length)
             {
                 var postX = selStartX + selWidth;
-                DrawTextClipped(spriteBatch, new Vector2(postX, textY), displayText[selEnd..], ForegroundColor, ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(postX, textY), displayText[selEnd..], ForegroundColor);
             }
         } else
         {
@@ -499,9 +557,9 @@ public class UITextBox : UIElement
                 };
 
                 var alignY = alignBounds.Y + (alignBounds.Height - TextElement.Height) / 2;
-                DrawTextClipped(spriteBatch, new Vector2(alignX, alignY), displayText, ForegroundColor, ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(alignX, alignY), displayText, ForegroundColor);
             } else
-                DrawTextClipped(spriteBatch, new Vector2(textStartX, textY), displayText, ForegroundColor, ColorCodesEnabled);
+                DrawRun(spriteBatch, new Vector2(textStartX, textY), displayText, ForegroundColor);
         }
 
         if (!IsFocused || !CursorVisible || IsReadOnly)
@@ -511,7 +569,7 @@ public class UITextBox : UIElement
         var clampedPos = Math.Min(CursorPosition, displayText.Length);
 
         if (clampedPos > 0)
-            cursorX += TextRenderer.MeasureWidth(displayText[..clampedPos]);
+            cursorX += TextElement.Measure(displayText[..clampedPos]);
 
         DrawRectClipped(
             spriteBatch,
@@ -538,7 +596,7 @@ public class UITextBox : UIElement
         }
 
         var clampedPos = Math.Min(CursorPosition, displayText.Length);
-        var caretPixel = clampedPos > 0 ? TextRenderer.MeasureWidth(displayText[..clampedPos]) : 0;
+        var caretPixel = clampedPos > 0 ? TextElement.Measure(displayText[..clampedPos]) : 0;
 
         if (caretPixel < HScrollOffset)
             HScrollOffset = caretPixel;
@@ -546,7 +604,7 @@ public class UITextBox : UIElement
             HScrollOffset = caretPixel - availableWidth + CURSOR_WIDTH;
 
         //never scroll past the end or leave a gap once the text fits within the box
-        var maxOffset = Math.Max(0, TextRenderer.MeasureWidth(displayText) - availableWidth + CURSOR_WIDTH);
+        var maxOffset = Math.Max(0, TextElement.Measure(displayText) - availableWidth + CURSOR_WIDTH);
         HScrollOffset = Math.Clamp(HScrollOffset, 0, maxOffset);
     }
 
@@ -731,8 +789,12 @@ public class UITextBox : UIElement
         } else
             end = Text.Length;
 
-        while ((end > start) && (Text[end - 1] == ' '))
-            end--;
+        //drop only a soft wrap's boundary spaces: the wrapper consumed them into this line's range, but they belong
+        //to the break, not the text. A hard line's authored trailing spaces stay, so the caret can sit after them —
+        //display, End, Up/Down and hit-testing all agree on where the line ends.
+        if (SoftLineEnds[lineIndex])
+            while ((end > start) && (Text[end - 1] == ' '))
+                end--;
 
         return Text[start..end];
     }
@@ -763,7 +825,7 @@ public class UITextBox : UIElement
     {
         //offset by prefix width when focused
         if ((Prefix.Length > 0) && IsFocused)
-            localX -= TextRenderer.MeasureWidth(Prefix);
+            localX -= TextElement.Measure(Prefix);
 
         //account for horizontal scroll so clicks map to the actual character under the cursor
         if (IsFocused)
@@ -786,7 +848,7 @@ public class UITextBox : UIElement
             }
 
             var nextI = i + 1;
-            var charWidth = prevWidth + TextRenderer.MeasureCharWidth(displayText[i]);
+            var charWidth = prevWidth + TextElement.MeasureChar(displayText[i]);
             var midpoint = (prevWidth + charWidth) / 2;
 
             if (localX < midpoint)
@@ -817,7 +879,7 @@ public class UITextBox : UIElement
             }
 
             var nextI = i + 1;
-            var charWidth = prevWidth + TextRenderer.MeasureCharWidth(lineText[i]);
+            var charWidth = prevWidth + TextElement.MeasureChar(lineText[i]);
             var midpoint = (prevWidth + charWidth) / 2;
 
             if (targetPixelX < midpoint)
@@ -1025,7 +1087,7 @@ public class UITextBox : UIElement
         CursorPosition = Text.Length;
 
         //selecting all ends the current typing/delete run so a following edit is its own undo unit
-        //(mouse-based selection is already covered by OnMouseDown; this guards the Ctrl+Shift+A path)
+        //(mouse-based selection is already covered by OnMouseDown; this guards the Select All command path)
         LastEditKind = EditKind.Other;
     }
 
@@ -1161,6 +1223,17 @@ public class UITextBox : UIElement
         if (!IsFocused || !Enabled)
             return;
 
+        //clipboard / undo-redo / select-all / line start-end resolve through the keybind registry so they honour
+        //rebindings and the per-OS primary modifier (Ctrl on Windows/Linux, Cmd on macOS). Pure caret nav and
+        //text mutation below stay literal — they are not rebindable commands.
+        if (TryHandleEditorCommand(e))
+        {
+            if (IsMultiLine)
+                EnsureCursorVisible();
+
+            return;
+        }
+
         var shift = e.Shift;
         var ctrl = e.Ctrl;
 
@@ -1196,7 +1269,7 @@ public class UITextBox : UIElement
                     {
                         var colOffset = CursorPosition - LineStarts[cursorLine];
                         var currentLineText = GetLineText(cursorLine);
-                        var colPixelX = TextRenderer.MeasureWidth(currentLineText[..Math.Min(colOffset, currentLineText.Length)]);
+                        var colPixelX = TextElement.Measure(currentLineText[..Math.Min(colOffset, currentLineText.Length)]);
                         var targetLine = cursorLine - 1;
                         var targetText = GetLineText(targetLine);
                         var targetCol = HitTestCursorPosition(colPixelX, targetText);
@@ -1219,7 +1292,7 @@ public class UITextBox : UIElement
                     {
                         var colOffset = CursorPosition - LineStarts[cursorLine];
                         var currentLineText = GetLineText(cursorLine);
-                        var colPixelX = TextRenderer.MeasureWidth(currentLineText[..Math.Min(colOffset, currentLineText.Length)]);
+                        var colPixelX = TextElement.Measure(currentLineText[..Math.Min(colOffset, currentLineText.Length)]);
                         var targetLine = cursorLine + 1;
                         var targetText = GetLineText(targetLine);
                         var targetCol = HitTestCursorPosition(colPixelX, targetText);
@@ -1249,67 +1322,6 @@ public class UITextBox : UIElement
                 else
                     MoveToLineEnd(shift);
 
-                e.Handled = true;
-
-                break;
-
-            //── selection / clipboard ──
-            case Keys.A when ctrl && shift && IsSelectable:
-                SelectAll();
-                e.Handled = true;
-
-                break;
-
-            //readline-style caret movement: ctrl+a line start, ctrl+e line end
-            case Keys.A when ctrl:
-                MoveToLineStart(false);
-                e.Handled = true;
-
-                break;
-
-            case Keys.E when ctrl:
-                MoveToLineEnd(false);
-                e.Handled = true;
-
-                break;
-
-            case Keys.C when ctrl && HasSelection:
-            {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
-                Clipboard.SetText(clipboardText);
-                e.Handled = true;
-
-                break;
-            }
-
-            case Keys.X when ctrl && HasSelection && !IsReadOnly:
-            {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
-                Clipboard.SetText(clipboardText);
-                RecordUndo(EditKind.Cut);
-                DeleteSelection();
-                ResetCursor();
-                e.Handled = true;
-
-                break;
-            }
-
-            case Keys.V when ctrl && !IsReadOnly:
-                HandlePaste();
-                e.Handled = true;
-
-                break;
-
-            //── undo / redo (single level) ──
-            case Keys.Z when ctrl && !shift && !IsReadOnly:
-                Undo();
-                e.Handled = true;
-
-                break;
-
-            case Keys.Z when ctrl && shift && !IsReadOnly:
-            case Keys.Y when ctrl && !IsReadOnly:
-                Redo();
                 e.Handled = true;
 
                 break;
@@ -1395,6 +1407,76 @@ public class UITextBox : UIElement
 
         if (IsMultiLine)
             EnsureCursorVisible();
+    }
+
+    //resolves the focused-textbox editor commands through the keybind registry. Returns true when a command was
+    //handled; false when nothing resolved OR a resolved command's guard failed (e.g. Copy with no selection), so
+    //OnKeyDown falls through to the literal nav switch whose default: still swallows the key while focused —
+    //matching the pre-migration behaviour.
+    private bool TryHandleEditorCommand(KeyDownEvent e)
+    {
+        switch (Keybinds.Resolve(e, KeybindContext.TextEditing))
+        {
+            case CommandId.Editor_SelectAll when IsSelectable:
+                SelectAll();
+                e.Handled = true;
+
+                return true;
+
+            case CommandId.Editor_LineStart:
+                MoveToLineStart(false);
+                e.Handled = true;
+
+                return true;
+
+            case CommandId.Editor_LineEnd:
+                MoveToLineEnd(false);
+                e.Handled = true;
+
+                return true;
+
+            case CommandId.Editor_Copy when HasSelection:
+            {
+                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
+                Clipboard.SetText(clipboardText);
+                e.Handled = true;
+
+                return true;
+            }
+
+            case CommandId.Editor_Cut when HasSelection && !IsReadOnly:
+            {
+                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
+                Clipboard.SetText(clipboardText);
+                RecordUndo(EditKind.Cut);
+                DeleteSelection();
+                ResetCursor();
+                e.Handled = true;
+
+                return true;
+            }
+
+            case CommandId.Editor_Paste when !IsReadOnly:
+                HandlePaste();
+                e.Handled = true;
+
+                return true;
+
+            case CommandId.Editor_Undo when !IsReadOnly:
+                Undo();
+                e.Handled = true;
+
+                return true;
+
+            case CommandId.Editor_Redo when !IsReadOnly:
+                Redo();
+                e.Handled = true;
+
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     public override void OnTextInput(TextInputEvent e)

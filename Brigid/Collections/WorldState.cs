@@ -134,6 +134,13 @@ public static class WorldState
     public static WorldList WorldList { get; } = new();
 
     /// <summary>
+    ///     Per-ability metadata for the player's class, parsed from the client's SClass meta file (the class is only
+    ///     revealed by the self-profile packet, so this stays null until the first one arrives). Look an ability up by
+    ///     name with <see cref="Data.Models.AbilityMetadata.TryGet" />.
+    /// </summary>
+    public static AbilityMetadata? AbilityMetadata { get; set; }
+
+    /// <summary>
     ///     Adds or updates an aisling entity from a DisplayAisling packet.
     /// </summary>
     public static void AddOrUpdateAisling(DisplayUserPacket args)
@@ -184,9 +191,15 @@ public static class WorldState
                 var pantsColor = (byte)(eq.BodySprite & 0x0F);
                 var bodySprite = (BodySprite)(eq.BodySprite & 0xF0);
 
-                //the wire bool means translucent-visible (Hide); fully hidden only for the bodiless form
-                entity.IsTransparent = eq.IsHidden;
-                entity.IsHidden = eq.IsHidden && eq.BodySprite == 0;
+                //a bodiless (None) body form means "draw nothing". Retail gates sight server-side: a viewer who
+                //cannot see a stealthed player receives body 0x00 with no equipment (and admin \hide is likewise the
+                //None form). Do NOT also require the wire Hide flag — retail clears it in that no-sight case, so
+                //gating on it left the None body drawn as a normal naked body. An aisling is otherwise invisible —
+                //drawn as a translucent outline — when a viewer CAN see them: the retail MaleInvis/FemaleInvis body
+                //form, or the Hide flag (Hybrasyl sends the normal body + flag).
+                var isInvisibleForm = bodySprite is BodySprite.MaleInvis or BodySprite.FemaleInvis;
+                entity.IsHidden = bodySprite == BodySprite.None;
+                entity.IsTransparent = !entity.IsHidden && (eq.IsHidden || isInvisibleForm);
                 entity.IsDead = bodySprite is BodySprite.MaleGhost or BodySprite.FemaleGhost;
                 entity.LanternSize = (LanternSize)eq.LanternSize;
                 entity.RestPosition = (RestPosition)eq.RestPosition;
@@ -194,12 +207,16 @@ public static class WorldState
                 entity.Appearance = new AislingAppearance
                 {
                     Gender = DataUtilities.DetermineGender(bodySprite),
-                    BodySpriteId = GetBodySpriteId(bodySprite),
+                    //an invisible aisling renders as the gender-neutral "invisible" body outline (mb003) with its real
+                    //equipment drawn on top, the whole avatar translucent (IsTransparent). A visible aisling uses its
+                    //normal body form.
+                    BodySpriteId = entity.IsTransparent ? 3 : GetBodySpriteId(bodySprite),
                     BodyColor = eq.BodyColor,
                     HeadSprite = eq.HeadSprite,
                     HeadColor = (DisplayColor)eq.HeadColor,
                     FaceSprite = eq.FaceSprite,
-                    ArmorSprite = eq.ArmorSprite1,
+                    ArmorSprite1 = eq.ArmorSprite1,
+                    ArmorSprite2 = eq.ArmorSprite2,
                     ArmorColor = DisplayColor.Default,
                     OvercoatSprite = eq.OvercoatSprite,
                     OvercoatColor = (DisplayColor)eq.OvercoatColor,
@@ -309,6 +326,9 @@ public static class WorldState
         Exchange.Close();
         WorldList.Clear();
         UserOptions.ClearServerSettings();
+
+        //character-scoped: a re-login as a different class must not resolve ability names against the old SClass table.
+        AbilityMetadata = null;
     }
 
     /// <summary>
@@ -332,11 +352,12 @@ public static class WorldState
         return blocked;
     }
 
+    //MaleInvis/FemaleInvis are intentionally absent: an invisible aisling is forced to the mb003 outline via the
+    //IsTransparent path in AddOrUpdateAisling, so this only maps visible body forms.
     private static int GetBodySpriteId(BodySprite bodySprite)
         => bodySprite switch
         {
             BodySprite.MaleGhost or BodySprite.FemaleGhost => 2,
-            BodySprite.MaleInvis or BodySprite.FemaleInvis => 3,
             BodySprite.MaleJester                          => 4,
             _                                              => 1
         };
@@ -748,8 +769,6 @@ public static class WorldState
                     break;
 
                 case BoardIndexPacket index:
-                    Board.IsBoardListPending = false;
-
                     var isPublic = index.ResponseType == BoardResponseType.PublicBoard;
 
                     var entries = index.Messages

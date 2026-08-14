@@ -92,9 +92,9 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         var name = KeybindCatalog.Entry(command)?.DisplayName ?? command.ToString();
 
-        var slotLabel = Keybinds.SupportsSecondary(command)
-            ? slot == ChordSlot.Primary ? "Primary" : "Alternate"
-            : "Key";
+        //every command now exposes both a primary and an alternate slot, so label by slot, not by whether the
+        //default happened to ship a secondary.
+        var slotLabel = slot == ChordSlot.Primary ? "Primary" : "Alternate";
 
         SetTitle($"Rebind — {name}");
         PromptLabel.Text = $"{name} · {slotLabel}";
@@ -135,17 +135,6 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         var context = Keybinds.Defaults[Command].Context;
 
-        //reserved keys (the HUD tab-switch letters) are swallowed by a literal handler before the resolver runs,
-        //so a binding onto one would be dead — block Set outright.
-        if (Keybinds.IsShadowed(context, chord))
-        {
-            StatusLabel.Text = "Reserved by HUD tab keys — pick another";
-            StatusLabel.ForegroundColor = LegendColors.Red;
-            SetButton.SetEnabled(false);
-
-            return;
-        }
-
         //soft warnings — the bind is allowed but flagged, so a green "OK" never hides a live collision:
         //  · a conflict (another command fires on the same keystroke), or
         //  · a number-row key the slot/emote hotkeys contest while a HUD panel is open.
@@ -174,9 +163,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
     private void ApplyCapture()
     {
-        //re-validate the reserved guard at commit time; Set is disabled for reserved/uncaptured, but a direct
-        //call must never push a dead binding.
-        if (Captured is { } chord && !Keybinds.IsShadowed(Keybinds.Defaults[Command].Context, chord))
+        if (Captured is { } chord)
             Committed?.Invoke(Command, Slot, chord);
 
         Hide();

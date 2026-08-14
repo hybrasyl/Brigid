@@ -49,6 +49,13 @@ public sealed partial class WorldScreen
             WorldState.ReloadChants();
             PlayerPortrait = LoadPortraitFile(args.Name);
             StatusBook.SetProfileText(LoadProfileText());
+
+            //the class — and so the SClass ability metadata behind the castable popup's Details tab — is only
+            //revealed by a self-profile reply. Ask for one unsolicited (SelfProfileRequested stays false, so the
+            //handler populates state without opening the status book), but only until we have it: this runs on
+            //every map change, and a self-profile reply rebuilds group and paperdoll state as a side effect.
+            if (WorldState.AbilityMetadata is null)
+                Game.Connection.RequestSelfProfile();
         }
 
         //check for idle animation ("04") frames on this aisling's body
@@ -61,6 +68,16 @@ public sealed partial class WorldScreen
             //start idle cycling if entity is currently idle
             if (entity.AnimState == EntityAnimState.Idle)
                 AnimationSystem.ResetToIdle(entity);
+
+            //keep the profile paperdolls in sync with the aisling's live appearance: armor swaps arrive as a
+            //DisplayAisling (0x33) that overwrites entity.Appearance, not as a Self/Other Profile packet. Refreshing
+            //here — where the appearance is freshly rebuilt — mirrors how the world avatar re-renders every frame from
+            //entity.Appearance. (Doing this on Equipment.SlotChanged would race the 0x37 that precedes the 0x33.)
+            //Self and other profiles each no-op unless they are the one currently showing this id.
+            if (args.Id == Game.Connection.AislingId)
+                StatusBook.SetPaperdoll(Game.AislingRenderer, in appearance);
+            else
+                OtherProfile.RefreshPaperdoll(args.Id, Game.AislingRenderer, in appearance);
         }
     }
 
@@ -414,9 +431,22 @@ public sealed partial class WorldScreen
         if (menu is null)
             return;
 
+        //an empty ShowItems list (e.g. withdrawing from an empty bank) shows a blank BankShopPanel and reads as a
+        //dead no-op (retail behaviour). Surface it as a popup instead of showing the empty pane. A missing/non-
+        //ItemListMenu body counts as empty too, covering the malformed case BankShopPanel would otherwise skip.
+        if (((MenuType)(byte)menu.MenuType == MenuType.ShowItems) && (MerchantItemCount(menu) == 0))
+        {
+            NpcSession.HideAll();
+            EmptyMerchantPopup.Show("You have no items to withdraw.");
+
+            return;
+        }
+
         NpcSession.ShowMenu(menu);
         RenderNpcSessionPortrait();
     }
+
+    private static int MerchantItemCount(NpcMenuPacket pkt) => pkt.Menu is ItemListMenu list ? list.Items.Count : 0;
 
     private void RenderNpcSessionPortrait()
     {
@@ -602,7 +632,7 @@ public sealed partial class WorldScreen
 
         WorldState.Board.OpenSession();
 
-        BoardList.ShowBoards(
+        BoardsModal.ShowBoardIndex(
             boards.Select(b => (b.BoardId, b.Name))
                   .ToList());
     }
@@ -612,25 +642,19 @@ public sealed partial class WorldScreen
         var board = WorldState.Board;
         var posts = board.Posts.ToList();
 
-        //reply to a scroll-paging request: the list itself tracks whether it asked for a page. append only while that
-        //list is still open on this board; if the user left before the reply arrived, drop it — never reopen the board.
-        if (board.IsPublicBoard)
+        //reply to a scroll-paging request: the modal tracks whether this board asked for a page. append only while
+        //that board's list is still open; if the user left before the reply arrived, fall through and treat it as a
+        //fresh open rather than dropping it.
+        //a scroll-back page we asked for: append it while its list is still on screen, and otherwise drop it —
+        //the user has moved on, and replacing the view would yank them out of a post or re-open a closed modal.
+        //Everything else is a fresh open (a tab click, a board picked from the index, the refresh after sending,
+        //or a board the server pushed unasked) and takes over the modal.
+        if (BoardsModal.IsPagingFor(board.BoardId))
         {
-            if (ArticleList.IsPaging)
-            {
-                if (ArticleList.Visible && (ArticleList.BoardId == board.BoardId))
-                    ArticleList.AppendEntries(posts);
-                else
-                    ArticleList.CancelPaging();
-
-                return;
-            }
-        } else if (MailList.IsPaging)
-        {
-            if (MailList.Visible && (MailList.BoardId == board.BoardId))
-                MailList.AppendEntries(posts);
+            if (BoardsModal.IsListing(board.BoardId))
+                BoardsModal.AppendPosts(posts);
             else
-                MailList.CancelPaging();
+                BoardsModal.CancelPaging();
 
             return;
         }
@@ -640,14 +664,12 @@ public sealed partial class WorldScreen
         if (!board.IsSessionOpen)
             board.OpenSession();
 
-        HideAllBoardControls();
-
-        if (board.IsPublicBoard)
-        {
-            ArticleList.ShowArticles(board.BoardId, posts);
-            ArticleList.SetHighlightEnabled(IsGameMaster);
-        } else
-            MailList.ShowMailList(board.BoardId, posts);
+        BoardsModal.ShowPostList(
+            board.BoardId,
+            board.GetBoardName(board.BoardId),
+            posts,
+            !board.IsPublicBoard,
+            IsGameMaster);
     }
 
     private void HandleBoardPostViewed()
@@ -659,37 +681,20 @@ public sealed partial class WorldScreen
 
         var board = WorldState.Board;
 
-        //ensure session is open — server can send a post directly without going through BoardList
+        //ensure session is open — server can send a post directly without going through the board list
         if (!board.IsSessionOpen)
             board.OpenSession();
 
-        HideAllBoardControls();
-
-        if (board.IsPublicBoard)
-        {
-            ArticleRead.BoardId = board.BoardId;
-
-            ArticleRead.ShowArticle(
-                p.PostId,
-                p.Author,
-                p.MonthOfYear,
-                p.DayOfMonth,
-                p.Subject,
-                p.Message,
-                board.EnablePrevButton);
-        } else
-        {
-            MailRead.BoardId = board.BoardId;
-
-            MailRead.ShowMail(
-                p.PostId,
-                p.Author,
-                p.MonthOfYear,
-                p.DayOfMonth,
-                p.Subject,
-                p.Message,
-                board.EnablePrevButton);
-        }
+        BoardsModal.ShowPost(
+            board.BoardId,
+            !board.IsPublicBoard,
+            p.PostId,
+            p.Author,
+            p.MonthOfYear,
+            p.DayOfMonth,
+            p.Subject,
+            p.Message,
+            board.EnablePrevButton);
     }
 
     //--- group ---
@@ -853,6 +858,10 @@ public sealed partial class WorldScreen
         //ability metadata (skills/spells from sclass file)
         var abilityMetadata = DataContext.MetaFiles.GetAbilityMetadata(args.Class);
 
+        //published to WorldState as well, so the castable popup can look an ability up by name without going
+        //through the status book's page controls.
+        WorldState.AbilityMetadata = abilityMetadata;
+
         if (abilityMetadata is not null)
             StatusBook.SetAbilityMetadata(abilityMetadata);
         else
@@ -994,40 +1003,67 @@ public sealed partial class WorldScreen
         //creatures use their mpffile attack frame counts; aislings use epf suffix-based frame counts
         if (entity.Type == ClientEntityType.Creature)
         {
-            var animInfo = Game.CreatureRenderer.GetAnimInfo(entity.SpriteId);
+            if (!AnimationSystem.HasCreatureBodyAnimation(bodyAnimation))
+            {
+                LogUnmappedMotion(args);
 
-            if (animInfo is { } info)
+                return;
+            }
+
+            if (Game.CreatureRenderer.GetAnimInfo(entity.SpriteId) is { } info)
                 AnimationSystem.StartCreatureBodyAnimation(
                     entity,
                     bodyAnimation,
                     args.Speed,
                     in info);
-        } else
-        {
-            (_, var framesPerDir, _, _) = AnimationSystem.ResolveBodyAnimParams(bodyAnimation);
 
-            if (framesPerDir > 0)
-            {
-                if (entity.Appearance.HasValue && !Game.AislingRenderer.HasArmorAnimation(entity.Appearance.Value, bodyAnimation))
-                    return;
-
-                AnimationSystem.StartBodyAnimation(entity, bodyAnimation, args.Speed);
-            } else if (DataUtilities.IsEmote(bodyAnimation))
-            {
-                //emote overlay — face/bubble icon composited into the aisling sprite
-                (var startFrame, var frameCount, var durationMs) = AnimationSystem.ResolveEmoteFrames(bodyAnimation);
-
-                if (startFrame >= 0)
-                {
-                    entity.EmoteStartFrame = startFrame;
-                    entity.EmoteFrameCount = frameCount;
-                    entity.ActiveEmoteFrame = startFrame;
-                    entity.EmoteDurationMs = durationMs;
-                    entity.EmoteElapsedMs = 0;
-                    entity.EmoteRemainingMs = durationMs;
-                }
-            }
+            return;
         }
+
+        if (AnimationSystem.HasBodyAnimation(bodyAnimation))
+        {
+            if (entity.Appearance.HasValue && !Game.AislingRenderer.HasArmorAnimation(entity.Appearance.Value, bodyAnimation))
+                return;
+
+            AnimationSystem.StartBodyAnimation(entity, bodyAnimation, args.Speed);
+
+            return;
+        }
+
+        if (!DataUtilities.IsEmote(bodyAnimation))
+        {
+            LogUnmappedMotion(args);
+
+            return;
+        }
+
+        //emote overlay — face/bubble icon composited into the aisling sprite
+        (var startFrame, var frameCount, var durationMs) = AnimationSystem.ResolveEmoteFrames(bodyAnimation);
+
+        if (startFrame >= 0)
+        {
+            entity.EmoteStartFrame = startFrame;
+            entity.EmoteFrameCount = frameCount;
+            entity.ActiveEmoteFrame = startFrame;
+            entity.EmoteDurationMs = durationMs;
+            entity.EmoteElapsedMs = 0;
+            entity.EmoteRemainingMs = durationMs;
+        }
+    }
+
+    private static readonly HashSet<byte> LoggedUnmappedMotions = [];
+
+    /// <summary>
+    ///     Reports a motion id we can't resolve. Retail's image session ignores those, so this is not an error — but a
+    ///     server sending one means an unmodelled motion or a protocol divergence. Reported once per id per session:
+    ///     NoticeDebugLog appends synchronously, and a repeating server action would otherwise write every packet.
+    /// </summary>
+    private static void LogUnmappedMotion(PlayerAnimationPacket args)
+    {
+        if (!LoggedUnmappedMotions.Add(args.Animation))
+            return;
+
+        NoticeDebugLog.Write($"0x1A unmapped motion {args.Animation} (0x{args.Animation:X2}) speed={args.Speed}");
     }
 
     //TargetAnimation values in [PROJECTILE_ANIMATION_BASE, PROJECTILE_ANIMATION_MAX_EXCLUSIVE) are MEFC projectiles;
