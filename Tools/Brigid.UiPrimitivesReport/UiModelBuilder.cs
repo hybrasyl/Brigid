@@ -69,7 +69,10 @@ internal static class UiModelBuilder
             finalized.Count,
             shared.Count(s => s.Shared),
             finalized.Sum(p => CountRefs(p.Children)),
-            finalized.Count(p => p.DatBacked));
+            finalized.Count(p => p.DatBacked),
+            finalized.Sum(p => p.AnonymousChildren),
+            finalized.Sum(p => p.UnexplainedAnonymous),
+            finalized.Count(p => p.UpToSpec));
 
         return new Report(
             DateTime.UtcNow.ToString("O"),
@@ -168,11 +171,12 @@ internal static class UiModelBuilder
             datBacked,
             prefabName,
             assets,
+            anon.Count,
             anon,
             children);
     }
 
-    private static (List<ChildRef> Children, int Anonymous) ExtractChildren(
+    private static (List<ChildRef> Children, List<AnonymousChild> Anonymous) ExtractChildren(
         ClassRecord rec,
         string refPrefix,
         Dictionary<string, ClassRecord> classes,
@@ -238,13 +242,69 @@ internal static class UiModelBuilder
                 []));
         }
 
-        //3) count inline unnamed UI children (new <uiType> not tied to a tracked member) — not individually addressable.
-        var anon = rec.Nodes.SelectMany(n => n.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
-                            .Count(oc => resolver.IsUiElement(TypeName.Simple(oc.Type))
-                                         && oc.Parent is not (AssignmentExpressionSyntax or EqualsValueClauseSyntax));
+        //3) inline UI children (new <uiType> not tied to a tracked member). An explicit `Name = "x"` in the initializer
+        //makes one addressable — that is the contract, and it is how a field-less child becomes pack-reachable. Without
+        //it there is nothing to key on, and only a //decorative: comment on the containing statement excuses that.
+        //See docs/architecture/brigid-skinnable-primitives.md in the document repo.
+        var inline = rec.Nodes.SelectMany(n => n.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+                              .Where(oc => resolver.IsUiElement(TypeName.Simple(oc.Type))
+                                           && oc.Parent is not (AssignmentExpressionSyntax or EqualsValueClauseSyntax))
+                              .ToList();
+
+        foreach (var oc in inline)
+        {
+            if (InlineName(oc) is not { } named)
+                continue;
+
+            children.Add(new ChildRef(
+                $"{refPrefix}.{named.ToLowerInvariant()}",
+                named,
+                TypeName.Simple(oc.Type),
+                ClassifyType(TypeName.Simple(oc.Type), rec.Name, classes, resolver),
+                "inline",
+                false,
+                null,
+                null,
+                false,
+                "inline child addressed by an explicit Name",
+                []));
+        }
+
+        var anon = inline.Where(oc => InlineName(oc) is null)
+                         .Select(oc => new AnonymousChild(
+                             TypeName.Simple(oc.Type),
+                             oc.GetLocation()
+                               .GetLineSpan()
+                               .StartLinePosition.Line
+                             + 1,
+                             IsDecorative(oc)))
+                         .OrderBy(a => a.Line)
+                         .ToList();
 
         return (children, anon);
     }
+
+    //the literal assigned to Name in an object initializer, when there is one. A non-literal (interpolated, computed)
+    //is deliberately not accepted: a pack reference has to be readable from source, not evaluated.
+    private static string? InlineName(ObjectCreationExpressionSyntax creation)
+        => creation.Initializer
+                   ?.Expressions.OfType<AssignmentExpressionSyntax>()
+                   .Where(a => a.Left is IdentifierNameSyntax { Identifier.ValueText: "Name" })
+                   .Select(a => a.Right)
+                   .OfType<LiteralExpressionSyntax>()
+                   .FirstOrDefault(l => l.IsKind(SyntaxKind.StringLiteralExpression))
+                   ?.Token.ValueText;
+
+    //an anonymous child is exempt when the statement that builds it is led by a //decorative: comment. The comment sits
+    //on the whole statement (AddChild(new UIImage { ... })), not on the construction, so walk out to the statement and
+    //read its leading trivia.
+    private static bool IsDecorative(SyntaxNode construction)
+        => construction.FirstAncestorOrSelf<StatementSyntax>()
+                       ?.GetLeadingTrivia()
+                       .Any(t => t.IsKind(SyntaxKind.SingleLineCommentTrivia)
+                                 && t.ToString()
+                                     .Contains("decorative:", StringComparison.OrdinalIgnoreCase))
+           ?? false;
 
     private static string ClassifyType(
         string type,

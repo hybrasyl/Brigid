@@ -86,6 +86,7 @@ public sealed class PauseMenuControl : UIPanel
         AddChild(
             new UILabel
             {
+                Name = "titlelabel",
                 X = 0,
                 Y = TITLE_Y,
                 Width = PANEL_WIDTH,
@@ -102,6 +103,7 @@ public sealed class PauseMenuControl : UIPanel
         AddChild(
             new UILabel
             {
+                Name = "soundlabel",
                 X = 24,
                 Y = SOUND_LABEL_Y,
                 Width = 56,
@@ -118,6 +120,7 @@ public sealed class PauseMenuControl : UIPanel
         AddChild(
             new UILabel
             {
+                Name = "musiclabel",
                 X = 24,
                 Y = MUSIC_LABEL_Y,
                 Width = 56,
@@ -134,6 +137,7 @@ public sealed class PauseMenuControl : UIPanel
         AddChild(
             new UILabel
             {
+                Name = "ambiencelabel",
                 X = 24,
                 Y = AMBIENCE_LABEL_Y,
                 Width = 56,
@@ -190,6 +194,9 @@ public sealed class PauseMenuControl : UIPanel
         button.Unhovered += _ => button.BackgroundColor = ButtonNormalBg;
         AddChild(button);
 
+        //decorative: the button's own caption, hit-test-transparent and positioned from the button. A pack addresses
+        //the button (pausemenucontrol.settingsbutton and friends) and the caption follows it, so it is not a separate
+        //reskin target. Three buttons share this helper, so a literal name here could not be unique anyway.
         AddChild(
             new UILabel
             {

@@ -14,6 +14,16 @@ internal sealed record ChildRef(
     string? Notes,
     IReadOnlyList<ChildRef> Children); // nested sub-children (e.g. rows -> iconimage)
 
+/// <summary>
+///     An inline child control with no field or prefab name behind it, so no pack can address it. Either a genuine
+///     decorative element — which must say so with a <c>//decorative:</c> comment — or a gap to close by naming it.
+///     See <c>docs/architecture/brigid-skinnable-primitives.md</c>.
+/// </summary>
+internal sealed record AnonymousChild(
+    string Type,            // the control type constructed inline: UILabel, UIImage, ...
+    int Line,               // 1-based source line of the construction
+    bool Decorative);       // a //decorative: comment leads the containing statement
+
 /// <summary>An authored panel/popup the team built, with its addressable children.</summary>
 internal sealed record PanelEntry(
     string Class,           // BankShopPanel
@@ -25,7 +35,15 @@ internal sealed record PanelEntry(
     string? PrefabName,     // the PrefabPanel control-file this panel loads (base("_x")), if any
     IReadOnlyList<string> Assets, // legacy .dat asset names referenced directly
     int AnonymousChildren,  // inline unnamed UI children (not individually addressable)
-    IReadOnlyList<ChildRef> Children);
+    IReadOnlyList<AnonymousChild> Anonymous, // one row per anonymous child — the per-panel gap list
+    IReadOnlyList<ChildRef> Children)
+{
+    /// <summary>Anonymous children that claim no decorative exemption — the ones this panel must still fix.</summary>
+    public int UnexplainedAnonymous => Anonymous.Count(a => !a.Decorative);
+
+    /// <summary>True when every child is addressable or explicitly decorative — the panel is up to spec.</summary>
+    public bool UpToSpec => UnexplainedAnonymous == 0;
+}
 
 /// <summary>A custom control used as a child by one or more panels — the reusable authored building blocks.</summary>
 internal sealed record SharedControl(
@@ -34,7 +52,24 @@ internal sealed record SharedControl(
     string? File,
     IReadOnlyList<string> UsedBy);
 
-internal sealed record ReportStats(int Panels, int SharedCustomControls, int AddressableRefs, int DatBackedPanels);
+internal sealed record ReportStats(
+    int Panels,
+    int SharedCustomControls,
+    int AddressableRefs,
+    int DatBackedPanels,
+    int AnonymousChildren,      // inline children with nothing to key on
+    int UnexplainedAnonymous,   // of those, the ones with no //decorative: exemption — the work remaining
+    int PanelsUpToSpec)         // panels with zero unexplained anonymous children
+{
+    /// <summary>
+    ///     Share of child controls a pack can address, counting an explicitly decorative child as intentional rather
+    ///     than as a gap. 100% means every panel is up to spec.
+    /// </summary>
+    public double NameCoverage
+        => (AddressableRefs + AnonymousChildren) == 0
+            ? 1d
+            : (double)(AddressableRefs + (AnonymousChildren - UnexplainedAnonymous)) / (AddressableRefs + AnonymousChildren);
+}
 
 /// <summary>The full authored-UI-primitive report (serialized to JSON; rendered to Markdown).</summary>
 internal sealed record Report(

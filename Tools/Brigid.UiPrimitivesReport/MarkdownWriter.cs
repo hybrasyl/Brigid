@@ -25,6 +25,7 @@ internal static class MarkdownWriter
                       "`one-off` = a single-use/nested child. A ⬛ marks a child/panel that draws from a legacy `.dat` asset.");
         sb.AppendLine();
 
+        WriteCoverage(sb, r);
         WriteSharedIndex(sb, r);
 
         sb.AppendLine("## Authored panels / popups");
@@ -36,6 +37,51 @@ internal static class MarkdownWriter
         WriteLimitations(sb);
 
         return sb.ToString();
+    }
+
+    //the spec gate: how much of the authored UI a pack can reach, and exactly what is left to fix.
+    //Contract is docs/architecture/brigid-skinnable-primitives.md in the document repo.
+    private static void WriteCoverage(StringBuilder sb, Report r)
+    {
+        var s = r.Stats;
+        var gaps = r.Panels.Where(p => p.UnexplainedAnonymous > 0)
+                           .OrderByDescending(p => p.UnexplainedAnonymous)
+                           .ThenBy(p => p.Class, StringComparer.OrdinalIgnoreCase)
+                           .ToList();
+
+        sb.AppendLine("## Name coverage");
+        sb.AppendLine();
+        sb.AppendLine($"**{s.NameCoverage:P1}** of child controls are pack-addressable or explicitly decorative, and ");
+        sb.AppendLine($"**{s.PanelsUpToSpec} of {s.Panels}** panels are up to spec.");
+        sb.AppendLine();
+        sb.AppendLine("| | count |");
+        sb.AppendLine("|---|---|");
+        sb.AppendLine($"| addressable children | {s.AddressableRefs} |");
+        sb.AppendLine($"| anonymous children | {s.AnonymousChildren} |");
+        sb.AppendLine($"| — marked `//decorative:` | {s.AnonymousChildren - s.UnexplainedAnonymous} |");
+        sb.AppendLine($"| — **still to fix** | {s.UnexplainedAnonymous} |");
+        sb.AppendLine();
+
+        if (gaps.Count == 0)
+        {
+            sb.AppendLine("Every panel is up to spec.");
+            sb.AppendLine();
+
+            return;
+        }
+
+        sb.AppendLine("### Gap list");
+        sb.AppendLine();
+        sb.AppendLine("Panels with children a pack cannot reach. Give each an explicit lowercase `Name`, or mark it");
+        sb.AppendLine("`//decorative:` if it is genuinely not a reskin target.");
+        sb.AppendLine();
+        sb.AppendLine("| Panel | To fix | Source |");
+        sb.AppendLine("|---|---|---|");
+
+        foreach (var p in gaps)
+            sb.AppendLine($"| `{p.RefBase}` | {p.UnexplainedAnonymous} | `{p.File}` |");
+
+        sb.AppendLine();
     }
 
     private static void WriteSharedIndex(StringBuilder sb, Report r)
@@ -94,7 +140,16 @@ internal static class MarkdownWriter
         if (p.AnonymousChildren > 0)
         {
             sb.AppendLine();
-            sb.AppendLine($"_+{p.AnonymousChildren} inline unnamed child control(s) — not individually addressable._");
+
+            var unexplained = p.UnexplainedAnonymous;
+
+            sb.AppendLine(unexplained == 0
+                              ? $"_+{p.AnonymousChildren} inline child control(s), all marked decorative — up to spec._"
+                              : $"_+{p.AnonymousChildren} inline child control(s), **{unexplained} not addressable and not "
+                                + "marked decorative**. Name them or mark them `//decorative:`._");
+
+            foreach (var a in p.Anonymous.Where(a => !a.Decorative))
+                sb.AppendLine($"- `{p.File}:{a.Line}` — `{a.Type}`");
         }
 
         sb.AppendLine();

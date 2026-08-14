@@ -42,8 +42,21 @@ Console.WriteLine("Authored UI primitives report:");
 Console.WriteLine($"  panels/popups:    {report.Stats.Panels}");
 Console.WriteLine($"  addressable refs: {report.Stats.AddressableRefs}");
 Console.WriteLine($"  shared controls:  {report.Stats.SharedCustomControls} (of {report.SharedControls.Count} custom child types)");
+Console.WriteLine($"  name coverage:    {report.Stats.NameCoverage:P1} "
+                  + $"({report.Stats.PanelsUpToSpec}/{report.Stats.Panels} panels up to spec)");
+Console.WriteLine($"  still to fix:     {report.Stats.UnexplainedAnonymous} anonymous child(ren)");
 Console.WriteLine($"  -> {mdPath}");
 Console.WriteLine($"  -> {jsonPath}");
+
+//non-zero when the authored UI is not up to spec, so this can gate a build step later without a second mode.
+//--strict keeps the default run purely informational until the migration closes the gap.
+if (args.Contains("--strict") && (report.Stats.UnexplainedAnonymous > 0))
+{
+    Console.Error.WriteLine($"FAIL: {report.Stats.UnexplainedAnonymous} child control(s) are not pack-addressable "
+                            + "and not marked //decorative:. See the gap list in the report.");
+
+    return 1;
+}
 
 return 0;
 
