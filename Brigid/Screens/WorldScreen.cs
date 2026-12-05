@@ -32,7 +32,7 @@ using Pathfinder = Chaos.Pathfinding.Pathfinder;
 
 namespace Brigid.Screens;
 
-public sealed partial class WorldScreen : IScreen
+public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 {
     //walk queue: when walk animation is >= 75% complete, one walk can be queued
     private const float WALK_QUEUE_THRESHOLD = 0.75f;
@@ -186,9 +186,25 @@ public sealed partial class WorldScreen : IScreen
         Closed
     }
 
+    //what Update does with a ConnectionEvent (ConnectionOutcomeFor)
+    internal enum ConnectionOutcome
+    {
+        None,
+        EndLogout,
+        ConnectionLost,
+
+        /// <summary>A close came while packets of the connection still wait: decide after the next drain.</summary>
+        DecideNextFrame
+    }
+
     //last transport state pushed to the HUDs, so the per-frame poll only writes on a change.
     private bool TransportSecure;
     private byte[] PlayerPortrait = [];
+
+    //the server and character whose local files this screen loaded. The files load once at world entry, not at each
+    //map change, so unsaved typing in Options stays. The client does not support a hand edit of these files while it
+    //runs: the next save writes over it
+    private string? LocalFilesKey;
     private SelfProfileTextEditorControl SelfProfileTextEditor = null!;
     private Direction? QueuedWalkDirection;
     //set on the game thread when a redirect arrives; HandleStateChanged, which can run on the network thread, reads and
@@ -317,6 +333,7 @@ public sealed partial class WorldScreen : IScreen
         };
         OptionsModal.SettingsRequested += () => Game.Connection.SendOptionToggle(UserOption.Request);
         OptionsModal.FriendsCommitted += SavePlayerFriendList;
+        OptionsModal.MacrosCommitted += SavePlayerMacros;
 
         //the keybind capture modal rides above the Options modal (ZIndex 11 > 10). The tab requests a rebind
         //for a command/slot; on commit we persist the override and repaint the tab underneath. Reset routes
@@ -339,7 +356,6 @@ public sealed partial class WorldScreen : IScreen
         {
             Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
             // Retail sends a SelfProfileRequest (0x2D) after a kick to refresh group state.
-            // Ref: docs/research/group-ui-original-re.md §7.2.7.
             Game.Connection.RequestSelfProfile();
         };
 
@@ -377,13 +393,12 @@ public sealed partial class WorldScreen : IScreen
         GroupPanel.RecruitPanel.OnRemoveGroupBox += () =>
         {
             //RemoveGroupBox (0x2E/6) writes the owner's own name in the TargetName
-            //field on the wire per the retail client (ref: group-ui-original-re.md
-            //§6.3). The server doesn't validate the value but protocol parity matters.
+            //field on the wire per the retail client. The server doesn't validate the
+            //value but protocol parity matters.
             Game.Connection.SendGroupInvite(ClientGroupSwitch.RemoveGroupBox, WorldState.PlayerName);
             //Retail sends a SelfProfileRequest (0x2D) after RemoveGroupBox so the
             //server's profile response confirms the state transition. Queue both
             //packets on the wire before flipping the local flag.
-            //Ref: docs/research/group-ui-original-re.md §7.2.7.
             Game.Connection.RequestSelfProfile();
             WorldState.Group.MarkGroupBoxInactive();
 
@@ -391,7 +406,6 @@ public sealed partial class WorldScreen : IScreen
             //NOT broadcast Display(), so no fresh DisplayAisling (0x33) packet
             //arrives and WorldEntity.GroupBoxText stays stale. Clear our own
             //overhead banner manually.
-            //Ref: docs/research/group-protocol-spec.md §Gap 2.
             if (WorldState.GetPlayerEntity() is { } player)
                 player.GroupBoxText = null;
         };
@@ -557,7 +571,7 @@ public sealed partial class WorldScreen : IScreen
         SelfProfileTextEditor.OnSave += text =>
         {
             StatusBook.SetProfileText(text);
-            SaveProfileText(text);
+            DataContext.LocalPlayerSettings.SaveProfileText(text);
         };
 
         AbilityMetadataDetails = new AbilityMetadataDetailsControl
@@ -697,10 +711,6 @@ public sealed partial class WorldScreen : IScreen
 
         //build ui atlas after all hud controls are constructed
         UiRenderer.Instance?.BuildAtlas();
-
-        //load local portrait and profile text from character folder
-        var playerName = Game.Connection.AislingName;
-        LoadOwnProfile(playerName);
     }
 
     //single keybind-persistence seam: mutate the registry, persist, then repaint the Options tab. Both the

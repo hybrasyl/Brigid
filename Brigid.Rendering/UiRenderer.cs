@@ -467,7 +467,7 @@ public sealed class UiRenderer : IDisposable
     /// <summary>
     ///     Returns a cached legend-mark icon texture for the given icon ID. Tries the modern <c>.datf</c>
     ///     legend-mark-icon pack first, falls back to frame <paramref name="iconId" /> of the legacy
-    ///     <c>legends.epf</c> sheet (palette 3 of <c>national.dat</c>). Unlike nation badges and ability icons, legend
+    ///     <c>legends.epf</c> sheet (<c>setoa.dat</c>, gui palette 3). Unlike nation badges and ability icons, legend
     ///     mark IDs are <b>0-based</b> — the wire byte is used directly as the EPF frame index, so
     ///     <c>legend0000.png</c> replaces server icon ID 0.
     /// </summary>

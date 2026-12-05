@@ -116,40 +116,74 @@ _nbk_s.txt
   Purpose:  Main game HUD frame (640x480) — viewport, chat, inventory tabs, HP/MP orbs,
             player info labels, action buttons, effect bar overlay
   Images referenced by controls:
-    _nbk_s.epf/.spf     — Anchor background (full HUD frame)
-    _nbkbtn.epf/.spf    — Action buttons (Bulletin, Layout, Chat, Emote, Group, Help, etc.)
-    _nbkicon.epf/.spf   — Tab icons (Inventory/Skills/Spells/Chat/Stats/Tools)
-    orb*.epf/.spf        — HP/MP orb images
-    gbicon*.epf/.spf     — Various HUD icon frames
+    _nbk_s.spf           — Anchor background (full HUD frame)
+    _norb_hp.spf, _norb_mp.spf — HP/MP orbs (ORB_HP, ORB_MP)
+    _ngbi0.spf           — Tab buttons BTN_INV0-5 (Inventory/Skills/Spells/Chat/Stats/Tools, 3 frames each)
+    _ngb00.spf, _ngb01.spf, _nemot.spf — Option, Bulletin, Users and Emote buttons
+    _nbkgrp.spf, _nbkhlp.spf, _nbktwn.spf, _nbklgd.spf — Group, Help, Town map and Legend buttons
+    _ni_mail.spf, _ni_grp.spf, _ni_shot.spf, _ni_gr0.spf — Mail, Group, Shout and group-indicator buttons
+    _ni_sett.spf, _ni_scrs.spf, _ni_exp.spf, _ni_chlo.spf — Setting, Screenshot, Expand and Change-layout buttons
+    _ni_sbb.spf, _ni_wsb.spf — ShoppingBag and WebShop buttons (not created)
+    _ninv3.spf, _ninv5.spf, _ninvs3.spf — Inventory and tools panel backgrounds
+    _nping.spf           — Latency indicator
+    _nsmbk.spf           — System message pane background
   Also manually loads:
-    lback.txt            — Persistent message panel (via DataContext.UserControls.Get("lback"))
-    lemot.txt            — Social status control (via DataContext.UserControls.Get("lemot"))
     _nstatus.txt         — Stats panel overlay (via DataContext.UserControls.Get("_nstatus"))
 
+_nbk_l.txt
+  Class:    LargeWorldHudControl : PrefabPanel
+  File:     Controls/World/Hud/LargeWorldHudControl.cs
+  Purpose:  Large/expanded game HUD frame (640x480) — the same functions as _nbk_s, with a larger
+            viewport and a one-row bottom strip
+  Images referenced by controls:
+    _nbk_l.spf           — Anchor background (full HUD frame)
+    _norb_hb.spf, _norb_mb.spf — HP/MP bars (ORB_HP, ORB_MP)
+    _ngbi0b.spf          — Tab buttons BTN_INV0-5 (3 frames each)
+    _ngbmb.spf           — Frame of the extended tab buttons
+    _ngb00.spf, _ngb01.spf, _nemot.spf — Option, Bulletin, Users and Emote buttons
+    _nbkgrp.spf, _nbkhlp.spf, _nbktwn.spf, _nbklgd.spf — Group, Help, Town map and Legend buttons
+    _ni_maib.spf, _ni_grpb.spf, _ni_shob.spf, _ni_gr0b.spf — Mail, Group, Shout and group-indicator buttons
+    _ni_sett.spf, _ni_scrs.spf, _ni_expb.spf, _ni_chlo.spf — Setting, Screenshot, Expand and Change-layout buttons
+    _ninv1.spf, _ninv3.spf, _ninv5.spf, _ninvs1.spf, _ninvs3.spf, _nchatbk.spf — Panel backgrounds
+    _nping.spf           — Latency indicator
+  Also manually loads:
+    _nstatur.txt         — Compact stats panel (via DataContext.UserControls.Get("_nstatur"))
+    _nstatus.txt         — Full stats panel, the expanded state (via DataContext.UserControls.Get("_nstatus"))
+    _nbk_s.txt           — Rects of the normal HUD (via DataContext.UserControls.Get("_nbk_s"))
+
 _nstatus.txt
-  Class:    StatsPanel : PrefabPanel (also ExtendedStatsPanel)
-  File:     Controls/World/Hud/Panel/StatsPanel.cs
+  Class:    StatsPanel and ExtendedStatsPanel (loaded by WorldHudControl and LargeWorldHudControl)
+  File:     Controls/World/Hud/Panel/StatsPanel.cs, Controls/World/Hud/Panel/ExtendedStatsPanel.cs
   Purpose:  Character stats overlay (640x480 transparent anchor) — two modes:
             Normal (STR/INT/WIS/CON/DEX/HP/MP/EXP/Gold/Level) and Extended (AC/DMG/HIT/elements)
   Images referenced by controls:
     _nstatus.epf/.spf   — Status background images (Normal + ExtraStatus variants)
 
+_nstatur.txt
+  Class:    StatsPanel and ExtendedStatsPanel (loaded by LargeWorldHudControl)
+  File:     Controls/World/Hud/LargeWorldHudControl.cs
+  Purpose:  Compact stats overlay of the large HUD (640x480 transparent anchor) — Status (EXP/Gold/HP/MP/Level)
+            and ExtraStatus (attack/defense/magic, AC/DMG/HIT); expands to _nstatus
+  Images referenced by controls:
+    _nstatur.spf         — Status background
+    _nstater.spf         — ExtraStatus background
+
 # ── Self-Profile / Status Book ─────────────────────────────────────────────────
 
 _nui.txt
   Class:    SelfProfileTabControl : PrefabPanel
-  File:     Controls/World/Hud/SelfProfile/SelfProfileTabControl.cs
+  File:     Controls/World/Popups/Profile/SelfProfileTabControl.cs (also OtherProfileTabControl.cs)
   Purpose:  Status book container — 6 tab buttons + content area + close button
   Images referenced by controls:
     _nui.epf/.spf        — Anchor background
     _nui_tb.epf/.spf     — Tab button frames (normal/active per tab)
   Also manually loads:
-    _nui_tb1.spf         — Small tab button state frames (TextureConverter.LoadSpfTextures)
+    _nui_tb1.spf         — Small tab button state frames (GetSpfTexture)
 
 _nui_eq.txt
   Class:    SelfProfileEquipmentTab : PrefabPanel
-  File:     Controls/World/Hud/SelfProfile/SelfProfileEquipmentTab.cs
-  Purpose:  Equipment/paperdoll tab — 14 equipment slots, stat labels, name/class/clan
+  File:     Controls/World/Popups/Profile/SelfProfileEquipmentTab.cs
+  Purpose:  Equipment/paperdoll tab — 18 equipment slots, stat labels, name/class/clan
   Images referenced by controls:
     _nui_eq.epf/.spf     — Tab page background
     equip02.epf/.spf     — Equipment slot frames
@@ -157,42 +191,61 @@ _nui_eq.txt
     _nemots.spf          — Emoticon status icons (8 frames)
     _nui_nat.spf         — Nation flag icons (frameIndex = nationId - 1)
 
+_nui_eqa.txt
+  Class:    OtherProfileEquipmentTab : PrefabPanel
+  File:     Controls/World/Popups/Profile/OtherProfileEquipmentTab.cs
+  Purpose:  Equipment tab of another player's profile — the _nui_eq layout with no stat labels
+  Images referenced by controls:
+    _nui_eqa.spf         — Tab page background
+    _nui_eqi.spf         — Equipment slot frames
+    _nemots.spf          — HumanIcon emoticon status frames
+    _nui_egb.spf         — Group button (normal and disabled)
+
 _nui_sk.txt
   Class:    SelfProfileAbilityMetadataTab : PrefabPanel
-  File:     Controls/World/Hud/SelfProfile/SelfProfileAbilityMetadataTab.cs
-  Purpose:  Skills/abilities metadata tab — icon + name + level rows
+  File:     Controls/World/Popups/Profile/SelfProfileAbilityMetadataTab.cs
+  Purpose:  Skills/abilities metadata tab — icon + name + level rows (each row is _nui_ski)
   Images referenced by controls:
     _nui_sk.epf/.spf     — Tab page background
 
 _nui_dr.txt
   Class:    SelfProfileLegendTab : PrefabPanel
-  File:     Controls/World/Hud/SelfProfile/SelfProfileLegendTab.cs
+  File:     Controls/World/Popups/Profile/SelfProfileLegendTab.cs (also the Legend tab of OtherProfileTabControl)
   Purpose:  Legend marks tab — colored legend entries with icons
   Images referenced by controls:
     _nui_dr.epf/.spf     — Tab page background
   Also manually loads:
-    legends.epf          — Legend mark icons (GetEpfImages, palette 3)
+    legends.epf          — Legend mark icons (UiRenderer.GetLegendMarkIcon, gui palette 3), after a legend_mark_icons pack
 
 _nui_ev.txt
-  Class:    SelfProfileEventsTab : PrefabPanel
-  File:     Controls/World/Hud/SelfProfile/SelfProfileEventsTab.cs
-  Purpose:  Events/achievements tab — 2-column, 14 rows per column, NEXT/PREV pagination
+  Class:    SelfProfileEventMetadataTab : PrefabPanel
+  File:     Controls/World/Popups/Profile/SelfProfileEventMetadataTab.cs
+  Purpose:  Events/achievements tab — 2-column, 14 rows per column, NEXT/PREV pagination (each row is _nui_ski)
   Images referenced by controls:
     _nui_ev.epf/.spf     — Tab page background
 
 _nui_al.txt
-  Class:    StatusBookTabPage : PrefabPanel (generic)
-  File:     Controls/World/Hud/SelfProfile/StatusBookTabPage.cs
+  Class:    SelfProfileBlankTab : PrefabPanel (generic)
+  File:     Controls/World/Popups/Profile/SelfProfileBlankTab.cs
   Purpose:  Album tab — placeholder/generic tab page
   Images referenced by controls:
     _nui_al.epf/.spf     — Tab page background
 
 _nui_fm.txt
   Class:    SelfProfileFamilyTab : PrefabPanel
-  File:     Controls/World/Hud/SelfProfile/SelfProfileFamilyTab.cs
+  File:     Controls/World/Popups/Profile/SelfProfileFamilyTab.cs
   Purpose:  Family/genealogy tab — Mother/Father/Son/Brother text fields, stat labels
   Images referenced by controls:
     _nui_fm.epf/.spf     — Tab page background
+
+_nui_ski.txt
+  Class:    AbilityMetadataEntryControl : PrefabPanel, EventMetadataEntryControl : PrefabPanel
+  File:     Controls/World/Popups/Profile/AbilityMetadataEntryControl.cs, EventMetadataEntryControl.cs
+  Purpose:  One row (211x43) of the Skills and Events tabs — TILE icon, NAME, LEVEL
+  Images referenced by controls:
+    _nui_ski.spf         — Row background
+  Also manually loads (EventMetadataEntryControl):
+    leicon.epf           — Event state icon
 
 _nui_ske.txt
   Class:    (retired) — replaced by AbilityMetadataDetailsControl on StatusBookDetailsPanel
@@ -335,12 +388,37 @@ lgcpane.txt
     gc_pane2.epf/.spf    — 103×19 wooden-frame pane image
 
 lnpcd.txt
-  Class:    NpcDialogControl : PrefabPanel
-  File:     Controls/World/Popups/NpcDialogControl.cs
-  Purpose:  NPC dialog — name label, response options, Top/Close/Prev/Next/UpArrow/DownArrow
+  Class:    NpcSessionControl : PrefabPanel
+  File:     Controls/World/Popups/Dialog/NpcSessionControl.cs
+  Purpose:  NPC session (640x480 transparent anchor) — bottom message bar, NPC portrait tile, name, text,
+            Top/Close/Prev/Next and the text scroll arrows; MenuDialog is the area of the sub-panels
   Images referenced by controls:
-    lnpcd.epf/.spf       — Anchor background (likely in Cious archive)
-    _nbtn.epf/.spf       — Navigation button frames
+    nd_talk.spf          — MessageDialog bottom bar
+    nd_npcbg.spf         — NPCTile portrait background
+    _nbtn.spf            — Top/Close/Prev/Next button frames
+    nd_arw.spf           — UpArrow/DownArrow frames
+  Also manually loads:
+    nd_arw.spf           — Scroll arrow frames (GetSpfTexture)
+
+lnpcd2.txt
+  Class:    DialogOptionPanel, DialogProtectedTextEntryPanel, MenuListPanel, MenuTextEntryPanel (all FramedDialogPanelBase)
+  File:     Controls/World/Popups/Dialog/
+  Purpose:  The rects of the NPC option menu, the item/skill/spell list, the text entries and the protected
+            entry (426x194, no anchor image) — Content, TextInputContent, Text, TextMenu, Btn1
+  Images referenced by controls:
+    _nbtn.spf            — Btn1 (OK) frames
+  Also manually loads (FramedDialogPanelBase):
+    nd_f01.spf … nd_f08.spf, nd_f08_1.spf — Frame corners and edges
+    DlgBack2.spf         — Tiled body background
+    nd_n00.spf … nd_n02.spf, nd_n00on.spf … nd_n02on.spf — Option stripes, normal and hovered (DialogOptionPanel)
+
+lnpcd4.txt
+  Class:    DialogTextEntryPanel : FramedDialogPanelBase
+  File:     Controls/World/Popups/Dialog/DialogTextEntryPanel.cs
+  Purpose:  NPC dialog text entry (426x102, no anchor image) — Prolog, TextInput, Epilog, Btn1
+  Images referenced by controls:
+    _nbtn.spf            — Btn1 (OK) frames
+  Also manually loads: the FramedDialogPanelBase frame (see lnpcd2)
 
 lssbook.txt
   Class:    (retired) — replaced by CastablePopupControl's Lines tab
@@ -409,36 +487,36 @@ _nfriend.txt
 # ── HUD Sub-controls ──────────────────────────────────────────────────────────
 
 lback.txt
-  Class:    (consumed by WorldHudControl)
-  File:     Controls/World/Hud/WorldHudControl.cs
-  Purpose:  Persistent message panel (lower-right overlay) — EmoticonDialog rect
-  Images referenced by controls:
-    lback.epf/.spf       — Background (likely in Cious archive, palette 4)
+  Class:    (not loaded) — no class loads this control file
+  File:     —
+  Purpose:  (legacy) lower-right overlay with an EmoticonDialog rect; the persistent message is
+            PersistentMessageControl (a UILabel, Controls/World/ViewPort/), which uses no prefab
+  Note:     "lback" stays in the gui palette prefix table (palette 4)
 
 lemot.txt
   Class:    SocialStatusControl : PrefabPanel
-  File:     Controls/World/Hud/SocialStatusControl.cs
+  File:     Controls/World/Popups/SocialStatusControl.cs
   Purpose:  Social status/emoticon picker — 8 emotion buttons (Emot0-Emot7), description label
   Images referenced by controls:
     lemot.epf/.spf       — Anchor background (likely in Cious archive)
     emot*.epf/.spf       — Emotion button frames
   Also manually loads:
-    emot000.epf          — Emoticon icons (8 frames, GetEpfImages, palette 0)
+    emot000.epf          — Emoticon icons (8 frames, GetEpfTexture, palette 0)
 
 _nusers.txt
-  Class:    WorldListControl : PrefabPanel
-  File:     Controls/World/Hud/WorldListControl.cs
+  Class:    (retired) — replaced by WorldListControl on FramePanel
+  File:     Controls/World/Popups/WorldList/WorldListControl.cs (primitive, no prefab)
   Purpose:  World/server list display — scrollable entries, country/master tab buttons
   Images referenced by controls:
     _nusers.epf/.spf     — Anchor background
     _nbtn.epf/.spf       — CountryBtn/MasterBtn button frames
-  Also manually loads:
-    _nusersb.spf         — Tab button frames (9 tabs x 2 states, TextureConverter.LoadSpfTextures)
+  Also manually loaded:
+    _nusersb.spf         — Tab button frames (retired with the panel)
 
 # ── Loading Screens ────────────────────────────────────────────────────────────
 
 _nload.txt
-  Class:    LoadingBar : PrefabPanel
+  Class:    LoadingBar : PrefabPanel (dead code: nothing constructs it)
   File:     Controls/World/ViewPort/LoadingBar.cs
   Purpose:  Generic loading screen with progress bar
   Controls: Noname (anchor bg), Head (start-cap slot), Body (fill slot),
@@ -447,7 +525,7 @@ _nload.txt
   Images referenced by controls:
     _nload.epf/.spf      — Anchor background
   Also manually loads:
-    _nloadb0.spf         — Loading bar start cap (TextureConverter.LoadSpfTexture)
+    _nloadb0.spf         — Loading bar start cap (GetSpfTexture)
     _nloadb1.spf         — Loading bar fill segment (tiled)
     _nloadb2.spf         — Loading bar end cap
 
@@ -477,17 +555,17 @@ _nloadm.txt
 # ── EPF Files (from Setoa) ─────────────────────────────────────────────────────
 
 mouse.epf
-  Loaded by:  ChaosGame.cs:175  (TextureConverter.LoadEpfTextures)
+  Loaded by:  ChaosGame.cs  (GetEpfTexture, frames 0 and 1)
   Purpose:    Custom cursor frames
   Palette:    gui 3
 
 scroll.epf
-  Loaded by:  ScrollBarControl.cs:43  (TextureConverter.LoadEpfTextures)
-  Purpose:    Scrollbar frames — up arrow, down arrow, thumb
+  Loaded by:  ScrollBarControl.cs  (GetEpfTexture, drawn over the primitive scaffold)
+  Purpose:    Scrollbar frames — left, right, up and down arrows, thumb
   Palette:    gui 0
 
 dlgframe.epf
-  Loaded by:  DialogFrame.cs:115  (GetEpfImages); composited by DialogFrame.Composite for MarkdownView (the item tooltip is a TooltipFrame since BRIG-125)
+  Loaded by:  DialogFrame.cs  (GetEpfImages); composited by DialogFrame.Composite for MarkdownView (the item tooltip is a TooltipFrame since BRIG-125)
   Purpose:    Dialog frame 9-patch borders (corners + edges for scalable dialogs)
   Palette:    gui 0
 
@@ -506,67 +584,112 @@ woodbk.epf
   Purpose:    The wooden sign background of the WoodenBoard text popup
 
 spelled.epf
-  Loaded by:  EffectBarControl.cs:44  (GetEpfImages)
-  Purpose:    Active effect/buff bar background icons
-  Palette:    gui 0  (note: loaded via GetEpfImages which auto-selects via prefix)
+  Loaded by:  EffectBarControl.cs  (GetEpfTexture)
+  Purpose:    Active effect/buff bar background strip (22x212)
+  Palette:    gui 0  (the default of the prefix table)
 
 emot000.epf
-  Loaded by:  SocialStatusControl.cs:74  (GetEpfTexture); WorldScreen HudOps.SetEmoteStatus (the HUD emote button)
+  Loaded by:  SocialStatusControl.cs  (GetEpfTexture); WorldScreen HudOps.SetEmoteStatus (the HUD emote button)
   Purpose:    Emoticon/social status icons (8 frames for 8 status types)
   Fallback:   The HUD emote button reads it only when there is no icon.status.* theme part or built-in image (BRIG-122)
   Palette:    gui 0
 
 legends.epf
-  Loaded by:  SelfProfileLegendTab.cs:90  (TextureConverter.LoadEpfTextures)
-  Purpose:    Legend mark icons (indexed by mark icon ID)
+  Loaded by:  UiRenderer.GetLegendMarkIcon  (GetEpfTexture), for SelfProfileLegendTab
+  Purpose:    Legend mark icons (indexed by mark icon ID, 8 frames); a legend_mark_icons pack is asked first
   Palette:    gui 3
 
-# ── EPF Files — Icon Sheets (from Setoa, via PanelIconRepository) ──────────────
+leicon.epf
+  Loaded by:  EventMetadataEntryControl.cs, EventMetadataDetailsControl.cs  (GetEpfTexture)
+  Purpose:    Event state icons — frame 0 = completed, 1 = available, 2 = unavailable
+  Palette:    gui 10
+
+levelup.epf
+  Loaded by:  StatsPanel.cs  (GetEpfTexture)
+  Purpose:    Level-up button — blink frames 0 and 1, hover frame 2
+  Palette:    gui 0
+
+# ── EPF Files — Icon Sheets (from Setoa, via PanelSpriteRepository) ────────────
 
 skill001.epf
-  Loaded by:  PanelIconRepository.cs:35  (EpfFile.FromArchive)
+  Loaded by:  PanelSpriteRepository.GetSkillIcon  (per frame), after an ability_icons pack
   Purpose:    Skill icon spritesheet — full-color icons indexed by skill sprite ID
   Palette:    gui06.pal (dedicated palette, not from gui multi-palette)
 
 skill003.epf
-  Loaded by:  PanelIconRepository.cs:33  (EpfFile.FromArchive)
-  Purpose:    Skill icon spritesheet — greyed-out variant for cooldown display
+  Loaded by:  (none — the learnable and locked states tint the base icon at draw time)
+  Purpose:    Skill icon spritesheet — greyed-out variant
   Palette:    gui06.pal
 
 spell001.epf
-  Loaded by:  PanelIconRepository.cs:36  (EpfFile.FromArchive)
+  Loaded by:  PanelSpriteRepository.GetSpellIcon  (per frame), after an ability_icons pack
   Purpose:    Spell icon spritesheet — full-color icons indexed by spell sprite ID
   Palette:    gui06.pal
 
 # ── SPF Files (from Setoa) ─────────────────────────────────────────────────────
 
 DlgBack2.spf
-  Loaded by:  FramedDialogPanelBase.cs:188  (GetSpfTexture)
+  Loaded by:  FramedDialogPanelBase.cs  (GetSpfTexture)
   Purpose:    Dialog background tile — tiled to fill scalable dialog bodies
   Palette:    Embedded (SPF self-contained)
 
 _nchatbk.spf
-  Loaded by:  ChatPanel.cs:32, MessageHistoryPanel.cs:32  (TextureConverter.LoadSpfTexture)
+  Loaded by:  ChatPanel.cs, SystemMessagePanel.cs  (GetSpfTexture)
   Purpose:    Chat panel background (shared by chat tab and Shift+F message history)
   Palette:    Embedded
 
 _ninvs3.spf
-  Loaded by:  ToolsPanel.cs:25  (TextureConverter.LoadSpfTexture)
+  Loaded by:  (control files only — the LivingInventoryBackground image of _nbk_s and _nbk_l, given to ToolsPanel)
   Purpose:    Tools panel background (3-line variant for 36-slot grid)
   Palette:    Embedded
 
+_ninv5.spf
+  Loaded by:  InventoryPanel.cs  (GetSpfTexture, when the HUD gives no expanded background)
+  Purpose:    Expanded inventory background
+  Palette:    Embedded
+
+_ninvn.spf
+  Loaded by:  PanelBase.cs  (GetSpfTexture)
+  Purpose:    Slot number overlay of the HUD grid panels
+  Palette:    Embedded
+
+_ni_gr0.spf, _ni_gr0b.spf
+  Loaded by:  WorldHudControl.cs (_ni_gr0), LargeWorldHudControl.cs (_ni_gr0b)  (GetSpfTexture, frames 0 and 1)
+  Purpose:    Group indicator button, normal and pressed
+  Palette:    Embedded
+
+_nping.spf
+  Loaded by:  WorldHudControl.cs, LargeWorldHudControl.cs  (GetSpfTexture, per frame)
+  Purpose:    Latency indicator frames
+  Palette:    Embedded
+
+nd_f01.spf … nd_f08.spf, nd_f08_1.spf
+  Loaded by:  FramedDialogPanelBase.cs  (GetSpfTexture)
+  Purpose:    NPC dialog frame — four corners, four edges, and the bottom edge with rivets
+  Palette:    Embedded
+
+nd_n00.spf, nd_n01.spf, nd_n02.spf, nd_n00on.spf, nd_n01on.spf, nd_n02on.spf
+  Loaded by:  DialogOptionPanel.cs  (GetSpfTexture)
+  Purpose:    Three-slice stripe of an NPC menu option, normal and hovered
+  Palette:    Embedded
+
+nd_arw.spf
+  Loaded by:  NpcSessionControl.cs  (GetSpfTexture, frames 0-3)
+  Purpose:    Dialog text scroll arrows — 0-1 up, 2-3 down
+  Palette:    Embedded
+
 _nui_tb1.spf
-  Loaded by:  SelfProfileTabControl.cs:76  (TextureConverter.LoadSpfTextures)
+  Loaded by:  SelfProfileTabControl.cs, OtherProfileTabControl.cs  (GetSpfTexture)
   Purpose:    Status book tab button states — 6 tabs x 2 states (normal/small)
   Palette:    Embedded
 
 _nui_nat.spf
-  Loaded by:  SelfProfileEquipmentTab.cs:346  (TextureConverter.LoadSpfTexture, per frame)
+  Loaded by:  UiRenderer.cs  (GetSpfImage, per frame), after a nation_badges pack
   Purpose:    Nation/country flag icons — frameIndex = nationId - 1
   Palette:    Embedded
 
 _nemots.spf
-  Loaded by:  SelfProfileEquipmentTab, OtherProfileEquipmentTab, WorldListControl  (UiRenderer.GetSpfTexture, per frame)
+  Loaded by:  StatusIcon.NemotsFrame, for SelfProfileEquipmentTab, OtherProfileEquipmentTab, WorldListControl  (GetSpfTexture, per frame)
   Purpose:    Emoticon status icons for equipment paperdoll and the Aisling list (8 frames)
   Fallback:   Read only when there is no icon.status.* theme part or built-in image (StatusIcon, BRIG-122)
   Palette:    Embedded
@@ -577,32 +700,43 @@ _nsettb.spf
   Palette:    Embedded
 
 _nusersb.spf
-  Loaded by:  WorldListControl.cs:133  (TextureConverter.LoadSpfTextures)
+  Loaded by:  (retired with the _nusers prefab — WorldListControl is a FramePanel)
   Purpose:    World list tab button frames — 9 tabs x 2 states
   Palette:    Embedded
 
 _nloadb0.spf
-  Loaded by:  LoadingBar.cs:31  (TextureConverter.LoadSpfTexture)
+  Loaded by:  MapLoadingBar.cs, LoadingBar.cs (dead code)  (GetSpfTexture)
   Purpose:    Loading bar start cap
   Palette:    Embedded
 
 _nloadb1.spf
-  Loaded by:  LoadingBar.cs:32  (TextureConverter.LoadSpfTexture)
+  Loaded by:  MapLoadingBar.cs, LoadingBar.cs (dead code)  (GetSpfTexture)
   Purpose:    Loading bar fill segment (tiled horizontally)
   Palette:    Embedded
 
 _nloadb2.spf
-  Loaded by:  LoadingBar.cs:33  (TextureConverter.LoadSpfTexture)
+  Loaded by:  MapLoadingBar.cs, LoadingBar.cs (dead code)  (GetSpfTexture)
   Purpose:    Loading bar end cap
   Palette:    Embedded
 
 # ── SPF Files (from national.dat) ─────────────────────────────────────────────
 
 _nhke00.spf through _nhke13.spf  (14 files)
-  Loaded by:  HotkeyHelpControl.cs:181  (TextureConverter.LoadNationalSpfTexture)
+  Loaded by:  HotkeyHelpControl.cs  (GetNationalSpfTexture)
   Purpose:    Hotkey help detail explanation images — one per key group (F1, F3, etc.)
   Archive:    national.dat (NOT Setoa)
   Palette:    Embedded
+
+_t_back.spf, _t_icon.spf, _t{mapId}.spf, _t{mapId}n.spf
+  Loaded by:  TownMapControl.cs  (GetNationalSpfTexture), when no town_maps pack has the map
+  Purpose:    Town map background, icon bar, town image layer and name label
+  Archive:    national.dat
+  Palette:    Embedded
+
+tmuser.epf
+  Loaded by:  TownMapControl.cs  (national EPF frames)
+  Purpose:    Player marker frames of the legacy town map
+  Archive:    national.dat
 
 # ── SPF Files (from Setoa, referenced by control .txt only — no direct load) ──
 
@@ -616,8 +750,8 @@ _nhk_m.spf
 
 # ── Field Images (EPF + PAL pairs, from Setoa) ────────────────────────────────
 
-field###.epf + field###.pal  (dynamic names from server WorldMapArgs.FieldName)
-  Loaded by:  WorldMap.cs:91  (GetFieldImage)
+field###.epf + field###.pal  (dynamic names from the server's world map packet FieldName)
+  Loaded by:  WorldMap.cs  (UiRenderer.GetFieldImage), after a world_maps pack
   Purpose:    World map background images — server specifies field name per map area
   Palette:    Dedicated .pal file alongside .epf (not gui palette)
 
@@ -627,19 +761,19 @@ field###.epf + field###.pal  (dynamic names from server WorldMapArgs.FieldName)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 gui.pal  (multi-palette, indices 0-17)
-  Loaded by:  UiComponentRepository.cs:18  (Palette.FromArchive("gui", DatArchives.Setoa))
+  Loaded by:  UiComponentRepository.cs  (Palette.FromArchive("gui", DatArchives.Setoa))
   Purpose:    Master GUI palette set — used for all EPF rendering in control files
   Archive:    Setoa
 
 gui06.pal
-  Loaded by:  PanelIconRepository.cs:11  (Palette.FromEntry(DatArchives.Setoa["gui06.pal"]))
-  Purpose:    Dedicated palette for skill/spell icon sheets (skill001, skill003, spell001)
+  Loaded by:  PanelSpriteRepository.cs  (Palette.FromEntry(DatArchives.Setoa["gui06.pal"]))
+  Purpose:    Dedicated palette for skill/spell icon sheets (skill001, spell001)
   Archive:    Setoa
 
 msg.tbl
-  Loaded by:  UiComponentRepository.cs:190  (GetMessageTableLines)
+  Loaded by:  MessageTable.Load (DataContext.Messages)
   Purpose:    Localized UI strings (codepage 949) — social status names at lines 36+
-  Archive:    Setoa
+  Archive:    national.dat
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -674,21 +808,24 @@ msg.tbl
 # SECTION 5: SUMMARY — QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Control .txt files:        44 total (26 retired — see the (retired) markers in Section 1)
+# Control .txt files:        50 catalogued: 21 loaded, 27 retired, lback not loaded, _nload dead code
 #   Login flow:              _nsvr
-#   Main HUD:                _nbk_s, _nstatus
-#   Self-profile tabs:       _nui, _nui_eq, _nui_sk, _nui_dr, _nui_ev, _nui_al, _nui_fm
-#   Popups/dialogs:          lnpcd, _nhotkem, _nhotkey
+#   Main HUD:                _nbk_s, _nbk_l, _nstatus, _nstatur
+#   Self-profile tabs:       _nui, _nui_eq, _nui_eqa, _nui_sk, _nui_ski, _nui_dr, _nui_ev, _nui_al, _nui_fm
+#   Popups/dialogs:          lnpcd, lnpcd2, lnpcd4, _nhotkem, _nhotkey, lemot
+#   Loading:                 _nloadm (and _nload, dead code)
 #   Retired (primitive now): _nmoney, litemex, _nui_ske, _nui_eve, _nbdlist, _narlist, _narti, _nartin, _nmaill, _nmailr, _nmails, lssbook,
 #                            _noptdlg, _nmacro, _nsett, _nfriend, _nstart, _nlogin, _ncreate, _nagree, _npw, _nexch,
-#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane
-#   HUD sub-controls:        lback, lemot, _nusers
-#   Loading:                 _nload, _nloadm
+#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nusers
+#   Not loaded:              lback
 #
-# Standalone EPF files:      9 loaded (mouse, scroll, dlgframe, spelled, emot000, legends, skill001, skill003, spell001); butt001, popupbox and woodbk are catalogued but no longer loaded
-# Standalone SPF files:      15 (_nchatbk, _ninvs3, _nui_tb1, _nui_nat, _nemots, _nsettb, _nusersb, _nloadb0/1/2, DlgBack2, _nhk_bk, _nhk_m, _nhke00-13)
+# Standalone EPF files:      10 loaded (mouse, scroll, dlgframe, spelled, emot000, legends, leicon, levelup, skill001, spell001) and tmuser from national.dat;
+#                            butt001, popupbox, woodbk and skill003 are catalogued but no longer loaded
+# Standalone SPF files:      Setoa: _nchatbk, _ninv5, _ninvn, _ni_gr0, _ni_gr0b, _nping, _nui_tb1, _nui_nat, _nemots, _nloadb0/1/2, DlgBack2,
+#                            nd_f01-08 + nd_f08_1, nd_n00-02 (+on), nd_arw; national.dat: _nhke00-13, _t_back, _t_icon, _t{mapId}, _t{mapId}n;
+#                            retired: _nsettb, _nusersb; control files only: _ninvs3, _nhk_bk, _nhk_m
 # Palette files:             2  (gui multi-palette, gui06)
-# Data files:                1  (msg.tbl)
+# Data files:                1  (msg.tbl, national.dat)
 # Field image pairs:         Dynamic (field###.epf + field###.pal, server-driven)
 
 # Shared image files (used by multiple controls via their .txt definitions):
