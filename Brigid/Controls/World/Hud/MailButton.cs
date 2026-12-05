@@ -9,7 +9,7 @@ namespace Brigid.Controls.World.Hud;
 /// <summary>
 ///     Mail notification button used in the bottom-right HUD. While animating, pulses a 1-pixel border in
 ///     <see cref="PulseColor" /> on top of the button texture every 500 ms. Mirrors the retail Dark Ages mail blink —
-///     see <c>docs/re_notes/mail_parcel_indicator.md</c>.
+///     see the mail status byte in <c>docs/protocol/server/0x08-attributes.md</c> in the docs repo.
 /// </summary>
 public sealed class MailButton : UIButton
 {

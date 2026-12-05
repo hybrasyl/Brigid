@@ -200,7 +200,7 @@ public sealed class GroupRecruitPanel : UIPanel
 
     /// <summary>
     ///     Sends the form as a change to your group box. The form stays open, as in retail, so that the owner sees the values
-    ///     that the server sends back (docs/research/group-ui-original-re.md §2.2).
+    ///     that the server sends back.
     /// </summary>
     public void ModifyBox() => SendCreateOrModify();
 

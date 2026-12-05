@@ -356,7 +356,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         {
             Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
             // Retail sends a SelfProfileRequest (0x2D) after a kick to refresh group state.
-            // Ref: docs/research/group-ui-original-re.md §7.2.7.
             Game.Connection.RequestSelfProfile();
         };
 
@@ -394,13 +393,12 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         GroupPanel.RecruitPanel.OnRemoveGroupBox += () =>
         {
             //RemoveGroupBox (0x2E/6) writes the owner's own name in the TargetName
-            //field on the wire per the retail client (ref: group-ui-original-re.md
-            //§6.3). The server doesn't validate the value but protocol parity matters.
+            //field on the wire per the retail client. The server doesn't validate the
+            //value but protocol parity matters.
             Game.Connection.SendGroupInvite(ClientGroupSwitch.RemoveGroupBox, WorldState.PlayerName);
             //Retail sends a SelfProfileRequest (0x2D) after RemoveGroupBox so the
             //server's profile response confirms the state transition. Queue both
             //packets on the wire before flipping the local flag.
-            //Ref: docs/research/group-ui-original-re.md §7.2.7.
             Game.Connection.RequestSelfProfile();
             WorldState.Group.MarkGroupBoxInactive();
 
@@ -408,7 +406,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
             //NOT broadcast Display(), so no fresh DisplayAisling (0x33) packet
             //arrives and WorldEntity.GroupBoxText stays stale. Clear our own
             //overhead banner manually.
-            //Ref: docs/research/group-protocol-spec.md §Gap 2.
             if (WorldState.GetPlayerEntity() is { } player)
                 player.GroupBoxText = null;
         };

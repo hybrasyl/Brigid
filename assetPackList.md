@@ -322,7 +322,7 @@ Note the `tileId + 1` — that offset applies to the **palette-table probe only*
 name. Pack-only IDs (no legacy tile at that index) bypass the cycling check entirely and are always
 added. Pack foreground heights fold into `maxFgHeight`, driving `ForegroundExtraMargin`.
 
-Manifest fields read: **none**. Art guidance: `docs/static-tiles-authoring-guide.md`.
+Manifest fields read: **none**. Art guidance: `docs/plans/brigid/reference/static-tiles-authoring-guide.md` in the document repo.
 
 ---
 
@@ -337,8 +337,8 @@ Manifest fields read: **none**. Art guidance: `docs/static-tiles-authoring-guide
 - Regex: `^legend\d{4}\.png$`. `byte iconId`, **0-based** — a deliberate deviation from the 1-based
   convention. The server sends the icon as a raw byte used directly as a frame index, so
   `legend0000.png` is valid and replaces frame 0. No guard.
-- Overrides `UiRenderer.GetLegendMarkIcon` → `GetEpfTexture("legends.epf", iconId)` (palette 3 of
-  `national.dat`).
+- Overrides `UiRenderer.GetLegendMarkIcon` → `GetEpfTexture("legends.epf", iconId)` (`setoa.dat`,
+  gui palette 3).
 - Manifest fields read: **none**. Legacy icons are roughly 21×20; a modern PNG draws at its own
   pixel size into the row cell, so oversized art overflows until pack-controlled panel layouts exist.
 
@@ -687,20 +687,22 @@ current state.
 
 ## Further reading
 
-Document repo, `plans/brigid/`:
+Document repo, `docs/plans/brigid/`:
 
-- `asset-pack-format.md` — artist-facing container spec and authoring workflow
-- `world-map-asset-pack-scoping.md`, `town-map-asset-pack-scoping.md`,
-  `item-asset-pack-scoping.md`, `npc-portrait-asset-pack-scoping.md`,
-  `creature-asset-pack-scoping.md`, `display-sprite-asset-pack-scoping.md`,
-  `effect-asset-pack-scoping.md`, `projectile-asset-pack-scoping.md`,
-  `aisling-body-asset-pack-scoping.md`, `tile-collision-asset-pack.md`, `ui-asset-pack-scoping.md`
-- `plans/taliesin/audio-pack-authoring.md` — audio pack workflow
+- `reference/asset-pack-format.md` — artist-facing container spec and authoring workflow
+- `reference/static-tiles-authoring-guide.md`, `reference/item-icons-authoring-guide.md`,
+  `reference/legend-mark-icons-authoring-guide.md`, `reference/ui-theme-skinning-guide.md` — art guides
+- `reference/world-map-asset-pack.md`, `reference/town-map-asset-pack.md`,
+  `reference/npc-portrait-asset-pack.md`, `reference/creature-asset-pack-format.md` — shipped pack types
+- `item-asset-pack-scoping.md`, `BRIG-33-display-sprite-asset-pack-scoping.md`,
+  `BRIG-34-effect-asset-pack-scoping.md`, `BRIG-50-projectile-asset-pack-scoping.md`,
+  `BRIG-14-aisling-body-asset-pack-scoping.md`, `BRIG-54-ui-asset-pack-scoping.md` — scoping
+- `reference/superseded-tile-collision-asset-pack.md` — the rejected `tile_collision` type
+- `docs/plans/taliesin/audio-pack-authoring.md` — audio pack workflow
 
 In this repo:
 
 - `controlFileList.txt` — legacy control/EPF/SPF catalog (what `ui_sprite_overrides` overrides)
-- `docs/static-tiles-authoring-guide.md` — static tile art rules
 - `Scripts/sample-packs/items-test-001-002/` — old hand-editable manifest scaffold (an explicit `dyeable` list)
 - `Scripts/dump-prefab-images.{sh,ps1}` — resolve prefab control names to EPF/SPF stems
 - `Scripts/item-dye-compare/` — compares the pack dye with the legacy dye on real item art (BRIG-41)

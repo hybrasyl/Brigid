@@ -711,8 +711,8 @@ public sealed partial class WorldScreen
                 var sourceName = prompt.SourceName;
 
                 //RecruitAsk: request-to-join. Retail behavior: the leader's client silently
-                //auto-forwards as TryInvite with no UI prompt. Ref: docs/research/group-ui-original-re.md
-                //§5.1 / §7.1 (verified round-2). The orange-bar notice is a QoL addition retail omits.
+                //auto-forwards as TryInvite with no UI prompt. The orange-bar notice is a QoL addition
+                //retail omits.
                 if (prompt.ResponseType == GroupResponseType.RecruitAsk)
                 {
                     WorldState.Chat.AddOrangeBarMessage($"{sourceName} wants to join your group.");

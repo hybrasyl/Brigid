@@ -106,8 +106,7 @@ public sealed class GroupState
         Members = members;
         LeaderName = leader;
 
-        // Server auto-clears GroupBox when a player joins a group (see
-        // docs/research/group-protocol-spec.md §Validation rules).
+        // Server auto-clears GroupBox when a player joins a group.
         if (members.Count >= 2)
             HasActiveGroupBox = false;
 
