@@ -9,6 +9,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Extensions;
+using Brigid.Models;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
@@ -791,10 +792,11 @@ public sealed partial class WorldScreen
         abilities.DetailsRequested += ShowAbilityDetails;
         windows.BindPanel(HudWindows.Abilities, abilities);
 
-        var inventory = new InventoryWindowControl(WorldState.Inventory, WorldState.Attributes);
+        var inventory = new InventoryWindowControl(WorldState.Inventory, WorldState.Attributes, locked: () => Game.Connection.InventoryLocked);
         InventoryWindow = inventory;
         inventory.UseRequested += HandleInventorySlotClicked;
         inventory.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
+        inventory.CompactRequested += CompactInventory;
         inventory.HoverChanged += ShowInventoryWindowTooltip;
         inventory.ListRequested += OpenInventoryList;
         inventory.UnequipRequested += Game.Connection.Unequip;
@@ -847,6 +849,18 @@ public sealed partial class WorldScreen
             ]);
         windows.BindWindow(HudWindows.Screenshot, Game.RequestScreenshot);
     }
+
+    //the swaps of a compact go out together and lock the inventory; a drag of an inventory item ends, because its slot
+    //can now hold another item on the server
+    private void CompactInventory(IReadOnlyList<(byte From, byte To)> moves)
+    {
+        if (Game.Connection.CompactInventory(moves) && HoldsInventoryItem(InputDispatcher.Instance?.ActiveDragPayload))
+            InputDispatcher.Instance!.CancelDrag();
+    }
+
+    /// <summary>True for the payload of a drag that names an inventory slot: an item of the Inventory window or of the classic inventory.</summary>
+    internal static bool HoldsInventoryItem(object? payload)
+        => payload is ItemDragPayload or SlotDragPayload { SourcePanel: HudTab.Inventory };
 
     //group open and closed, from the indicator of each hud: through UserOptions.Toggle, so the F4 settings panel and the
     //status book indicator stay in step

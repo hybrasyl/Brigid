@@ -1229,13 +1229,16 @@ public sealed class ConnectionManager : IDisposable
     /// </summary>
     public void SendIgnoreRequest() => SendIfWorld(Cli.IgnorePacket.Request());
 
+    /// <summary>True while a swap of the inventory slot <paramref name="slot" /> waits for its update (<see cref="InventorySwaps" />).</summary>
+    public bool HoldsInventorySlot(byte slot) => Swaps.Holds(slot);
+
+    /// <summary>True while a compact waits for its updates: no request names an inventory slot (<see cref="InventorySwaps" />).</summary>
+    public bool InventoryLocked => Swaps.Locked;
+
     /// <summary>
     ///     Sends the answer to a menu of the player's items: the inventory slot of the item that the player selected. A slot
     ///     that a swap holds is refused, as for the other item sends.
     /// </summary>
-    /// <summary>True while a swap of the inventory slot <paramref name="slot" /> waits for its update (<see cref="InventorySwaps" />).</summary>
-    public bool HoldsInventorySlot(byte slot) => Swaps.Holds(slot);
-
     public void SendItemMenuResponse(byte objectType, uint entityId, ushort pursuitId, byte inventorySlot)
     {
         if (Swaps.Holds(inventorySlot))
@@ -1385,6 +1388,34 @@ public sealed class ConnectionManager : IDisposable
                 Slot1 = slot1,
                 Slot2 = slot2
             });
+    }
+
+    /// <summary>
+    ///     Sends every swap of a compact of the inventory at once, and locks the inventory until the server answers them
+    ///     (<see cref="InventoryLocked" />). The server does the swaps in their order, so a swap can name a slot of a swap
+    ///     before it. Nothing is sent while a slot of a swap waits for its update. Returns true when the swaps went out.
+    /// </summary>
+    public bool CompactInventory(IReadOnlyList<(byte From, byte To)> swaps)
+    {
+        if ((swaps.Count == 0) || (State != ConnectionState.World))
+            return false;
+
+        foreach (var (from, to) in swaps)
+            if (Swaps.Holds(from) || Swaps.Holds(to))
+                return false;
+
+        Swaps.SentBatch(swaps);
+
+        foreach (var (from, to) in swaps)
+            Client.Send(
+                new Cli.SwapSlotPacket
+                {
+                    Window = (byte)PanelType.Inventory,
+                    Slot1 = from,
+                    Slot2 = to
+                });
+
+        return true;
     }
 
     /// <summary>

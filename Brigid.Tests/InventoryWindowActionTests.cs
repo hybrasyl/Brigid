@@ -90,141 +90,187 @@ public class InventoryWindowActionTests : IDisposable
         Assert.Equal(new string('.', pattern.Length - count) + new string('x', count), Apply(pattern, InventoryCompact.Moves(Occupied(pattern), true)));
     }
 
-    private long Now;
+    private bool Locked;
+
+    private static IconTexture? FakeIcon(ushort sprite, DisplayColor color) => new IconTexture(null!, sprite, (int)color);
 
     private (InventoryWindowControl Window, Inventory Items) NewWindow()
     {
         var items = new Inventory();
         items.SetSlot(2, 100, DisplayColor.Default, "Apple", true, 3, 0, 0);
         items.SetSlot(5, 200, DisplayColor.Default, "Sword", false, 1, 1000, 900);
-        var window = new InventoryWindowControl(items, new PlayerAttributes(), (_, _) => null, () => Now);
+        var window = new InventoryWindowControl(items, new PlayerAttributes(), FakeIcon, () => Locked);
         window.SetBounds(new Rectangle(6, 22, 298, 311));
         Owned.Add(window);
 
         return (window, items);
     }
 
-    //the server's answer to a swap, as Hybrasyl gives it: each slot takes the item of the other, and an empty slot clears
-    private static void Answer(Inventory items, byte from, byte to)
-    {
-        var moved = items.GetSlot(from);
-        var other = items.GetSlot(to);
-        Put(items, to, moved);
-        Put(items, from, other);
-    }
-
-    private static void Put(Inventory items, byte slot, Inventory.InventorySlotData data)
-    {
-        if (data.IsOccupied)
-            items.SetSlot(slot, data.Sprite, data.Color, data.Name, data.Stackable, data.Count, data.MaxDurability, data.CurrentDurability);
-        else
-            items.ClearSlot(slot);
-    }
-
-    //each move waits for the server's answer, and the next move is planned from the slots that the answer shows
+    //the sequential compact waited a round trip for each move; the swaps of a compact now go out together
     [Fact]
-    public void CSwapsTheItemsToTheFirstSlotsOneMoveAtATime()
+    public void CAsksForEveryMoveToTheFirstSlotsAtOnce()
     {
-        var (window, items) = NewWindow();
-        var swaps = new List<(byte, byte)>();
-        window.SwapRequested += (from, to) => swaps.Add((from, to));
+        var (window, _) = NewWindow();
+        var batches = new List<IReadOnlyList<(byte From, byte To)>>();
+        var swaps = 0;
+        window.CompactRequested += batches.Add;
+        window.SwapRequested += (_, _) => swaps++;
 
         var click = new ClickEvent { Button = MouseButton.Left };
         window.CompactButton.OnClick(click);
 
-        Assert.Equal([((byte)2, (byte)1)], swaps);
+        var batch = Assert.Single(batches);
+        Assert.Equal([((byte)2, (byte)1), ((byte)5, (byte)2)], batch);
+        Assert.Equal(0, swaps);
         Assert.True(click.Handled);
-        Assert.True(window.CompactWaits);
-
-        Answer(items, 2, 1);
-        Assert.Equal([((byte)2, (byte)1), ((byte)5, (byte)2)], swaps);
-
-        Answer(items, 5, 2);
-        Assert.Equal(2, swaps.Count);
-        Assert.False(window.CompactWaits);
-        Assert.Equal("Apple", items.GetSlot(1).Name);
-        Assert.Equal("Sword", items.GetSlot(2).Name);
     }
 
     [Fact]
-    public void ARightClickOnCSwapsTheItemsToTheLastSlotsOfTheInventory()
+    public void ARightClickOnCAsksForEveryMoveToTheLastSlotsAtOnce()
     {
-        var (window, items) = NewWindow();
-        var swaps = new List<(byte, byte)>();
-        window.SwapRequested += (from, to) =>
-        {
-            swaps.Add((from, to));
-            Answer(items, from, to);
-        };
+        var (window, _) = NewWindow();
+        var batches = new List<IReadOnlyList<(byte From, byte To)>>();
+        window.CompactRequested += batches.Add;
 
         var click = new ClickEvent { Button = MouseButton.Right };
         window.CompactButton.OnClick(click);
 
-        Assert.Equal([((byte)5, (byte)Inventory.MAX_SLOTS), ((byte)2, (byte)(Inventory.MAX_SLOTS - 1))], swaps);
+        var batch = Assert.Single(batches);
+        Assert.Equal([((byte)5, (byte)Inventory.MAX_SLOTS), ((byte)2, (byte)(Inventory.MAX_SLOTS - 1))], batch);
         Assert.True(click.Handled);
-        Assert.False(window.CompactWaits);
     }
 
-    //the server holds the new layout at once: a batch from the old slots, or a second press, moved items that the player did not see there
+    //the server holds the new layout at once: a second batch from the slots that the player sees moved the wrong items
     [Fact]
-    public void APressWhileAMoveWaitsSendsNothing()
-    {
-        var (window, items) = NewWindow();
-        var swaps = new List<(byte, byte)>();
-        window.SwapRequested += (from, to) => swaps.Add((from, to));
-
-        window.Compact(false);
-        window.Compact(false);
-        window.Compact(true);
-        Assert.Equal([((byte)2, (byte)1)], swaps);
-
-        Answer(items, 2, 1);
-        Answer(items, 5, 2);
-        Assert.False(window.CompactWaits);
-
-        window.Compact(true);
-        Assert.Equal([((byte)2, (byte)1), ((byte)5, (byte)2), ((byte)2, (byte)Inventory.MAX_SLOTS)], swaps);
-    }
-
-    [Fact]
-    public void ACompactThatTheServerDoesNotAnswerWaitsTwoSecondsAtMost()
+    public void APressWhileTheInventoryIsLockedAsksForNothing()
     {
         var (window, _) = NewWindow();
-        var swaps = 0;
-        window.SwapRequested += (_, _) => swaps++;
+        var batches = 0;
+        window.CompactRequested += _ => batches++;
 
+        Locked = true;
         window.Compact(false);
-        Now += 1999;
-        window.Compact(false);
-        Assert.Equal(1, swaps);
+        window.Compact(true);
+        Assert.Equal(0, batches);
 
-        Now += 1;
+        Locked = false;
         window.Compact(false);
-        Assert.Equal(2, swaps);
+        Assert.Equal(1, batches);
     }
 
     [Fact]
-    public void ACompactWithNoMoveDoesNotWait()
+    public void ACompactWithNoMoveAsksForNothing()
     {
         var items = new Inventory();
         items.SetSlot(1, 100, DisplayColor.Default, "Apple", true, 3, 0, 0);
-        var window = new InventoryWindowControl(items, new PlayerAttributes(), (_, _) => null, () => Now);
+        var window = new InventoryWindowControl(items, new PlayerAttributes(), (_, _) => null, () => Locked);
         Owned.Add(window);
+        var batches = 0;
+        window.CompactRequested += _ => batches++;
 
         window.Compact(false);
 
-        Assert.False(window.CompactWaits);
+        Assert.Equal(0, batches);
     }
 
     [Fact]
-    public void AClearOfTheInventoryEndsTheWait()
+    public void TheSlotsAndCFollowTheLock()
     {
-        var (window, items) = NewWindow();
+        var (window, _) = NewWindow();
+
+        Locked = true;
+        window.Update(new GameTime());
+
+        Assert.True(window.ShowsLocked);
+        Assert.All(window.SlotControls, slot => Assert.True(slot.Locked));
+        Assert.False(window.CompactButton.Enabled);
+
+        Locked = false;
+        window.Update(new GameTime());
+
+        Assert.False(window.ShowsLocked);
+        Assert.All(window.SlotControls, slot => Assert.False(slot.Locked));
+        Assert.True(window.CompactButton.Enabled);
+    }
+
+    //the connection locks the inventory when it sends the swaps, so the slots show the lock at the press
+    [Fact]
+    public void TheSlotsShowTheLockAtThePress()
+    {
+        var (window, _) = NewWindow();
+        window.CompactRequested += _ => Locked = true;
 
         window.Compact(false);
-        items.Clear();
 
-        Assert.False(window.CompactWaits);
+        Assert.True(window.ShowsLocked);
+        Assert.False(window.CompactButton.Enabled);
+    }
+
+    [Fact]
+    public void ALockedSlotTakesNoUseNoDragAndNoDrop()
+    {
+        var (window, _) = NewWindow();
+        var uses = 0;
+        var swaps = 0;
+        window.UseRequested += _ => uses++;
+        window.SwapRequested += (_, _) => swaps++;
+        Locked = true;
+        window.Update(new GameTime());
+
+        var apple = window.SlotControls[1];
+        var use = new DoubleClickEvent { Button = MouseButton.Left };
+        apple.OnDoubleClick(use);
+        var drag = new DragStartEvent { Button = MouseButton.Left };
+        apple.OnDragStart(drag);
+        var drop = new DragDropEvent { Payload = new ItemDragPayload(5, null) };
+        apple.OnDragDrop(drop);
+
+        Assert.Equal(0, uses);
+        Assert.True(use.Handled);
+        Assert.Null(drag.Payload);
+        Assert.Equal(0, swaps);
+        Assert.True(drop.Handled);
+    }
+
+    [Fact]
+    public void AnUnlockedSlotTakesAUseADragAndADrop()
+    {
+        var (window, _) = NewWindow();
+        var uses = 0;
+        var swaps = 0;
+        window.UseRequested += _ => uses++;
+        window.SwapRequested += (_, _) => swaps++;
+
+        var apple = window.SlotControls[1];
+        apple.OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
+        var drag = new DragStartEvent { Button = MouseButton.Left };
+        apple.OnDragStart(drag);
+        apple.OnDragDrop(new DragDropEvent { Payload = new ItemDragPayload(5, null) });
+
+        Assert.Equal(1, uses);
+        Assert.IsType<ItemDragPayload>(drag.Payload);
+        Assert.Equal(1, swaps);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADragOfAnInventoryItemHoldsAnInventorySlot(bool fromWindow)
+    {
+        object payload = fromWindow
+            ? new ItemDragPayload(3, null)
+            : new SlotDragPayload { Source = null!, SlotIndex = 3, SourcePanel = HudTab.Inventory };
+
+        Assert.True(WorldScreen.HoldsInventoryItem(payload));
+    }
+
+    [Fact]
+    public void ADragOfAnythingElseHoldsNoInventorySlot()
+    {
+        Assert.False(WorldScreen.HoldsInventoryItem(null));
+        Assert.False(WorldScreen.HoldsInventoryItem(new GoldDragPayload()));
+        Assert.False(WorldScreen.HoldsInventoryItem(new HotbarDragPayload(0, 0, null)));
+        Assert.False(WorldScreen.HoldsInventoryItem(new SlotDragPayload { Source = null!, SlotIndex = 3, SourcePanel = HudTab.Skills }));
     }
 
     [Fact]

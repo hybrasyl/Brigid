@@ -16,8 +16,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     the first line, a grid of 9 by 8 slots, slot 1 at the top left and the numbers across each row, and a last line
 ///     with Q, the weight, the gold and the gold bag, and the coin button. The slots past the inventory size of today
 ///     (<see cref="Inventory.MAX_SLOTS" />) show dimmed. C compacts the items to the first slots, and a right click to
-///     the last slots, with one swap for each move (<see cref="InventoryCompact" />). It sends one move at a time,
-///     and plans the next move from the slots that the inventory shows when the server answered the move before it. H and E go to the first and the last row or page; the grid
+///     the last slots, with one swap for each move (<see cref="InventoryCompact" />). The swaps go out together, and the
+///     inventory locks until the server answers them: the slots show dimmed and take no use, drag or drop, and C is
+///     disabled. H and E go to the first and the last row or page; the grid
 ///     shows every slot of today, so they stay disabled until the inventory grows past 72. Q and the coin button ask
 ///     for the Quest Items and the Currency lists (<see cref="InventoryListModal" />). The window lays out from the size of its
 ///     content (<see cref="MainHudLayout.InventoryIn" />). A slot shows again when the
@@ -28,31 +29,26 @@ internal sealed class InventoryWindowControl : HudWindowContent
     /// <summary>The slots of the grid.</summary>
     public const int SLOTS = MainHudLayout.INVENTORY_COLUMNS * MainHudLayout.INVENTORY_ROWS;
 
-    //the longest wait for the slots of a compact move: the server can refuse a move and send nothing for it
-    private const long COMPACT_WAIT_MS = 2000;
-
     private readonly Inventory Items;
     private readonly PlayerAttributes Attributes;
     private readonly Func<ushort, DisplayColor, IconTexture?> IconSource;
     private readonly InventorySlotControl[] Slots = new InventorySlotControl[SLOTS];
     private readonly UILabel WeightText;
     private readonly UILabel GoldText;
-    private readonly Func<long> Clock;
+    private readonly Func<bool> IsLocked;
     private readonly Func<object?> ActiveDrag;
-    private readonly HashSet<byte> CompactSlots = [];
-    private long CompactSentAt;
-    private bool? CompactToEnd;
+    private bool ShownLocked;
 
     /// <param name="items">The inventory.</param>
     /// <param name="attributes">The player's attributes, which hold the weight and the gold.</param>
     /// <param name="iconSource">The icon of an item sprite in a colour; null for the icons of <see cref="UiRenderer" />.</param>
-    /// <param name="clock">The time in milliseconds; null for <see cref="Environment.TickCount64" />.</param>
+    /// <param name="locked">True while a compact waits for the server; null for never.</param>
     /// <param name="activeDrag">The payload of the drag that is active, or null; null for the dispatcher's.</param>
     public InventoryWindowControl(
         Inventory items,
         PlayerAttributes attributes,
         Func<ushort, DisplayColor, IconTexture?>? iconSource = null,
-        Func<long>? clock = null,
+        Func<bool>? locked = null,
         Func<object?>? activeDrag = null)
     {
         ActiveDrag = activeDrag ?? (() => InputDispatcher.Instance?.ActiveDragPayload);
@@ -60,7 +56,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
         Items = items;
         Attributes = attributes;
         IconSource = iconSource ?? HudItemSlotControl.ItemIcon;
-        Clock = clock ?? (() => Environment.TickCount64);
+        IsLocked = locked ?? (() => false);
 
         for (var i = 0; i < Slots.Length; i++)
         {
@@ -113,6 +109,9 @@ internal sealed class InventoryWindowControl : HudWindowContent
     /// <summary>An item of the first slot dropped on the second slot: the world screen asks the server to swap them.</summary>
     public event Action<byte, byte>? SwapRequested;
 
+    /// <summary>C or a right click on C: the world screen sends the swaps of the compact together, and locks the inventory.</summary>
+    public event Action<IReadOnlyList<(byte From, byte To)>>? CompactRequested;
+
     /// <summary>The pointer is on the item of a slot, or on no item (null): the world screen shows or hides the item tooltip.</summary>
     public event Action<byte?>? HoverChanged;
 
@@ -146,29 +145,13 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
     /// <summary>
     ///     Moves the items to the first slots (<paramref name="toEnd" /> false) or to the last slots of the inventory, in
-    ///     their order, with one swap for each move. It does not merge stacks. The server holds the new layout at once, and
-    ///     the local inventory shows it only when the server answers, so the compact sends one move at a time: a batch
-    ///     planned from the old slots, or a second press, moved items that the player did not see there. A press does
-    ///     nothing while a move waits, for <see cref="COMPACT_WAIT_MS" /> at most.
+    ///     their order, with one swap for each move. It does not merge stacks. All the moves come from the slots that the
+    ///     inventory shows now, and go out together. The server holds the new layout at once, and the inventory shows it
+    ///     only when the server answers, so the inventory locks until then: a press does nothing while it is locked.
     /// </summary>
     public void Compact(bool toEnd)
     {
-        if (CompactWaits)
-            return;
-
-        CompactToEnd = toEnd;
-        SendNextCompactMove();
-    }
-
-    /// <summary>True while a move of a compact waits for the inventory to show its slots.</summary>
-    internal bool CompactWaits => (CompactToEnd is not null) && (Clock() - CompactSentAt < COMPACT_WAIT_MS);
-
-    //the first move from the slots that the inventory shows now; the compact ends when no move is left
-    private void SendNextCompactMove()
-    {
-        CompactSlots.Clear();
-
-        if (CompactToEnd is not { } toEnd)
+        if (IsLocked())
             return;
 
         var occupied = new bool[Inventory.MAX_SLOTS];
@@ -178,18 +161,29 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
         var moves = InventoryCompact.Moves(occupied, toEnd);
 
-        if (moves.Count == 0)
-        {
-            CompactToEnd = null;
+        if (moves.Count > 0)
+            CompactRequested?.Invoke(moves);
 
+        ShowLock();
+    }
+
+    /// <summary>True while the slots show the lock of a compact.</summary>
+    internal bool ShowsLocked => ShownLocked;
+
+    //the slots and C follow the lock of the connection
+    private void ShowLock()
+    {
+        var locked = IsLocked();
+
+        if (locked == ShownLocked)
             return;
-        }
 
-        var (from, to) = moves[0];
-        CompactSentAt = Clock();
-        CompactSlots.Add(from);
-        CompactSlots.Add(to);
-        SwapRequested?.Invoke(from, to);
+        ShownLocked = locked;
+
+        foreach (var slot in Slots)
+            slot.Locked = locked;
+
+        CompactButton.SetEnabled(!locked);
     }
 
     /// <summary>The pointer is no longer on a slot: the window closed under it.</summary>
@@ -261,9 +255,6 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
         ShowSlot(slot);
 
-        if (CompactSlots.Remove(slot) && (CompactSlots.Count == 0))
-            SendNextCompactMove();
-
         //the tooltip follows the item under the pointer: a used or a new item changes it
         if (slot == HoveredSlot)
             RaiseHover();
@@ -274,9 +265,6 @@ internal sealed class InventoryWindowControl : HudWindowContent
         for (byte slot = 1; slot <= Inventory.MAX_SLOTS; slot++)
             ShowSlot(slot);
 
-        CompactSlots.Clear();
-        CompactToEnd = null;
-
         if (HoveredSlot is not null)
             RaiseHover();
     }
@@ -284,6 +272,8 @@ internal sealed class InventoryWindowControl : HudWindowContent
     //a drag that starts on a slot hides the tooltip of that slot at once: the pointer is still on it
     public override void Update(GameTime gameTime)
     {
+        ShowLock();
+
         if ((HoveredSlot is not null) && (ActiveDrag() is not null))
         {
             HoveredSlot = null;
