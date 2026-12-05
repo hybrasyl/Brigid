@@ -115,6 +115,15 @@ public abstract class UIElement : IDisposable
             Width,
             Height);
 
+    /// <summary>Sets the position and the size of the element from <paramref name="bounds" />, in its parent's space.</summary>
+    public virtual void SetBounds(Rectangle bounds)
+    {
+        X = bounds.X;
+        Y = bounds.Y;
+        Width = bounds.Width;
+        Height = bounds.Height;
+    }
+
     public Rectangle ScreenBounds
         => new(
             ScreenX,
@@ -372,8 +381,32 @@ public abstract class UIElement : IDisposable
     ///     when the element is not themed or the theme has neither part; the caller then draws its flat look. Every themed
     ///     control draws its art through here, so a later per-control layer (BRIG-54 <c>ui_panels</c>) has one place to go.
     /// </summary>
-    protected bool TryDrawThemePart(SpriteBatch spriteBatch, string role, Rectangle bounds, string? fallbackRole = null)
-        => IsThemed && ThemeArt.TryDraw(spriteBatch, role, bounds, ClipRect, fallbackRole);
+    /// <param name="shown">
+    ///     When set, the area of the part that shows, also clipped to the ClipRect. The fill of a meter uses it: the art keeps
+    ///     the size of <paramref name="bounds" />, and the value clips it, so a gradient or a texture does not stretch.
+    /// </param>
+    protected bool TryDrawThemePart(
+        SpriteBatch spriteBatch,
+        string role,
+        Rectangle bounds,
+        string? fallbackRole = null,
+        Rectangle? shown = null)
+        => IsThemed
+           && ThemeArt.TryDraw(spriteBatch, role, bounds, shown is { } area ? Rectangle.Intersect(ClipRect, area) : ClipRect, fallbackRole);
+
+    /// <summary>
+    ///     Draws a slot box in <paramref name="bounds" />: the theme part for <paramref name="role" /> (or
+    ///     <paramref name="fallbackRole" />), else the flat look, a <see cref="DialogPalette.SlotFill" /> fill with a border in
+    ///     the divider colour. Both are clipped to this element's ClipRect.
+    /// </summary>
+    protected void DrawSlotBox(SpriteBatch spriteBatch, Rectangle bounds, string role, string? fallbackRole = null)
+    {
+        if (TryDrawThemePart(spriteBatch, role, bounds, fallbackRole))
+            return;
+
+        DrawRectClipped(spriteBatch, bounds, DialogPalette.SlotFill);
+        DrawBorderClipped(spriteBatch, bounds, ThemeColor(ThemeRoles.Divider));
+    }
 
     /// <summary>
     ///     True when the element is themed and the theme has a usable part for <paramref name="role" /> (see

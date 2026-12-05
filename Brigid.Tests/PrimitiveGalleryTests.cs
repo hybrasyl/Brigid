@@ -158,7 +158,22 @@ public sealed class PrimitiveGalleryTests : IDisposable
                     .GetFields(BindingFlags.Public | BindingFlags.Static)
                     .Where(field => field.IsLiteral)
                     .Select(field => (string)field.GetRawConstantValue()!)
-                    .Except(ThemeRoles.StatusIcons);
+                    .Except(ThemeRoles.StatusIcons)
+                    //the new HUD shows its surfaces, bars and icons (MainHudControlTests, HudTopBarTests, HudMeterTests)
+                    .Except(ThemeRoles.HudSurfaces)
+                    .Except(ThemeRoles.HudMeters)
+                    .Except(ThemeRoles.HudEffects)
+                    .Except(ThemeRoles.HudInventory)
+                    .Except(ThemeRoles.HudEquipment)
+                    .Except(ThemeRoles.HudIcons)
+                    .Except(ThemeRoles.WindowIcons)
+                    .Except(ThemeRoles.ChatIcons)
+                    .Except(ThemeRoles.InventoryIcons)
+                    .Except(ThemeRoles.PanelIcons)
+                    .Except(ThemeRoles.EquipmentIcons)
+                    .Except(ThemeRoles.DetailsIcons)
+                    .Except(ThemeRoles.HudHotbar)
+                    .Except(ThemeRoles.HotbarIcons);
 
         Assert.All(roles, role => Assert.Contains(role, texts));
 

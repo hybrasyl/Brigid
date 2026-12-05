@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Models;
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
 #endregion
@@ -54,11 +55,20 @@ public sealed class PlayerAttributes
     public byte Dmg { get; private set; }
     public byte Hit { get; private set; }
     public byte MagicResistance { get; private set; }
+
+    /// <summary>The magic resistance in percent: the wire sends it in tens of percent. The stats panels show this value.</summary>
+    public int MagicResistancePercent => MagicResistance * 10;
     public Element OffenseElement { get; private set; }
     public Element DefenseElement { get; private set; }
     public bool Blind { get; private set; }
 
     public bool HasUnreadMail { get; private set; }
+
+    /// <summary>A letter is unread (the high nibble of the mail status). The new HUD shows its mail icon from it.</summary>
+    public bool HasMail { get; private set; }
+
+    /// <summary>A parcel waits (the low nibble of the mail status). The new HUD shows its parcel icon from it.</summary>
+    public bool HasParcel { get; private set; }
 
     /// <summary>
     ///     True when the 0x08 flag byte's movement-mode bits (high pair) are set. Hybrasyl sets these via
@@ -71,10 +81,107 @@ public sealed class PlayerAttributes
     /// </summary>
     public event ChangedHandler? Changed;
 
+    /// <summary>The start of the current level, when the client knows it (BRIG-148).</summary>
+    public ExperienceSpan LevelSpan { get; } = ExperienceSpan.ForLevel();
+
+    /// <summary>The start of the current ability level of a retail master, when the client knows it (BRIG-148).</summary>
+    public ExperienceSpan AbilitySpan { get; } = ExperienceSpan.ForAbility();
+
     /// <summary>
-    ///     Clears the stored attributes.
+    ///     Takes the starts that the client saved for the character (<see cref="ExperienceSpan.Restore" />), and raises
+    ///     <see cref="Changed" />, so the experience bar shows them.
     /// </summary>
-    public void Clear() => HasData = false;
+    public void RestoreStarts(SavedExperience saved)
+    {
+        if (saved.Level is { } level)
+            LevelSpan.Restore(level.Level, level.Start);
+
+        if (saved.Ability is { } ability)
+            AbilitySpan.Restore(ability.Level, ability.Start);
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>The starts that the client knows, to save for the character.</summary>
+    public SavedExperience SavedStarts() => new(StartOf(LevelSpan), StartOf(AbilitySpan));
+
+    private static SavedLevelStart? StartOf(ExperienceSpan span) => span.Start is { } start ? new SavedLevelStart(span.Level, start) : null;
+
+    /// <summary>A packet taught <see cref="LevelSpan" /> or <see cref="AbilitySpan" /> a new start, so the caller saves them.</summary>
+    public event ChangedHandler? SpanLearned;
+
+    /// <summary>
+    ///     True after the first primary block of the character. The spans, the activity log and the plate read the level
+    ///     from the primary block, so they wait for it: after a clear the level is 0 until that block.
+    /// </summary>
+    public bool HasPrimary { get; private set; }
+
+    /// <summary>
+    ///     Clears every stored attribute. A packet can carry some blocks only, and the views read the flat fields, so a
+    ///     field that a clear keeps shows the character before (and the Details window could raise its stat). The mail and
+    ///     parcel state clears too, because the flag alone keeps it (see <see cref="DecodeMail" />).
+    /// </summary>
+    public void Clear()
+    {
+        HasData = false;
+        HasPrimary = false;
+
+        Level = 0;
+        Ability = 0;
+        MaxHp = 0;
+        MaxMp = 0;
+        Str = 0;
+        Int = 0;
+        Wis = 0;
+        Con = 0;
+        Dex = 0;
+        UnspentPoints = 0;
+        MaxWeight = 0;
+        CurrentWeight = 0;
+
+        CurrentHp = 0;
+        CurrentMp = 0;
+
+        TotalExp = 0;
+        ToNextLevel = 0;
+        TotalAbility = 0;
+        ToNextAbility = 0;
+        GamePoints = 0;
+        Gold = 0;
+
+        Ac = 0;
+        Dmg = 0;
+        Hit = 0;
+        MagicResistance = 0;
+        OffenseElement = default;
+        DefenseElement = default;
+        Blind = false;
+
+        HasUnreadMail = false;
+        HasMail = false;
+        HasParcel = false;
+        IsGameMaster = false;
+
+        LevelSpan.Reset();
+        AbilitySpan.Reset();
+    }
+
+    /// <summary>
+    ///     The mail and parcel state after a packet. Retail decodes the two nibbles of the mail status only when the unread
+    ///     flag (0x01) and the secondary section (0x04) are both present. With no flag, nothing is unread. Hybrasyl sends the
+    ///     flag alone when a letter arrives (with no secondary section), so the flag alone keeps what is known, and shows
+    ///     mail when nothing is known.
+    /// </summary>
+    internal static (bool Mail, bool Parcel) DecodeMail(bool unreadMail, byte? mailStatus, bool mail, bool parcel)
+    {
+        if (!unreadMail)
+            return (false, false);
+
+        if (mailStatus is { } status)
+            return ((status & 0xF0) != 0, (status & 0x0F) != 0);
+
+        return mail || parcel ? (mail, parcel) : (true, false);
+    }
 
     /// <summary>
     ///     Overlays the populated sub-records of a server attributes packet onto the accumulated flat
@@ -86,6 +193,7 @@ public sealed class PlayerAttributes
 
         if (pkt.Primary is { } p)
         {
+            HasPrimary = true;
             Level = p.Level;
             Ability = p.Ability;
             MaxHp = p.MaxHp;
@@ -128,8 +236,22 @@ public sealed class PlayerAttributes
         }
 
         HasUnreadMail = pkt.UnreadMail;
+        (HasMail, HasParcel) = DecodeMail(pkt.UnreadMail, pkt.Secondary?.MailStatus, HasMail, HasParcel);
         IsGameMaster = pkt.MovementMode != 0;
 
+        //a level-up of one level teaches the start of the new level (ExperienceSpan)
+        var learned = false;
+
+        if (HasPrimary && (pkt.Primary is not null || pkt.Experience is not null))
+        {
+            var experienceIsNew = pkt.Experience is not null;
+            learned |= LevelSpan.Observe(Level, TotalExp, ToNextLevel, experienceIsNew);
+            learned |= AbilitySpan.Observe(Ability, TotalAbility, ToNextAbility, experienceIsNew);
+        }
+
         Changed?.Invoke();
+
+        if (learned)
+            SpanLearned?.Invoke();
     }
 }

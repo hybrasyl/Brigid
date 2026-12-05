@@ -28,8 +28,29 @@ public sealed class SelectableTab : UIPanel
     private readonly UILabel Label;
 
     public event ClickedHandler? Clicked;
+
+    /// <summary>
+    ///     Raised on a right click at a screen point, so that a host can open a menu for the tab there. With no handler, a
+    ///     right click does nothing.
+    /// </summary>
+    public event Action<int, int>? RightClicked;
     public event Action? Hovered;
     public event Action? Unhovered;
+
+    /// <summary>
+    ///     True when the tab has news that its host wants the player to see, for example a chat tab with a message that
+    ///     came while another tab was selected: the label of a tab that is not selected shows in
+    ///     <see cref="ThemeRoles.TextTitle" />.
+    /// </summary>
+    public bool IsMarked
+    {
+        get;
+        set
+        {
+            field = value;
+            RefreshVisual();
+        }
+    }
 
     public bool IsSelected
     {
@@ -67,6 +88,29 @@ public sealed class SelectableTab : UIPanel
 
     public void SetText(string text) => Label.Text = text;
 
+    /// <summary>The width of <paramref name="text" /> at the size and spacing that the tab draws its label.</summary>
+    internal int MeasureLabel(string text) => Label.MeasureText(text);
+
+    /// <summary>The colour that the label draws, for the tests.</summary>
+    internal Color LabelColorForTests
+    {
+        get
+        {
+            Label.ApplyForegroundRole();
+
+            return Label.DrawnForegroundColor;
+        }
+    }
+
+    //the label fills the tab, also when a host sizes the tab to its text after it is made
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+
+        Label.Width = bounds.Width - 2 * LABEL_INSET;
+        Label.Height = bounds.Height;
+    }
+
     //the flat border is part of the look: the outline when idle, the selection accent when selected
     protected internal override Color? DrawnBorderColor
         => BorderColor is null ? null
@@ -87,8 +131,11 @@ public sealed class SelectableTab : UIPanel
     private void RefreshVisual()
     {
         BackgroundColor = IsSelected ? DialogPalette.TabSelectedFill : DialogPalette.TabIdleFill;
-        //the label takes the theme colour at draw time, because the tab takes the theme from its parent
-        if (IsSelected)
+        //the label takes the theme colour at draw time, because the tab takes the theme from its parent. A mark goes
+        //before the selection: a selected tab has a mark only while its content is hidden (a collapsed chat box)
+        if (IsMarked)
+            Label.SetForegroundRole(ThemeRoles.TextTitle);
+        else if (IsSelected)
             Label.SetForegroundRole(ThemeRoles.TextSelected);
         else
             Label.SetForegroundRole(ThemeRoles.Text);
@@ -100,6 +147,14 @@ public sealed class SelectableTab : UIPanel
 
     public override void OnClick(ClickEvent e)
     {
+        if ((e.Button == MouseButton.Right) && RightClicked is { } rightClicked)
+        {
+            rightClicked(e.ScreenX, e.ScreenY);
+            e.Handled = true;
+
+            return;
+        }
+
         if (e.Button != MouseButton.Left)
             return;
 

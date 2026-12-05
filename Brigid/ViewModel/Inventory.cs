@@ -1,5 +1,6 @@
 #region
 using Chaos.DarkAges.Definitions;
+using Chaos.Extensions.Common;
 #endregion
 
 namespace Brigid.ViewModel;
@@ -60,6 +61,19 @@ public sealed class Inventory
     }
 
     /// <summary>
+    ///     The first 1-based slot of an item named <paramref name="name" /> (case-insensitive, an exact match), or null when
+    ///     the inventory does not have it.
+    /// </summary>
+    public byte? FindSlot(string name)
+    {
+        for (var i = 0; i < MAX_SLOTS; i++)
+            if (Slots[i].IsOccupied && (Slots[i].Name?.EqualsI(name) == true))
+                return (byte)(i + 1);
+
+        return null;
+    }
+
+    /// <summary>
     ///     Returns the data for a 1-based slot number. Returns default if slot is out of range.
     /// </summary>
     public ref readonly InventorySlotData GetSlot(byte slot)
@@ -107,13 +121,10 @@ public sealed class Inventory
         if (index is < 0 or >= MAX_SLOTS)
             return;
 
-        //build display name with stack count suffix
-        var displayName = stackable && (count > 0) ? $"{name}[ {count} ]" : name;
-
         Slots[index] = new InventorySlotData(
             sprite,
             color,
-            displayName,
+            name,
             stackable,
             count,
             maxDurability,
@@ -139,6 +150,12 @@ public sealed class Inventory
         int CurrentDurability)
     {
         internal static readonly InventorySlotData Empty = default;
+
+        /// <summary>
+        ///     The name with the count of a stack, as retail shows a stack in its tooltip and description (e.g. "Apple[ 3 ]").
+        ///     <see cref="Name" /> is the item's name only, which the hotbar keeps an item by (BRIG-146).
+        /// </summary>
+        public string? NameWithCount { get; } = Stackable && (Count > 0) ? $"{Name}[ {Count} ]" : Name;
 
         /// <summary>
         ///     True if this slot contains an item (has a sprite assigned).

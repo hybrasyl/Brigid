@@ -16,8 +16,6 @@ namespace Brigid.Controls.World.Popups.Profile;
 /// </summary>
 public sealed class SelfProfileEquipmentTab : PrefabPanel
 {
-    //idle frame for south-facing direction (walk anim frames 5-9, idle = 5)
-    private const int PAPERDOLL_IDLE_FRAME = 5;
     private readonly UILabel? AcLabel;
     private readonly UILabel? ClanLabel;
     private readonly UILabel? ClanTitleLabel;
@@ -319,11 +317,7 @@ public sealed class SelfProfileEquipmentTab : PrefabPanel
         if (NationImage is not null)
             NationImage.Texture = NationIconTexture;
 
-        if (NationTextLabel is not null)
-        {
-            var nationMeta = DataContext.MetaFiles.GetNationMetadata();
-            NationTextLabel.Text = nationMeta?.Nations.TryGetValue(nationId, out var name) == true ? name : string.Empty;
-        }
+        NationTextLabel?.Text = DataContext.MetaFiles.GetNationName(nationId);
     }
 
     /// <summary>
@@ -333,9 +327,7 @@ public sealed class SelfProfileEquipmentTab : PrefabPanel
     public void SetPaperdoll(AislingRenderer renderer, in AislingAppearance appearance)
     {
         PaperdollTexture?.Dispose();
-
-        //south-facing (direction=2) = right idle frame (5) + horizontal flip
-        PaperdollTexture = renderer.Render(in appearance, PAPERDOLL_IDLE_FRAME, flipHorizontal: true);
+        PaperdollTexture = renderer.RenderSouthIdle(in appearance);
 
         PaperdollImage?.Texture = PaperdollTexture;
     }

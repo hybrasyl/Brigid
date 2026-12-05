@@ -1,7 +1,6 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Components;
-using Brigid.Controls.Generic;
 using Brigid.Models;
 using Brigid.Networking.Definitions;
 using Brigid.Systems;
@@ -297,18 +296,19 @@ public sealed partial class WorldScreen
         if (ItemTooltip.Visible)
             ItemTooltip.UpdatePosition(InputBuffer.MouseX, InputBuffer.MouseY);
 
-        //── tooltip dismissal — clear hovered slot when blocking panels are visible ──
-        if (HoveredInventorySlot is not null
-            && (OtherProfile.Visible || NpcSession.Visible || InputDispatcher.Instance?.TopModal is not null))
+        //── tooltip dismissal — hide the item tooltip when blocking panels are visible ──
+        if (InventoryTooltipShown && ItemTooltipBlocked)
         {
-            HoveredInventorySlot = null;
+            InventoryTooltipShown = false;
             ItemTooltip.Hide();
         }
 
         //── track which entity the mouse is hovering over ──
         var hoverEntity = GetEntityAtScreen(InputBuffer.MouseX, InputBuffer.MouseY);
 
-        var isItemDrag = GetDraggingPanel() is { } dragPanel && (dragPanel == WorldHud.Inventory);
+        //an item or gold drag of the classic inventory or of the Inventory window: a drop on the player goes to the ground
+        var isItemDrag = (GetDraggingPanel() is { } dragPanel && (dragPanel == WorldHud.Inventory))
+                         || InputDispatcher.Instance?.ActiveDragPayload is ItemDragPayload or GoldDragPayload;
 
         var newHoveredId = hoverEntity?.Type is ClientEntityType.Aisling or ClientEntityType.Creature
                            && !hoverEntity.IsHidden
@@ -340,17 +340,12 @@ public sealed partial class WorldScreen
 
             if (evt.Button == MouseButton.Right)
             {
-                HideOnPressOutside(AislingContext, evt.X, evt.Y);
-                HideOnPressOutside(DoorContext, evt.X, evt.Y);
+                HidePopupsOnPressOutside(evt.X, evt.Y, all: true);
 
                 continue;
             }
 
-            if ((evt.Button == MouseButton.Left)
-                && (HideOnPressOutside(AislingContext, evt.X, evt.Y)
-                    || HideOnPressOutside(DoorContext, evt.X, evt.Y)
-                    || HideOnPressOutside(AbilityMetadataDetails, evt.X, evt.Y)
-                    || HideOnPressOutside(EventMetadataDetails, evt.X, evt.Y)))
+            if ((evt.Button == MouseButton.Left) && HidePopupsOnPressOutside(evt.X, evt.Y, all: false))
                 Game.Dispatcher.SwallowPress(i);
         }
 
@@ -362,25 +357,25 @@ public sealed partial class WorldScreen
         Root!.Update(gameTime);
     }
 
-    //hides a visible popup when a press at (x, y) is outside it, and returns true when it did
-    private static bool HideOnPressOutside(PopupMenu popup, int x, int y)
+    //hides the visible popups that a press at (x, y) is outside, in order, and returns true when it hid one. With all false
+    //it stops at the first popup that it hides, as the left press did
+    private bool HidePopupsOnPressOutside(int x, int y, bool all)
     {
-        if (!popup.Visible || popup.ContainsPoint(x, y))
-            return false;
+        var hidden = false;
 
-        popup.Hide();
+        foreach (var (popup, hide) in PressOutsidePopups)
+        {
+            if (!popup.Visible || popup.ContainsPoint(x, y))
+                continue;
 
-        return true;
-    }
+            hide();
+            hidden = true;
 
-    private static bool HideOnPressOutside(CenteredModalPanel popup, int x, int y)
-    {
-        if (!popup.Visible || popup.ContainsPoint(x, y))
-            return false;
+            if (!all)
+                break;
+        }
 
-        popup.Hide();
-
-        return true;
+        return hidden;
     }
 
     /// <summary>

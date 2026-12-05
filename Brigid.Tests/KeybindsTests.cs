@@ -330,6 +330,16 @@ public sealed class KeybindsTests
         Assert.Equal(CommandId.World_ChatScrollDown, Keybinds.Resolve(WinKey(Keys.Down, shift: true), KeybindContext.WorldHud));
     }
 
+    //BRIG-144: Shift+/ selects the new HUD while it is built; / keeps the swap of the classic and the large HUD
+    [Fact]
+    public void WorldHud_ShiftSlash_IsTheMainHud_BareSlash_IsTheSwap()
+    {
+        Keybinds.ResetAll();
+
+        Assert.Equal(CommandId.World_ToggleMainHud, Keybinds.Resolve(WinKey(Keys.OemQuestion, shift: true), KeybindContext.WorldHud));
+        Assert.Equal(CommandId.World_SwapHudLayout, Keybinds.Resolve(WinKey(Keys.OemQuestion), KeybindContext.WorldHud));
+    }
+
     [Theory]
     [InlineData(Keys.Up, CommandId.Move_Up)]
     [InlineData(Keys.C, CommandId.Move_Up)]
@@ -418,7 +428,7 @@ public sealed class KeybindsTests
     {
         //number-row keys are scanned by the slot/emote handlers before the movement/chat-scroll resolver, so a
         //rebind onto one is flagged (soft warning, not a hard reserve). Modifiers don't matter — the slot
-        //handler has no modifier guard.
+        //handler of the classic HUDs has no modifier guard.
         Assert.True(Keybinds.UsesContestedNumberRow(KeybindContext.WorldHud, new KeyChord(key)));
         Assert.True(Keybinds.UsesContestedNumberRow(KeybindContext.WorldHud, new KeyChord(key, ChordMods.Shift)));
 

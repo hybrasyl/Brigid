@@ -28,7 +28,7 @@ public class ChatPromptRestoreTests
         for (var i = 0; i < prompts; i++)
             chat.ShowPrompt(string.Empty, PROMPT_MAX_LENGTH, _ => { });
 
-        return (chat, chat.FindChild<UITextBox>("ChatTextBox")!);
+        return (chat, chat.FindChild<UITextBox>("chat_text_box")!);
     }
 
     private static void AssertChatValues(ChatInputControl chat, UITextBox box)
@@ -37,6 +37,23 @@ public class ChatPromptRestoreTests
         Assert.Equal(CHAT_MAX_LENGTH, box.MaxLength);
         Assert.Equal(ChatBackground, box.FocusedBackgroundColor);
         Assert.Null(box.BackgroundColor);
+    }
+
+    //each HUD makes a chat input, and the last one made took the registration; a prompt on the other one left popups
+    //free to take the focus from the box that the player types in
+    [Fact]
+    public void APromptClaimsTheChatRegistration()
+    {
+        using var dispatcher = new InputDispatcher();
+        var first = new ChatInputControl(new ControlPrefabSet("_test"));
+        var second = new ChatInputControl(new ControlPrefabSet("_test"));
+
+        Assert.Same(second.FindChild<UITextBox>("chat_text_box"), dispatcher.ChatInputTextBox);
+
+        first.ShowPrompt(string.Empty, PROMPT_MAX_LENGTH, _ => { });
+
+        Assert.Same(first.FindChild<UITextBox>("chat_text_box"), dispatcher.ChatInputTextBox);
+        first.Unfocus();
     }
 
     [Fact]
@@ -89,7 +106,7 @@ public class ChatPromptRestoreTests
         var chat = new ChatInputControl(new ControlPrefabSet("_test"));
         string? sent = null;
         chat.ShowPrompt(string.Empty, PROMPT_MAX_LENGTH, text => sent = text);
-        var box = chat.FindChild<UITextBox>("ChatTextBox")!;
+        var box = chat.FindChild<UITextBox>("chat_text_box")!;
 
         box.OnTextInput(new TextInputEvent { Character = '7' });
         chat.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });

@@ -128,6 +128,9 @@ public sealed class ConnectionManager : IDisposable
     /// </summary>
     public GameClient Client { get; }
 
+    //the inventory slots of the swaps that the server has not answered; no request names one of them
+    private readonly InventorySwaps Swaps = new();
+
     public ConnectionManager()
     {
         Client = new GameClient();
@@ -141,6 +144,16 @@ public sealed class ConnectionManager : IDisposable
             return;
 
         Client.Send(packet);
+    }
+
+    //an item send that names an inventory slot: a slot that a swap holds is refused, because the server can have moved
+    //another item into it
+    private void SendUnlessHeld<T>(byte slot, T packet) where T : IClientPacket
+    {
+        if (Swaps.Holds(slot))
+            return;
+
+        SendIfWorld(packet);
     }
 
     /// <inheritdoc />
@@ -340,7 +353,8 @@ public sealed class ConnectionManager : IDisposable
         int x,
         int y,
         int count = 1)
-        => SendIfWorld(
+        => SendUnlessHeld(
+            sourceSlot,
             new Cli.DropItemPacket
             {
                 Slot = sourceSlot,
@@ -353,7 +367,8 @@ public sealed class ConnectionManager : IDisposable
     ///     Sends an item give request to a creature/NPC.
     /// </summary>
     public void DropItemOnCreature(byte sourceSlot, uint targetId, byte count = 1)
-        => SendIfWorld(
+        => SendUnlessHeld(
+            sourceSlot,
             new Cli.DropItemOnCreaturePacket
             {
                 Slot = sourceSlot,
@@ -814,7 +829,8 @@ public sealed class ConnectionManager : IDisposable
     ///     Sends a pickup request from a tile.
     /// </summary>
     public void PickupItem(int x, int y, byte destinationSlot)
-        => SendIfWorld(
+        => SendUnlessHeld(
+            destinationSlot,
             new Cli.PickupItemPacket
             {
                 Slot = destinationSlot,
@@ -1175,6 +1191,9 @@ public sealed class ConnectionManager : IDisposable
             return;
         }
 
+        if (sourceSlot is { } slot && Swaps.Holds(slot))
+            return;
+
         SendIfWorld(packet);
     }
 
@@ -1209,6 +1228,21 @@ public sealed class ConnectionManager : IDisposable
     ///     Requests the current ignore list from the server.
     /// </summary>
     public void SendIgnoreRequest() => SendIfWorld(Cli.IgnorePacket.Request());
+
+    /// <summary>
+    ///     Sends the answer to a menu of the player's items: the inventory slot of the item that the player selected. A slot
+    ///     that a swap holds is refused, as for the other item sends.
+    /// </summary>
+    /// <summary>True while a swap of the inventory slot <paramref name="slot" /> waits for its update (<see cref="InventorySwaps" />).</summary>
+    public bool HoldsInventorySlot(byte slot) => Swaps.Holds(slot);
+
+    public void SendItemMenuResponse(byte objectType, uint entityId, ushort pursuitId, byte inventorySlot)
+    {
+        if (Swaps.Holds(inventorySlot))
+            return;
+
+        SendMenuResponse(objectType, entityId, pursuitId, inventorySlot);
+    }
 
     /// <summary>
     ///     Sends a menu interaction response (pursuit selection / text / option).
@@ -1335,13 +1369,23 @@ public sealed class ConnectionManager : IDisposable
     ///     Sends a swap slot request between two panel positions.
     /// </summary>
     public void SwapSlot(PanelType panelType, byte slot1, byte slot2)
-        => SendIfWorld(
+    {
+        if (panelType == PanelType.Inventory)
+        {
+            if (Swaps.Holds(slot1) || Swaps.Holds(slot2) || (State != ConnectionState.World))
+                return;
+
+            Swaps.Sent(slot1, slot2);
+        }
+
+        SendIfWorld(
             new Cli.SwapSlotPacket
             {
                 Window = (byte)panelType,
                 Slot1 = slot1,
                 Slot2 = slot2
             });
+    }
 
     /// <summary>
     ///     Toggles group membership (join/leave the current group).
@@ -1361,7 +1405,7 @@ public sealed class ConnectionManager : IDisposable
     /// <summary>
     ///     Sends an item use request (equip, consume).
     /// </summary>
-    public void UseItem(byte slot) => SendIfWorld(new Cli.UseItemPacket { Slot = slot });
+    public void UseItem(byte slot) => SendUnlessHeld(slot, new Cli.UseItemPacket { Slot = slot });
 
     /// <summary>
     ///     Sends a skill use request.
@@ -1727,9 +1771,19 @@ public sealed class ConnectionManager : IDisposable
 
     //--- inventory ---
 
-    private void HandleAddItemToPane(IServerPacket p) => OnAddItemToPane?.Invoke((Server.AddItemPacket)p);
+    private void HandleAddItemToPane(IServerPacket p)
+    {
+        var packet = (Server.AddItemPacket)p;
+        Swaps.Answered(packet.Slot);
+        OnAddItemToPane?.Invoke(packet);
+    }
 
-    private void HandleRemoveItemFromPane(IServerPacket p) => OnRemoveItemFromPane?.Invoke((Server.RemoveItemPacket)p);
+    private void HandleRemoveItemFromPane(IServerPacket p)
+    {
+        var packet = (Server.RemoveItemPacket)p;
+        Swaps.Answered(packet.Slot);
+        OnRemoveItemFromPane?.Invoke(packet);
+    }
 
     //--- skills / spells ---
 
