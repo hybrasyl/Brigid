@@ -812,6 +812,10 @@ public sealed partial class WorldScreen
                 inventory.ClearHover();
                 InventoryLists.Hide();
             });
+
+        //the title button that changes the panel to the movable inventory window (BRIG-186); phase 2 builds the window
+        windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Enabled = false;
+
         var equipment = new EquipmentWindowControl(WorldState.Equipment, WorldState.Attributes);
         EquipmentWindow = equipment;
         equipment.UnequipRequested += Game.Connection.Unequip;

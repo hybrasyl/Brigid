@@ -18,6 +18,9 @@ public sealed class RoleIcon : UIElement
     /// <summary>The icon role to draw, or null for none.</summary>
     public string? Role { get; set; }
 
+    /// <summary>The colour that the art is multiplied by, or null for the art's own colours.</summary>
+    public Color? Tint { get; set; }
+
     public override void Draw(SpriteBatch spriteBatch)
     {
         if (!Visible)
@@ -28,6 +31,6 @@ public sealed class RoleIcon : UIElement
         if ((ClipRect.Width <= 0) || (ClipRect.Height <= 0) || Role is null)
             return;
 
-        IconArt.TryDraw(spriteBatch, Role, new Rectangle(ScreenX, ScreenY, Width, Height), ClipRect);
+        IconArt.TryDraw(spriteBatch, Role, new Rectangle(ScreenX, ScreenY, Width, Height), ClipRect, Tint);
     }
 }

@@ -138,46 +138,51 @@ internal static class MainHudLayout
             width / 2);
     }
 
-    //the Inventory window (BRIG-150, the approved wireframe), in the content of its panel: the C, H and E buttons at the
-    //right of the first line, a grid of 9 by 8 slots, and a last line with Q, the weight, the gold and the gold bag, and
-    //the coin button. The slots are 32 px with a 1 px gap, as in the wireframe, and touch when the content is smaller
-    public const int INVENTORY_COLUMNS = 9;
+    //the Inventory window (BRIG-186, the wireframe of 2026-11-18), in the content of its panel: one row with Q and the
+    //coin button at the left, the weight icon and the weight, the gold and the gold bag, and C, H and E at the right; then
+    //a grid of 8 by 8 slots of 32 px that fills the rest of the content, at the widest pitch that fits
+    public const int INVENTORY_COLUMNS = 8;
     public const int INVENTORY_ROWS = 8;
     public const int INVENTORY_SLOT = 32;
     public const int INVENTORY_BUTTON_WIDTH = 18;
     public const int INVENTORY_BUTTON_HEIGHT = 14;
     public const int INVENTORY_GOLD_BAG = 16;
+    public const int INVENTORY_ICON = 16;
     private const int INVENTORY_LINE = 16;
     private const int INVENTORY_LINE_GAP = 2;
     private const int INVENTORY_GRID_TOP = INVENTORY_LINE + INVENTORY_LINE_GAP;
-    private const int INVENTORY_GAP = 4;
-    private const int INVENTORY_BAG_GAP = 2;
-    private const int INVENTORY_WEIGHT_WIDTH = 110;
-    private const int INVENTORY_GOLD_WIDTH = 80;
+    private const int INVENTORY_BUTTON_GAP = 2;
+    private const int INVENTORY_GAP = 6;
+    private const int INVENTORY_TEXT_GAP = 2;
+    //the widest gold, 4,294,967,295, in the widest face at the largest scale is 84 px; the weight takes the rest
+    public const int INVENTORY_GOLD_WIDTH = 84;
 
     /// <summary>The parts of the Inventory window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
     public static InventoryLayout InventoryIn(int width, int height)
     {
+        var buttonY = (INVENTORY_LINE - INVENTORY_BUTTON_HEIGHT) / 2;
+        var questItems = new Rectangle(0, buttonY, INVENTORY_BUTTON_WIDTH, INVENTORY_BUTTON_HEIGHT);
+        var currency = questItems with { X = questItems.Right + INVENTORY_BUTTON_GAP };
+        var weightIcon = new Rectangle(currency.Right + INVENTORY_GAP, 0, INVENTORY_ICON, INVENTORY_ICON);
+
+        var end = questItems with { X = width - INVENTORY_BUTTON_WIDTH };
+        var home = end with { X = end.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
+        var compact = home with { X = home.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
+
+        var goldBag = new Rectangle(compact.X - INVENTORY_GAP - INVENTORY_GOLD_BAG, 0, INVENTORY_GOLD_BAG, INVENTORY_GOLD_BAG);
+        var gold = new Rectangle(goldBag.X - INVENTORY_TEXT_GAP - INVENTORY_GOLD_WIDTH, 0, INVENTORY_GOLD_WIDTH, INVENTORY_LINE);
+        var weightX = weightIcon.Right + INVENTORY_TEXT_GAP;
+        var weight = new Rectangle(weightX, 0, Math.Max(0, gold.X - INVENTORY_GAP - weightX), INVENTORY_LINE);
+
         //the grid is one gap narrower than its pitches: the last slot has no gap after it
-        var gridHeight = height - INVENTORY_GRID_TOP - INVENTORY_LINE_GAP - INVENTORY_LINE;
-        var fit = Math.Min((width + 1) / INVENTORY_COLUMNS, (gridHeight + 1) / INVENTORY_ROWS);
-        var pitch = Math.Clamp(fit, INVENTORY_SLOT, INVENTORY_SLOT + 1);
-        var gridWidth = INVENTORY_COLUMNS * pitch - (pitch - INVENTORY_SLOT);
+        var gridHeight = height - INVENTORY_GRID_TOP;
+        var fitAcross = (width - INVENTORY_SLOT) / (INVENTORY_COLUMNS - 1);
+        var fitDown = (gridHeight - INVENTORY_SLOT) / (INVENTORY_ROWS - 1);
+        var pitch = Math.Max(INVENTORY_SLOT, Math.Min(fitAcross, fitDown));
+        var gridWidth = (INVENTORY_COLUMNS - 1) * pitch + INVENTORY_SLOT;
         var gridLeft = Math.Max(0, (width - gridWidth) / 2);
 
-        var buttonY = (INVENTORY_LINE - INVENTORY_BUTTON_HEIGHT) / 2;
-        var end = new Rectangle(width - INVENTORY_BUTTON_WIDTH, buttonY, INVENTORY_BUTTON_WIDTH, INVENTORY_BUTTON_HEIGHT);
-        var home = end with { X = end.X - INVENTORY_BUTTON_WIDTH - INVENTORY_GAP };
-        var compact = home with { X = home.X - INVENTORY_BUTTON_WIDTH - INVENTORY_GAP };
-
-        var lineY = height - INVENTORY_LINE;
-        var questItems = new Rectangle(0, lineY + buttonY, INVENTORY_BUTTON_WIDTH, INVENTORY_BUTTON_HEIGHT);
-        var currency = questItems with { X = width - INVENTORY_BUTTON_WIDTH };
-        var weight = new Rectangle(questItems.Right + INVENTORY_GAP, lineY, INVENTORY_WEIGHT_WIDTH, INVENTORY_LINE);
-        var goldBag = new Rectangle(currency.X - INVENTORY_GAP - INVENTORY_GOLD_BAG, lineY, INVENTORY_GOLD_BAG, INVENTORY_GOLD_BAG);
-        var gold = new Rectangle(goldBag.X - INVENTORY_BAG_GAP - INVENTORY_GOLD_WIDTH, lineY, INVENTORY_GOLD_WIDTH, INVENTORY_LINE);
-
-        return new InventoryLayout(compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch, questItems, weight, goldBag, gold, currency);
+        return new InventoryLayout(questItems, currency, weightIcon, weight, gold, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch);
     }
 
     //the Equipment window (BRIG-151, the approved wireframe), in the content of its panel: slots of 32 px at a 34 px
@@ -435,17 +440,18 @@ internal sealed record AbilitiesLayout(
 
 /// <summary>The parts of the Inventory window in its content (<see cref="MainHudLayout.InventoryIn" />).</summary>
 internal sealed record InventoryLayout(
+    Rectangle QuestItems,
+    Rectangle Currency,
+    Rectangle WeightIcon,
+    Rectangle Weight,
+    Rectangle Gold,
+    Rectangle GoldBag,
     Rectangle Compact,
     Rectangle Home,
     Rectangle End,
     int GridLeft,
     int GridTop,
-    int Pitch,
-    Rectangle QuestItems,
-    Rectangle Weight,
-    Rectangle GoldBag,
-    Rectangle Gold,
-    Rectangle Currency)
+    int Pitch)
 {
     /// <summary>The slot at <paramref name="index" /> of the grid, from 0: across each row, from the top left.</summary>
     public Rectangle SlotAt(int index)

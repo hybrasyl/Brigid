@@ -12,14 +12,14 @@ using Microsoft.Xna.Framework;
 namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
-///     The content of the Inventory window of the new HUD (BRIG-150, BRIG-127 D32, D33): the C, H and E buttons on
-///     the first line, a grid of 9 by 8 slots, slot 1 at the top left and the numbers across each row, and a last line
-///     with Q, the weight, the gold and the gold bag, and the coin button. The slots past the inventory size of today
+///     The content of the Inventory window of the new HUD (BRIG-150, BRIG-186, BRIG-127 D32, D33): one row with Q and
+///     the coin button, the weight icon and the weight, the full gold amount and the gold bag, and C, H and E at the
+///     right; then a grid of 8 by 8 slots, slot 1 at the top left and the numbers across each row. The slots past the inventory size of today
 ///     (<see cref="Inventory.MAX_SLOTS" />) show dimmed. C compacts the items to the first slots, and a right click to
 ///     the last slots, with one swap for each move (<see cref="InventoryCompact" />). The swaps go out together, and the
 ///     inventory locks until the server answers them: the slots show dimmed and take no use, drag or drop, and C is
 ///     disabled. H and E go to the first and the last row or page; the grid
-///     shows every slot of today, so they stay disabled until the inventory grows past 72. Q and the coin button ask
+///     shows every slot of today, so they stay disabled until the inventory grows past 64. Q and the coin button ask
 ///     for the Quest Items and the Currency lists (<see cref="InventoryListModal" />). The window lays out from the size of its
 ///     content (<see cref="MainHudLayout.InventoryIn" />). A slot shows again when the
 ///     inventory changes it, and every slot when the inventory clears.
@@ -33,6 +33,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly PlayerAttributes Attributes;
     private readonly Func<ushort, DisplayColor, IconTexture?> IconSource;
     private readonly InventorySlotControl[] Slots = new InventorySlotControl[SLOTS];
+    private readonly RoleIcon WeightIcon = new() { Name = "weight_icon", Role = ThemeRoles.IconHudWeight };
     private readonly UILabel WeightText;
     private readonly UILabel GoldText;
     private readonly Func<bool> IsLocked;
@@ -68,6 +69,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
             AddChild(slot);
         }
 
+        AddChild(WeightIcon);
         WeightText = HudText.Label("weight", ThemeRoles.Text);
         AddChild(WeightText);
         GoldText = HudText.Label("gold", ThemeRoles.Text, HorizontalAlignment.Right);
@@ -222,6 +224,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
         for (var i = 0; i < Slots.Length; i++)
             Slots[i].SetBounds(layout.SlotAt(i));
 
+        WeightIcon.SetBounds(layout.WeightIcon);
         WeightText.SetBounds(layout.Weight);
         GoldText.SetBounds(layout.Gold);
         GoldBag.SetBounds(layout.GoldBag);
@@ -311,8 +314,8 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
     private void ShowAttributes()
     {
-        WeightText.Text = $"Weight {HudFormat.Weight(Attributes.CurrentWeight, Attributes.MaxWeight)}";
-        GoldText.Text = HudFormat.Gold(Attributes.Gold);
+        WeightText.Text = HudFormat.Weight(Attributes.CurrentWeight, Attributes.MaxWeight);
+        GoldText.Text = HudFormat.Number(Attributes.Gold);
     }
 
 }

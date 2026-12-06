@@ -127,6 +127,9 @@ public static class ThemeRoles
     //the button in the title row of a window panel of the new HUD that opens the Legend window (BRIG-151): a book
     public const string IconPanelLegend = "icon.panel.legend";
 
+    //the button in the title row of the Inventory panel of the new HUD that changes it to the movable window (BRIG-186)
+    public const string IconPanelFloat = "icon.panel.float";
+
     //the arrows of the stat raise of the Details window of the new HUD (BRIG-151)
     public const string IconDetailsRaise = "icon.details.raise";
     public const string IconDetailsLower = "icon.details.lower";
@@ -228,7 +231,7 @@ public static class ThemeRoles
     public static readonly string[] InventoryIcons = [IconInventoryGoldBag];
 
     /// <summary>The icons of the window panels of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] PanelIcons = [IconPanelSwapSides, IconPanelLegend];
+    public static readonly string[] PanelIcons = [IconPanelSwapSides, IconPanelLegend, IconPanelFloat];
 
     /// <summary>The arrows of the stat raise of the Details window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] DetailsIcons = [IconDetailsRaise, IconDetailsLower];
