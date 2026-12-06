@@ -687,6 +687,9 @@ public sealed class NpcSessionControl : PrefabPanel
             SetNavigationButtons(LastHasNext, LastHasPrevious);
     }
 
+    /// <summary>The text of an option of the option menu that shows, or null.</summary>
+    public string? GetOptionText(int index) => DialogOption.GetOptionText(index);
+
     //retail's empty-bank withdraw returns no packet at all (Hybrasyl instead sends an empty ShowItems the QA path
     //handles). Flag the withdraw-items selection by option text so the pacing-latch timeout can surface a soft notice
     //rather than a silent dead-end. Heuristic and retail-oriented; Hybrasyl answers before the timeout, so on QA this
@@ -941,7 +944,8 @@ public sealed class NpcSessionControl : PrefabPanel
     }
 
     //The menu's pursuit id lives on the body (the prefix carries none); options menus use per-option pursuits.
-    private static ushort MenuPursuitId(NpcMenu menu) => menu switch
+    /// <summary>The pursuit that a menu's pick sends (BRIG-198: also read by the new HUD's merchant windows).</summary>
+    internal static ushort MenuPursuitId(NpcMenu menu) => menu switch
     {
         TextEntryMenu m             => m.PursuitId,
         TextEntryWithArgumentMenu m => m.PursuitId,

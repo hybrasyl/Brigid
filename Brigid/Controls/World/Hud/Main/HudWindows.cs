@@ -55,6 +55,9 @@ internal static class HudWindows
     public static readonly HudWindow Legend = new("legend", "Legend", Panel: HudPanelSize.Large);
     public static readonly HudWindow Details = new("details", "Details", Panel: HudPanelSize.Compact, TitleLink: Legend);
 
-    /// <summary>The panel windows that have no button in the row; a key, the plate or another window opens them.</summary>
-    public static readonly HudWindow[] Unlisted = [Details, Legend];
+    //the Merchant window (BRIG-198): a shop's buy or sell list opens it, beside the Inventory panel
+    public static readonly HudWindow Merchant = new("merchant", "Merchant", Panel: HudPanelSize.Compact);
+
+    /// <summary>The panel windows that have no button in the row; a key, the plate, another window or a server reply opens them.</summary>
+    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant];
 }

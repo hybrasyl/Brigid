@@ -1,6 +1,7 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Brigid.Data.Repositories;
@@ -438,6 +439,9 @@ public sealed partial class WorldScreen
     {
         var dialog = WorldState.NpcInteraction.CurrentDialog;
 
+        //a dialogue ends a request of the merchant windows that waited for a list
+        NpcMenus.OnDialog();
+
         if (dialog is null || (dialog.DialogType == NpcDialogType.Close))
         {
             NpcSession.HideAll();
@@ -449,12 +453,47 @@ public sealed partial class WorldScreen
         RenderNpcSessionPortrait();
     }
 
+    //the options of an options menu, for the menu state of the NPC
+    private static List<MerchantMenuOption> MerchantOptionsOf(NpcMenuPacket menu)
+        => menu.Menu switch
+        {
+            OptionsMenu m => m.Options.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList(),
+            OptionsWithArgumentMenu m => m.Options.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList(),
+            _ => []
+        };
+
     private void HandleMenuChanged()
     {
         var menu = WorldState.NpcInteraction.CurrentMenu;
 
         if (menu is null)
             return;
+
+        //the menu state of the NPC (BRIG-198): a pick of the merchant windows that waited for this list goes once the
+        //list is known; on the new hud a shop's buy or sell list shows in the Merchant window
+        var menuType = (MenuType)(byte)menu.MenuType;
+        NpcMenuSourceType = menu.EntityType;
+        NpcMenuSourceId = menu.SourceId;
+
+        var waitedPick = NpcMenus.OnMenu(
+            menu.SourceId,
+            menuType,
+            menu.Menu is { } body ? NpcSessionControl.MenuPursuitId(body) : (ushort)0,
+            MerchantOptionsOf(menu),
+            menu.Menu is OptionsWithArgumentMenu withArgs ? withArgs.Argument : null,
+            menu.Menu is PlayerItemListMenu playerItems ? playerItems.Slots : null);
+
+        waitedPick = KeepWaitedSell(waitedPick);
+
+        if (NpcMenuRoute.WindowFor(WorldHud == MainHud, NpcMenus.ListShown) == NpcMenuWindow.Merchant)
+        {
+            ShowMerchant(menu);
+            SendNpcMenuStep(waitedPick);
+
+            return;
+        }
+
+        SendNpcMenuStep(waitedPick);
 
         //an empty ShowItems list (e.g. withdrawing from an empty bank) shows a blank BankShopPanel and reads as a
         //dead no-op (retail behaviour). Surface it as a popup instead of showing the empty pane. A missing/non-

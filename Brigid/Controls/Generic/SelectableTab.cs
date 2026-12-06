@@ -128,17 +128,30 @@ public sealed class SelectableTab : UIPanel
         base.DrawChrome(spriteBatch, bounds);
     }
 
+    /// <summary>Enables or greys out the tab: a disabled tab takes no click and shows its label in the disabled colour.</summary>
+    public void SetEnabled(bool enabled)
+    {
+        if (Enabled == enabled)
+            return;
+
+        Enabled = enabled;
+        RefreshVisual();
+    }
+
+    /// <summary>The colour role of the label now. Internal for the tests.</summary>
+    internal string LabelRole { get; private set; } = ThemeRoles.Text;
+
     private void RefreshVisual()
     {
         BackgroundColor = IsSelected ? DialogPalette.TabSelectedFill : DialogPalette.TabIdleFill;
-        //the label takes the theme colour at draw time, because the tab takes the theme from its parent. A mark goes
-        //before the selection: a selected tab has a mark only while its content is hidden (a collapsed chat box)
-        if (IsMarked)
-            Label.SetForegroundRole(ThemeRoles.TextTitle);
-        else if (IsSelected)
-            Label.SetForegroundRole(ThemeRoles.TextSelected);
-        else
-            Label.SetForegroundRole(ThemeRoles.Text);
+        //the label takes the theme colour at draw time, because the tab takes the theme from its parent. A disabled tab
+        //is grey before all; a mark goes before the selection: a selected tab has a mark only while its content is hidden
+        //(a collapsed chat box)
+        LabelRole = !Enabled ? ThemeRoles.TextDisabled
+            : IsMarked ? ThemeRoles.TextTitle
+            : IsSelected ? ThemeRoles.TextSelected
+            : ThemeRoles.Text;
+        Label.SetForegroundRole(LabelRole);
     }
 
     public override void OnMouseEnter() => Hovered?.Invoke();

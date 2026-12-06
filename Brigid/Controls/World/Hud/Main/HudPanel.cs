@@ -115,6 +115,9 @@ internal sealed class HudPanel : FramePanel
     /// <summary>The place of the content, in the panel: under the title, inside the frame.</summary>
     public Rectangle ContentBounds { get; }
 
+    /// <summary>Shows <paramref name="text" /> as the title, in place of the window's name (the Merchant window shows the NPC's name).</summary>
+    public void SetTitle(string text) => Title.Text = text;
+
     /// <summary>
     ///     Adds a button with the icon <paramref name="role" /> to the title row, at the left of the buttons already at the
     ///     right end (X, then the swap button of a compact panel, then the buttons added before). The title moves in to

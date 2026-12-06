@@ -1,5 +1,6 @@
 #region
 using Brigid.Collections;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Data;
 using Brigid.Networking;
 using Brigid.Systems;
@@ -118,6 +119,9 @@ public sealed partial class WorldScreen
         Overlays.Clear();
         DebugRenderer.Clear();
         NpcSession.HideAll();
+
+        //the Merchant window belongs to the NPC of the last map: it closes, and its menu state ends with it
+        MainHud.Windows.Close(HudWindows.Merchant);
         Pathfinding.Clear();
         GroupHighlightedIds.Clear();
         Game.AislingRenderer.ClearGroupTintCache();

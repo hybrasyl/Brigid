@@ -402,6 +402,24 @@ public class MerchantFlowTests
         Assert.Equal(MerchantStep.Option(0xFF02, "token"), flow.Request(MerchantRequest.Show(MerchantListKind.Sell)));
     }
 
+    //a sell list names the slots that may be sold; a pick of another slot sends nothing, at once or when the list comes
+    [Fact]
+    public void APickOfASlotThatTheSellListDoesNotNameSendsNothing()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [1, 2, 5]);
+
+        Assert.True(flow.ListNamesSlot(2));
+        Assert.False(flow.ListNamesSlot(3));
+        Assert.Null(flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 3)));
+        Assert.Equal(MerchantStep.ItemSlot(0xFF14, 5), flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 5)));
+
+        flow.OnListClosed();
+        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 4));
+
+        Assert.Null(flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [1, 2]));
+    }
+
     // the NPC
 
     //the state belongs to one NPC: another NPC's menu, even with no merchant option, forgets the last NPC's main menu, so

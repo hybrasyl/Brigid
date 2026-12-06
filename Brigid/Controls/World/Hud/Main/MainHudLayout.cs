@@ -186,6 +186,60 @@ internal static class MainHudLayout
             questItems, currency, weightIcon, weight, gold, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch, Rectangle.Empty, INVENTORY_ROWS);
     }
 
+    //the Merchant window (BRIG-198, the Merchant (Buy) and (Sell) layers), in the content of its panel: the Buy and Sell
+    //tabs; for Buy, the category column and the stock rows of 17 px (icon, name, price), each with a slim scroll bar; for
+    //Sell, the grid of the items that the player sold to the merchant
+    public const int MERCHANT_ROW = 17;
+    public const int MERCHANT_TAB_WIDTH = 56;
+    public const int MERCHANT_TAB_HEIGHT = 14;
+    private const int MERCHANT_TAB_GAP = 4;
+    private const int MERCHANT_HEADER_TOP = MERCHANT_TAB_HEIGHT + 4;
+    private const int MERCHANT_HEADER = 14;
+    private const int MERCHANT_LIST_TOP = MERCHANT_HEADER_TOP + MERCHANT_HEADER + 2;
+    private const int MERCHANT_CATEGORY_WIDTH = 80;
+    private const int MERCHANT_BAR = 8;
+    private const int MERCHANT_BAR_GAP = 2;
+    private const int MERCHANT_COLUMN_GAP = 4;
+    public const int MERCHANT_SOLD_COLUMNS = 8;
+    public const int MERCHANT_SOLD_PITCH = 33;
+
+    /// <summary>The parts of the Merchant window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static MerchantLayout MerchantIn(int width, int height)
+    {
+        var buy = new Rectangle(0, 0, MERCHANT_TAB_WIDTH, MERCHANT_TAB_HEIGHT);
+        var sell = buy with { X = buy.Right + MERCHANT_TAB_GAP };
+        var listHeight = height - MERCHANT_LIST_TOP;
+
+        var categoryList = new Rectangle(0, MERCHANT_LIST_TOP, MERCHANT_CATEGORY_WIDTH, listHeight);
+        var categoryBar = new Rectangle(categoryList.Right + MERCHANT_BAR_GAP, MERCHANT_LIST_TOP, MERCHANT_BAR, listHeight);
+        var stockBar = new Rectangle(width - MERCHANT_BAR, MERCHANT_LIST_TOP, MERCHANT_BAR, listHeight);
+        var stockLeft = categoryBar.Right + MERCHANT_COLUMN_GAP;
+        var stockList = new Rectangle(stockLeft, MERCHANT_LIST_TOP, stockBar.X - MERCHANT_BAR_GAP - stockLeft, listHeight);
+
+        var categoryHeader = new Rectangle(0, MERCHANT_HEADER_TOP, categoryBar.Right, MERCHANT_HEADER);
+        var stockHeader = new Rectangle(stockLeft, MERCHANT_HEADER_TOP, width - stockLeft, MERCHANT_HEADER);
+        var soldHeader = new Rectangle(0, MERCHANT_HEADER_TOP, width, MERCHANT_HEADER);
+
+        var soldWidth = (MERCHANT_SOLD_COLUMNS - 1) * MERCHANT_SOLD_PITCH + INVENTORY_SLOT;
+        var soldLeft = Math.Max(0, (width - soldWidth) / 2);
+        var soldRows = Math.Max(1, (listHeight - INVENTORY_SLOT) / MERCHANT_SOLD_PITCH + 1);
+
+        return new MerchantLayout(
+            buy,
+            sell,
+            categoryHeader,
+            stockHeader,
+            categoryList,
+            categoryBar,
+            stockList,
+            stockBar,
+            soldHeader,
+            soldLeft,
+            MERCHANT_LIST_TOP,
+            soldRows,
+            new Rectangle(0, MERCHANT_LIST_TOP + listHeight / 2 - MERCHANT_HEADER / 2, width, MERCHANT_HEADER));
+    }
+
     //the movable inventory window (BRIG-186, the wireframe of 2026-11-18), in the inside of its frame, title row included:
     //the window's X and dock button at the left end of the title row, then Q and the coin button, the title in the
     //middle, and C, H and E at the right; a grid of 8 columns with 4 rows showing at a 33 px pitch, and the slim scroll bar
@@ -509,6 +563,34 @@ internal sealed record AbilitiesLayout(
 
     /// <summary>The level in a row of <paramref name="rowWidth" />, under the name.</summary>
     public static Rectangle LevelIn(int rowWidth) => NameIn(rowWidth) with { Y = 16 };
+}
+
+/// <summary>The parts of the Merchant window in its content (<see cref="MainHudLayout.MerchantIn" />).</summary>
+internal sealed record MerchantLayout(
+    Rectangle BuyTab,
+    Rectangle SellTab,
+    Rectangle CategoryHeader,
+    Rectangle StockHeader,
+    Rectangle CategoryList,
+    Rectangle CategoryBar,
+    Rectangle StockList,
+    Rectangle StockBar,
+    Rectangle SoldHeader,
+    int SoldLeft,
+    int SoldTop,
+    int SoldRows,
+    Rectangle SellHint)
+{
+    /// <summary>The rows of 17 px that fit a list.</summary>
+    public int RowsShown => CategoryList.Height / MainHudLayout.MERCHANT_ROW;
+
+    /// <summary>The place of the sold slot at <paramref name="index" />, from 0: across each row, from the top left.</summary>
+    public Rectangle SoldSlotAt(int index)
+        => new(
+            SoldLeft + index % MainHudLayout.MERCHANT_SOLD_COLUMNS * MainHudLayout.MERCHANT_SOLD_PITCH,
+            SoldTop + index / MainHudLayout.MERCHANT_SOLD_COLUMNS * MainHudLayout.MERCHANT_SOLD_PITCH,
+            MainHudLayout.INVENTORY_SLOT,
+            MainHudLayout.INVENTORY_SLOT);
 }
 
 /// <summary>The parts of the Inventory window in its content (<see cref="MainHudLayout.InventoryIn" />).</summary>

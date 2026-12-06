@@ -33,6 +33,7 @@ internal sealed class MerchantFlow
     private string? LastOptionText;
     private MerchantRequest? Pending;
     private long PendingSince;
+    private HashSet<byte>? ShownSlots;
     private uint? Source;
 
     /// <param name="clock">The time in milliseconds; null for a monotonic clock.</param>
@@ -66,9 +67,16 @@ internal sealed class MerchantFlow
     /// <summary>
     ///     A menu (0x2F) from the NPC <paramref name="source" />. Keeps a merchant main menu and the kind of a list, and returns
     ///     the pick of a request that waited for this list, or null. A menu that a waiting request did not expect ends the
-    ///     request, and a menu from another NPC forgets the last one.
+    ///     request, and a menu from another NPC forgets the last one. A list of the player's items gives its
+    ///     <paramref name="slots" />: the only slots that a pick on it can name, as on retail, where the list shows only them.
     /// </summary>
-    public MerchantStep? OnMenu(uint source, MenuType type, ushort pursuit, IReadOnlyList<MerchantMenuOption> options, string? args = null)
+    public MerchantStep? OnMenu(
+        uint source,
+        MenuType type,
+        ushort pursuit,
+        IReadOnlyList<MerchantMenuOption> options,
+        string? args = null,
+        IEnumerable<byte>? slots = null)
     {
         if (Source != source)
         {
@@ -102,6 +110,7 @@ internal sealed class MerchantFlow
                 ListShown = ListKindOf(type, pursuit, openedBy);
                 ListShownType = type;
                 ListShownPursuit = pursuit;
+                ShownSlots = (type == MenuType.ShowPlayerItems) && slots is not null ? [..slots] : null;
 
                 return pending is { } request && (request.Kind == ListShown) ? PickOf(request) : null;
 
@@ -152,6 +161,13 @@ internal sealed class MerchantFlow
     /// </summary>
     public bool CanShow(MerchantListKind kind) => !IsWaiting && ((ListShown == kind) || (OptionFor(kind) is not null));
 
+    /// <summary>
+    ///     True when the list of the player's items that shows names <paramref name="slot" />, or when that list names no
+    ///     slots; false while no such list shows.
+    /// </summary>
+    public bool ListNamesSlot(byte slot)
+        => (ListShownType == MenuType.ShowPlayerItems) && ((ShownSlots is null) || ShownSlots.Contains(slot));
+
     /// <summary>True when the main menu has the option <paramref name="option" />, for a button such as the vault's gold.</summary>
     public bool HasOption(MerchantOption option) => FindOption(option) is not null;
 
@@ -198,13 +214,15 @@ internal sealed class MerchantFlow
     }
 
     //the form of a pick is the form that the client sends for that list type today: a catalog by name, the player's
-    //items by inventory slot, the player's book by slot. A pick that does not carry what the list needs sends nothing
+    //items by inventory slot, the player's book by slot. A pick that does not carry what the list needs sends nothing,
+    //and a pick of an inventory slot that the list does not name sends nothing: the server may not check it again
     private MerchantStep? PickOf(MerchantRequest request)
         => ListShownType switch
         {
             MenuType.ShowItems or MenuType.ShowSkills or MenuType.ShowSpells when request.Name is { } name
                 => MerchantStep.Name(ListShownPursuit, name),
-            MenuType.ShowPlayerItems when request.Name is null => MerchantStep.ItemSlot(ListShownPursuit, request.Slot),
+            MenuType.ShowPlayerItems when (request.Name is null) && ((ShownSlots is null) || ShownSlots.Contains(request.Slot))
+                => MerchantStep.ItemSlot(ListShownPursuit, request.Slot),
             MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells when request.Name is null => MerchantStep.Slot(ListShownPursuit, request.Slot),
             _ => null
         };

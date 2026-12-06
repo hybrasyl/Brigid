@@ -7,6 +7,7 @@ using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Panel;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Extensions;
 using Brigid.Models;
@@ -151,6 +152,10 @@ public sealed partial class WorldScreen
     {
         NpcSession.OnClose += () =>
         {
+            //the menu state of the NPC ends with its session, unless the Merchant window still shows its list
+            if (!MainHud.Windows.PanelFor(HudWindows.Merchant).Visible)
+                NpcMenus.Reset();
+
             //only 0x30 dialogs are closed by echoing the current pursuitId/pursuitIndex back (0x3A-dialog-use.md).
             //Merchant menus (bank/shop, 0x2F shown / 0x39 responses) are NOT part of the dialog-pursuit state machine
             //— retail's own client closes them client-side with no packet, so we must not emit a 0x3A close here or a
@@ -193,6 +198,10 @@ public sealed partial class WorldScreen
         {
             if (NpcSession.SourceId is not { } sourceId)
                 return;
+
+            //on a retail server the text of the option names the list that comes next
+            if (NpcSession.GetOptionText(optionIndex) is { } optionText)
+                NpcMenus.OnOptionPicked(optionText);
 
             if (NpcSession.IsDialogOpcode)
                 Game.Connection.SendDialogResponse(
@@ -850,6 +859,15 @@ public sealed partial class WorldScreen
         windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Clicked += InventorySwitch.Float;
         InventorySwitch.Restore();
 
+        //the Merchant window (BRIG-198): its tabs, buys and sells go to the NPC through the menu state of the NPC
+        MerchantWindow = new MerchantWindowControl(NpcMenus.CanShow);
+        MerchantWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
+        MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.PickName(MerchantListKind.Buy, name)));
+        MerchantWindow.SellRequested += SellInventorySlot;
+        MerchantWindow.HoverChanged += ShowStockTooltip;
+        windows.BindPanel(HudWindows.Merchant, MerchantWindow, closed: CloseMerchant);
+        Root!.AddChild(StockTooltip);
+
         var equipment = new EquipmentWindowControl(WorldState.Equipment, WorldState.Attributes);
         EquipmentWindow = equipment;
         equipment.UnequipRequested += Game.Connection.Unequip;
@@ -961,12 +979,130 @@ public sealed partial class WorldScreen
     //the panel and the movable window of the inventory raise the same events, and the world screen does the same with each
     private void WireInventoryWindow(InventoryWindowControl window)
     {
-        window.UseRequested += HandleInventorySlotClicked;
+        window.UseRequested += UseOrSellInventorySlot;
         window.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
         window.CompactRequested += CompactInventory;
         window.HoverChanged += ShowInventoryWindowTooltip;
         window.ListRequested += OpenInventoryList;
         window.UnequipRequested += Game.Connection.Unequip;
+    }
+
+    //a double click on an item of the inventory uses it, or sells it while the Merchant window shows its Sell tab
+    private void UseOrSellInventorySlot(byte slot)
+    {
+        if (NpcMenuRoute.SellsOnDoubleClick(MainHud.Windows.PanelFor(HudWindows.Merchant).Visible, MerchantWindow.ShownTab))
+            SellInventorySlot(slot);
+        else
+            HandleInventorySlotClicked(slot);
+    }
+
+    //a sell of an inventory slot that a swap does not hold: the pick when the sell list shows, else the Sell option first
+    private void SellInventorySlot(byte slot)
+    {
+        if (Game.Connection.HoldsInventorySlot(slot))
+            return;
+
+        var step = NpcMenus.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, slot));
+
+        //the pick waits for the sell list: remember the item, so the pick goes only if the slot still holds it
+        PendingSell = step is { Kind: MerchantStepKind.Option } ? (slot, WorldState.Inventory.GetSlot(slot).Name ?? string.Empty) : null;
+        SendNpcMenuStep(step);
+    }
+
+    //a sell that waited for the sell list goes only when its slot still holds the item that the player dropped
+    private MerchantStep? KeepWaitedSell(MerchantStep? waitedPick)
+    {
+        var pending = PendingSell;
+        PendingSell = null;
+
+        if ((waitedPick is { Kind: MerchantStepKind.ItemSlot } pick) && (pending is { } sell) && (sell.Slot == pick.SlotNumber)
+            && !NpcMenuRoute.WaitedSellStillFits(sell.Item, WorldState.Inventory.GetSlot(sell.Slot).Name))
+            return null;
+
+        return waitedPick;
+    }
+
+    //a step of the menu state goes to the NPC of the last menu, in the reply form that the step names
+    private void SendNpcMenuStep(MerchantStep? step)
+    {
+        if (step is not { } send)
+            return;
+
+        switch (send.Kind)
+        {
+            case MerchantStepKind.Option:
+                Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, args: send.Text is { } args ? [args] : null);
+
+                break;
+            case MerchantStepKind.Name:
+                Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, args: [send.Text ?? string.Empty]);
+
+                break;
+            case MerchantStepKind.ItemSlot:
+                Game.Connection.SendItemMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, send.SlotNumber);
+
+                break;
+            case MerchantStepKind.Slot:
+                Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, send.SlotNumber);
+
+                break;
+        }
+    }
+
+    //the stock row under the pointer shows its tooltip at the pointer; none while a modal shows
+    private void ShowStockTooltip(MerchantStockEntry? entry)
+    {
+        if ((entry is null) || (InputDispatcher.Instance?.TopModal is not null))
+        {
+            StockTooltip.Visible = false;
+
+            return;
+        }
+
+        StockTooltip.SetLines(MerchantStock.TooltipLines(entry));
+        StockTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
+        StockTooltip.Visible = true;
+    }
+
+    //the X of the Merchant window: retail closes a merchant list on the client with no packet, so the window sends
+    //nothing; the menu state ends with the window when the NPC session is closed too
+    private void CloseMerchant()
+    {
+        MerchantWindow.ClearHover();
+        StockTooltip.Visible = false;
+        NpcMenus.OnListClosed();
+
+        if (!NpcSession.Visible)
+            NpcMenus.Reset();
+    }
+
+    //a buy or sell list of a shop on the new hud: the Merchant window shows it in place of the dialogue (D51), beside the
+    //Inventory panel, or the movable inventory when it shows
+    private void ShowMerchant(DALib.Networking.Packets.Server.NpcMenuPacket menu)
+    {
+        NpcSession.HideAll();
+
+        var windows = MainHud.Windows;
+        var panel = windows.PanelFor(HudWindows.Merchant);
+        panel.SetTitle(menu.Name.Length > 0 ? menu.Name : HudWindows.Merchant.Name);
+
+        //the buy list again, after a buy, keeps the category and the row that showed
+        if (NpcMenus.ListShown == MerchantListKind.Buy)
+            MerchantWindow.ShowBuy(
+                menu.Menu is DALib.Networking.Packets.Server.ItemListMenu items ? MerchantStock.Build(items) : [],
+                keepPlace: panel.Visible);
+        else
+            MerchantWindow.ShowSell();
+
+        if (panel.Visible)
+            return;
+
+        windows.CloseAll();
+
+        if (!MovableInventory.Visible)
+            windows.Open(HudWindows.Inventory);
+
+        windows.Open(HudWindows.Merchant);
     }
 
     /// <summary>
@@ -984,7 +1120,12 @@ public sealed partial class WorldScreen
             InventoryWindow.ClearHover();
             MovableInventoryContent.ClearHover();
             EquipmentWindow.ClearHover();
+            MerchantWindow.ClearHover();
+            StockTooltip.Visible = false;
             InventoryLists.Hide();
+
+            //the shop's list does not show on a classic hud, so the Merchant window closes, and its menu state ends
+            MainHud.Windows.Close(HudWindows.Merchant);
         }
 
         //a chat box that has the focus would keep its chat mode while its hud is hidden
