@@ -114,6 +114,33 @@ public sealed class ExchangeTests
         Assert.False(Exchange.TakesOffers);
     }
 
+    //BRIG-199: the player's accept is in the exchange, so the classic window and the Trade window agree
+    [Fact]
+    public void AnAcceptIsRequestedOnce_NotWhileACancelWaits_AndANewExchangeEndsIt()
+    {
+        Assert.True(Exchange.RequestAccept());
+        Assert.False(Exchange.RequestAccept());
+        Assert.True(Exchange.IsAcceptSent);
+
+        //the server has not confirmed it yet; the exchange takes no more offers, and a cancel still goes
+        Assert.False(Exchange.IsMyAccepted);
+        Assert.False(Exchange.TakesOffers);
+        Assert.True(Exchange.TakesCancel);
+
+        Exchange.Start(8, "Kedian");
+
+        Assert.False(Exchange.IsAcceptSent);
+
+        Exchange.RequestCancel();
+
+        Assert.False(Exchange.RequestAccept());
+        Assert.False(Exchange.IsAcceptSent);
+
+        Exchange.Close();
+
+        Assert.False(Exchange.RequestAccept());
+    }
+
     [Fact]
     public void NoCancelIsRequestedWithNoExchangeOpen()
     {

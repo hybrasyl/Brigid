@@ -127,23 +127,58 @@ public sealed partial class WorldScreen
     // Don't collapse them — they serve different layers.
     private void WireExchange()
     {
-        Exchange.OnOk += () => Game.Connection.SendExchangeInteraction(ExchangeRequestType.Accept, Exchange.OtherUserId);
+        Exchange.OnOk += SendExchangeAccept;
+        Exchange.OnCancel += SendExchangeCancel;
+        Exchange.OnGoldClicked += OpenExchangeGold;
+    }
 
-        //the window stays until the server answers the cancel (BRIG-168). The prompts that add gold or items close now,
-        //because the exchange takes no more offers
-        Exchange.OnCancel += () =>
-        {
-            Game.Connection.SendExchangeInteraction(ExchangeRequestType.Cancel, Exchange.OtherUserId);
-            HideExchangePrompts();
-        };
+    //after the accept the exchange takes no more offers, so the prompts that add gold or items close
+    private void SendExchangeAccept()
+    {
+        Game.Connection.SendExchangeInteraction(ExchangeRequestType.Accept, WorldState.Exchange.OtherUserId);
+        HideExchangePrompts();
+    }
 
-        //the gold button opens the gold prompt over the exchange; its OnConfirm sends SetGold while the exchange is open
-        Exchange.OnGoldClicked += () =>
+    //the window stays until the server answers the cancel (BRIG-168). The prompts that add gold or items close now, because
+    //the exchange takes no more offers
+    private void SendExchangeCancel()
+    {
+        Game.Connection.SendExchangeInteraction(ExchangeRequestType.Cancel, WorldState.Exchange.OtherUserId);
+        HideExchangePrompts();
+    }
+
+    //the gold button opens the gold prompt over the exchange window; its OnConfirm sends SetGold while the exchange is open
+    private void OpenExchangeGold()
+    {
+        GoldDrop.SetViewportBounds(ExchangeBounds);
+        GoldDrop.ShowForExchange();
+        WorldHud.SetDescription($"Gold( {WorldState.Inventory.Gold} )");
+    }
+
+    //an inventory item offered to the exchange: nothing while the exchange takes no offers, or while a swap holds the slot,
+    //because the slot can hold another item on the server
+    private void OfferToExchange(byte slot)
+    {
+        if (TradeWindows.Offers(slot))
+            Game.Connection.SendExchangeInteraction(ExchangeRequestType.AddItem, WorldState.Exchange.OtherUserId, slot);
+    }
+
+    //the window of the exchange that shows, which the prompts of the exchange show over
+    private Rectangle ExchangeBounds => TradeWindows.PromptArea(Exchange.Bounds);
+
+    //the item under the pointer in the Trade window shows its name at the pointer; none while a modal shows
+    private void ShowTradeTooltip(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || (InputDispatcher.Instance?.TopModal is not null))
         {
-            GoldDrop.SetViewportBounds(Exchange.Bounds);
-            GoldDrop.ShowForExchange();
-            WorldHud.SetDescription($"Gold( {WorldState.Inventory.Gold} )");
-        };
+            StockTooltip.Visible = false;
+
+            return;
+        }
+
+        StockTooltip.SetLines([TooltipLine.Themed(name, ThemeRoles.Text)]);
+        StockTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
+        StockTooltip.Visible = true;
     }
     #endregion
 
@@ -811,7 +846,7 @@ public sealed partial class WorldScreen
             inventory,
             () =>
             {
-                MainHud.ShowTab(HudTab.Inventory);
+                SelectHiddenInventory();
                 InventorySwitch.Close();
             },
             () =>
@@ -846,7 +881,7 @@ public sealed partial class WorldScreen
             ClientSettings.MovableInventoryPlace = InventorySwitch.Place;
             ClientSettings.Save();
         };
-        InventorySwitch.WindowShown += () => MainHud.ShowTab(HudTab.Inventory);
+        InventorySwitch.WindowShown += SelectHiddenInventory;
         InventorySwitch.WindowHidden += () =>
         {
             movable.ClearHover();
@@ -856,6 +891,26 @@ public sealed partial class WorldScreen
         MovableInventory.DockRequested += InventorySwitch.Dock;
         windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Clicked += InventorySwitch.Float;
         InventorySwitch.Restore();
+
+        //the Trade window (BRIG-199): it opens with an exchange and closes with it (OpenTradeWindow, CloseTradeWindow)
+        TradeContent = new TradeWindowControl(WorldState.Exchange, () => WorldState.PlayerName);
+        TradeContent.AcceptRequested += SendExchangeAccept;
+        TradeContent.CancelRequested += SendExchangeCancel;
+        TradeContent.GoldRequested += OpenExchangeGold;
+        TradeContent.ItemOffered += OfferToExchange;
+        TradeContent.HoverChanged += ShowTradeTooltip;
+
+        TradeWindow = HudFloatingWindow.Fixed("trade_window", "Trade", MainHudLayout.TradeSize);
+        TradeWindow.SetContent(TradeContent);
+        MainHud.AddFloatingWindow(TradeWindow);
+        TradeWindows = new TradeWindowSwitch(
+            WorldState.Exchange,
+            TradeWindow,
+            TradeContent,
+            InventorySwitch,
+            MovableInventory,
+            () => WorldHud == MainHud,
+            Game.Connection.HoldsInventorySlot);
 
         //the NPC windows (BRIG-198): their rules, and the menu state of the NPC that their requests go to
         NpcWindows = new NpcWindowSwitch(
@@ -933,6 +988,14 @@ public sealed partial class WorldScreen
                     ThemeRoles.TextDisabled)
             ]);
         windows.BindWindow(HudWindows.Screenshot, Game.RequestScreenshot);
+    }
+
+    //the inventory of the new hud opened: select the hidden classic inventory, as A does. Nothing while a classic hud shows,
+    //where the end of a trade can open it, so that the classic hud keeps its tab
+    private void SelectHiddenInventory()
+    {
+        if (WorldHud == MainHud)
+            MainHud.ShowTab(HudTab.Inventory);
     }
 
     //the swaps of a compact go out together and lock the inventory; a drag of an inventory item ends, because its slot
@@ -1222,6 +1285,7 @@ public sealed partial class WorldScreen
             MerchantWindow.ClearHover();
             VaultWindow.ClearHover();
             NpcListWindow.ClearHover();
+            TradeContent.ClearHover();
             StockTooltip.Visible = false;
             InventoryLists.Hide();
 
@@ -1265,9 +1329,18 @@ public sealed partial class WorldScreen
         TextPopup.SetViewportBounds(viewport);
         SelfProfileTextEditor.SetViewportBounds(viewport);
         Exchange.SetViewportBounds(viewport);
+
+        //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others
+        if (!TradeWindows.ClassicShows)
+            Exchange.Hide();
+        else if (!Exchange.Visible)
+            Exchange.ShowCurrent();
+
+        TradeWindows.HudChanged();
+
         //a prompt over the exchange moves with it; a prompt for a drop stays in the viewport
-        GoldDrop.SetViewportBounds(GoldDrop.ForExchange ? Exchange.Bounds : viewport);
-        ItemAmount.SetViewportBounds(Exchange.Bounds);
+        GoldDrop.SetViewportBounds(GoldDrop.ForExchange ? ExchangeBounds : viewport);
+        ItemAmount.SetViewportBounds(ExchangeBounds);
         GroupPanel.SetViewportBounds(viewport);
         GroupBoxViewer.SetViewportBounds(viewport);
 

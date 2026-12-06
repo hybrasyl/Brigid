@@ -13,6 +13,8 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     the <c>frame.panel</c> part as <see cref="HudPanel" /> does and has one size under any theme. The title row has X at
 ///     the left end, then a dock button when the window has one (<see cref="ThemeRoles.IconPanelDock" />: back to the
 ///     panel), and the title centred. The player drags the window by its title row; it stays inside the area of its parent.
+///     A fixed window (<see cref="Fixed" />, the Trade window of BRIG-199) has no X and no dock button and does not move: its
+///     owner places and closes it.
 ///     The content fills the inside of the frame, title row included, and lets a press on its background through, so a
 ///     press in the title row that hits no button moves the window. A drop or a wheel turn on the window goes to the content.
 /// </summary>
@@ -27,6 +29,7 @@ internal sealed class HudFloatingWindow : FramePanel
     private Point GrabOffset;
     private Point DragStart;
     private bool Dragging;
+    private readonly bool Moves;
 
     /// <param name="name">The name of the window.</param>
     /// <param name="title">The title.</param>
@@ -34,22 +37,30 @@ internal sealed class HudFloatingWindow : FramePanel
     /// <param name="docks">True for a dock button after the X.</param>
     /// <param name="titleClear">The space that the title keeps clear at each end of the title row, for the buttons there.</param>
     public HudFloatingWindow(string name, string title, Point contentSize, bool docks, int titleClear)
+        : this(name, title, contentSize, docks, titleClear, fixedPlace: false) { }
+
+    private HudFloatingWindow(string name, string title, Point contentSize, bool docks, int titleClear, bool fixedPlace)
     {
         Name = name;
         Visible = false;
         UseTheme = true;
+        Moves = !fixedPlace;
         SetBounds(new Rectangle(0, 0, contentSize.X + 2 * PADDING, contentSize.Y + 2 * PADDING));
 
         var buttonY = PADDING + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2;
-        var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close", X = PADDING, Y = buttonY };
-        close.Clicked += () => CloseRequested?.Invoke();
-        AddChild(close);
+
+        if (!fixedPlace)
+        {
+            var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close", X = PADDING, Y = buttonY };
+            close.Clicked += () => CloseRequested?.Invoke();
+            AddChild(close);
+        }
 
         if (docks)
         {
             DockButton = new IconButton(
                 ThemeRoles.IconPanelDock,
-                new Rectangle(close.X + TITLE_BUTTON_SIZE + BUTTON_GAP, buttonY, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
+                new Rectangle(PADDING + TITLE_BUTTON_SIZE + BUTTON_GAP, buttonY, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
             {
                 Name = "dock"
             };
@@ -73,6 +84,10 @@ internal sealed class HudFloatingWindow : FramePanel
 
         ContentBounds = new Rectangle(PADDING, PADDING, contentSize.X, contentSize.Y);
     }
+
+    /// <summary>A fixed window: no X, no dock button, and no drag; the title is centred on the whole title row.</summary>
+    public static HudFloatingWindow Fixed(string name, string title, Point contentSize)
+        => new(name, title, contentSize, docks: false, titleClear: 0, fixedPlace: true);
 
     /// <summary>The dock button, or null for a window with none.</summary>
     public IconButton? DockButton { get; }
@@ -126,7 +141,7 @@ internal sealed class HudFloatingWindow : FramePanel
 
     public override void OnMouseDown(MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left)
+        if ((e.Button != MouseButton.Left) || !Moves)
             return;
 
         var localY = e.ScreenY - ScreenY;

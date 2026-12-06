@@ -148,6 +148,11 @@ public static class ThemeRoles
     public const string IconDetailsRaise = "icon.details.raise";
     public const string IconDetailsLower = "icon.details.lower";
 
+    //the mark under the other player's column of the Trade window of the new HUD (BRIG-199): the other player accepted
+    //(a check), or did not yet (an X)
+    public const string IconTradeAccepted = "icon.trade.accepted";
+    public const string IconTradeNotAccepted = "icon.trade.not_accepted";
+
     //the page arrows of the hotbar of the new HUD (BRIG-146)
     public const string IconHotbarPageUp = "icon.hotbar.page_up";
     public const string IconHotbarPageDown = "icon.hotbar.page_down";
@@ -253,6 +258,9 @@ public static class ThemeRoles
 
     /// <summary>The arrows of the stat raise of the Details window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] DetailsIcons = [IconDetailsRaise, IconDetailsLower];
+
+    /// <summary>The accept marks of the Trade window of the new HUD (BRIG-199), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] TradeIcons = [IconTradeAccepted, IconTradeNotAccepted];
 
     /// <summary>The page arrows of the hotbar of the new HUD (BRIG-146), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HotbarIcons = [IconHotbarPageUp, IconHotbarPageDown];

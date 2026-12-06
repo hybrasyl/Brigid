@@ -191,8 +191,7 @@ public sealed partial class WorldScreen
         //not fall through to the ground under the window
         if ((slot != 0) && Exchange.Visible && Exchange.ContainsPoint(mouseX, mouseY))
         {
-            if (WorldState.Exchange.TakesOffers)
-                Game.Connection.SendExchangeInteraction(ExchangeRequestType.AddItem, Exchange.OtherUserId, slot);
+            OfferToExchange(slot);
 
             return;
         }
@@ -903,6 +902,14 @@ public sealed partial class WorldScreen
         //OnKeyDown while it's the top of the stack).
         if ((e.Key == Keys.Escape) && (InputDispatcher.Instance?.ControlStackCount == 0))
         {
+            //on the new hud Escape cancels an open trade, as on the classic exchange window, and waits for the server
+            if (TradeWindows.Escape())
+            {
+                e.Handled = true;
+
+                return;
+            }
+
             //the panels and the movable inventory of the new hud close first, and the next escape opens the menu
             if ((WorldHud == MainHud) && (MainHud.ClosePanels() | InventorySwitch.Close()))
             {

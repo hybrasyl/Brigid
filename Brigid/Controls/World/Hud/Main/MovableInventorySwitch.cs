@@ -12,11 +12,21 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     whether the window is open and where, from the settings that the owner gives it, and raises
 ///     <see cref="SettingsChanged" /> for the owner to save them. The window is part of the new HUD, so it hides and shows
 ///     with it; <see cref="Restore" /> opens it at the start when the settings have it open.
+///     <para>
+///         A trade (BRIG-199) opens the window under the Trade window (<see cref="OpenForTrade" />), and the end of the trade
+///         puts the window and the panel back as they were before it (<see cref="EndTrade" />). The trade changes no
+///         setting. When the player floats, docks or closes the window, or opens the panel, during the trade, the player's
+///         choice stays, and the end of the trade puts nothing back. A drag of the window during the trade saves its place,
+///         as at any other time.
+///     </para>
 /// </summary>
 internal sealed class MovableInventorySwitch
 {
     private readonly HudWindowHost Windows;
     private readonly HudFloatingWindow Window;
+
+    //the window and the panel before the trade, while a trade holds the window; null with no hold
+    private (bool WindowOpen, bool PanelOpen)? BeforeTrade;
 
     /// <param name="windows">The windows of the new HUD, which hold the Inventory panel.</param>
     /// <param name="window">The movable inventory window.</param>
@@ -50,9 +60,13 @@ internal sealed class MovableInventorySwitch
     /// <summary>The window showed: the owner selects the hidden classic inventory, as the panel does.</summary>
     public event Action? WindowShown;
 
+    /// <summary>True while a trade holds the window and puts it back at its end.</summary>
+    internal bool HoldsForTrade => BeforeTrade is not null;
+
     /// <summary>The float button of the panel: the panel closes, and the window opens and is remembered open.</summary>
     public void Float()
     {
+        BeforeTrade = null;
         Windows.Close(HudWindows.Inventory);
         Show();
         RemembersOpen = true;
@@ -62,6 +76,8 @@ internal sealed class MovableInventorySwitch
     /// <summary>The dock button of the window: the window closes, and the panel opens in its place.</summary>
     public void Dock()
     {
+        BeforeTrade = null;
+
         if (!Close())
             return;
 
@@ -77,6 +93,7 @@ internal sealed class MovableInventorySwitch
         if (!Window.Visible)
             return false;
 
+        BeforeTrade = null;
         Window.Visible = false;
         WindowHidden?.Invoke();
         RemembersOpen = false;
@@ -93,6 +110,46 @@ internal sealed class MovableInventorySwitch
     {
         if (RemembersOpen && !Window.Visible && !Windows.PanelFor(HudWindows.Inventory).Visible)
             Show(raiseShown: false);
+    }
+
+    /// <summary>
+    ///     A trade started: the panel closes, and the window opens at <paramref name="place" />. The first trade of a hold keeps
+    ///     the state before it.
+    /// </summary>
+    public void OpenForTrade(Point place)
+    {
+        BeforeTrade ??= (Window.Visible, Windows.PanelFor(HudWindows.Inventory).Visible);
+        Windows.Close(HudWindows.Inventory);
+        Window.MoveTo(place);
+
+        if (Window.Visible)
+            return;
+
+        Window.Visible = true;
+        WindowShown?.Invoke();
+    }
+
+    /// <summary>
+    ///     The trade ended: the window and the panel go back to their state before the trade. Nothing when the trade holds no
+    ///     window (the player changed the inventory during the trade).
+    /// </summary>
+    public void EndTrade()
+    {
+        if (BeforeTrade is not { } before)
+            return;
+
+        BeforeTrade = null;
+
+        if (before.WindowOpen)
+            Window.MoveTo(PlaceFor(Place, new Point(Window.Width, Window.Height)));
+        else
+        {
+            Window.Visible = false;
+            WindowHidden?.Invoke();
+        }
+
+        if (before.PanelOpen)
+            Windows.Open(HudWindows.Inventory);
     }
 
     /// <summary>The place of a window of <paramref name="size" />: the saved place, else the centre of the world area.</summary>

@@ -662,7 +662,7 @@ public sealed partial class WorldScreen
 
     private void HandleExchangeAmountRequested(byte fromSlot)
     {
-        ItemAmount.SetViewportBounds(Exchange.Bounds);
+        ItemAmount.SetViewportBounds(ExchangeBounds);
         ItemAmount.ShowForSlot(fromSlot);
 
         //surface the slot's hover description (e.g. "Apple[ 10 ]") in the HUD bar while the popup

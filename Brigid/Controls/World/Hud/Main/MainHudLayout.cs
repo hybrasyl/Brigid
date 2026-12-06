@@ -357,6 +357,74 @@ internal static class MainHudLayout
         }
     }
 
+    //the Trade window (BRIG-199, the wireframe "(T) Trade"), in the inside of its frame, title row included: the title
+    //row, then two columns, yours at the left and the other player's at the right. Each column has the name, a grid of 5
+    //columns with 4 rows showing at the pitch of the movable inventory and a slim scroll bar beside it, and the gold line.
+    //Under your column, Accept and Cancel; under the other column, whether the other player accepted. The Gold button is
+    //at the right of your gold line. The window is fixed at the top of the world, and the movable inventory opens under it
+    public const int TRADE_COLUMNS = 5;
+    public const int TRADE_ROWS_SHOWN = 4;
+    public const int TRADE_PITCH = MOVABLE_INVENTORY_PITCH;
+    public const int TRADE_BUTTON_WIDTH = 56;
+    public const int TRADE_BUTTON_HEIGHT = 18;
+    public const int TRADE_GOLD_BUTTON_WIDTH = 40;
+    public const int TRADE_GOLD_BUTTON_HEIGHT = INVENTORY_LINE;
+    public const int TRADE_MARK = 16;
+    private const int TRADE_GRID_WIDTH = (TRADE_COLUMNS - 1) * TRADE_PITCH + INVENTORY_SLOT;
+    private const int TRADE_GRID_HEIGHT = (TRADE_ROWS_SHOWN - 1) * TRADE_PITCH + INVENTORY_SLOT;
+    private const int TRADE_COLUMN_WIDTH = TRADE_GRID_WIDTH + MOVABLE_INVENTORY_SCROLL_GAP + MOVABLE_INVENTORY_SCROLL_WIDTH;
+    private const int TRADE_NAME_TOP = INVENTORY_GRID_TOP;
+    private const int TRADE_GRID_TOP = TRADE_NAME_TOP + INVENTORY_LINE + INVENTORY_LINE_GAP;
+    private const int TRADE_GOLD_TOP = TRADE_GRID_TOP + TRADE_GRID_HEIGHT + INVENTORY_LINE_GAP;
+    private const int TRADE_BUTTON_TOP = TRADE_GOLD_TOP + INVENTORY_LINE + 2 * INVENTORY_LINE_GAP;
+    private const int TRADE_WORLD_GAP = 4;
+
+    /// <summary>The size of the inside of the Trade window, title row included.</summary>
+    public static readonly Point TradeSize = new(2 * TRADE_COLUMN_WIDTH + INVENTORY_GAP, TRADE_BUTTON_TOP + TRADE_BUTTON_HEIGHT);
+
+    /// <summary>The parts of the Trade window in an inside of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static TradeLayout TradeIn(int width, int height)
+    {
+        var goldButtonX = TRADE_GRID_WIDTH - TRADE_GOLD_BUTTON_WIDTH;
+        var mine = TradeColumnAt(0, goldButtonX - INVENTORY_TEXT_GAP);
+        var theirX = width - TRADE_COLUMN_WIDTH;
+        var theirs = TradeColumnAt(theirX, theirX + TRADE_GRID_WIDTH);
+        var buttonTop = height - TRADE_BUTTON_HEIGHT;
+        var accept = new Rectangle(mine.Grid.X, buttonTop, TRADE_BUTTON_WIDTH, TRADE_BUTTON_HEIGHT);
+        var cancel = accept with { X = mine.Grid.Right - TRADE_BUTTON_WIDTH };
+        var goldButton = new Rectangle(goldButtonX, TRADE_GOLD_TOP, TRADE_GOLD_BUTTON_WIDTH, TRADE_GOLD_BUTTON_HEIGHT);
+        var theirMark = new Rectangle(theirs.Grid.Right - TRADE_MARK, buttonTop + (TRADE_BUTTON_HEIGHT - TRADE_MARK) / 2, TRADE_MARK, TRADE_MARK);
+        var theirText = new Rectangle(theirs.Grid.X, buttonTop, theirMark.X - INVENTORY_TEXT_GAP - theirs.Grid.X, TRADE_BUTTON_HEIGHT);
+
+        return new TradeLayout(mine, theirs, accept, cancel, goldButton, theirMark, theirText);
+    }
+
+    /// <summary>The place of a Trade window of <paramref name="size" />: centred at the top of the world.</summary>
+    public static Point TradePlace(Point size) => new(World.X + (World.Width - size.X) / 2, World.Y + TRADE_WORLD_GAP);
+
+    /// <summary>
+    ///     The place of the movable inventory of <paramref name="inventorySize" /> during a trade: centred under the Trade
+    ///     window at <paramref name="trade" />. It can cover the bottom area of the HUD.
+    /// </summary>
+    public static Point TradeInventoryPlace(Rectangle trade, Point inventorySize)
+        => new(trade.Center.X - inventorySize.X / 2, trade.Bottom + TRADE_WORLD_GAP);
+
+    //one column of the Trade window at x: the name over the grid, the grid and its bar, and the gold line with its coin,
+    //which ends at goldRight
+    private static TradeColumnLayout TradeColumnAt(int x, int goldRight)
+    {
+        var grid = new Rectangle(x, TRADE_GRID_TOP, TRADE_GRID_WIDTH, TRADE_GRID_HEIGHT);
+        var bar = new Rectangle(grid.Right + MOVABLE_INVENTORY_SCROLL_GAP, TRADE_GRID_TOP, MOVABLE_INVENTORY_SCROLL_WIDTH, TRADE_GRID_HEIGHT);
+        var goldIcon = new Rectangle(x, TRADE_GOLD_TOP, INVENTORY_ICON, INVENTORY_ICON);
+        var gold = new Rectangle(goldIcon.Right + INVENTORY_TEXT_GAP, TRADE_GOLD_TOP, goldRight - goldIcon.Right - INVENTORY_TEXT_GAP, INVENTORY_LINE);
+
+        return new TradeColumnLayout(new Rectangle(x, TRADE_NAME_TOP, TRADE_GRID_WIDTH, INVENTORY_LINE), grid, bar, goldIcon, gold);
+    }
+
+    /// <summary>The place of the slot at <paramref name="index" /> of a grid at <paramref name="origin" />: across each row of <paramref name="columns" />, from the top left, at <paramref name="pitch" />.</summary>
+    public static Rectangle GridSlot(Point origin, int columns, int pitch, int index)
+        => new(origin.X + index % columns * pitch, origin.Y + index / columns * pitch, INVENTORY_SLOT, INVENTORY_SLOT);
+
     //the Equipment window (BRIG-151, the approved wireframe), in the content of its panel: slots of 32 px at a 34 px
     //pitch around the character model (three above it, five at each side, three below it), the bottom row of five under
     //them, and Personal View at the right, the full height. The slots have fixed places: a compact panel has one content
@@ -638,11 +706,7 @@ internal sealed record MerchantLayout(
 
     /// <summary>The place of the sold slot at <paramref name="index" />, from 0: across each row, from the top left.</summary>
     public Rectangle SoldSlotAt(int index)
-        => new(
-            SoldLeft + index % MainHudLayout.MERCHANT_SOLD_COLUMNS * MainHudLayout.MERCHANT_SOLD_PITCH,
-            SoldTop + index / MainHudLayout.MERCHANT_SOLD_COLUMNS * MainHudLayout.MERCHANT_SOLD_PITCH,
-            MainHudLayout.INVENTORY_SLOT,
-            MainHudLayout.INVENTORY_SLOT);
+        => MainHudLayout.GridSlot(new Point(SoldLeft, SoldTop), MainHudLayout.MERCHANT_SOLD_COLUMNS, MainHudLayout.MERCHANT_SOLD_PITCH, index);
 }
 
 /// <summary>
@@ -669,12 +733,7 @@ internal sealed record StockBrowserParts(
     public int IconRowsShown => Math.Max(1, (ItemList.Height - MainHudLayout.INVENTORY_SLOT) / ICON_PITCH + 1);
 
     /// <summary>The place of the item slot at <paramref name="index" />, from 0: across each line, from the top left.</summary>
-    public Rectangle IconSlotAt(int index)
-        => new(
-            ItemList.X + index % IconColumns * ICON_PITCH,
-            ItemList.Y + index / IconColumns * ICON_PITCH,
-            MainHudLayout.INVENTORY_SLOT,
-            MainHudLayout.INVENTORY_SLOT);
+    public Rectangle IconSlotAt(int index) => MainHudLayout.GridSlot(ItemList.Location, IconColumns, ICON_PITCH, index);
 }
 
 /// <summary>The parts of the NPC list window in its content (<see cref="MainHudLayout.NpcListIn" />).</summary>
@@ -694,6 +753,29 @@ internal sealed record NpcListLayout(
             List.Y + index / MainHudLayout.NPC_LIST_COLUMNS * MainHudLayout.NPC_LIST_PITCH,
             ColumnWidth,
             MainHudLayout.NPC_LIST_ROW);
+}
+
+/// <summary>
+///     The parts of the Trade window in the inside of its frame (<see cref="MainHudLayout.TradeIn" />): your column and the
+///     other player's, Accept, Cancel, the Gold button, and the mark and the text of the other player's accept.
+/// </summary>
+internal sealed record TradeLayout(
+    TradeColumnLayout Mine,
+    TradeColumnLayout Theirs,
+    Rectangle Accept,
+    Rectangle Cancel,
+    Rectangle GoldButton,
+    Rectangle TheirMark,
+    Rectangle TheirText);
+
+/// <summary>One column of the Trade window: the name, the grid of slots, its scroll bar, the coin icon and the gold.</summary>
+internal sealed record TradeColumnLayout(Rectangle Name, Rectangle Grid, Rectangle Bar, Rectangle GoldIcon, Rectangle Gold)
+{
+    /// <summary>The place of the slot at <paramref name="index" /> of the rows that show, from 0: across each row, from the top left.</summary>
+    public Rectangle SlotAt(int index) => MainHudLayout.GridSlot(Grid.Location, MainHudLayout.TRADE_COLUMNS, MainHudLayout.TRADE_PITCH, index);
+
+    /// <summary>The whole column: from the name down to the gold, and from the grid across to the bar.</summary>
+    public Rectangle Bounds => Rectangle.Union(Rectangle.Union(Name, Bar), Gold);
 }
 
 /// <summary>The parts of the Vault window in its content (<see cref="MainHudLayout.VaultIn" />).</summary>
@@ -720,12 +802,7 @@ internal sealed record InventoryLayout(
     ///     The place at <paramref name="index" /> of the grid, from 0: across each row, from the top left. A grid that shows
     ///     fewer rows than it has places a slot at the index of its place among the rows that show.
     /// </summary>
-    public Rectangle SlotAt(int index)
-        => new(
-            GridLeft + index % MainHudLayout.INVENTORY_COLUMNS * Pitch,
-            GridTop + index / MainHudLayout.INVENTORY_COLUMNS * Pitch,
-            MainHudLayout.INVENTORY_SLOT,
-            MainHudLayout.INVENTORY_SLOT);
+    public Rectangle SlotAt(int index) => MainHudLayout.GridSlot(new Point(GridLeft, GridTop), MainHudLayout.INVENTORY_COLUMNS, Pitch, index);
 }
 
 /// <summary>The parts of the Equipment window in its content (<see cref="MainHudLayout.EquipmentIn" />).</summary>

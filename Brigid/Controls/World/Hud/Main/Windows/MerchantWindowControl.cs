@@ -198,8 +198,6 @@ internal sealed class MerchantSoldSlot : HudItemSlotControl
 
     protected override bool TakesDrop(object? payload) => payload is ItemDragPayload;
 
-    protected override object DragPayloadOf(IconTexture icon) => new object();
-
     protected override void HandleDrop(DragDropEvent e)
     {
         if (e.Payload is not ItemDragPayload item)
