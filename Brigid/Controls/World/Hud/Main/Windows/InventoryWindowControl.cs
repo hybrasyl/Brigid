@@ -143,6 +143,9 @@ internal sealed class InventoryWindowControl : HudWindowContent
     /// <summary>An item of the Equipment window dropped on the window (BRIG-151): the world screen takes it off.</summary>
     public event Action<EquipmentSlot>? UnequipRequested;
 
+    /// <summary>An item of the Vault window dropped on the window (BRIG-198): the world screen withdraws the item of that name.</summary>
+    public event Action<string>? StockDropped;
+
     /// <summary>The panel content, or the inside of the movable inventory window.</summary>
     public InventoryForm Form { get; }
 
@@ -227,13 +230,24 @@ internal sealed class InventoryWindowControl : HudWindowContent
         HoverChanged?.Invoke(null);
     }
 
-    //a drop of an equipped item anywhere on the window takes it off; the server puts it in the first free slot
+    //a drop of an equipped item anywhere on the window takes it off, and a drop of a vault item withdraws it; the server
+    //puts the item in the first free slot
     public override void OnDragDrop(DragDropEvent e)
     {
-        if (e.Payload is not EquipmentDragPayload equipped)
-            return;
+        switch (e.Payload)
+        {
+            case EquipmentDragPayload equipped:
+                UnequipRequested?.Invoke(equipped.Slot);
 
-        UnequipRequested?.Invoke(equipped.Slot);
+                break;
+            case StockDragPayload stock:
+                StockDropped?.Invoke(stock.Name);
+
+                break;
+            default:
+                return;
+        }
+
         e.Handled = true;
     }
 

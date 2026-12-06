@@ -41,6 +41,10 @@ public static class ClientSettings
     //the centre of the world. Not legacy keys.
     public static bool MovableInventoryOpen { get; set; }
     public static (int X, int Y)? MovableInventoryPlace { get; set; }
+
+    //the view of the Vault window of the new HUD (BRIG-198): true for the grid of item slots, false for the rows. Not a
+    //legacy key.
+    public static bool VaultIconView { get; set; }
     public static bool GroupOpen { get; set; }
     public static int MusicVolume { get; set; } = 5;
     public static int AmbienceVolume { get; set; } = 5;
@@ -262,6 +266,11 @@ public static class ClientSettings
 
                         break;
 
+                    case "VaultIconView":
+                        VaultIconView = value == "1";
+
+                        break;
+
                     case "MovableInventoryPlace":
                         if (TryParsePlace(value, out var place))
                             MovableInventoryPlace = place;
@@ -314,6 +323,7 @@ public static class ClientSettings
                 writer.WriteLine($"ChatTab: {tab.ToSetting()}");
 
             writer.WriteLine($"MovableInventoryOpen: {(MovableInventoryOpen ? 1 : 0)}");
+            writer.WriteLine($"VaultIconView: {(VaultIconView ? 1 : 0)}");
 
             if (MovableInventoryPlace is { } place)
                 writer.WriteLine($"MovableInventoryPlace: {place.X},{place.Y}");

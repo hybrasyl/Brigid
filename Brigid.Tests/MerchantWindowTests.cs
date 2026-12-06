@@ -112,7 +112,7 @@ public class MerchantWindowTests : IDisposable
         Assert.Equal("Food", window.SelectedCategory);
         Assert.Equal(["Apple", "Bread"], window.ShownEntries.Select(entry => entry.Name));
         Assert.Equal("Apple", window.Rows[0].NameShown);
-        Assert.Equal("5", window.Rows[0].PriceShown);
+        Assert.Equal("5", window.Rows[0].CountShown);
         Assert.False(window.Rows[2].Visible);
         Assert.True(window.CategoryTabs[0].IsSelected);
     }
@@ -137,7 +137,7 @@ public class MerchantWindowTests : IDisposable
 
         window.SelectCategory(1);
 
-        Assert.Equal("1,500", window.Rows[0].PriceShown);
+        Assert.Equal("1,500", window.Rows[0].CountShown);
     }
 
     [Fact]
@@ -208,8 +208,7 @@ public class MerchantWindowTests : IDisposable
 
         Assert.Equal(MerchantListKind.Sell, window.ShownTab);
         Assert.Equal(1, window.TabStrip.SelectedIndex);
-        Assert.All(window.Rows, row => Assert.False(row.Visible));
-        Assert.All(window.CategoryTabs, row => Assert.False(row.Visible));
+        Assert.False(window.Children.OfType<StockBrowser>().Single().Visible);
         Assert.True(window.Children.Single(child => child.Name == "sell_hint").Visible);
         Assert.All(window.Children.OfType<MerchantSoldSlot>(), slot => Assert.True(slot.Visible));
     }
@@ -325,25 +324,34 @@ public class MerchantWindowTests : IDisposable
     [Theory]
     [InlineData(true, MerchantListKind.Buy, NpcMenuWindow.Merchant)]
     [InlineData(true, MerchantListKind.Sell, NpcMenuWindow.Merchant)]
-    [InlineData(true, MerchantListKind.Deposit, NpcMenuWindow.Session)]
+    [InlineData(true, MerchantListKind.Withdraw, NpcMenuWindow.Vault)]
+    [InlineData(true, MerchantListKind.Deposit, NpcMenuWindow.Vault)]
+    [InlineData(true, MerchantListKind.LearnSkill, NpcMenuWindow.Session)]
     [InlineData(true, null, NpcMenuWindow.Session)]
     [InlineData(false, MerchantListKind.Buy, NpcMenuWindow.Session)]
-    public void AShopListShowsInTheMerchantWindowOnlyOnTheNewHud(bool newHud, MerchantListKind? listShown, NpcMenuWindow window)
+    [InlineData(false, MerchantListKind.Withdraw, NpcMenuWindow.Session)]
+    public void AShopOrBankListShowsInItsWindowOnlyOnTheNewHud(bool newHud, MerchantListKind? listShown, NpcMenuWindow window)
         => Assert.Equal(window, NpcMenuRoute.WindowFor(newHud, listShown));
 
     [Theory]
-    [InlineData(true, MerchantListKind.Sell, true)]
-    [InlineData(true, MerchantListKind.Buy, false)]
-    [InlineData(false, MerchantListKind.Sell, false)]
-    public void ADoubleClickSellsOnlyWhileTheSellTabShows(bool open, MerchantListKind tab, bool sells)
-        => Assert.Equal(sells, NpcMenuRoute.SellsOnDoubleClick(open, tab));
+    [InlineData(true, MerchantListKind.Sell, false, InventoryDoubleClick.Sell)]
+    [InlineData(true, MerchantListKind.Buy, false, InventoryDoubleClick.Use)]
+    [InlineData(false, MerchantListKind.Sell, false, InventoryDoubleClick.Use)]
+    [InlineData(false, MerchantListKind.Buy, true, InventoryDoubleClick.Deposit)]
+    [InlineData(false, MerchantListKind.Sell, true, InventoryDoubleClick.Deposit)]
+    public void ADoubleClickOffersTheItemOnlyWhileTheSellTabOrTheVaultShows(
+        bool merchantOpen,
+        MerchantListKind tab,
+        bool vaultOpen,
+        InventoryDoubleClick result)
+        => Assert.Equal(result, NpcMenuRoute.DoubleClickOf(merchantOpen, tab, vaultOpen));
 
     [Theory]
     [InlineData("Apple", "Apple", true)]
     [InlineData("Apple", "Sword", false)]
     [InlineData("Apple", null, false)]
-    public void AWaitedSellGoesOnlyWhenItsSlotHoldsTheSameItem(string dropped, string? now, bool goes)
-        => Assert.Equal(goes, NpcMenuRoute.WaitedSellStillFits(dropped, now));
+    public void AWaitedOfferGoesOnlyWhenItsSlotHoldsTheSameItem(string offered, string? now, bool goes)
+        => Assert.Equal(goes, NpcMenuRoute.WaitedOfferStillFits(offered, now));
 
     // the layout and the hooks
 

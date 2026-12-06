@@ -1679,7 +1679,10 @@ public sealed partial class WorldScreen
         /// <summary>Nothing: the drop passes on.</summary>
         None,
 
-        /// <summary>The drag ends with no action: a skill of the Abilities window, or an item of the Equipment window.</summary>
+        /// <summary>
+        ///     The drag ends with no action: a skill of the Abilities window, an item of the Equipment window, a hotbar slot, or
+        ///     an item of the Vault window.
+        /// </summary>
         Ends,
 
         /// <summary>A spell of the Abilities window, cast at the aisling or the creature under the pointer.</summary>
@@ -1704,6 +1707,7 @@ public sealed partial class WorldScreen
             GoldDragPayload                      => RootDrop.Gold,
             EquipmentDragPayload                 => RootDrop.Ends,
             HotbarDragPayload                    => RootDrop.Ends,
+            StockDragPayload                     => RootDrop.Ends,
             SlotDragPayload                      => RootDrop.ClassicSlot,
             _                                    => RootDrop.None
         };

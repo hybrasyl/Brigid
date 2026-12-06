@@ -209,15 +209,7 @@ internal static class MainHudLayout
         var buy = new Rectangle(0, 0, MERCHANT_TAB_WIDTH, MERCHANT_TAB_HEIGHT);
         var sell = buy with { X = buy.Right + MERCHANT_TAB_GAP };
         var listHeight = height - MERCHANT_LIST_TOP;
-
-        var categoryList = new Rectangle(0, MERCHANT_LIST_TOP, MERCHANT_CATEGORY_WIDTH, listHeight);
-        var categoryBar = new Rectangle(categoryList.Right + MERCHANT_BAR_GAP, MERCHANT_LIST_TOP, MERCHANT_BAR, listHeight);
-        var stockBar = new Rectangle(width - MERCHANT_BAR, MERCHANT_LIST_TOP, MERCHANT_BAR, listHeight);
-        var stockLeft = categoryBar.Right + MERCHANT_COLUMN_GAP;
-        var stockList = new Rectangle(stockLeft, MERCHANT_LIST_TOP, stockBar.X - MERCHANT_BAR_GAP - stockLeft, listHeight);
-
-        var categoryHeader = new Rectangle(0, MERCHANT_HEADER_TOP, categoryBar.Right, MERCHANT_HEADER);
-        var stockHeader = new Rectangle(stockLeft, MERCHANT_HEADER_TOP, width - stockLeft, MERCHANT_HEADER);
+        var browser = BrowserIn(width, height, MERCHANT_HEADER_TOP, MERCHANT_LIST_TOP);
         var soldHeader = new Rectangle(0, MERCHANT_HEADER_TOP, width, MERCHANT_HEADER);
 
         var soldWidth = (MERCHANT_SOLD_COLUMNS - 1) * MERCHANT_SOLD_PITCH + INVENTORY_SLOT;
@@ -227,17 +219,49 @@ internal static class MainHudLayout
         return new MerchantLayout(
             buy,
             sell,
-            categoryHeader,
-            stockHeader,
-            categoryList,
-            categoryBar,
-            stockList,
-            stockBar,
+            browser,
             soldHeader,
             soldLeft,
             MERCHANT_LIST_TOP,
             soldRows,
             new Rectangle(0, MERCHANT_LIST_TOP + listHeight / 2 - MERCHANT_HEADER / 2, width, MERCHANT_HEADER));
+    }
+
+    //the Vault window (BRIG-198, the Bank list and icon views), in the content of its panel: the filter field and the
+    //gold in the vault on the first line; then the category column and the items, as rows of 17 px or a grid of item
+    //slots, each with a slim scroll bar
+    private const int VAULT_LINE = MERCHANT_ROW;
+    public const int VAULT_GOLD_WIDTH = 96;
+    private const int VAULT_GAP = 4;
+    private const int VAULT_HEADER_TOP = VAULT_LINE + 2;
+    private const int VAULT_LIST_TOP = VAULT_HEADER_TOP + MERCHANT_HEADER + 2;
+
+    /// <summary>The parts of the Vault window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static VaultLayout VaultIn(int width, int height)
+    {
+        var gold = new Rectangle(width - VAULT_GOLD_WIDTH, 0, VAULT_GOLD_WIDTH, VAULT_LINE);
+        var filter = new Rectangle(0, 0, Math.Max(0, gold.X - VAULT_GAP), VAULT_LINE);
+
+        return new VaultLayout(filter, gold, BrowserIn(width, height, VAULT_HEADER_TOP, VAULT_LIST_TOP));
+    }
+
+    //the category column and the entries of an NPC's item list, from the headings at headerTop and the lists at listTop
+    private static StockBrowserParts BrowserIn(int width, int height, int headerTop, int listTop)
+    {
+        var listHeight = height - listTop;
+        var categoryList = new Rectangle(0, listTop, MERCHANT_CATEGORY_WIDTH, listHeight);
+        var categoryBar = new Rectangle(categoryList.Right + MERCHANT_BAR_GAP, listTop, MERCHANT_BAR, listHeight);
+        var itemBar = new Rectangle(width - MERCHANT_BAR, listTop, MERCHANT_BAR, listHeight);
+        var itemLeft = categoryBar.Right + MERCHANT_COLUMN_GAP;
+        var itemList = new Rectangle(itemLeft, listTop, itemBar.X - MERCHANT_BAR_GAP - itemLeft, listHeight);
+
+        return new StockBrowserParts(
+            new Rectangle(0, headerTop, categoryBar.Right, MERCHANT_HEADER),
+            new Rectangle(itemLeft, headerTop, width - itemLeft, MERCHANT_HEADER),
+            categoryList,
+            categoryBar,
+            itemList,
+            itemBar);
     }
 
     //the movable inventory window (BRIG-186, the wireframe of 2026-11-18), in the inside of its frame, title row included:
@@ -569,20 +593,27 @@ internal sealed record AbilitiesLayout(
 internal sealed record MerchantLayout(
     Rectangle BuyTab,
     Rectangle SellTab,
-    Rectangle CategoryHeader,
-    Rectangle StockHeader,
-    Rectangle CategoryList,
-    Rectangle CategoryBar,
-    Rectangle StockList,
-    Rectangle StockBar,
+    StockBrowserParts Browser,
     Rectangle SoldHeader,
     int SoldLeft,
     int SoldTop,
     int SoldRows,
     Rectangle SellHint)
 {
+    public Rectangle CategoryHeader => Browser.CategoryHeader;
+
+    public Rectangle StockHeader => Browser.ItemsHeader;
+
+    public Rectangle CategoryList => Browser.CategoryList;
+
+    public Rectangle CategoryBar => Browser.CategoryBar;
+
+    public Rectangle StockList => Browser.ItemList;
+
+    public Rectangle StockBar => Browser.ItemBar;
+
     /// <summary>The rows of 17 px that fit a list.</summary>
-    public int RowsShown => CategoryList.Height / MainHudLayout.MERCHANT_ROW;
+    public int RowsShown => Browser.RowsShown;
 
     /// <summary>The place of the sold slot at <paramref name="index" />, from 0: across each row, from the top left.</summary>
     public Rectangle SoldSlotAt(int index)
@@ -592,6 +623,41 @@ internal sealed record MerchantLayout(
             MainHudLayout.INVENTORY_SLOT,
             MainHudLayout.INVENTORY_SLOT);
 }
+
+/// <summary>
+///     The parts of a <c>StockBrowser</c> in the content of its window: the two headings, the category column and
+///     its bar, and the entries and their bar. The icon view fills the entries' place with item slots at a 33 px pitch.
+/// </summary>
+internal sealed record StockBrowserParts(
+    Rectangle CategoryHeader,
+    Rectangle ItemsHeader,
+    Rectangle CategoryList,
+    Rectangle CategoryBar,
+    Rectangle ItemList,
+    Rectangle ItemBar)
+{
+    public const int ICON_PITCH = 33;
+
+    /// <summary>The rows of 17 px that fit a list.</summary>
+    public int RowsShown => CategoryList.Height / MainHudLayout.MERCHANT_ROW;
+
+    /// <summary>The item slots across the entries' place.</summary>
+    public int IconColumns => Math.Max(1, (ItemList.Width - MainHudLayout.INVENTORY_SLOT) / ICON_PITCH + 1);
+
+    /// <summary>The lines of item slots that fit the entries' place.</summary>
+    public int IconRowsShown => Math.Max(1, (ItemList.Height - MainHudLayout.INVENTORY_SLOT) / ICON_PITCH + 1);
+
+    /// <summary>The place of the item slot at <paramref name="index" />, from 0: across each line, from the top left.</summary>
+    public Rectangle IconSlotAt(int index)
+        => new(
+            ItemList.X + index % IconColumns * ICON_PITCH,
+            ItemList.Y + index / IconColumns * ICON_PITCH,
+            MainHudLayout.INVENTORY_SLOT,
+            MainHudLayout.INVENTORY_SLOT);
+}
+
+/// <summary>The parts of the Vault window in its content (<see cref="MainHudLayout.VaultIn" />).</summary>
+internal sealed record VaultLayout(Rectangle Filter, Rectangle Gold, StockBrowserParts Browser);
 
 /// <summary>The parts of the Inventory window in its content (<see cref="MainHudLayout.InventoryIn" />).</summary>
 internal sealed record InventoryLayout(

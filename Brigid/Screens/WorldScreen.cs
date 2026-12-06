@@ -106,16 +106,16 @@ public sealed partial class WorldScreen : IScreen
     private HudFloatingWindow MovableInventory = null!;
     private MovableInventorySwitch InventorySwitch = null!;
 
-    //the Merchant window of the new hud (BRIG-198), the menu state of the NPC that its requests go to, and the tooltip of
-    //its stock rows, a popup so that the Inventory panel beside it does not cover it
+    //the Merchant and Vault windows of the new hud (BRIG-198), their rules and the menu state of the NPC that their
+    //requests go to, the NPC of the last menu, and the tooltip of their items, a popup so that the Inventory panel beside
+    //them does not cover it
     private MerchantWindowControl MerchantWindow = null!;
+    private VaultWindowControl VaultWindow = null!;
+    private NpcWindowSwitch NpcWindows = null!;
     private readonly MerchantFlow NpcMenus = new();
     private readonly TooltipFrame StockTooltip = new(178) { Name = "stock_tooltip", ZIndex = 5, Visible = false };
     private byte NpcMenuSourceType;
     private uint NpcMenuSourceId;
-
-    //the inventory slot and the item of a sell that waits for the sell list, so a swap in the wait does not sell another item
-    private (byte Slot, string Item)? PendingSell;
     private EquipmentWindowControl EquipmentWindow = null!;
     private AislingContextMenu AislingContext = null!;
     private DoorContextMenu DoorContext = null!;

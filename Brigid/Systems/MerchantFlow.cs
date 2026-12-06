@@ -171,6 +171,9 @@ internal sealed class MerchantFlow
     /// <summary>True when the main menu has the option <paramref name="option" />, for a button such as the vault's gold.</summary>
     public bool HasOption(MerchantOption option) => FindOption(option) is not null;
 
+    /// <summary>True when <see cref="RequestOption" /> can send <paramref name="option" /> now: no request waits, and the main menu has it.</summary>
+    public bool CanRequestOption(MerchantOption option) => !IsWaiting && HasOption(option);
+
     /// <summary>
     ///     A window asks for its list (a tab), or for a pick on it (a drop or a double click). The answer is the step to send
     ///     now: the pick when the list shows, else the main-menu option that opens the list, and the pick then waits for it.

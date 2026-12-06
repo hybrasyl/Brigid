@@ -137,6 +137,13 @@ public static class ThemeRoles
     //the button in the title row of the movable inventory window that puts the Inventory panel back (BRIG-186)
     public const string IconPanelDock = "icon.panel.dock";
 
+    //the buttons in the title row of the Vault window of the new HUD (BRIG-198): the view that a click shows (the grid of
+    //item slots, or the rows), and the gold deposit and withdraw
+    public const string IconPanelViewIcons = "icon.panel.view_icons";
+    public const string IconPanelViewList = "icon.panel.view_list";
+    public const string IconPanelDepositGold = "icon.panel.deposit_gold";
+    public const string IconPanelWithdrawGold = "icon.panel.withdraw_gold";
+
     //the arrows of the stat raise of the Details window of the new HUD (BRIG-151)
     public const string IconDetailsRaise = "icon.details.raise";
     public const string IconDetailsLower = "icon.details.lower";
@@ -238,7 +245,11 @@ public static class ThemeRoles
     public static readonly string[] InventoryIcons = [IconInventoryGoldBag];
 
     /// <summary>The icons of the window panels of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] PanelIcons = [IconPanelSwapSides, IconPanelLegend, IconPanelFloat, IconPanelDock];
+    public static readonly string[] PanelIcons =
+    [
+        IconPanelSwapSides, IconPanelLegend, IconPanelFloat, IconPanelDock, IconPanelViewIcons, IconPanelViewList, IconPanelDepositGold,
+        IconPanelWithdrawGold
+    ];
 
     /// <summary>The arrows of the stat raise of the Details window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] DetailsIcons = [IconDetailsRaise, IconDetailsLower];

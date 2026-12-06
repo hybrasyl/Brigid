@@ -1,6 +1,7 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
@@ -439,12 +440,14 @@ public sealed partial class WorldScreen
     {
         var dialog = WorldState.NpcInteraction.CurrentDialog;
 
-        //a dialogue ends a request of the merchant windows that waited for a list
-        NpcMenus.OnDialog();
+        //a dialogue ends a request of the merchant windows that waited for a list; a close after a withdraw or a deposit
+        //of the Vault asks for its items again
+        var refresh = NpcWindows.OnDialogue(closed: dialog is not { DialogType: not NpcDialogType.Close });
 
         if (dialog is null || (dialog.DialogType == NpcDialogType.Close))
         {
             NpcSession.HideAll();
+            SendNpcMenuStep(refresh);
 
             return;
         }
@@ -470,12 +473,12 @@ public sealed partial class WorldScreen
             return;
 
         //the menu state of the NPC (BRIG-198): a pick of the merchant windows that waited for this list goes once the
-        //list is known; on the new hud a shop's buy or sell list shows in the Merchant window
+        //list is known; on the new hud a shop's buy or sell list shows in the Merchant window, a bank's list in the Vault
         var menuType = (MenuType)(byte)menu.MenuType;
         NpcMenuSourceType = menu.EntityType;
         NpcMenuSourceId = menu.SourceId;
 
-        var waitedPick = NpcMenus.OnMenu(
+        var waitedPick = NpcWindows.OnMenu(
             menu.SourceId,
             menuType,
             menu.Menu is { } body ? NpcSessionControl.MenuPursuitId(body) : (ushort)0,
@@ -483,14 +486,21 @@ public sealed partial class WorldScreen
             menu.Menu is OptionsWithArgumentMenu withArgs ? withArgs.Argument : null,
             menu.Menu is PlayerItemListMenu playerItems ? playerItems.Slots : null);
 
-        waitedPick = KeepWaitedSell(waitedPick);
-
-        if (NpcMenuRoute.WindowFor(WorldHud == MainHud, NpcMenus.ListShown) == NpcMenuWindow.Merchant)
+        switch (NpcWindows.WindowFor(WorldHud == MainHud))
         {
-            ShowMerchant(menu);
-            SendNpcMenuStep(waitedPick);
+            //a list of an NPC window that the player closed does not show
+            case NpcMenuWindow.None:
+                return;
+            case NpcMenuWindow.Merchant:
+                ShowMerchant(menu);
+                SendNpcMenuStep(waitedPick);
 
-            return;
+                return;
+            case NpcMenuWindow.Vault:
+                var opened = ShowVault(menu);
+                SendNpcMenuStep(NpcWindows.VaultStep(opened, waitedPick));
+
+                return;
         }
 
         SendNpcMenuStep(waitedPick);

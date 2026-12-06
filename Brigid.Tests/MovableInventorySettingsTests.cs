@@ -12,6 +12,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
     private readonly string Root = Path.Combine(Path.GetTempPath(), "brigid-inventory-cfg-" + Guid.NewGuid().ToString("N"));
     private readonly bool SavedOpen = ClientSettings.MovableInventoryOpen;
     private readonly (int X, int Y)? SavedPlace = ClientSettings.MovableInventoryPlace;
+    private readonly bool SavedVaultView = ClientSettings.VaultIconView;
 
     public MovableInventorySettingsTests() => Directory.CreateDirectory(Root);
 
@@ -19,7 +20,24 @@ public sealed class MovableInventorySettingsTests : IDisposable
     {
         ClientSettings.MovableInventoryOpen = SavedOpen;
         ClientSettings.MovableInventoryPlace = SavedPlace;
+        ClientSettings.VaultIconView = SavedVaultView;
         Directory.Delete(Root, true);
+    }
+
+    //BRIG-198: the view of the Vault window comes back as the player left it
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheVaultViewComesBackFromTheFile(bool iconView)
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.VaultIconView = iconView;
+        ClientSettings.Save(path);
+        ClientSettings.VaultIconView = !iconView;
+
+        ClientSettings.Read(path);
+
+        Assert.Equal(iconView, ClientSettings.VaultIconView);
     }
 
     [Fact]

@@ -58,6 +58,12 @@ internal static class HudWindows
     //the Merchant window (BRIG-198): a shop's buy or sell list opens it, beside the Inventory panel
     public static readonly HudWindow Merchant = new("merchant", "Merchant", Panel: HudPanelSize.Compact);
 
+    //the Vault window (BRIG-198): a bank's withdraw or deposit list opens it, beside the Inventory panel
+    public static readonly HudWindow Vault = new("vault", "Vault", Panel: HudPanelSize.Compact);
+
     /// <summary>The panel windows that have no button in the row; a key, the plate, another window or a server reply opens them.</summary>
-    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant];
+    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant, Vault];
+
+    /// <summary>The windows that show an NPC's list in place of the dialogue (<see cref="NpcWindowSwitch" />).</summary>
+    public static readonly HudWindow[] NpcWindows = [Merchant, Vault];
 }

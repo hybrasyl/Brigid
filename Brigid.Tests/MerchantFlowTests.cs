@@ -393,6 +393,21 @@ public class MerchantFlowTests
         Assert.False(flow.IsWaiting);
     }
 
+    //the vault's gold buttons grey out while a request waits, as the tabs do, and for an option that the NPC lacks
+    [Fact]
+    public void AGoldOptionCanGoOnlyWhenTheNpcHasItAndNoRequestWaits()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        Assert.True(flow.CanRequestOption(MerchantOption.DepositGold));
+        Assert.False(flow.CanRequestOption(MerchantOption.Repair));
+
+        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Deposit, 3));
+
+        Assert.True(flow.IsWaiting);
+        Assert.False(flow.CanRequestOption(MerchantOption.DepositGold));
+    }
+
     [Fact]
     public void AnOptionOfAMenuWithAnArgumentCarriesTheArgument()
     {
