@@ -458,12 +458,7 @@ public sealed partial class WorldScreen
 
     //the options of an options menu, for the menu state of the NPC
     private static List<MerchantMenuOption> MerchantOptionsOf(NpcMenuPacket menu)
-        => menu.Menu switch
-        {
-            OptionsMenu m => m.Options.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList(),
-            OptionsWithArgumentMenu m => m.Options.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList(),
-            _ => []
-        };
+        => NpcSessionControl.MenuOptions(menu.Menu)?.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList() ?? [];
 
     private void HandleMenuChanged()
     {

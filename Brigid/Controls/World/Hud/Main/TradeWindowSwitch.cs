@@ -20,8 +20,10 @@ namespace Brigid.Controls.World.Hud.Main;
 ///             the Trade window and puts the inventory back (<see cref="MovableInventorySwitch.EndTrade" />).
 ///         </item>
 ///         <item>
-///             <see cref="ClassicShows" /> tells the classic window whether it shows. <see cref="HudChanged" /> shows the state
-///             again in the Trade window after a switch, because a request in the classic window raises no exchange event.
+///             On a classic HUD the classic window shows the exchange instead: at the start and at a switch to that HUD. A
+///             switch to the new HUD hides it and shows the state again in the Trade window (<see cref="HudChanged" />),
+///             because a request in the classic window raises no exchange event. The classic window hides itself when the
+///             exchange closes.
 ///         </item>
 ///         <item>
 ///             On the new HUD, Escape cancels an open trade (<see cref="Escape" />), and a second Escape while the cancel waits
@@ -37,7 +39,8 @@ internal sealed class TradeWindowSwitch : IDisposable
     private readonly HudFloatingWindow Window;
     private readonly TradeWindowControl Content;
     private readonly MovableInventorySwitch Inventory;
-    private readonly HudFloatingWindow InventoryWindow;
+    private readonly Action ShowClassic;
+    private readonly Action HideClassic;
     private readonly Func<bool> MainHudShows;
     private readonly Func<byte, bool> SlotHeld;
     private bool InventoryHeld;
@@ -46,7 +49,8 @@ internal sealed class TradeWindowSwitch : IDisposable
     /// <param name="window">The Trade window, with <paramref name="content" /> in it.</param>
     /// <param name="content">The inside of the Trade window.</param>
     /// <param name="inventory">The rules of the movable inventory.</param>
-    /// <param name="inventoryWindow">The movable inventory window, for its size.</param>
+    /// <param name="showClassic">Shows the open exchange in the classic window, when it does not show yet.</param>
+    /// <param name="hideClassic">Hides the classic window.</param>
     /// <param name="mainHudShows">True while the new HUD shows.</param>
     /// <param name="slotHeld">True for an inventory slot that an unanswered swap holds.</param>
     public TradeWindowSwitch(
@@ -54,7 +58,8 @@ internal sealed class TradeWindowSwitch : IDisposable
         HudFloatingWindow window,
         TradeWindowControl content,
         MovableInventorySwitch inventory,
-        HudFloatingWindow inventoryWindow,
+        Action showClassic,
+        Action hideClassic,
         Func<bool> mainHudShows,
         Func<byte, bool> slotHeld)
     {
@@ -62,7 +67,8 @@ internal sealed class TradeWindowSwitch : IDisposable
         Window = window;
         Content = content;
         Inventory = inventory;
-        InventoryWindow = inventoryWindow;
+        ShowClassic = showClassic;
+        HideClassic = hideClassic;
         MainHudShows = mainHudShows;
         SlotHeld = slotHeld;
 
@@ -70,19 +76,29 @@ internal sealed class TradeWindowSwitch : IDisposable
         State.Closed += Close;
     }
 
-    /// <summary>True when the classic exchange window shows: an exchange is open, and a classic HUD shows.</summary>
-    public bool ClassicShows => State.IsActive && !MainHudShows();
-
     public void Dispose()
     {
         State.Started -= Open;
         State.Closed -= Close;
     }
 
-    /// <summary>The HUD changed: the Trade window shows the state again, and holds the inventory if it does not yet.</summary>
+    /// <summary>
+    ///     The HUD changed: on the new HUD the classic window hides, and the Trade window shows the state again and holds the
+    ///     inventory if it does not yet; on a classic HUD the classic window shows an open exchange.
+    /// </summary>
     public void HudChanged()
     {
-        if (!MainHudShows() || !State.IsActive)
+        if (!MainHudShows())
+        {
+            if (State.IsActive)
+                ShowClassic();
+
+            return;
+        }
+
+        HideClassic();
+
+        if (!State.IsActive)
             return;
 
         Content.Refresh();
@@ -114,6 +130,8 @@ internal sealed class TradeWindowSwitch : IDisposable
 
         if (MainHudShows())
             HoldInventory();
+        else
+            ShowClassic();
     }
 
     private void Close(string? message)
@@ -129,6 +147,6 @@ internal sealed class TradeWindowSwitch : IDisposable
             return;
 
         InventoryHeld = true;
-        Inventory.OpenForTrade(MainHudLayout.TradeInventoryPlace(Window.Bounds, new Point(InventoryWindow.Width, InventoryWindow.Height)));
+        Inventory.OpenForTrade(Window.Bounds);
     }
 }

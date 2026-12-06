@@ -28,6 +28,9 @@ internal sealed class MerchantWindowControl : HudWindowContent
     private readonly StockBrowser Browser = new("Stock", "stock", draggable: false, iconView: false);
     private readonly UILabel SoldHeader;
     private readonly UILabel SellHint;
+
+    //the list of each tab, in the order of the tabs
+    private static readonly MerchantListKind[] TabKinds = [MerchantListKind.Buy, MerchantListKind.Sell];
     private readonly List<MerchantSoldSlot> SoldSlots = [];
 
     /// <param name="canShow">True when the NPC offers the list of a tab now (<see cref="MerchantFlow.CanShow" />).</param>
@@ -37,7 +40,7 @@ internal sealed class MerchantWindowControl : HudWindowContent
         CanShow = canShow;
 
         Tabs = new TabStrip(["Buy", "Sell"], MainHudLayout.MERCHANT_TAB_WIDTH, MainHudLayout.MERCHANT_TAB_HEIGHT) { Name = "tabs" };
-        Tabs.TabClicked += index => TabRequested?.Invoke(index == 0 ? MerchantListKind.Buy : MerchantListKind.Sell);
+        Tabs.TabClicked += index => TabRequested?.Invoke(TabKinds[index]);
         AddChild(Tabs);
 
         Browser.Picked += entry => BuyRequested?.Invoke(entry.Name);
@@ -65,19 +68,8 @@ internal sealed class MerchantWindowControl : HudWindowContent
     /// <summary>The tab that shows: Buy or Sell.</summary>
     public MerchantListKind ShownTab { get; private set; } = MerchantListKind.Buy;
 
-    /// <summary>The entry under the pointer, or null.</summary>
-    public MerchantStockEntry? HoveredEntry => Browser.HoveredEntry;
-
-    internal IReadOnlyList<string> CategoryNames => Browser.CategoryNames;
-
-    internal string SelectedCategory => Browser.SelectedCategory;
-
-    /// <summary>The entries of the selected category, in their order.</summary>
-    internal IEnumerable<MerchantStockEntry> ShownEntries => Browser.ShownEntries;
-
-    internal IReadOnlyList<StockRow> Rows => Browser.Rows;
-
-    internal IReadOnlyList<SelectableTab> CategoryTabs => Browser.CategoryTabs;
+    /// <summary>The stock of the Buy tab. Internal for the tests.</summary>
+    internal StockBrowser Items => Browser;
 
     internal TabStrip TabStrip => Tabs;
 
@@ -94,9 +86,6 @@ internal sealed class MerchantWindowControl : HudWindowContent
 
     /// <summary>The Sell list came: the Sell tab shows.</summary>
     public void ShowSell() => ShowView(MerchantListKind.Sell);
-
-    /// <summary>Selects a category of the Buy tab; its stock shows from the first row.</summary>
-    public void SelectCategory(int index) => Browser.SelectCategory(index);
 
     /// <summary>The pointer is no longer on a row: the window closed under it.</summary>
     public void ClearHover() => Browser.ClearHover();
@@ -123,11 +112,8 @@ internal sealed class MerchantWindowControl : HudWindowContent
     public override void Update(GameTime gameTime)
     {
         //a tab whose list the NPC does not offer now is greyed out; the tab that shows stays as it is
-        for (var i = 0; i < 2; i++)
-        {
-            var kind = i == 0 ? MerchantListKind.Buy : MerchantListKind.Sell;
-            Tabs.SetTabEnabled(i, (kind == ShownTab) || CanShow(kind));
-        }
+        for (var i = 0; i < TabKinds.Length; i++)
+            Tabs.SetTabEnabled(i, (TabKinds[i] == ShownTab) || CanShow(TabKinds[i]));
 
         base.Update(gameTime);
     }
@@ -144,7 +130,6 @@ internal sealed class MerchantWindowControl : HudWindowContent
         while (SoldSlots.Count < layout.SoldRows * MainHudLayout.MERCHANT_SOLD_COLUMNS)
         {
             var slot = new MerchantSoldSlot { Name = $"sold_{SoldSlots.Count}" };
-            slot.Dropped += item => SellRequested?.Invoke(item);
             SoldSlots.Add(slot);
             AddChild(slot);
         }
@@ -159,7 +144,7 @@ internal sealed class MerchantWindowControl : HudWindowContent
     private void ShowView(MerchantListKind tab)
     {
         ShownTab = tab;
-        Tabs.SetSelected(tab == MerchantListKind.Buy ? 0 : 1);
+        Tabs.SetSelected(Array.IndexOf(TabKinds, tab));
 
         var buy = tab == MerchantListKind.Buy;
         Browser.Visible = buy;
@@ -184,8 +169,8 @@ internal sealed class MerchantWindowControl : HudWindowContent
 }
 
 /// <summary>
-///     One slot of the Sell grid of the Merchant window: an empty slot frame until the buyback list exists (HS-1537). An
-///     item of the inventory dropped on it sells that item.
+///     One slot of the Sell grid of the Merchant window: an empty slot frame until the buyback list exists (HS-1537). It
+///     shows the drop border for an inventory item, and the drop passes on to the window, which sells that item.
 /// </summary>
 internal sealed class MerchantSoldSlot : HudItemSlotControl
 {
@@ -193,19 +178,9 @@ internal sealed class MerchantSoldSlot : HudItemSlotControl
 
     protected override string SlotRole => ThemeRoles.HudInventorySlot;
 
-    /// <summary>An item of the inventory dropped on the slot: its inventory slot.</summary>
-    public event Action<byte>? Dropped;
-
     protected override bool TakesDrop(object? payload) => payload is ItemDragPayload;
 
-    protected override void HandleDrop(DragDropEvent e)
-    {
-        if (e.Payload is not ItemDragPayload item)
-            return;
-
-        Dropped?.Invoke(item.Slot);
-        e.Handled = true;
-    }
+    protected override void HandleDrop(DragDropEvent e) { }
 
     protected override void OnPointer(bool entered) { }
 }

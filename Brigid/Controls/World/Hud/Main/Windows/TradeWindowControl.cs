@@ -134,7 +134,7 @@ internal sealed class TradeWindowControl : HudWindowContent
         Theirs.Show(State.OtherUserName, State.OtherGold);
 
         AcceptButton.SetEnabled(State.TakesOffers);
-        AcceptButton.SetText(State.IsAcceptSent || State.IsMyAccepted ? ACCEPTED : ACCEPT);
+        AcceptButton.SetText(State.ShowsMyAccept ? ACCEPTED : ACCEPT);
         GoldButton.SetEnabled(State.TakesOffers);
         CancelButton.SetEnabled(State.TakesCancel);
 
@@ -247,8 +247,8 @@ internal sealed class TradeWindowControl : HudWindowContent
 ///     One column of the Trade window, a pass-through panel at its place of <see cref="TradeColumnLayout" />: the name, a
 ///     grid of 5 by 4 <see cref="TradeSlot" />s with a slim scroll bar (an exchange can hold more than 20 items; a Hybrasyl
 ///     exchange holds 60), the coin icon and the gold. A new item scrolls the column to the end, so it shows, and the wheel
-///     on the column scrolls it. When the rows move, the hover ends until the pointer comes onto a slot again, as in the icon
-///     view of <see cref="StockBrowser" />.
+///     on the column scrolls it. When the rows move, the tooltip shows the item that the slot under the pointer shows now, as
+///     in <see cref="StockBrowser" />.
 /// </summary>
 internal sealed class TradeColumn : UIPanel
 {
@@ -270,7 +270,7 @@ internal sealed class TradeColumn : UIPanel
         RightSide = rightSide;
         IsPassThrough = true;
 
-        Bar = new HudScrollBar(Scroll, Rectangle.Empty, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb) { Name = "bar" };
+        Bar = HudScrollBar.ForWindow(Scroll, "bar");
         Scroll.Changed += _ => ShowItems();
 
         AddChild(NameText);
@@ -333,11 +333,17 @@ internal sealed class TradeColumn : UIPanel
     public void ScrollToEnd() => Scroll.ScrollToEnd();
 
     /// <summary>The pointer is no longer on a slot: the window closed under it.</summary>
-    public void ClearHover() => SetHover(null);
+    public void ClearHover()
+    {
+        foreach (var slot in Slots)
+            slot.ResetInteractionState();
+
+        SetHover(null);
+    }
 
     public override void OnMouseScroll(MouseScrollEvent e)
     {
-        if (Scroll.CanScroll && (e.Delta != 0) && Scroll.WheelBy(Math.Sign(e.Delta)))
+        if (Scroll.WheelNotch(e.Delta))
             e.Handled = true;
     }
 
@@ -346,7 +352,7 @@ internal sealed class TradeColumn : UIPanel
     {
         var first = Scroll.Offset * MainHudLayout.TRADE_COLUMNS;
         var count = State.GetItemCount(RightSide);
-        var moved = false;
+        TradeItem? underPointer = null;
 
         for (var i = 0; i < Slots.Length; i++)
         {
@@ -355,13 +361,14 @@ internal sealed class TradeColumn : UIPanel
                 ? new TradeItem(data.Name ?? string.Empty, HudItemSlotControl.ItemIcon(data.Sprite, data.Color))
                 : null;
 
-            moved |= Slots[i].Item != item;
             Slots[i].Show(item);
+
+            if (Slots[i].PointerOn)
+                underPointer = item;
         }
 
-        //the items moved under the pointer, so the item under it is another one: the hover ends until the pointer moves on
-        if (moved)
-            SetHover(null);
+        //the items moved under the pointer: the tooltip shows the item that the slot under it shows now
+        SetHover(underPointer);
     }
 
     private void OnSlotPointer(TradeItem? item, bool entered)

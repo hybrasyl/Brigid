@@ -36,8 +36,9 @@ internal sealed class VaultWindowControl : HudWindowContent
     private IconButton? DepositButton;
     private IconButton? WithdrawButton;
     private string FilterShown = string.Empty;
-    private int EntryCount;
-    private bool ItemsKnown;
+
+    //the count of the withdraw list, or null before it came
+    private int? EntryCount;
 
     /// <param name="canRequest">True when the NPC offers a gold option now (<see cref="MerchantFlow.CanRequestOption" />).</param>
     public VaultWindowControl(Func<MerchantOption, bool> canRequest)
@@ -128,7 +129,6 @@ internal sealed class VaultWindowControl : HudWindowContent
     /// </summary>
     public void ShowItems(IReadOnlyList<MerchantStockEntry> entries, bool keepPlace = false)
     {
-        ItemsKnown = true;
         EntryCount = entries.Count;
         Browser.Show(entries, keepPlace);
         ShowEmptyHint();
@@ -137,8 +137,7 @@ internal sealed class VaultWindowControl : HudWindowContent
     /// <summary>A vault whose withdraw list has not come yet: no items show, and no line says that it is empty.</summary>
     public void ForgetItems()
     {
-        ItemsKnown = false;
-        EntryCount = 0;
+        EntryCount = null;
         Browser.Show([]);
         ShowEmptyHint();
     }
@@ -223,7 +222,7 @@ internal sealed class VaultWindowControl : HudWindowContent
         Browser.Place(layout.Browser);
 
         var items = layout.Browser.ItemList;
-        EmptyHint.SetBounds(new Rectangle(items.X, items.Y + items.Height / 2 - MainHudLayout.MERCHANT_ROW / 2, items.Width, MainHudLayout.MERCHANT_ROW));
+        EmptyHint.SetBounds(MainHudLayout.HintIn(items));
     }
 
     private void ApplyFilter()
@@ -236,7 +235,7 @@ internal sealed class VaultWindowControl : HudWindowContent
     //an empty vault and a filter that matches nothing each say so in the place of the items, once the items are known
     private void ShowEmptyHint()
     {
-        EmptyHint.Visible = ItemsKnown && !Browser.ShownEntries.Any();
+        EmptyHint.Visible = EntryCount is not null && !Browser.ShownEntries.Any();
         EmptyHint.Text = EntryCount == 0 ? "The vault is empty." : "No item matches.";
     }
 

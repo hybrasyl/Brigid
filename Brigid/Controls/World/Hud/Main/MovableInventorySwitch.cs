@@ -113,14 +113,14 @@ internal sealed class MovableInventorySwitch
     }
 
     /// <summary>
-    ///     A trade started: the panel closes, and the window opens at <paramref name="place" />. The first trade of a hold keeps
-    ///     the state before it.
+    ///     A trade started: the panel closes, and the window opens under the Trade window at <paramref name="trade" />
+    ///     (<see cref="MainHudLayout.TradeInventoryPlace" />). The first trade of a hold keeps the state before it.
     /// </summary>
-    public void OpenForTrade(Point place)
+    public void OpenForTrade(Rectangle trade)
     {
         BeforeTrade ??= (Window.Visible, Windows.PanelFor(HudWindows.Inventory).Visible);
         Windows.Close(HudWindows.Inventory);
-        Window.MoveTo(place);
+        Window.MoveTo(MainHudLayout.TradeInventoryPlace(trade, new Point(Window.Width, Window.Height)));
 
         if (Window.Visible)
             return;
@@ -141,7 +141,7 @@ internal sealed class MovableInventorySwitch
         BeforeTrade = null;
 
         if (before.WindowOpen)
-            Window.MoveTo(PlaceFor(Place, new Point(Window.Width, Window.Height)));
+            Window.MoveTo(SavedPlace);
         else
         {
             Window.Visible = false;
@@ -152,6 +152,9 @@ internal sealed class MovableInventorySwitch
             Windows.Open(HudWindows.Inventory);
     }
 
+    //the place of the window: the saved place, else the centre of the world area
+    private Point SavedPlace => PlaceFor(Place, new Point(Window.Width, Window.Height));
+
     /// <summary>The place of a window of <paramref name="size" />: the saved place, else the centre of the world area.</summary>
     public static Point PlaceFor((int X, int Y)? saved, Point size)
         => saved is { } place
@@ -160,7 +163,7 @@ internal sealed class MovableInventorySwitch
 
     private void Show(bool raiseShown = true)
     {
-        Window.MoveTo(PlaceFor(Place, new Point(Window.Width, Window.Height)));
+        Window.MoveTo(SavedPlace);
         Window.Visible = true;
 
         if (raiseShown)

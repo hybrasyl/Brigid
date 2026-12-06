@@ -108,13 +108,13 @@ public class MerchantWindowTests : IDisposable
         window.ShowBuy(Stock);
 
         Assert.Equal(MerchantListKind.Buy, window.ShownTab);
-        Assert.Equal(["Food", "Weapons", MerchantStock.OTHER], window.CategoryNames);
-        Assert.Equal("Food", window.SelectedCategory);
-        Assert.Equal(["Apple", "Bread"], window.ShownEntries.Select(entry => entry.Name));
-        Assert.Equal("Apple", window.Rows[0].NameShown);
-        Assert.Equal("5", window.Rows[0].CountShown);
-        Assert.False(window.Rows[2].Visible);
-        Assert.True(window.CategoryTabs[0].IsSelected);
+        Assert.Equal(["Food", "Weapons", MerchantStock.OTHER], window.Items.CategoryNames);
+        Assert.Equal("Food", window.Items.SelectedCategory);
+        Assert.Equal(["Apple", "Bread"], window.Items.ShownEntries.Select(entry => entry.Name));
+        Assert.Equal("Apple", window.Items.Rows[0].NameShown);
+        Assert.Equal("5", window.Items.Rows[0].CountShown);
+        Assert.False(window.Items.Rows[2].Visible);
+        Assert.True(window.Items.CategoryTabs[0].IsSelected);
     }
 
     [Fact]
@@ -123,10 +123,10 @@ public class MerchantWindowTests : IDisposable
         var window = NewWindow();
         window.ShowBuy(Stock);
 
-        window.CategoryTabs[2].OnClick(new ClickEvent { Button = MouseButton.Left });
+        window.Items.CategoryTabs[2].OnClick(new ClickEvent { Button = MouseButton.Left });
 
-        Assert.Equal(MerchantStock.OTHER, window.SelectedCategory);
-        Assert.Equal(["Pebble"], window.ShownEntries.Select(entry => entry.Name));
+        Assert.Equal(MerchantStock.OTHER, window.Items.SelectedCategory);
+        Assert.Equal(["Pebble"], window.Items.ShownEntries.Select(entry => entry.Name));
     }
 
     [Fact]
@@ -135,9 +135,9 @@ public class MerchantWindowTests : IDisposable
         var window = NewWindow();
         window.ShowBuy(Stock);
 
-        window.SelectCategory(1);
+        window.Items.SelectCategory(1);
 
-        Assert.Equal("1,500", window.Rows[0].CountShown);
+        Assert.Equal("1,500", window.Items.Rows[0].CountShown);
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class MerchantWindowTests : IDisposable
         window.BuyRequested += bought.Add;
         window.ShowBuy(Stock);
 
-        window.Rows[1].OnDoubleClick(new DoubleClickEvent());
+        window.Items.Rows[1].OnDoubleClick(new DoubleClickEvent());
 
         Assert.Equal(["Bread"], bought);
     }
@@ -163,8 +163,14 @@ public class MerchantWindowTests : IDisposable
         window.ShowSell();
         var onWindow = new DragDropEvent { Payload = new ItemDragPayload(7, null) };
         window.OnDragDrop(onWindow);
+        //a drop on a slot passes on to the window, as the dispatcher bubbles it
         var slot = window.Children.OfType<MerchantSoldSlot>().First();
-        slot.OnDragDrop(new DragDropEvent { Payload = new ItemDragPayload(9, null) });
+        var onSlot = new DragDropEvent { Payload = new ItemDragPayload(9, null) };
+        slot.OnDragDrop(onSlot);
+
+        Assert.False(onSlot.Handled);
+
+        window.OnDragDrop(onSlot);
 
         Assert.True(onWindow.Handled);
         Assert.Equal([7, 9], sold);
@@ -254,7 +260,9 @@ public class MerchantWindowTests : IDisposable
     }
 
     [Fact]
-    public void ThePointerOnARowRaisesTheHoverAndAWheelTurnEndsIt()
+    //the rows move under the pointer (a wheel turn, the same list again after a buy): the tooltip shows the entry that the
+    //row under the pointer shows now, and a hide of the window ends it
+    public void ThePointerOnARowRaisesTheHoverAndTheHoverFollowsTheRows()
     {
         var window = NewWindow();
         var many = Enumerable.Range(1, 30).Select(i => Entry($"Item {i}", i, "Food")).ToArray();
@@ -262,11 +270,21 @@ public class MerchantWindowTests : IDisposable
         window.HoverChanged += entry => hovers.Add(entry?.Name);
         window.ShowBuy(many);
 
-        window.Rows[0].OnMouseEnter();
+        window.Items.Rows[0].OnMouseEnter();
         window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 200 });
 
-        Assert.Equal(["Item 1", null], hovers);
-        Assert.Equal("Item 2", window.Rows[0].NameShown);
+        Assert.Equal(["Item 1", "Item 2"], hovers);
+        Assert.Equal("Item 2", window.Items.Rows[0].NameShown);
+
+        window.ShowBuy(many, keepPlace: true);
+
+        Assert.Equal("Item 2", hovers[^1]);
+
+        window.Visible = false;
+        window.Visible = true;
+        window.ShowBuy(many);
+
+        Assert.Null(hovers[^1]);
     }
 
     //the buy list again after a buy keeps the category and the row that showed; a new list starts at the first
@@ -276,17 +294,17 @@ public class MerchantWindowTests : IDisposable
         var window = NewWindow();
         var many = Enumerable.Range(1, 30).Select(i => Entry($"Item {i}", i, "Tools")).Concat([Entry("Apple", 5, "Food")]).ToArray();
         window.ShowBuy(many);
-        window.SelectCategory(1);
+        window.Items.SelectCategory(1);
         window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 200 });
 
         window.ShowBuy(many, keepPlace: true);
 
-        Assert.Equal("Tools", window.SelectedCategory);
-        Assert.Equal("Item 2", window.Rows[0].NameShown);
+        Assert.Equal("Tools", window.Items.SelectedCategory);
+        Assert.Equal("Item 2", window.Items.Rows[0].NameShown);
 
         window.ShowBuy(many);
 
-        Assert.Equal("Food", window.SelectedCategory);
+        Assert.Equal("Food", window.Items.SelectedCategory);
     }
 
     //the wheel moves the list under the pointer: over the category column it moves the categories
@@ -299,8 +317,8 @@ public class MerchantWindowTests : IDisposable
 
         window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 10 });
 
-        Assert.False(window.CategoryTabs[0].IsSelected);
-        Assert.Equal("Item 1", window.Rows[0].NameShown);
+        Assert.False(window.Items.CategoryTabs[0].IsSelected);
+        Assert.Equal("Item 1", window.Items.Rows[0].NameShown);
     }
 
     //a greyed-out tab shows its label in the disabled colour, not only a refused click
@@ -363,13 +381,13 @@ public class MerchantWindowTests : IDisposable
         var layout = MainHudLayout.MerchantIn(298, 311);
 
         Assert.True(layout.BuyTab.Right < layout.SellTab.X);
-        Assert.True(layout.CategoryList.Right <= layout.CategoryBar.X);
-        Assert.True(layout.CategoryBar.Right <= layout.StockList.X);
-        Assert.True(layout.StockList.Right <= layout.StockBar.X);
-        Assert.Equal(298, layout.StockBar.Right);
-        Assert.True(layout.CategoryHeader.Bottom <= layout.CategoryList.Y);
-        Assert.Equal(311, layout.CategoryList.Bottom);
-        Assert.Equal(16, layout.RowsShown);
+        Assert.True(layout.Browser.CategoryList.Right <= layout.Browser.CategoryBar.X);
+        Assert.True(layout.Browser.CategoryBar.Right <= layout.Browser.ItemList.X);
+        Assert.True(layout.Browser.ItemList.Right <= layout.Browser.ItemBar.X);
+        Assert.Equal(298, layout.Browser.ItemBar.Right);
+        Assert.True(layout.Browser.CategoryHeader.Bottom <= layout.Browser.CategoryList.Y);
+        Assert.Equal(311, layout.Browser.CategoryList.Bottom);
+        Assert.Equal(16, layout.Browser.RowsShown);
         Assert.True(layout.SoldSlotAt(layout.SoldRows * MainHudLayout.MERCHANT_SOLD_COLUMNS - 1).Bottom <= 311);
         Assert.True(layout.SoldSlotAt(MainHudLayout.MERCHANT_SOLD_COLUMNS - 1).Right <= 298);
     }

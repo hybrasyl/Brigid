@@ -121,8 +121,7 @@ public sealed partial class WorldScreen
         NpcSession.HideAll();
 
         //the NPC windows belong to the NPC of the last map: they close, and its menu state ends with them
-        foreach (var window in HudWindows.NpcWindows)
-            MainHud.Windows.Close(window);
+        NpcWindows.CloseAll();
         Pathfinding.Clear();
         GroupHighlightedIds.Clear();
         Game.AislingRenderer.ClearGroupTintCache();

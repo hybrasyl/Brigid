@@ -144,6 +144,9 @@ internal static class MainHudLayout
     public const int INVENTORY_COLUMNS = 8;
     public const int INVENTORY_ROWS = 8;
     public const int INVENTORY_SLOT = 32;
+
+    /// <summary>The pitch of the item grids that scroll (the movable inventory, the Merchant's Sell grid, the Vault's icon view, the Trade window): a 32 px slot and a 1 px gap.</summary>
+    public const int ITEM_GRID_PITCH = 33;
     public const int INVENTORY_BUTTON_WIDTH = 18;
     public const int INVENTORY_BUTTON_HEIGHT = 14;
     public const int INVENTORY_GOLD_BAG = 16;
@@ -201,7 +204,10 @@ internal static class MainHudLayout
     private const int MERCHANT_BAR_GAP = 2;
     private const int MERCHANT_COLUMN_GAP = 4;
     public const int MERCHANT_SOLD_COLUMNS = 8;
-    public const int MERCHANT_SOLD_PITCH = 33;
+    public const int MERCHANT_SOLD_PITCH = ITEM_GRID_PITCH;
+
+    /// <summary>The line of a list's empty text, such as "Nothing to learn here.": one row at the middle of <paramref name="list" />.</summary>
+    public static Rectangle HintIn(Rectangle list) => new(list.X, list.Y + list.Height / 2 - MERCHANT_ROW / 2, list.Width, MERCHANT_ROW);
 
     /// <summary>The parts of the Merchant window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
     public static MerchantLayout MerchantIn(int width, int height)
@@ -290,7 +296,7 @@ internal static class MainHudLayout
     //middle, and C, H and E at the right; a grid of 8 columns with 4 rows showing at a 33 px pitch, and the slim scroll bar
     //beside it; and a bottom line with the weight icon and the weight, the gold and the gold bag under the grid
     public const int MOVABLE_INVENTORY_ROWS_SHOWN = 4;
-    public const int MOVABLE_INVENTORY_PITCH = 33;
+    public const int MOVABLE_INVENTORY_PITCH = ITEM_GRID_PITCH;
     public const int MOVABLE_INVENTORY_SCROLL_WIDTH = 8;
     private const int MOVABLE_INVENTORY_SCROLL_GAP = 3;
     private const int MOVABLE_INVENTORY_GRID_WIDTH = (INVENTORY_COLUMNS - 1) * MOVABLE_INVENTORY_PITCH + INVENTORY_SLOT;
@@ -689,21 +695,6 @@ internal sealed record MerchantLayout(
     int SoldRows,
     Rectangle SellHint)
 {
-    public Rectangle CategoryHeader => Browser.CategoryHeader;
-
-    public Rectangle StockHeader => Browser.ItemsHeader;
-
-    public Rectangle CategoryList => Browser.CategoryList;
-
-    public Rectangle CategoryBar => Browser.CategoryBar;
-
-    public Rectangle StockList => Browser.ItemList;
-
-    public Rectangle StockBar => Browser.ItemBar;
-
-    /// <summary>The rows of 17 px that fit a list.</summary>
-    public int RowsShown => Browser.RowsShown;
-
     /// <summary>The place of the sold slot at <paramref name="index" />, from 0: across each row, from the top left.</summary>
     public Rectangle SoldSlotAt(int index)
         => MainHudLayout.GridSlot(new Point(SoldLeft, SoldTop), MainHudLayout.MERCHANT_SOLD_COLUMNS, MainHudLayout.MERCHANT_SOLD_PITCH, index);
@@ -721,7 +712,7 @@ internal sealed record StockBrowserParts(
     Rectangle ItemList,
     Rectangle ItemBar)
 {
-    public const int ICON_PITCH = 33;
+    public const int ICON_PITCH = MainHudLayout.ITEM_GRID_PITCH;
 
     /// <summary>The rows of 17 px that fit a list.</summary>
     public int RowsShown => CategoryList.Height / MainHudLayout.MERCHANT_ROW;

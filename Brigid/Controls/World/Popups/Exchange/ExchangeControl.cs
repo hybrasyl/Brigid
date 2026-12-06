@@ -31,9 +31,9 @@ namespace Brigid.Controls.World.Popups.Exchange;
 ///         control records the cancel in <c>WorldState.Exchange</c>; the screen sends the packet.
 ///     </para>
 ///     <para>
-///         The new HUD shows an exchange in its Trade window (BRIG-199), so this window shows at the start of an exchange
-///         only while <c>showsOnStart</c> is true; <see cref="ShowCurrent" /> shows the exchange that is open after a switch
-///         to a classic HUD. The window shows the state of <c>WorldState.Exchange</c>, your accept included, so both windows
+///         The new HUD shows an exchange in its Trade window (BRIG-199). With <c>showsOnStart</c> false the window does
+///         not show itself at the start of an exchange, and its owner (the world screen's <c>TradeWindowSwitch</c>) shows
+///         it with <see cref="ShowCurrent" /> on a classic HUD. The window shows the state of <c>WorldState.Exchange</c>, your accept included, so both windows
 ///         agree.
 ///     </para>
 /// </summary>
@@ -60,7 +60,7 @@ public sealed class ExchangeControl : CenteredModalPanel
 
     private readonly Side Mine;
     private readonly Side Theirs;
-    private readonly Func<bool> ShowsOnStart;
+    private readonly bool ShowsOnStart;
 
     /// <summary>Accept (the legacy OK). It is disabled after a click, until the next exchange starts.</summary>
     public TextButton OkButton { get; }
@@ -71,12 +71,12 @@ public sealed class ExchangeControl : CenteredModalPanel
     public TextButton GoldButton { get; }
 
     /// <param name="viewportBounds">The world viewport.</param>
-    /// <param name="showsOnStart">True when the window shows at the start of an exchange (a classic HUD); null for always.</param>
-    public ExchangeControl(Rectangle viewportBounds, Func<bool>? showsOnStart = null)
+    /// <param name="showsOnStart">True when the window shows itself at the start of an exchange; false when its owner shows it.</param>
+    public ExchangeControl(Rectangle viewportBounds, bool showsOnStart = true)
         : base("Exchange", CONTENT_W + 2 * PADDING, TITLE_H + 1 + CONTENT_H + BOTTOM_H, useTheme: true)
     {
         Name = "exchange";
-        ShowsOnStart = showsOnStart ?? (static () => true);
+        ShowsOnStart = showsOnStart;
         SetViewportBounds(viewportBounds);
 
         var content = ContentBounds;
@@ -206,7 +206,7 @@ public sealed class ExchangeControl : CenteredModalPanel
     {
         var exchange = WorldState.Exchange;
 
-        Mine.AcceptedLabel.Visible = exchange.IsAcceptSent || exchange.IsMyAccepted;
+        Mine.AcceptedLabel.Visible = exchange.ShowsMyAccept;
         Theirs.AcceptedLabel.Visible = exchange.IsOtherAccepted;
         OkButton.SetEnabled(exchange.TakesOffers);
         GoldButton.SetEnabled(exchange.TakesOffers);
@@ -234,7 +234,7 @@ public sealed class ExchangeControl : CenteredModalPanel
     {
         ShowExchange();
 
-        if (ShowsOnStart())
+        if (ShowsOnStart)
             Show();
     }
 

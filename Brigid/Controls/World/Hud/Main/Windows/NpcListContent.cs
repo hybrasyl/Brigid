@@ -105,5 +105,5 @@ internal sealed record NpcListIcons(Func<ushort, IconTexture?> Skill, Func<ushor
     public static readonly NpcListIcons Renderer = new(
         static sprite => UiRenderer.Instance?.GetSkillIcon(sprite),
         static sprite => UiRenderer.Instance?.GetSpellIcon(sprite),
-        static (sprite, color) => UiRenderer.Instance?.GetItemIcon(sprite, color));
+        HudItemSlotControl.ItemIcon);
 }

@@ -166,20 +166,6 @@ public sealed partial class WorldScreen
     //the window of the exchange that shows, which the prompts of the exchange show over
     private Rectangle ExchangeBounds => TradeWindows.PromptArea(Exchange.Bounds);
 
-    //the item under the pointer in the Trade window shows its name at the pointer; none while a modal shows
-    private void ShowTradeTooltip(string? name)
-    {
-        if (string.IsNullOrEmpty(name) || (InputDispatcher.Instance?.TopModal is not null))
-        {
-            StockTooltip.Visible = false;
-
-            return;
-        }
-
-        StockTooltip.SetLines([TooltipLine.Themed(name, ThemeRoles.Text)]);
-        StockTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        StockTooltip.Visible = true;
-    }
     #endregion
 
     #region NPC Session Wiring
@@ -898,7 +884,7 @@ public sealed partial class WorldScreen
         TradeContent.CancelRequested += SendExchangeCancel;
         TradeContent.GoldRequested += OpenExchangeGold;
         TradeContent.ItemOffered += OfferToExchange;
-        TradeContent.HoverChanged += ShowTradeTooltip;
+        TradeContent.HoverChanged += name => ShowItemTooltip(name is null ? null : [TooltipLine.Themed(name, ThemeRoles.Text)]);
 
         TradeWindow = HudFloatingWindow.Fixed("trade_window", "Trade", MainHudLayout.TradeSize);
         TradeWindow.SetContent(TradeContent);
@@ -908,7 +894,12 @@ public sealed partial class WorldScreen
             TradeWindow,
             TradeContent,
             InventorySwitch,
-            MovableInventory,
+            () =>
+            {
+                if (!Exchange.Visible)
+                    Exchange.ShowCurrent();
+            },
+            () => Exchange.Hide(),
             () => WorldHud == MainHud,
             Game.Connection.HoldsInventorySlot);
 
@@ -1161,19 +1152,33 @@ public sealed partial class WorldScreen
         }
     }
 
-    //the stock row under the pointer shows its tooltip at the pointer; none while a modal shows
-    private void ShowStockTooltip(MerchantStockEntry? entry)
+    //the stock row under the pointer in the Merchant or Vault window shows its tooltip
+    private void ShowStockTooltip(MerchantStockEntry? entry) => ShowItemTooltip(entry is null ? null : MerchantStock.TooltipLines(entry));
+
+    //the item under the pointer in an NPC window or the Trade window shows its lines at the pointer; null lines, or a
+    //modal that shows, hide the tooltip
+    private void ShowItemTooltip(IReadOnlyList<TooltipLine>? lines)
     {
-        if ((entry is null) || (InputDispatcher.Instance?.TopModal is not null))
+        if ((lines is null) || (InputDispatcher.Instance?.TopModal is not null))
         {
             StockTooltip.Visible = false;
 
             return;
         }
 
-        StockTooltip.SetLines(MerchantStock.TooltipLines(entry));
+        StockTooltip.SetLines(lines);
         StockTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
         StockTooltip.Visible = true;
+    }
+
+    //the pointer is no longer on an item of the NPC windows and the Trade window: one of them closed, or the hud changed
+    private void ClearItemHovers()
+    {
+        MerchantWindow.ClearHover();
+        VaultWindow.ClearHover();
+        NpcListWindow.ClearHover();
+        TradeContent.ClearHover();
+        StockTooltip.Visible = false;
     }
 
     //the Merchant or Vault window closed (its X, a map change, a hud switch): retail closes a merchant list on the client
@@ -1181,19 +1186,35 @@ public sealed partial class WorldScreen
     //shows
     private void CloseNpcWindow(HudWindow window)
     {
-        MerchantWindow.ClearHover();
-        VaultWindow.ClearHover();
-        NpcListWindow.ClearHover();
-        StockTooltip.Visible = false;
+        ClearItemHovers();
         NpcWindows.OnWindowClosed(window);
     }
 
+    //an NPC window shows a list in place of the dialogue (D51): the dialogue hides, and the panel takes the NPC's name
+    private HudPanel PrepareNpcPanel(HudWindow window, DALib.Networking.Packets.Server.NpcMenuPacket menu)
+    {
+        NpcSession.HideAll();
+
+        var panel = MainHud.Windows.PanelFor(window);
+        panel.SetTitle(menu.Name.Length > 0 ? menu.Name : window.Name);
+
+        return panel;
+    }
+
     //a double click on an entry of the NPC list window: a pick of the player's items goes as an offer of that slot, every
-    //other pick through the menu state, which opens the list again when the server's follow-up menus ended it
+    //other pick through the menu state, which opens the list again when the server's follow-up menus ended it. A list that
+    //no option opens again closes, so that its entries do not stay with nothing to do
     private void PickNpcListEntry(MerchantRequest request)
     {
         if (NpcListWindow.TakesInventoryItems)
+        {
             OfferInventorySlot(request.Kind, request.Slot);
+
+            return;
+        }
+
+        if (NpcWindows.ListEnded(request.Kind))
+            MainHud.Windows.Close(HudWindows.NpcList);
         else
             SendNpcMenuStep(NpcMenus.Request(request));
     }
@@ -1205,12 +1226,8 @@ public sealed partial class WorldScreen
         if (NpcMenus.ListShown is not { } kind)
             return;
 
-        NpcSession.HideAll();
-
-        var panel = MainHud.Windows.PanelFor(HudWindows.NpcList);
-        var opens = !panel.Visible;
+        var opens = !PrepareNpcPanel(HudWindows.NpcList, menu).Visible;
         var keepPlace = !opens && !NpcWindows.SourceChanged && NpcListWindow.IsSameList(kind, NpcMenus.ListShownPursuit);
-        panel.SetTitle(menu.Name.Length > 0 ? menu.Name : HudWindows.NpcList.Name);
         NpcListWindow.Show(kind, NpcMenus.ListShownPursuit, menu.Menu, (MenuType)(byte)menu.MenuType, keepPlace);
 
         if (opens)
@@ -1222,12 +1239,8 @@ public sealed partial class WorldScreen
     //opened
     private bool ShowVault(DALib.Networking.Packets.Server.NpcMenuPacket menu)
     {
-        NpcSession.HideAll();
-
-        var panel = MainHud.Windows.PanelFor(HudWindows.Vault);
-        var opens = !panel.Visible;
+        var opens = !PrepareNpcPanel(HudWindows.Vault, menu).Visible;
         var fresh = opens || NpcWindows.SourceChanged;
-        panel.SetTitle(menu.Name.Length > 0 ? menu.Name : HudWindows.Vault.Name);
 
         if (fresh)
         {
@@ -1239,9 +1252,7 @@ public sealed partial class WorldScreen
             NpcWindows.Open(HudWindows.Vault);
 
         if (NpcMenus.ListShown == MerchantListKind.Withdraw)
-            VaultWindow.ShowItems(
-                menu.Menu is DALib.Networking.Packets.Server.ItemListMenu items ? MerchantStock.Build(items) : [],
-                keepPlace: !fresh);
+            VaultWindow.ShowItems(MerchantStock.Build(menu.Menu), keepPlace: !fresh);
 
         return opens;
     }
@@ -1250,16 +1261,11 @@ public sealed partial class WorldScreen
     //Inventory panel, or the movable inventory when it shows
     private void ShowMerchant(DALib.Networking.Packets.Server.NpcMenuPacket menu)
     {
-        NpcSession.HideAll();
-
-        var panel = MainHud.Windows.PanelFor(HudWindows.Merchant);
-        panel.SetTitle(menu.Name.Length > 0 ? menu.Name : HudWindows.Merchant.Name);
+        var panel = PrepareNpcPanel(HudWindows.Merchant, menu);
 
         //the buy list again, after a buy, keeps the category and the row that showed
         if (NpcMenus.ListShown == MerchantListKind.Buy)
-            MerchantWindow.ShowBuy(
-                menu.Menu is DALib.Networking.Packets.Server.ItemListMenu items ? MerchantStock.Build(items) : [],
-                keepPlace: panel.Visible);
+            MerchantWindow.ShowBuy(MerchantStock.Build(menu.Menu), keepPlace: panel.Visible);
         else
             MerchantWindow.ShowSell();
 
@@ -1282,16 +1288,11 @@ public sealed partial class WorldScreen
             InventoryWindow.ClearHover();
             MovableInventoryContent.ClearHover();
             EquipmentWindow.ClearHover();
-            MerchantWindow.ClearHover();
-            VaultWindow.ClearHover();
-            NpcListWindow.ClearHover();
-            TradeContent.ClearHover();
-            StockTooltip.Visible = false;
+            ClearItemHovers();
             InventoryLists.Hide();
 
             //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
-            foreach (var window in HudWindows.NpcWindows)
-                MainHud.Windows.Close(window);
+            NpcWindows.CloseAll();
         }
 
         //a chat box that has the focus would keep its chat mode while its hud is hidden
@@ -1331,11 +1332,6 @@ public sealed partial class WorldScreen
         Exchange.SetViewportBounds(viewport);
 
         //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others
-        if (!TradeWindows.ClassicShows)
-            Exchange.Hide();
-        else if (!Exchange.Visible)
-            Exchange.ShowCurrent();
-
         TradeWindows.HudChanged();
 
         //a prompt over the exchange moves with it; a prompt for a drop stays in the viewport

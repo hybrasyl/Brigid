@@ -6,6 +6,7 @@ using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering;
+using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #endregion
@@ -58,15 +59,9 @@ internal sealed class StockBrowser : UIPanel
         CategoryHeader = AddLabel("category_header", "Category");
         ItemsHeader = AddLabel($"{namePrefix}_header", itemsHeader);
 
-        CategoryBar = new HudScrollBar(CategoryScroll, Rectangle.Empty, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb)
-        {
-            Name = "category_bar"
-        };
+        CategoryBar = HudScrollBar.ForWindow(CategoryScroll, "category_bar");
         AddChild(CategoryBar);
-        ItemBar = new HudScrollBar(ItemScroll, Rectangle.Empty, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb)
-        {
-            Name = $"{namePrefix}_bar"
-        };
+        ItemBar = HudScrollBar.ForWindow(ItemScroll, $"{namePrefix}_bar");
         AddChild(ItemBar);
 
         CategoryScroll.Changed += _ => PlaceCategories();
@@ -147,7 +142,7 @@ internal sealed class StockBrowser : UIPanel
         for (var i = 0; i < Entries.Count; i++)
             if (Matches(Entries[i])
                 && ((Categories.Count == 0)
-                    || string.Equals(MerchantStock.CategoryOf(Entries[i]), Categories[CategoryIndex], StringComparison.OrdinalIgnoreCase)))
+                    || MerchantStock.CategoryOf(Entries[i]).EqualsI(Categories[CategoryIndex])))
                 Shown.Add(i);
 
         CategoryScroll.SetMetrics(Categories.Count, RowsShown);
@@ -169,12 +164,7 @@ internal sealed class StockBrowser : UIPanel
         var overCategories = Parts is { } parts && (screenX < ScreenX + Local(parts.CategoryBar).Right);
         var list = overCategories ? CategoryScroll : ItemScroll;
 
-        if (!Visible || !list.CanScroll || (delta == 0))
-            return false;
-
-        list.WheelBy(Math.Sign(delta));
-
-        return true;
+        return Visible && list.WheelNotch(delta);
     }
 
     public override void OnMouseScroll(MouseScrollEvent e)
@@ -248,7 +238,7 @@ internal sealed class StockBrowser : UIPanel
 
     private Rectangle Local(Rectangle rect) => rect with { X = rect.X - Origin.X, Y = rect.Y - Origin.Y };
 
-    private bool Matches(MerchantStockEntry entry) => (Filter.Length == 0) || entry.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase);
+    private bool Matches(MerchantStockEntry entry) => (Filter.Length == 0) || entry.Name.ContainsI(Filter);
 
     //the categories of the entries that match the filter; the category that showed stays when it still has entries
     private void Rebuild(bool keepPlace)
@@ -260,7 +250,7 @@ internal sealed class StockBrowser : UIPanel
         Categories.Clear();
         Categories.AddRange(MerchantStock.Categories(Entries.Where(Matches)));
 
-        var kept = category is null ? -1 : Categories.FindIndex(name => string.Equals(name, category, StringComparison.OrdinalIgnoreCase));
+        var kept = category is null ? -1 : Categories.FindIndex(name => name.EqualsI(category));
 
         SelectCategory(Math.Max(0, kept));
 
@@ -320,8 +310,21 @@ internal sealed class StockBrowser : UIPanel
             slot.Show(IconView && (index < Shown.Count) ? Entries[Shown[index]] : null);
         }
 
-        //the entries moved under the pointer, so the entry under it is another one: the tooltip ends until the pointer moves
-        SetHover(null);
+        //the entries moved under the pointer: the tooltip shows the entry that the row or slot under it shows now
+        SetHover(EntryUnderPointer());
+    }
+
+    private MerchantStockEntry? EntryUnderPointer()
+    {
+        foreach (var row in ItemRows)
+            if (row is { Visible: true, PointerOn: true })
+                return row.Entry;
+
+        foreach (var slot in IconSlots)
+            if (slot is { Visible: true, PointerOn: true })
+                return slot.Entry;
+
+        return null;
     }
 
     private void OnEntryPointer(MerchantStockEntry? entry, bool entered)
@@ -366,7 +369,7 @@ internal sealed class StockRow : UIPanel
     private readonly UILabel CountText = HudText.Label("count", ThemeRoles.Text, HorizontalAlignment.Right);
     private bool Hovered;
 
-    public StockRow(bool draggable = false)
+    public StockRow(bool draggable)
     {
         Draggable = draggable;
         AddChild(NameText);
@@ -429,6 +432,15 @@ internal sealed class StockRow : UIPanel
         PointerChanged?.Invoke(Entry, false);
     }
 
+    /// <summary>True while the pointer is on the row; a hide of the row or its window ends it.</summary>
+    public bool PointerOn => Hovered;
+
+    public override void ResetInteractionState()
+    {
+        Hovered = false;
+        base.ResetInteractionState();
+    }
+
     protected internal override Color? DrawnBackgroundColor => Hovered && Entry is not null ? ThemeColor(ThemeRoles.RowHover) : null;
 
     public override void Draw(SpriteBatch spriteBatch)
@@ -451,7 +463,7 @@ internal sealed class StockIconSlot : HudItemSlotControl
 {
     private readonly bool Draggable;
 
-    public StockIconSlot(bool draggable = true) : base(usable: true, showsCount: true) => Draggable = draggable;
+    public StockIconSlot(bool draggable) : base(usable: true, showsCount: true) => Draggable = draggable;
 
     /// <summary>The entry of the slot, or null for an empty slot.</summary>
     public MerchantStockEntry? Entry { get; private set; }

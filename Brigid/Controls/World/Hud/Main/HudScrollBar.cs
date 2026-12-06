@@ -31,6 +31,10 @@ internal sealed class HudScrollBar : UIPanel
     private int DragOffset;
     private bool Dragging;
 
+    /// <summary>The bar of a window of the new HUD, on the <c>hud.window_scroll.*</c> parts; its user places it.</summary>
+    public static HudScrollBar ForWindow(ScrollModel model, string name)
+        => new(model, Rectangle.Empty, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb) { Name = name };
+
     public HudScrollBar(ScrollModel model, Rectangle bounds, string trackRole, string thumbRole)
     {
         Name = "scroll_bar";

@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Rendering;
@@ -23,6 +24,9 @@ internal static class MerchantStock
     /// <summary>The category of an entry with no category in the metafile.</summary>
     public const string OTHER = "Other";
 
+    /// <summary>The entries of a catalog list with the icons of <see cref="UiRenderer" />; none for any other menu.</summary>
+    public static List<MerchantStockEntry> Build(NpcMenu? menu) => menu is ItemListMenu items ? Build(items) : [];
+
     /// <summary>The entries of a list, in the order of the list.</summary>
     /// <param name="menu">The list.</param>
     /// <param name="iconSource">The icon of an item sprite in a colour; null for the icons of <see cref="UiRenderer" />.</param>
@@ -32,7 +36,7 @@ internal static class MerchantStock
         Func<ushort, DisplayColor, IconTexture?>? iconSource = null,
         Func<string[], IDictionary<string, ItemMetadataEntry>>? metadataSource = null)
     {
-        iconSource ??= static (sprite, color) => UiRenderer.Instance?.GetItemIcon(sprite, color);
+        iconSource ??= HudItemSlotControl.ItemIcon;
         metadataSource ??= static names => DataContext.MetaFiles.GetItemMetadata(names);
 
         var items = menu.Items;

@@ -27,6 +27,9 @@ internal abstract class HudItemSlotControl : UIPanel
     private bool IsDropTarget;
     private uint ShownCount;
 
+    /// <summary>True while the pointer is on the slot; a hide of the slot or its window ends it.</summary>
+    public bool PointerOn { get; private set; }
+
     /// <param name="usable">False for a slot that takes nothing: it shows dimmed, with no item, and takes no drop.</param>
     /// <param name="showsCount">True for a slot that shows the count of a stack at the bottom right (<see cref="ShowCount" />).</param>
     protected HudItemSlotControl(bool usable, bool showsCount = false)
@@ -133,14 +136,23 @@ internal abstract class HudItemSlotControl : UIPanel
     public override void OnMouseEnter()
     {
         base.OnMouseEnter();
+        PointerOn = true;
         OnPointer(true);
     }
 
     public override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        PointerOn = false;
         IsDropTarget = false;
         OnPointer(false);
+    }
+
+    public override void ResetInteractionState()
+    {
+        PointerOn = false;
+        IsDropTarget = false;
+        base.ResetInteractionState();
     }
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)

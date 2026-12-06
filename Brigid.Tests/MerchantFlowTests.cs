@@ -231,17 +231,6 @@ public class MerchantFlowTests
     }
 
     [Fact]
-    public void ACancelEndsTheWait()
-    {
-        var flow = WithMainMenu(HybrasylVendor);
-        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 2));
-
-        flow.CancelWait();
-
-        Assert.False(flow.IsWaiting);
-    }
-
-    [Fact]
     public void ASecondRequestWhileOneWaitsSendsNothing()
     {
         var flow = WithMainMenu(HybrasylVendor);

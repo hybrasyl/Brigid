@@ -376,7 +376,7 @@ public sealed class TradeWindowTests : IDisposable
     }
 
     [Fact]
-    public void TheItemUnderThePointerGivesItsName_AndTheHoverEndsWhenTheRowsMoveAndAtTheClose()
+    public void TheItemUnderThePointerGivesItsName_FollowsTheRows_AndEndsAtTheClose()
     {
         var (window, state) = NewTrade();
         var hovers = new List<string?>();
@@ -389,19 +389,24 @@ public sealed class TradeWindowTests : IDisposable
 
         Assert.Equal("Item 5", hovers[^1]);
 
-        //the wheel moves the rows under the pointer: the hover ends until the pointer comes onto a slot again, as in the
-        //icon view of the Vault
+        //the wheel moves the rows under the pointer: the tooltip shows the item that the slot shows now
         var turn = new MouseScrollEvent { ScreenX = slot.ScreenX + 4, ScreenY = slot.ScreenY + 4, Delta = 1 };
         window.OnMouseScroll(turn);
 
-        Assert.Null(hovers[^1]);
-
-        slot.OnMouseLeave();
-        slot.OnMouseEnter();
-
         Assert.Equal("Item 0", hovers[^1]);
 
+        slot.OnMouseLeave();
+
+        Assert.Null(hovers[^1]);
+
+        //a close ends the hover, and a later list does not bring it back with no pointer move
+        slot.OnMouseEnter();
         state.Close();
+
+        Assert.Null(hovers[^1]);
+
+        state.Start(8, "Kedian");
+        AddItems(state, true, 1);
 
         Assert.Null(hovers[^1]);
     }
@@ -420,6 +425,7 @@ public sealed class TradeWindowTests : IDisposable
         public readonly HashSet<byte> HeldSlots = [];
         public readonly List<int> Cancels = [];
         public bool MainHud = true;
+        public bool ClassicShown;
         private readonly UIPanel Screen = new() { Name = "screen" };
 
         public TradeRig()
@@ -432,7 +438,10 @@ public sealed class TradeWindowTests : IDisposable
             Screen.AddChild(Window);
             Screen.AddChild(Inventory);
             InventorySwitch = new MovableInventorySwitch(Windows, Inventory, false, null);
-            Switch = new TradeWindowSwitch(State, Window, Content, InventorySwitch, Inventory, () => MainHud, HeldSlots.Contains);
+            Switch = new TradeWindowSwitch(State, Window, Content, InventorySwitch, () => ClassicShown = true, () => ClassicShown = false, () => MainHud, HeldSlots.Contains);
+
+            //the classic window hides itself when the exchange closes
+            State.Closed += _ => ClassicShown = false;
         }
 
         public void Dispose()
@@ -461,13 +470,13 @@ public sealed class TradeWindowTests : IDisposable
         Assert.Equal(MainHudLayout.TradePlace(new Point(rig.Window.Width, rig.Window.Height)), new Point(rig.Window.X, rig.Window.Y));
         Assert.True(rig.Inventory.Visible);
         Assert.Equal(rig.Window.Bounds.Bottom + 4, rig.Inventory.Y);
-        Assert.False(rig.Switch.ClassicShows);
+        Assert.False(rig.ClassicShown);
 
         rig.State.Close();
 
         Assert.False(rig.Window.Visible);
         Assert.False(rig.Inventory.Visible);
-        Assert.False(rig.Switch.ClassicShows);
+        Assert.False(rig.ClassicShown);
     }
 
     [Fact]
@@ -478,7 +487,7 @@ public sealed class TradeWindowTests : IDisposable
 
         rig.State.Start(7, "Sabrael");
 
-        Assert.True(rig.Switch.ClassicShows);
+        Assert.True(rig.ClassicShown);
         Assert.False(rig.Inventory.Visible);
 
         //an accept in the classic window, then a switch to the new HUD: the Trade window shows it, and the inventory opens
@@ -486,7 +495,7 @@ public sealed class TradeWindowTests : IDisposable
         rig.MainHud = true;
         rig.Switch.HudChanged();
 
-        Assert.False(rig.Switch.ClassicShows);
+        Assert.False(rig.ClassicShown);
         Assert.True(rig.Window.Visible);
         Assert.False(rig.Content.AcceptEnabled);
         Assert.True(rig.Inventory.Visible);
@@ -495,7 +504,7 @@ public sealed class TradeWindowTests : IDisposable
         rig.MainHud = false;
         rig.Switch.HudChanged();
 
-        Assert.True(rig.Switch.ClassicShows);
+        Assert.True(rig.ClassicShown);
     }
 
     [Fact]
@@ -597,7 +606,18 @@ public sealed class TradeWindowTests : IDisposable
 
     private static bool PanelOpen(HudWindowHost windows) => windows.PanelFor(HudWindows.Inventory).Visible;
 
-    private static readonly Point TradePlace = new(177, 252);
+    //the Trade window at its place, and the place of the movable inventory under it
+    private static readonly Rectangle TradeBounds = TradeWindowBounds();
+    private static readonly Point TradePlace = MainHudLayout.TradeInventoryPlace(
+        TradeBounds,
+        new Point(MainHudLayout.MovableInventorySize.X + 2 * HudFloatingWindow.PADDING, MainHudLayout.MovableInventorySize.Y + 2 * HudFloatingWindow.PADDING));
+
+    private static Rectangle TradeWindowBounds()
+    {
+        var size = new Point(MainHudLayout.TradeSize.X + 2 * HudFloatingWindow.PADDING, MainHudLayout.TradeSize.Y + 2 * HudFloatingWindow.PADDING);
+
+        return new Rectangle(MainHudLayout.TradePlace(size), size);
+    }
 
     [Fact]
     public void ATradeClosesThePanelAndOpensTheWindowUnderTheTrade_AndItsEndPutsThePanelBack()
@@ -607,7 +627,7 @@ public sealed class TradeWindowTests : IDisposable
         inventorySwitch.WindowShown += () => shown++;
         windows.Open(HudWindows.Inventory);
 
-        inventorySwitch.OpenForTrade(TradePlace);
+        inventorySwitch.OpenForTrade(TradeBounds);
 
         Assert.False(PanelOpen(windows));
         Assert.True(window.Visible);
@@ -632,7 +652,7 @@ public sealed class TradeWindowTests : IDisposable
         var (inventorySwitch, _, window, saves) = NewSwitch(true, (20, 40));
         inventorySwitch.Restore();
 
-        inventorySwitch.OpenForTrade(TradePlace);
+        inventorySwitch.OpenForTrade(TradeBounds);
 
         Assert.Equal(TradePlace, new Point(window.X, window.Y));
 
@@ -650,7 +670,7 @@ public sealed class TradeWindowTests : IDisposable
         var hidden = 0;
         inventorySwitch.WindowHidden += () => hidden++;
 
-        inventorySwitch.OpenForTrade(TradePlace);
+        inventorySwitch.OpenForTrade(TradeBounds);
         inventorySwitch.EndTrade();
 
         Assert.False(window.Visible);
@@ -669,7 +689,7 @@ public sealed class TradeWindowTests : IDisposable
         //X: the window stays closed
         var (closed, closedWindows, closedWindow, _) = NewSwitch();
         closedWindows.Open(HudWindows.Inventory);
-        closed.OpenForTrade(TradePlace);
+        closed.OpenForTrade(TradeBounds);
         closed.Close();
         closed.EndTrade();
 
@@ -678,7 +698,7 @@ public sealed class TradeWindowTests : IDisposable
 
         //dock: the panel stays open
         var (docked, dockedWindows, dockedWindow, _) = NewSwitch();
-        docked.OpenForTrade(TradePlace);
+        docked.OpenForTrade(TradeBounds);
         docked.Dock();
         docked.EndTrade();
 
@@ -692,8 +712,8 @@ public sealed class TradeWindowTests : IDisposable
         var (inventorySwitch, windows, window, _) = NewSwitch();
         windows.Open(HudWindows.Inventory);
 
-        inventorySwitch.OpenForTrade(TradePlace);
-        inventorySwitch.OpenForTrade(TradePlace);
+        inventorySwitch.OpenForTrade(TradeBounds);
+        inventorySwitch.OpenForTrade(TradeBounds);
         inventorySwitch.EndTrade();
 
         Assert.False(window.Visible);

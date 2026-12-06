@@ -67,6 +67,13 @@ internal sealed class NpcWindowSwitch
 
     public bool Shows(HudWindow window) => Windows.PanelFor(window).Visible;
 
+    /// <summary>Closes every NPC window (a map change, a switch to a classic HUD); each close runs its close rules.</summary>
+    public void CloseAll()
+    {
+        foreach (var window in HudWindows.NpcWindows)
+            Windows.Close(window);
+    }
+
     /// <summary>A menu (0x2F) from the NPC <paramref name="source" />: returns the pick that waited for this list and can go, or null.</summary>
     public MerchantStep? OnMenu(
         uint source,
@@ -79,9 +86,15 @@ internal sealed class NpcWindowSwitch
         SourceChanged = LastSource != source;
         LastSource = source;
 
-        //a list closed at one NPC says nothing about the next NPC
+        //a list closed at one NPC says nothing about the next NPC; the windows of the last NPC close, because their lists
+        //and picks belong to it and a pick would go to the new NPC. Their close keeps the new NPC's menu state
         if (SourceChanged)
+        {
             Dismissed = false;
+            CloseQuietly();
+            PendingOffer = null;
+            VaultItemSent = false;
+        }
 
         var waited = KeepWaitedOffer(Flow.OnMenu(source, type, pursuit, options, args, slots));
 
@@ -164,6 +177,27 @@ internal sealed class NpcWindowSwitch
     public MerchantStep? VaultStep(bool opened, MerchantStep? waitedPick)
         => waitedPick
            ?? (opened && (Flow.ListShown == MerchantListKind.Deposit) ? Flow.Request(MerchantRequest.Show(MerchantListKind.Withdraw)) : null);
+
+    //closes the NPC windows with no close rules: the menu state does not end, and no window is dismissed
+    private void CloseQuietly()
+    {
+        Replacing = true;
+
+        try
+        {
+            CloseAll();
+        } finally
+        {
+            Replacing = false;
+        }
+    }
+
+    /// <summary>
+    ///     True when a pick of <paramref name="kind" /> can go neither now nor after a request: no request waits, its list
+    ///     does not show, and the main menu has no option that opens it (a list of no known kind, after the server's
+    ///     follow-up dialogue). The window of such a list closes, because its entries do nothing.
+    /// </summary>
+    public bool ListEnded(MerchantListKind kind) => !Flow.IsWaiting && !Flow.CanShow(kind);
 
     /// <summary>Opens <paramref name="window" /> beside the Inventory panel, or the movable inventory when it shows.</summary>
     public void Open(HudWindow window)

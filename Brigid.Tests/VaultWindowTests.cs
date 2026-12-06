@@ -278,7 +278,7 @@ public class VaultWindowTests : IDisposable
         merchant.ShowBuy(Items);
 
         var drag = new DragStartEvent { Button = MouseButton.Left };
-        merchant.Rows[0].OnDragStart(drag);
+        merchant.Items.Rows[0].OnDragStart(drag);
 
         Assert.Null(drag.Payload);
     }

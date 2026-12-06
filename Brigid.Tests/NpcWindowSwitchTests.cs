@@ -259,6 +259,64 @@ public class NpcWindowSwitchTests
         Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
     }
 
+    //the windows of one NPC must not send to the next: a pick there would go to the new NPC's menu
+    [Fact]
+    public void AnotherNpcClosesTheWindowsOfTheLastNpcAndKeepsItsOwnMenu()
+    {
+        ShowVault();
+
+        Switch.OnMenu(OTHER_NPC, MenuType.Menu, 0, ShopAndBank);
+
+        Assert.False(Switch.Shows(HudWindows.Vault));
+        Assert.True(Switch.SourceChanged);
+
+        //the close ran no close rules: the new NPC's menu state stays, and its next list shows
+        Assert.True(Flow.HasOption(MerchantOption.Withdraw));
+        WithdrawList(OTHER_NPC);
+        Assert.Equal(NpcMenuWindow.Vault, Switch.WindowFor(newHud: true));
+    }
+
+    //a list that comes first from the next NPC, with no main menu before it, still shows: the close of the last NPC's
+    //windows dismisses nothing
+    [Fact]
+    public void AListThatComesFirstFromAnotherNpcShows()
+    {
+        ShowVault();
+
+        WithdrawList(OTHER_NPC);
+
+        Assert.False(Switch.Shows(HudWindows.Vault));
+        Assert.Equal(NpcMenuWindow.Vault, Switch.WindowFor(newHud: true));
+    }
+
+    [Fact]
+    public void AMenuOfTheSameNpcKeepsItsWindows()
+    {
+        ShowVault();
+
+        MainMenu();
+
+        Assert.True(Switch.Shows(HudWindows.Vault));
+    }
+
+    //a list that no option opens again (its kind is Other) ends with the server's follow-up dialogue: its window closes
+    [Fact]
+    public void AListOfNoKnownKindEndsAfterItsDialogue_AKnownListDoesNot()
+    {
+        MainMenu();
+        Switch.OnMenu(NPC, MenuType.ShowItems, 0x0042, []);
+
+        Assert.Equal(MerchantListKind.Other, Flow.ListShown);
+        Assert.False(Switch.ListEnded(MerchantListKind.Other));
+
+        Switch.OnDialogue(closed: false);
+
+        Assert.True(Switch.ListEnded(MerchantListKind.Other));
+
+        //the buy list after a dialogue opens again through the main menu
+        Assert.False(Switch.ListEnded(MerchantListKind.Buy));
+    }
+
     [Fact]
     public void TheCloseOfTheNpcListWindowEndsItsList()
     {

@@ -300,7 +300,7 @@ public sealed class ExchangeControlTests : IDisposable
     [Fact]
     public void AWindowThatDoesNotShowOnStartShowsTheOpenExchangeLater()
     {
-        using var window = new ExchangeControl(Viewport, () => false);
+        using var window = new ExchangeControl(Viewport, showsOnStart: false);
 
         WorldState.Exchange.Start(7, "Sabrael");
         WorldState.Exchange.AddItem(false, 0, 100, DisplayColor.Default, "Apple");
@@ -324,7 +324,7 @@ public sealed class ExchangeControlTests : IDisposable
     [Fact]
     public void ShowCurrentShowsNothingWithNoExchangeOpen()
     {
-        using var window = new ExchangeControl(Viewport, () => false);
+        using var window = new ExchangeControl(Viewport, showsOnStart: false);
 
         window.ShowCurrent();
 

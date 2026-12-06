@@ -108,7 +108,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
         if (form == InventoryForm.Window)
         {
-            ScrollBar = new HudScrollBar(Rows, Rectangle.Empty, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb);
+            ScrollBar = HudScrollBar.ForWindow(Rows, "scroll_bar");
             AddChild(ScrollBar);
         }
 
@@ -322,11 +322,8 @@ internal sealed class InventoryWindowControl : HudWindowContent
     //the wheel moves the rows of the window form one row each notch; the panel shows every row
     public override void OnMouseScroll(MouseScrollEvent e)
     {
-        if (Rows.CanScroll && (e.Delta != 0))
-        {
-            Rows.WheelBy(Math.Sign(e.Delta));
+        if (Rows.WheelNotch(e.Delta))
             e.Handled = true;
-        }
 
         base.OnMouseScroll(e);
     }

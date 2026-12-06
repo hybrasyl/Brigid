@@ -870,12 +870,7 @@ public sealed class NpcSessionControl : PrefabPanel
         {
             case MenuType.Menu:
             case MenuType.MenuWithArgs:
-                var menuOptions = pkt.Menu switch
-                {
-                    OptionsMenu m             => m.Options,
-                    OptionsWithArgumentMenu m => m.Options,
-                    _                         => null,
-                };
+                var menuOptions = MenuOptions(pkt.Menu);
 
                 if (menuOptions is { Count: > 0 })
                 {
@@ -942,6 +937,15 @@ public sealed class NpcSessionControl : PrefabPanel
 
         Show();
     }
+
+    /// <summary>The options of an options menu, or null for any other menu (BRIG-198: also read by the new HUD's merchant windows).</summary>
+    internal static IList<NpcMenuOption>? MenuOptions(NpcMenu? menu)
+        => menu switch
+        {
+            OptionsMenu m             => m.Options,
+            OptionsWithArgumentMenu m => m.Options,
+            _                         => null
+        };
 
     //The menu's pursuit id lives on the body (the prefix carries none); options menus use per-option pursuits.
     /// <summary>The pursuit that a menu's pick sends (BRIG-198: also read by the new HUD's merchant windows).</summary>

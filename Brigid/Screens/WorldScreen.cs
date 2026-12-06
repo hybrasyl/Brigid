@@ -470,8 +470,8 @@ public sealed partial class WorldScreen : IScreen
         };
         WorldList.SetViewportBounds(WorldHud.ViewportBounds);
 
-        //on the new hud the Trade window shows an exchange; this window shows one on the classic huds
-        Exchange = new ExchangeControl(WorldHud.ViewportBounds, () => TradeWindows.ClassicShows);
+        //on the new hud the Trade window shows an exchange; on the classic huds TradeWindowSwitch shows this window
+        Exchange = new ExchangeControl(WorldHud.ViewportBounds, showsOnStart: false);
 
         GoldDrop = new GoldAmountControl
         {

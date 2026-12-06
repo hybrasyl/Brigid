@@ -45,6 +45,9 @@ public sealed class Exchange
     /// </summary>
     public bool IsAcceptSent { get; private set; }
 
+    /// <summary>Whether a window shows your accept: you sent it, or the server confirmed it.</summary>
+    public bool ShowsMyAccept => IsAcceptSent || IsMyAccepted;
+
     /// <summary>
     ///     Whether the server confirmed that the other player accepted.
     /// </summary>

@@ -83,7 +83,7 @@ internal sealed class NpcListWindowControl : HudWindowContent
         Header = HudText.Label("header", ThemeRoles.TextTitle);
         AddChild(Header);
 
-        Bar = new HudScrollBar(Scroll, Rectangle.Empty, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb) { Name = "list_bar" };
+        Bar = HudScrollBar.ForWindow(Scroll, "list_bar");
         AddChild(Bar);
 
         EmptyHint = HudText.Label("empty_hint", ThemeRoles.TextDisabled, HorizontalAlignment.Center);
@@ -176,11 +176,8 @@ internal sealed class NpcListWindowControl : HudWindowContent
 
     public override void OnMouseScroll(MouseScrollEvent e)
     {
-        if (!e.Handled && Scroll.CanScroll && (e.Delta != 0))
-        {
-            Scroll.WheelBy(Math.Sign(e.Delta));
+        if (!e.Handled && Scroll.WheelNotch(e.Delta))
             e.Handled = true;
-        }
 
         base.OnMouseScroll(e);
     }
@@ -222,8 +219,7 @@ internal sealed class NpcListWindowControl : HudWindowContent
         Place(Tabs, layout.Tabs);
         Header.SetBounds(layout.Header);
         Bar.SetBounds(layout.Bar);
-        var hintY = layout.List.Y + layout.List.Height / 2 - MainHudLayout.MERCHANT_ROW / 2;
-        EmptyHint.SetBounds(new Rectangle(layout.List.X, hintY, layout.List.Width, MainHudLayout.MERCHANT_ROW));
+        EmptyHint.SetBounds(MainHudLayout.HintIn(layout.List));
 
         while (Rows.Count < layout.RowsShown * MainHudLayout.NPC_LIST_COLUMNS)
         {

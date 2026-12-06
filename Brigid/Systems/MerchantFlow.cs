@@ -12,7 +12,7 @@ namespace Brigid.Systems;
 ///     server's prompts). <see cref="MerchantFlow" /> joins the two. It knows the options of the NPC's main menu and what the
 ///     list on the screen is for, and it answers a window's request with the next step to send: the main-menu option that
 ///     opens the list, or the pick on the list that shows. A pick that needs a list that does not show waits for that list;
-///     any other menu, a dialogue, <see cref="CancelWait" /> or <see cref="WAIT_MS" /> ends the wait. On Hybrasyl the
+///     any other menu, a dialogue or <see cref="WAIT_MS" /> ends the wait. On Hybrasyl the
 ///     merchant pursuits are fixed (the server's <c>MerchantMenuItem</c>), so a menu with a pursuit in that range is read
 ///     by its pursuits only; on another server the type of the list and the text of the option that opened it decide, and
 ///     an unknown list is <see cref="MerchantListKind.Other" />. The state belongs to one NPC: a menu from another NPC starts
@@ -27,13 +27,14 @@ internal sealed class MerchantFlow
     private const ushort HYBRASYL_FIRST = 0xFF00;
 
     private readonly Func<long> Clock;
-    private IReadOnlyList<MerchantMenuOption> MainOptions = [];
-    private bool MainOptionsByPursuit;
+
+    //the first option of each kind in the merchant main menu, read once when the menu comes: the windows ask for it each frame
+    private readonly Dictionary<MerchantOption, MerchantMenuOption> MainOptions = [];
     private string? MainMenuArgs;
     private string? LastOptionText;
     private MerchantRequest? Pending;
     private long PendingSince;
-    private HashSet<byte>? ShownSlots;
+    private ShownList? Shown;
     private uint? Source;
 
     /// <param name="clock">The time in milliseconds; null for a monotonic clock.</param>
@@ -44,13 +45,10 @@ internal sealed class MerchantFlow
     }
 
     /// <summary>The kind of the list on the screen, or null while no list shows.</summary>
-    public MerchantListKind? ListShown { get; private set; }
+    public MerchantListKind? ListShown => Shown?.Kind;
 
-    /// <summary>The menu type of the list on the screen, which decides the form of its pick.</summary>
-    public MenuType? ListShownType { get; private set; }
-
-    /// <summary>The pursuit of the list on the screen, which its pick sends.</summary>
-    public ushort ListShownPursuit { get; private set; }
+    /// <summary>The pursuit of the list on the screen, which its pick sends; 0 while no list shows.</summary>
+    public ushort ListShownPursuit => Shown?.Pursuit ?? 0;
 
     /// <summary>True while a request waits for its list, for <see cref="WAIT_MS" /> at most.</summary>
     public bool IsWaiting
@@ -88,18 +86,25 @@ internal sealed class MerchantFlow
         Pending = null;
         var openedBy = LastOptionText;
         LastOptionText = null;
-        ListShown = null;
-        ListShownType = null;
+        Shown = null;
 
         switch (type)
         {
             case MenuType.Menu or MenuType.MenuWithArgs:
                 var byPursuit = options.Any(option => option.Pursuit >= HYBRASYL_FIRST);
+                var kinds = new Dictionary<MerchantOption, MerchantMenuOption>();
 
-                if (options.Any(option => OptionKindOf(option, byPursuit) is not null))
+                foreach (var option in options)
+                    if (OptionKindOf(option, byPursuit) is { } kind)
+                        kinds.TryAdd(kind, option);
+
+                if (kinds.Count > 0)
                 {
-                    MainOptions = options;
-                    MainOptionsByPursuit = byPursuit;
+                    MainOptions.Clear();
+
+                    foreach ((var kind, var option) in kinds)
+                        MainOptions[kind] = option;
+
                     MainMenuArgs = type == MenuType.MenuWithArgs ? args : null;
                 }
 
@@ -107,12 +112,14 @@ internal sealed class MerchantFlow
 
             case MenuType.ShowItems or MenuType.ShowPlayerItems or MenuType.ShowSkills or MenuType.ShowSpells
                 or MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells:
-                ListShown = ListKindOf(type, pursuit, openedBy);
-                ListShownType = type;
-                ListShownPursuit = pursuit;
-                ShownSlots = (type == MenuType.ShowPlayerItems) && slots is not null ? [..slots] : null;
+                var shown = new ShownList(
+                    ListKindOf(type, pursuit, openedBy),
+                    type,
+                    pursuit,
+                    (type == MenuType.ShowPlayerItems) && slots is not null ? [..slots] : null);
+                Shown = shown;
 
-                return pending is { } request && (request.Kind == ListShown) ? PickOf(request) : null;
+                return pending is { } request && (request.Kind == shown.Kind) ? PickOf(request) : null;
 
             default:
                 return null;
@@ -124,34 +131,23 @@ internal sealed class MerchantFlow
     {
         Pending = null;
         LastOptionText = null;
-        ListShown = null;
-        ListShownType = null;
+        Shown = null;
     }
 
     /// <summary>The player picked an option of a menu in the dialogue: its text names the next list on a retail server.</summary>
     public void OnOptionPicked(string text) => LastOptionText = text;
 
     /// <summary>The window closed the list on the client, as retail closes a merchant list with no packet: no list shows.</summary>
-    public void OnListClosed()
-    {
-        ListShown = null;
-        ListShownType = null;
-    }
-
-    /// <summary>The server did not answer in time (the dialogue's response timeout): the waiting request ends.</summary>
-    public void CancelWait() => Pending = null;
+    public void OnListClosed() => Shown = null;
 
     /// <summary>The NPC session ended: nothing is kept.</summary>
     public void Reset()
     {
-        MainOptions = [];
-        MainOptionsByPursuit = false;
+        MainOptions.Clear();
         MainMenuArgs = null;
         LastOptionText = null;
         Pending = null;
-        ListShown = null;
-        ListShownType = null;
-        ListShownPursuit = 0;
+        Shown = null;
         Source = null;
     }
 
@@ -165,11 +161,10 @@ internal sealed class MerchantFlow
     ///     True when the list of the player's items that shows names <paramref name="slot" />, or when that list names no
     ///     slots; false while no such list shows.
     /// </summary>
-    public bool ListNamesSlot(byte slot)
-        => (ListShownType == MenuType.ShowPlayerItems) && ((ShownSlots is null) || ShownSlots.Contains(slot));
+    public bool ListNamesSlot(byte slot) => Shown is { Type: MenuType.ShowPlayerItems, Slots: var slots } && ((slots is null) || slots.Contains(slot));
 
-    /// <summary>True when the main menu has the option <paramref name="option" />, for a button such as the vault's gold.</summary>
-    public bool HasOption(MerchantOption option) => FindOption(option) is not null;
+    /// <summary>True when the main menu has the option <paramref name="option" />. Internal for the tests.</summary>
+    internal bool HasOption(MerchantOption option) => MainOptions.ContainsKey(option);
 
     /// <summary>True when <see cref="RequestOption" /> can send <paramref name="option" /> now: no request waits, and the main menu has it.</summary>
     public bool CanRequestOption(MerchantOption option) => !IsWaiting && HasOption(option);
@@ -197,9 +192,7 @@ internal sealed class MerchantFlow
             PendingSince = Clock();
         }
 
-        LastOptionText = option.Text;
-
-        return MerchantStep.Option(option.Pursuit, MainMenuArgs);
+        return Select(option);
     }
 
     /// <summary>
@@ -211,6 +204,12 @@ internal sealed class MerchantFlow
         if (IsWaiting || (FindOption(kind) is not { } option))
             return null;
 
+        return Select(option);
+    }
+
+    //a main-menu option goes: its text names the list that comes, on a retail server
+    private MerchantStep Select(MerchantMenuOption option)
+    {
         LastOptionText = option.Text;
 
         return MerchantStep.Option(option.Pursuit, MainMenuArgs);
@@ -220,11 +219,11 @@ internal sealed class MerchantFlow
     //items by inventory slot, the player's book by slot. A pick that does not carry what the list needs sends nothing,
     //and a pick of an inventory slot that the list does not name sends nothing: the server may not check it again
     private MerchantStep? PickOf(MerchantRequest request)
-        => ListShownType switch
+        => Shown?.Type switch
         {
             MenuType.ShowItems or MenuType.ShowSkills or MenuType.ShowSpells when request.Name is { } name
                 => MerchantStep.Name(ListShownPursuit, name),
-            MenuType.ShowPlayerItems when (request.Name is null) && ((ShownSlots is null) || ShownSlots.Contains(request.Slot))
+            MenuType.ShowPlayerItems when (request.Name is null) && ListNamesSlot(request.Slot)
                 => MerchantStep.ItemSlot(ListShownPursuit, request.Slot),
             MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells when request.Name is null => MerchantStep.Slot(ListShownPursuit, request.Slot),
             _ => null
@@ -245,14 +244,11 @@ internal sealed class MerchantFlow
             _ => null
         };
 
-    private MerchantMenuOption? FindOption(MerchantOption kind)
-    {
-        foreach (var option in MainOptions)
-            if (OptionKindOf(option, MainOptionsByPursuit) == kind)
-                return option;
+    private MerchantMenuOption? FindOption(MerchantOption kind) => MainOptions.TryGetValue(kind, out var option) ? option : null;
 
-        return null;
-    }
+    //the list on the screen: its kind, its menu type (which decides the form of its pick), the pursuit that its pick sends,
+    //and the inventory slots that a list of the player's items names (null for none named)
+    private readonly record struct ShownList(MerchantListKind Kind, MenuType Type, ushort Pursuit, HashSet<byte>? Slots);
 
     //the Hybrasyl main-menu options (server Objects/Merchant.cs, MerchantMenuItem; offered in Interfaces/IPursuitable.cs)
     private static readonly Dictionary<ushort, MerchantOption> HybrasylOptions = new()
