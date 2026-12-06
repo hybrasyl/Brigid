@@ -4,6 +4,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Networking;
 using Brigid.Rendering.Models;
+using Brigid.Systems;
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
@@ -689,15 +690,9 @@ public sealed class NpcSessionControl : PrefabPanel
     //retail's empty-bank withdraw returns no packet at all (Hybrasyl instead sends an empty ShowItems the QA path
     //handles). Flag the withdraw-items selection by option text so the pacing-latch timeout can surface a soft notice
     //rather than a silent dead-end. Heuristic and retail-oriented; Hybrasyl answers before the timeout, so on QA this
-    //never fires. Matches "withdraw" + "item" to exclude "Withdraw gold" and other options.
+    //never fires. The text rule of MerchantFlow: "withdraw" with no word for gold.
     private bool IsWithdrawItemsOption(int index)
-    {
-        var text = DialogOption.GetOptionText(index);
-
-        return (text is not null)
-               && text.Contains("withdraw", StringComparison.OrdinalIgnoreCase)
-               && text.Contains("item", StringComparison.OrdinalIgnoreCase);
-    }
+        => DialogOption.GetOptionText(index) is { } text && (MerchantFlow.OptionKindOfText(text) == MerchantOption.Withdraw);
 
     /// <summary>
     ///     Sets the NPC portrait texture. If ownsTexture is true, the container will dispose the texture when replaced or
