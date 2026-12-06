@@ -6,15 +6,15 @@ using Chaos.DarkAges.Definitions;
 namespace Brigid.Controls.World.Hud.Main;
 
 /// <summary>
-///     The rules of the NPC windows of the new HUD (BRIG-198, <see cref="HudWindows.NpcWindows" />: the Merchant and the
-///     Vault) around the menu state of the NPC (<see cref="MerchantFlow" />). It is pure of the network: each request returns
-///     the <see cref="MerchantStep" /> that the owner sends, or null.
+///     The rules of the NPC windows of the new HUD (BRIG-198, <see cref="HudWindows.NpcWindows" />: the Merchant, the
+///     Vault and the NPC list window) around the menu state of the NPC (<see cref="MerchantFlow" />). It is pure of the
+///     network: each request returns the <see cref="MerchantStep" /> that the owner sends, or null.
 ///     <list type="bullet">
 ///         <item>An NPC window opens beside the Inventory panel, or the movable inventory when it shows. The panels that the
 ///         open closes, another NPC window among them (a shop that is also a bank), end nothing.</item>
 ///         <item>An NPC window that closes in any other way (its X, a map change, a HUD switch) ends its list; the menu
 ///         state ends when nothing of the NPC shows, and a list that comes after that does not show until the player picks
-///         an option of the NPC again or the NPC sends a menu.</item>
+///         an option of the NPC again, the NPC sends a menu or a dialogue, or another NPC sends anything.</item>
 ///         <item>A sell or a deposit that waits for its list goes only while its slot holds the item that the player
 ///         offered.</item>
 ///         <item>A withdraw or a deposit that the Vault sent makes the next dialogue close ask for the withdraw list again,
@@ -79,6 +79,10 @@ internal sealed class NpcWindowSwitch
         SourceChanged = LastSource != source;
         LastSource = source;
 
+        //a list closed at one NPC says nothing about the next NPC
+        if (SourceChanged)
+            Dismissed = false;
+
         var waited = KeepWaitedOffer(Flow.OnMenu(source, type, pursuit, options, args, slots));
 
         if (type is MenuType.Menu or MenuType.MenuWithArgs)
@@ -111,6 +115,10 @@ internal sealed class NpcWindowSwitch
     public MerchantStep? OnDialogue(bool closed)
     {
         Flow.OnDialog();
+
+        //an NPC that talks again (a dialogue that does not close) can send a list next, which shows
+        if (!closed)
+            Dismissed = false;
 
         if (!closed || !VaultItemSent || !Shows(HudWindows.Vault))
             return null;
@@ -206,6 +214,7 @@ internal sealed class NpcWindowSwitch
     private static NpcMenuWindow WindowOf(HudWindow window)
         => window == HudWindows.Merchant ? NpcMenuWindow.Merchant
             : window == HudWindows.Vault ? NpcMenuWindow.Vault
+            : window == HudWindows.NpcList ? NpcMenuWindow.NpcList
             : NpcMenuWindow.Session;
 
     //an offer that waited for its list goes only when its slot still holds the item that the player offered

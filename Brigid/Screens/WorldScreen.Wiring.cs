@@ -889,6 +889,14 @@ public sealed partial class WorldScreen
         windows.BindPanel(HudWindows.Vault, VaultWindow, closed: () => CloseNpcWindow(HudWindows.Vault));
         VaultWindow.AddTitleButtons(windows.PanelFor(HudWindows.Vault));
 
+        //the NPC list window: learn, forget and the other item lists; a tab asks for its list, and a pick goes on the list
+        //that shows
+        NpcListWindow = new NpcListWindowControl(NpcMenus.CanShow, WorldState.SkillBook, WorldState.SpellBook, WorldState.Inventory);
+        NpcListWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
+        NpcListWindow.Picked += PickNpcListEntry;
+        NpcListWindow.ItemDropped += slot => OfferInventorySlot(NpcListWindow.ShownKind, slot);
+        windows.BindPanel(HudWindows.NpcList, NpcListWindow, closed: () => CloseNpcWindow(HudWindows.NpcList));
+
         var equipment = new EquipmentWindowControl(WorldState.Equipment, WorldState.Attributes);
         EquipmentWindow = equipment;
         equipment.UnequipRequested += Game.Connection.Unequip;
@@ -1009,11 +1017,15 @@ public sealed partial class WorldScreen
         window.StockDropped += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
     }
 
-    //a double click on an item of the inventory uses it, or offers it while the Merchant window shows its Sell tab or the
-    //Vault window shows
+    //a double click on an item of the inventory uses it, or offers it while the Merchant window shows its Sell tab, the
+    //Vault window shows, or the NPC list window shows a list of the player's items
     private void UseOrOfferInventorySlot(byte slot)
     {
-        switch (NpcMenuRoute.DoubleClickOf(NpcWindows.Shows(HudWindows.Merchant), MerchantWindow.ShownTab, NpcWindows.Shows(HudWindows.Vault)))
+        switch (NpcMenuRoute.DoubleClickOf(
+                    NpcWindows.Shows(HudWindows.Merchant),
+                    MerchantWindow.ShownTab,
+                    NpcWindows.Shows(HudWindows.Vault),
+                    NpcWindows.Shows(HudWindows.NpcList) && NpcListWindow.TakesInventoryItems))
         {
             case InventoryDoubleClick.Sell:
                 OfferInventorySlot(MerchantListKind.Sell, slot);
@@ -1023,6 +1035,10 @@ public sealed partial class WorldScreen
                 OfferInventorySlot(MerchantListKind.Deposit, slot);
 
                 break;
+            case InventoryDoubleClick.Pick:
+                OfferInventorySlot(NpcListWindow.ShownKind, slot);
+
+                break;
             default:
                 HandleInventorySlotClicked(slot);
 
@@ -1030,8 +1046,9 @@ public sealed partial class WorldScreen
         }
     }
 
-    //a sell or a deposit of an inventory slot that a swap does not hold: the pick when its list shows, else the option
-    //that opens the list first. An item that the list that shows does not name is refused on the orange bar
+    //an offer of an inventory slot that a swap does not hold (a sell, a deposit, or a pick on a list of the player's items):
+    //the pick when its list shows, else the option that opens the list first. An item that the list that shows does not
+    //name is refused on the orange bar
     private void OfferInventorySlot(MerchantListKind kind, byte slot)
     {
         if (Game.Connection.HoldsInventorySlot(slot))
@@ -1039,10 +1056,14 @@ public sealed partial class WorldScreen
 
         if (NpcWindows.Refuses(kind, slot))
         {
-            WorldState.Chat.Add(
-                ChatChannel.System,
-                kind == MerchantListKind.Sell ? "The merchant does not buy that item." : "The vault does not take that item.",
-                TextColors.System);
+            var refusal = kind switch
+            {
+                MerchantListKind.Sell => "The merchant does not buy that item.",
+                MerchantListKind.Deposit => "The vault does not take that item.",
+                _ => "The NPC does not take that item."
+            };
+
+            WorldState.Chat.Add(ChatChannel.System, refusal, TextColors.System);
 
             return;
         }
@@ -1099,8 +1120,38 @@ public sealed partial class WorldScreen
     {
         MerchantWindow.ClearHover();
         VaultWindow.ClearHover();
+        NpcListWindow.ClearHover();
         StockTooltip.Visible = false;
         NpcWindows.OnWindowClosed(window);
+    }
+
+    //a double click on an entry of the NPC list window: a pick of the player's items goes as an offer of that slot, every
+    //other pick through the menu state, which opens the list again when the server's follow-up menus ended it
+    private void PickNpcListEntry(MerchantRequest request)
+    {
+        if (NpcListWindow.TakesInventoryItems)
+            OfferInventorySlot(request.Kind, request.Slot);
+        else
+            SendNpcMenuStep(NpcMenus.Request(request));
+    }
+
+    //every other list on the new hud (learn, forget, repair, another item list): the NPC list window shows it in place of
+    //the dialogue (D51). The same list again from the same NPC keeps its scroll
+    private void ShowNpcList(DALib.Networking.Packets.Server.NpcMenuPacket menu)
+    {
+        if (NpcMenus.ListShown is not { } kind)
+            return;
+
+        NpcSession.HideAll();
+
+        var panel = MainHud.Windows.PanelFor(HudWindows.NpcList);
+        var opens = !panel.Visible;
+        var keepPlace = !opens && !NpcWindows.SourceChanged && NpcListWindow.IsSameList(kind, NpcMenus.ListShownPursuit);
+        panel.SetTitle(menu.Name.Length > 0 ? menu.Name : HudWindows.NpcList.Name);
+        NpcListWindow.Show(kind, NpcMenus.ListShownPursuit, menu.Menu, (MenuType)(byte)menu.MenuType, keepPlace);
+
+        if (opens)
+            NpcWindows.Open(HudWindows.NpcList);
     }
 
     //a withdraw or deposit list of a bank on the new hud: the Vault window shows it in place of the dialogue (D51), and the
@@ -1170,12 +1221,13 @@ public sealed partial class WorldScreen
             EquipmentWindow.ClearHover();
             MerchantWindow.ClearHover();
             VaultWindow.ClearHover();
+            NpcListWindow.ClearHover();
             StockTooltip.Visible = false;
             InventoryLists.Hide();
 
-            //an NPC's list does not show on a classic hud, so the Merchant and Vault windows close, and the menu state ends
-            MainHud.Windows.Close(HudWindows.Merchant);
-            MainHud.Windows.Close(HudWindows.Vault);
+            //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
+            foreach (var window in HudWindows.NpcWindows)
+                MainHud.Windows.Close(window);
         }
 
         //a chat box that has the focus would keep its chat mode while its hud is hidden

@@ -473,7 +473,8 @@ public sealed partial class WorldScreen
             return;
 
         //the menu state of the NPC (BRIG-198): a pick of the merchant windows that waited for this list goes once the
-        //list is known; on the new hud a shop's buy or sell list shows in the Merchant window, a bank's list in the Vault
+        //list is known; on the new hud a shop's buy or sell list shows in the Merchant window, a bank's list in the Vault,
+        //and every other list in the NPC list window
         var menuType = (MenuType)(byte)menu.MenuType;
         NpcMenuSourceType = menu.EntityType;
         NpcMenuSourceId = menu.SourceId;
@@ -501,10 +502,16 @@ public sealed partial class WorldScreen
                 SendNpcMenuStep(NpcWindows.VaultStep(opened, waitedPick));
 
                 return;
+            case NpcMenuWindow.NpcList:
+                ShowNpcList(menu);
+                SendNpcMenuStep(waitedPick);
+
+                return;
         }
 
         SendNpcMenuStep(waitedPick);
 
+        //(classic hud only: on the new hud every list shows in an NPC window, which says when it is empty)
         //an empty ShowItems list (e.g. withdrawing from an empty bank) shows a blank BankShopPanel and reads as a
         //dead no-op (retail behaviour). Surface it as a popup instead of showing the empty pane. A missing/non-
         //ItemListMenu body counts as empty too, covering the malformed case BankShopPanel would otherwise skip.

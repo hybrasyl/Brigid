@@ -244,6 +244,36 @@ public class NpcWindowSwitchTests
     }
 
     [Fact]
+    public void AnotherNpcOrADialogueShowsTheListsAgain()
+    {
+        ShowVault();
+        Windows.Close(HudWindows.Vault);
+
+        Switch.OnMenu(OTHER_NPC, MenuType.ShowPlayerItems, 0x0042, [], slots: [3]);
+        Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
+
+        Switch.Open(HudWindows.NpcList);
+        Windows.Close(HudWindows.NpcList);
+        Assert.Null(Switch.OnDialogue(closed: false));
+        Switch.OnMenu(OTHER_NPC, MenuType.ShowPlayerItems, 0x0042, [], slots: [3]);
+        Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
+    }
+
+    [Fact]
+    public void TheCloseOfTheNpcListWindowEndsItsList()
+    {
+        MainMenu();
+        Switch.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF40, [], slots: [3]);
+        Switch.Open(HudWindows.NpcList);
+        SessionShows = true;
+
+        Windows.Close(HudWindows.NpcList);
+
+        Assert.Null(Flow.ListShown);
+        Assert.True(Flow.HasOption(MerchantOption.Withdraw));
+    }
+
+    [Fact]
     public void AWindowThatClosesWhileTheSessionShowsEndsOnlyItsList()
     {
         ShowVault();

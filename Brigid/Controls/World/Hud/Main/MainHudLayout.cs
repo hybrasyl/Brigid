@@ -245,6 +245,27 @@ internal static class MainHudLayout
         return new VaultLayout(filter, gold, BrowserIn(width, height, VAULT_HEADER_TOP, VAULT_LIST_TOP));
     }
 
+    //the NPC list window (BRIG-198, the trainer wireframe), in the content of its panel: the Skill, Spell and Trait tabs,
+    //the heading, and two columns of rows (a 32 px icon and the name) at a 38 px pitch, with a slim scroll bar
+    public const int NPC_LIST_COLUMNS = 2;
+    public const int NPC_LIST_ROW = 32;
+    public const int NPC_LIST_PITCH = 38;
+    private const int NPC_LIST_COLUMN_GAP = 4;
+
+    /// <summary>The parts of the NPC list window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static NpcListLayout NpcListIn(int width, int height)
+    {
+        var tabs = new Rectangle(0, 0, 3 * MERCHANT_TAB_WIDTH + 2 * MERCHANT_TAB_GAP, MERCHANT_TAB_HEIGHT);
+        var header = new Rectangle(0, MERCHANT_HEADER_TOP, width, MERCHANT_HEADER);
+        var listHeight = height - MERCHANT_LIST_TOP;
+        var bar = new Rectangle(width - MERCHANT_BAR, MERCHANT_LIST_TOP, MERCHANT_BAR, listHeight);
+        var list = new Rectangle(0, MERCHANT_LIST_TOP, bar.X - MERCHANT_BAR_GAP, listHeight);
+        var columnWidth = (list.Width - (NPC_LIST_COLUMNS - 1) * NPC_LIST_COLUMN_GAP) / NPC_LIST_COLUMNS;
+        var rows = Math.Max(1, (listHeight - NPC_LIST_ROW) / NPC_LIST_PITCH + 1);
+
+        return new NpcListLayout(tabs, header, list, bar, columnWidth + NPC_LIST_COLUMN_GAP, columnWidth, rows);
+    }
+
     //the category column and the entries of an NPC's item list, from the headings at headerTop and the lists at listTop
     private static StockBrowserParts BrowserIn(int width, int height, int headerTop, int listTop)
     {
@@ -654,6 +675,25 @@ internal sealed record StockBrowserParts(
             ItemList.Y + index / IconColumns * ICON_PITCH,
             MainHudLayout.INVENTORY_SLOT,
             MainHudLayout.INVENTORY_SLOT);
+}
+
+/// <summary>The parts of the NPC list window in its content (<see cref="MainHudLayout.NpcListIn" />).</summary>
+internal sealed record NpcListLayout(
+    Rectangle Tabs,
+    Rectangle Header,
+    Rectangle List,
+    Rectangle Bar,
+    int ColumnPitch,
+    int ColumnWidth,
+    int RowsShown)
+{
+    /// <summary>The place of the row at <paramref name="index" />, from 0: across each line of two, from the top left.</summary>
+    public Rectangle RowAt(int index)
+        => new(
+            List.X + index % MainHudLayout.NPC_LIST_COLUMNS * ColumnPitch,
+            List.Y + index / MainHudLayout.NPC_LIST_COLUMNS * MainHudLayout.NPC_LIST_PITCH,
+            ColumnWidth,
+            MainHudLayout.NPC_LIST_ROW);
 }
 
 /// <summary>The parts of the Vault window in its content (<see cref="MainHudLayout.VaultIn" />).</summary>

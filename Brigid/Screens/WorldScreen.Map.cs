@@ -120,9 +120,9 @@ public sealed partial class WorldScreen
         DebugRenderer.Clear();
         NpcSession.HideAll();
 
-        //the Merchant and Vault windows belong to the NPC of the last map: they close, and its menu state ends with them
-        MainHud.Windows.Close(HudWindows.Merchant);
-        MainHud.Windows.Close(HudWindows.Vault);
+        //the NPC windows belong to the NPC of the last map: they close, and its menu state ends with them
+        foreach (var window in HudWindows.NpcWindows)
+            MainHud.Windows.Close(window);
         Pathfinding.Clear();
         GroupHighlightedIds.Clear();
         Game.AislingRenderer.ClearGroupTintCache();

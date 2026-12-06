@@ -326,11 +326,13 @@ public class MerchantWindowTests : IDisposable
     [InlineData(true, MerchantListKind.Sell, NpcMenuWindow.Merchant)]
     [InlineData(true, MerchantListKind.Withdraw, NpcMenuWindow.Vault)]
     [InlineData(true, MerchantListKind.Deposit, NpcMenuWindow.Vault)]
-    [InlineData(true, MerchantListKind.LearnSkill, NpcMenuWindow.Session)]
+    [InlineData(true, MerchantListKind.LearnSkill, NpcMenuWindow.NpcList)]
+    [InlineData(true, MerchantListKind.Repair, NpcMenuWindow.NpcList)]
+    [InlineData(true, MerchantListKind.Other, NpcMenuWindow.NpcList)]
     [InlineData(true, null, NpcMenuWindow.Session)]
     [InlineData(false, MerchantListKind.Buy, NpcMenuWindow.Session)]
     [InlineData(false, MerchantListKind.Withdraw, NpcMenuWindow.Session)]
-    public void AShopOrBankListShowsInItsWindowOnlyOnTheNewHud(bool newHud, MerchantListKind? listShown, NpcMenuWindow window)
+    public void AListShowsInItsWindowOnlyOnTheNewHud(bool newHud, MerchantListKind? listShown, NpcMenuWindow window)
         => Assert.Equal(window, NpcMenuRoute.WindowFor(newHud, listShown));
 
     [Theory]
