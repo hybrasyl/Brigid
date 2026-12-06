@@ -55,6 +55,10 @@ public static class ThemeRoles
     public const string HudChatScrollTrack = "hud.chat_scroll.track";
     public const string HudChatScrollThumb = "hud.chat_scroll.thumb";
 
+    //the slim scroll bar of a window of the new HUD (BRIG-186, the movable inventory first): a track and a thumb
+    public const string HudWindowScrollTrack = "hud.window_scroll.track";
+    public const string HudWindowScrollThumb = "hud.window_scroll.thumb";
+
     //the health, mana and experience meters of the new HUD (BRIG-148): a track and a fill for each meter, and the fill
     //of the experience meter at the level cap
     public const string HudHealthTrack = "hud.health.track";
@@ -130,6 +134,9 @@ public static class ThemeRoles
     //the button in the title row of the Inventory panel of the new HUD that changes it to the movable window (BRIG-186)
     public const string IconPanelFloat = "icon.panel.float";
 
+    //the button in the title row of the movable inventory window that puts the Inventory panel back (BRIG-186)
+    public const string IconPanelDock = "icon.panel.dock";
+
     //the arrows of the stat raise of the Details window of the new HUD (BRIG-151)
     public const string IconDetailsRaise = "icon.details.raise";
     public const string IconDetailsLower = "icon.details.lower";
@@ -186,10 +193,10 @@ public static class ThemeRoles
 
     /// <summary>
     ///     The surfaces of the new HUD (BRIG-144): its bars, the strips beside the world, the box of the top bar, and the
-    ///     chat box with its scroll bar. The HUD shows them, not the primitive gallery, which has no space for the parts of one screen.
+    ///     chat box with its scroll bar, and the scroll bar of its windows. The HUD shows them, not the primitive gallery, which has no space for the parts of one screen.
     /// </summary>
     public static readonly string[] HudSurfaces =
-        [HudTopBar, HudBottomBar, HudSideEdge, HudBox, HudChatBox, HudChatScrollTrack, HudChatScrollThumb];
+        [HudTopBar, HudBottomBar, HudSideEdge, HudBox, HudChatBox, HudChatScrollTrack, HudChatScrollThumb, HudWindowScrollTrack, HudWindowScrollThumb];
 
     /// <summary>The parts of the meters of the new HUD (BRIG-148), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudMeters =
@@ -231,7 +238,7 @@ public static class ThemeRoles
     public static readonly string[] InventoryIcons = [IconInventoryGoldBag];
 
     /// <summary>The icons of the window panels of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] PanelIcons = [IconPanelSwapSides, IconPanelLegend, IconPanelFloat];
+    public static readonly string[] PanelIcons = [IconPanelSwapSides, IconPanelLegend, IconPanelFloat, IconPanelDock];
 
     /// <summary>The arrows of the stat raise of the Details window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] DetailsIcons = [IconDetailsRaise, IconDetailsLower];

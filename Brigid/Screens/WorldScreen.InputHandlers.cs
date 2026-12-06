@@ -51,8 +51,11 @@ public sealed partial class WorldScreen
     {
         var panel = MainHud.Windows.PanelFor(HudWindows.Inventory);
 
+        //the lists open over the inventory that shows: the panel or the movable window
         if (panel.Visible)
             InventoryLists.Open(kind, [], panel.ScreenBounds);
+        else if (MovableInventory.Visible)
+            InventoryLists.Open(kind, [], MovableInventory.ScreenBounds);
     }
 
     //the item under the pointer in the Inventory window of the new hud, or none
@@ -900,8 +903,8 @@ public sealed partial class WorldScreen
         //OnKeyDown while it's the top of the stack).
         if ((e.Key == Keys.Escape) && (InputDispatcher.Instance?.ControlStackCount == 0))
         {
-            //the panels of the new hud close first, and the next escape opens the menu
-            if ((WorldHud == MainHud) && MainHud.ClosePanels())
+            //the panels and the movable inventory of the new hud close first, and the next escape opens the menu
+            if ((WorldHud == MainHud) && (MainHud.ClosePanels() | InventorySwitch.Close()))
             {
                 e.Handled = true;
 

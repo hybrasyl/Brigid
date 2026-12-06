@@ -20,9 +20,9 @@ namespace Brigid.Controls.World.Hud.Main;
 internal sealed class HudPanel : FramePanel
 {
     public const int PADDING = 6;
-    private const int TITLE_HEIGHT = 16;
-    private const int TITLE_BUTTON_SIZE = 14;
-    private const int BUTTON_GAP = 2;
+    public const int TITLE_HEIGHT = 16;
+    public const int TITLE_BUTTON_SIZE = 14;
+    public const int BUTTON_GAP = 2;
 
     //the title keeps the place of two buttons clear on both sides at least, so it stays centred on every panel
     private const int TITLE_CLEAR = 2 * TITLE_BUTTON_SIZE + BUTTON_GAP;

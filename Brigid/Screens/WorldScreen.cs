@@ -102,6 +102,9 @@ public sealed partial class WorldScreen : IScreen
     private AbilityMetadataDetailsControl AbilityMetadataDetails = null!;
     private InventoryListModal InventoryLists = null!;
     private InventoryWindowControl InventoryWindow = null!;
+    private InventoryWindowControl MovableInventoryContent = null!;
+    private HudFloatingWindow MovableInventory = null!;
+    private MovableInventorySwitch InventorySwitch = null!;
     private EquipmentWindowControl EquipmentWindow = null!;
     private AislingContextMenu AislingContext = null!;
     private DoorContextMenu DoorContext = null!;

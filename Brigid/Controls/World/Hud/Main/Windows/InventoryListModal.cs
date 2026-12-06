@@ -97,6 +97,14 @@ internal sealed class InventoryListModal : CenteredModalPanel
         Show();
     }
 
+    //the list is centred over its window, and moved in when that puts it off the screen: the movable inventory can be at
+    //an edge, and the list is taller than it
+    protected override Point PositionIn(Rectangle viewport)
+        => HudFloatingWindow.Clamp(
+            base.PositionIn(viewport),
+            new Point(Width, Height),
+            new Point(ChaosGame.VIRTUAL_WIDTH, ChaosGame.VIRTUAL_HEIGHT));
+
     protected override void LayoutContent()
     {
         var content = ContentBounds;

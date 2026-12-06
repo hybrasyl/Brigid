@@ -8,14 +8,15 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Brigid.Controls.World.Hud.Main;
 
 /// <summary>
-///     The slim scroll bar of the chat box: a track and a thumb, with no arrows. It has its own theme parts
-///     (<see cref="ThemeRoles.HudChatScrollTrack" />, <see cref="ThemeRoles.HudChatScrollThumb" />), so a theme can draw it
-///     apart from the scroll bars of the windows; with no part it has a flat look. It shows a <see cref="ScrollModel" />
-///     whose offset counts from the bottom (<see cref="ScrollModel.Inverted" />), so the thumb is at the bottom at the
-///     newest entry. A drag of the thumb sets the offset, and a click on the track above or below it moves one page. The
-///     bar does not take the wheel: the view under it scrolls by lines.
+///     The slim scroll bar of the new HUD: a track and a thumb, with no arrows. Each user gives it its theme parts, so a
+///     theme can draw the chat box bar (<see cref="ThemeRoles.HudChatScrollTrack" />) apart from the bars of the windows
+///     (<see cref="ThemeRoles.HudWindowScrollTrack" />); with no part it has a flat look. It shows a
+///     <see cref="ScrollModel" />: offset 0 is at the top, or at the bottom when the model counts from the bottom
+///     (<see cref="ScrollModel.Inverted" />, the chat box, so the thumb is at the bottom at the newest entry). A drag of the
+///     thumb sets the offset, and a click on the track above or below it moves one page. The bar does not take the wheel:
+///     the view under it scrolls.
 /// </summary>
-internal sealed class ChatScrollBar : UIPanel
+internal sealed class HudScrollBar : UIPanel
 {
     private const int MIN_THUMB = 8;
 
@@ -25,13 +26,17 @@ internal sealed class ChatScrollBar : UIPanel
 
     private readonly ScrollModel Model;
     private readonly ThumbPanel Thumb;
+    private readonly string TrackRole;
+    private readonly string ThumbRole;
     private int DragOffset;
     private bool Dragging;
 
-    public ChatScrollBar(ScrollModel model, Rectangle bounds)
+    public HudScrollBar(ScrollModel model, Rectangle bounds, string trackRole, string thumbRole)
     {
         Name = "scroll_bar";
         Model = model;
+        TrackRole = trackRole;
+        ThumbRole = thumbRole;
         SetBounds(bounds);
         BackgroundColor = FlatTrack;
 
@@ -59,8 +64,9 @@ internal sealed class ChatScrollBar : UIPanel
         if ((e.Button != MouseButton.Left) || !Model.CanScroll)
             return;
 
-        //a page to older entries above the thumb, to newer ones below it
-        Model.ScrollBy(e.ScreenY < ScreenY + Thumb.Y ? Model.Viewport : -Model.Viewport);
+        //a page toward the click: up the bar is a lower offset, or a higher one when the model counts from the bottom
+        var up = e.ScreenY < ScreenY + Thumb.Y;
+        Model.ScrollBy(up == Model.Inverted ? Model.Viewport : -Model.Viewport);
         e.Handled = true;
     }
 
@@ -68,13 +74,14 @@ internal sealed class ChatScrollBar : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (TryDrawThemePart(spriteBatch, ThemeRoles.HudChatScrollTrack, bounds))
+        if (TryDrawThemePart(spriteBatch, TrackRole, bounds))
             return;
 
         base.DrawChrome(spriteBatch, bounds);
     }
 
-    //the thumb fills the share of the page in the extent; offset 0 (the newest entry) is at the bottom
+    //the thumb fills the share of the page in the extent; offset 0 is at the top, or at the bottom for a model that counts
+    //from the bottom
     private void Place()
     {
         Thumb.Visible = Model.CanScroll;
@@ -82,9 +89,11 @@ internal sealed class ChatScrollBar : UIPanel
         if (!Model.CanScroll || (Model.Extent <= 0))
             return;
 
-        var height = Math.Clamp(Height * Model.Viewport / Model.Extent, MIN_THUMB, Height);
+        //a bar shorter than the least thumb is all thumb: the clamp needs its least size under its largest
+        var height = Math.Clamp(Height * Model.Viewport / Model.Extent, Math.Min(MIN_THUMB, Height), Height);
         var travel = Height - height;
-        var fromTop = Model.Max == 0 ? travel : travel - travel * Model.Offset / Model.Max;
+        var down = Model.Max == 0 ? 0 : travel * Model.Offset / Model.Max;
+        var fromTop = Model.Inverted ? travel - down : down;
 
         Thumb.SetBounds(new Rectangle(0, fromTop, Width, height));
     }
@@ -106,14 +115,15 @@ internal sealed class ChatScrollBar : UIPanel
             return;
 
         var fromTop = Math.Clamp(screenY - DragOffset - ScreenY, 0, travel);
-        Model.ScrollTo((int)Math.Round((1f - (float)fromTop / travel) * Model.Max));
+        var ratio = (float)fromTop / travel;
+        Model.ScrollTo((int)Math.Round((Model.Inverted ? 1f - ratio : ratio) * Model.Max));
     }
 
     private sealed class ThumbPanel : UIPanel
     {
-        private readonly ChatScrollBar Bar;
+        private readonly HudScrollBar Bar;
 
-        public ThumbPanel(ChatScrollBar bar)
+        public ThumbPanel(HudScrollBar bar)
         {
             Bar = bar;
             BackgroundColor = FlatThumb;
@@ -134,7 +144,7 @@ internal sealed class ChatScrollBar : UIPanel
 
         protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
         {
-            if (TryDrawThemePart(spriteBatch, ThemeRoles.HudChatScrollThumb, bounds))
+            if (TryDrawThemePart(spriteBatch, Bar.ThumbRole, bounds))
                 return;
 
             base.DrawChrome(spriteBatch, bounds);

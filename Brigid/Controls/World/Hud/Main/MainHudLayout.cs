@@ -182,7 +182,80 @@ internal static class MainHudLayout
         var gridWidth = (INVENTORY_COLUMNS - 1) * pitch + INVENTORY_SLOT;
         var gridLeft = Math.Max(0, (width - gridWidth) / 2);
 
-        return new InventoryLayout(questItems, currency, weightIcon, weight, gold, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch);
+        return new InventoryLayout(
+            questItems, currency, weightIcon, weight, gold, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch, Rectangle.Empty, INVENTORY_ROWS);
+    }
+
+    //the movable inventory window (BRIG-186, the wireframe of 2026-11-18), in the inside of its frame, title row included:
+    //the window's X and dock button at the left end of the title row, then Q and the coin button, the title in the
+    //middle, and C, H and E at the right; a grid of 8 columns with 4 rows showing at a 33 px pitch, and the slim scroll bar
+    //beside it; and a bottom line with the weight icon and the weight, the gold and the gold bag under the grid
+    public const int MOVABLE_INVENTORY_ROWS_SHOWN = 4;
+    public const int MOVABLE_INVENTORY_PITCH = 33;
+    public const int MOVABLE_INVENTORY_SCROLL_WIDTH = 8;
+    private const int MOVABLE_INVENTORY_SCROLL_GAP = 3;
+    private const int MOVABLE_INVENTORY_GRID_WIDTH = (INVENTORY_COLUMNS - 1) * MOVABLE_INVENTORY_PITCH + INVENTORY_SLOT;
+    private const int MOVABLE_INVENTORY_GRID_HEIGHT = (MOVABLE_INVENTORY_ROWS_SHOWN - 1) * MOVABLE_INVENTORY_PITCH + INVENTORY_SLOT;
+    private const int MOVABLE_INVENTORY_WINDOW_BUTTONS = 2 * HudFloatingWindow.TITLE_BUTTON_SIZE + INVENTORY_BUTTON_GAP;
+
+    /// <summary>The size of the inside of the movable inventory window, title row included.</summary>
+    public static readonly Point MovableInventorySize = new(
+        MOVABLE_INVENTORY_GRID_WIDTH + MOVABLE_INVENTORY_SCROLL_GAP + MOVABLE_INVENTORY_SCROLL_WIDTH,
+        INVENTORY_GRID_TOP + MOVABLE_INVENTORY_GRID_HEIGHT + INVENTORY_LINE_GAP + INVENTORY_LINE);
+
+    /// <summary>The parts of the movable inventory window in an inside of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static InventoryLayout MovableInventoryIn(int width, int height)
+    {
+        var buttonY = (INVENTORY_LINE - INVENTORY_BUTTON_HEIGHT) / 2;
+        var questItems = new Rectangle(MOVABLE_INVENTORY_WINDOW_BUTTONS + INVENTORY_GAP, buttonY, INVENTORY_BUTTON_WIDTH, INVENTORY_BUTTON_HEIGHT);
+        var currency = questItems with { X = questItems.Right + INVENTORY_BUTTON_GAP };
+
+        var end = questItems with { X = width - INVENTORY_BUTTON_WIDTH };
+        var home = end with { X = end.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
+        var compact = home with { X = home.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
+
+        var scrollBar = new Rectangle(
+            MOVABLE_INVENTORY_GRID_WIDTH + MOVABLE_INVENTORY_SCROLL_GAP,
+            INVENTORY_GRID_TOP,
+            MOVABLE_INVENTORY_SCROLL_WIDTH,
+            MOVABLE_INVENTORY_GRID_HEIGHT);
+
+        var lineY = height - INVENTORY_LINE;
+        var weightIcon = new Rectangle(0, lineY, INVENTORY_ICON, INVENTORY_ICON);
+        var goldBag = new Rectangle(MOVABLE_INVENTORY_GRID_WIDTH - INVENTORY_GOLD_BAG, lineY, INVENTORY_GOLD_BAG, INVENTORY_GOLD_BAG);
+        var gold = new Rectangle(goldBag.X - INVENTORY_TEXT_GAP - INVENTORY_GOLD_WIDTH, lineY, INVENTORY_GOLD_WIDTH, INVENTORY_LINE);
+        var weightX = weightIcon.Right + INVENTORY_TEXT_GAP;
+        var weight = new Rectangle(weightX, lineY, Math.Max(0, gold.X - INVENTORY_GAP - weightX), INVENTORY_LINE);
+
+        return new InventoryLayout(
+            questItems,
+            currency,
+            weightIcon,
+            weight,
+            gold,
+            goldBag,
+            compact,
+            home,
+            end,
+            0,
+            INVENTORY_GRID_TOP,
+            MOVABLE_INVENTORY_PITCH,
+            scrollBar,
+            MOVABLE_INVENTORY_ROWS_SHOWN);
+    }
+
+    /// <summary>
+    ///     The space that the title of the movable inventory window keeps clear at each end of its title row: the widest
+    ///     end, the window's X and dock button with Q and the coin button at the left, or C, H and E at the right.
+    /// </summary>
+    public static int MovableInventoryTitleClear
+    {
+        get
+        {
+            var layout = MovableInventoryIn(MovableInventorySize.X, MovableInventorySize.Y);
+
+            return Math.Max(layout.Currency.Right, MovableInventorySize.X - layout.Compact.X) + INVENTORY_GAP;
+        }
     }
 
     //the Equipment window (BRIG-151, the approved wireframe), in the content of its panel: slots of 32 px at a 34 px
@@ -451,9 +524,14 @@ internal sealed record InventoryLayout(
     Rectangle End,
     int GridLeft,
     int GridTop,
-    int Pitch)
+    int Pitch,
+    Rectangle ScrollBar,
+    int RowsShown)
 {
-    /// <summary>The slot at <paramref name="index" /> of the grid, from 0: across each row, from the top left.</summary>
+    /// <summary>
+    ///     The place at <paramref name="index" /> of the grid, from 0: across each row, from the top left. A grid that shows
+    ///     fewer rows than it has places a slot at the index of its place among the rows that show.
+    /// </summary>
     public Rectangle SlotAt(int index)
         => new(
             GridLeft + index % MainHudLayout.INVENTORY_COLUMNS * Pitch,

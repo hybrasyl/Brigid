@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.Scrolling;
 using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering;
@@ -22,7 +23,10 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     shows every slot of today, so they stay disabled until the inventory grows past 64. Q and the coin button ask
 ///     for the Quest Items and the Currency lists (<see cref="InventoryListModal" />). The window lays out from the size of its
 ///     content (<see cref="MainHudLayout.InventoryIn" />). A slot shows again when the
-///     inventory changes it, and every slot when the inventory clears.
+///     inventory changes it, and every slot when the inventory clears. The same content in the
+///     <see cref="InventoryForm.Window" /> form is the inside of the movable inventory window (BRIG-186,
+///     <see cref="MainHudLayout.MovableInventoryIn" />): the buttons in the title row, 4 of the 8 rows showing with a slim
+///     scroll bar and the wheel, H and E to the first and the last rows, and the weight and the gold on a bottom line.
 /// </summary>
 internal sealed class InventoryWindowControl : HudWindowContent
 {
@@ -38,6 +42,10 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly UILabel GoldText;
     private readonly Func<bool> IsLocked;
     private readonly Func<object?> ActiveDrag;
+    private readonly ScrollModel Rows = new();
+    private readonly HudScrollBar? ScrollBar;
+    private InventoryLayout? Layout;
+    private int FirstRowPlaced;
     private bool ShownLocked;
 
     /// <param name="items">The inventory.</param>
@@ -45,15 +53,18 @@ internal sealed class InventoryWindowControl : HudWindowContent
     /// <param name="iconSource">The icon of an item sprite in a colour; null for the icons of <see cref="UiRenderer" />.</param>
     /// <param name="locked">True while a compact waits for the server; null for never.</param>
     /// <param name="activeDrag">The payload of the drag that is active, or null; null for the dispatcher's.</param>
+    /// <param name="form">The panel content, or the inside of the movable inventory window.</param>
     public InventoryWindowControl(
         Inventory items,
         PlayerAttributes attributes,
         Func<ushort, DisplayColor, IconTexture?>? iconSource = null,
         Func<bool>? locked = null,
-        Func<object?>? activeDrag = null)
+        Func<object?>? activeDrag = null,
+        InventoryForm form = InventoryForm.Panel)
     {
         ActiveDrag = activeDrag ?? (() => InputDispatcher.Instance?.ActiveDragPayload);
-        Name = "inventory_window";
+        Form = form;
+        Name = form == InventoryForm.Panel ? "inventory_window" : "movable_inventory";
         Items = items;
         Attributes = attributes;
         IconSource = iconSource ?? HudItemSlotControl.ItemIcon;
@@ -80,9 +91,9 @@ internal sealed class InventoryWindowControl : HudWindowContent
         CompactButton.Clicked += () => Compact(false);
         CompactButton.RightClicked += () => Compact(true);
         HomeButton = AddButton("home", "H");
-        HomeButton.SetEnabled(false);
+        HomeButton.Clicked += () => Rows.ScrollToStart();
         EndButton = AddButton("end", "E");
-        EndButton.SetEnabled(false);
+        EndButton.Clicked += () => Rows.ScrollToEnd();
         QuestItemsButton = AddButton("quest_items", "Q");
         QuestItemsButton.Clicked += () => ListRequested?.Invoke(InventoryListKind.QuestItems);
 
@@ -94,6 +105,15 @@ internal sealed class InventoryWindowControl : HudWindowContent
         };
         CurrencyButton.Clicked += () => ListRequested?.Invoke(InventoryListKind.Currency);
         AddChild(CurrencyButton);
+
+        if (form == InventoryForm.Window)
+        {
+            ScrollBar = new HudScrollBar(Rows, Rectangle.Empty, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb);
+            AddChild(ScrollBar);
+        }
+
+        Rows.Changed += _ => PlaceSlots();
+        ShowRowButtons();
 
         for (byte slot = 1; slot <= Inventory.MAX_SLOTS; slot++)
             ShowSlot(slot);
@@ -122,6 +142,15 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
     /// <summary>An item of the Equipment window dropped on the window (BRIG-151): the world screen takes it off.</summary>
     public event Action<EquipmentSlot>? UnequipRequested;
+
+    /// <summary>The panel content, or the inside of the movable inventory window.</summary>
+    public InventoryForm Form { get; }
+
+    /// <summary>The first row that shows; 0 while every row shows.</summary>
+    internal int FirstRowShown => Rows.Offset;
+
+    /// <summary>The slim scroll bar of the window form, or null for the panel.</summary>
+    internal HudScrollBar? RowScrollBar => ScrollBar;
 
     /// <summary>The slot under the pointer, with or without an item, or null.</summary>
     public byte? HoveredSlot { get; private set; }
@@ -219,10 +248,12 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
     protected override void LayOut(int width, int height)
     {
-        var layout = MainHudLayout.InventoryIn(width, height);
+        var layout = Form == InventoryForm.Panel ? MainHudLayout.InventoryIn(width, height) : MainHudLayout.MovableInventoryIn(width, height);
+        Layout = layout;
 
-        for (var i = 0; i < Slots.Length; i++)
-            Slots[i].SetBounds(layout.SlotAt(i));
+        ScrollBar?.SetBounds(layout.ScrollBar);
+        Rows.SetMetrics(MainHudLayout.INVENTORY_ROWS, layout.RowsShown);
+        PlaceSlots();
 
         WeightIcon.SetBounds(layout.WeightIcon);
         WeightText.SetBounds(layout.Weight);
@@ -233,6 +264,57 @@ internal sealed class InventoryWindowControl : HudWindowContent
         Place(EndButton, layout.End);
         Place(QuestItemsButton, layout.QuestItems);
         Place(CurrencyButton, layout.Currency);
+    }
+
+    //the slots of the rows that show, from the first row that shows; the other slots hide. A hidden slot under the pointer
+    //ends the hover
+    private void PlaceSlots()
+    {
+        if (Layout is not { } layout)
+            return;
+
+        var first = Rows.Offset * MainHudLayout.INVENTORY_COLUMNS;
+        var last = first + layout.RowsShown * MainHudLayout.INVENTORY_COLUMNS;
+
+        for (var i = 0; i < Slots.Length; i++)
+        {
+            var shown = (i >= first) && (i < last);
+            Slots[i].Visible = shown;
+
+            if (shown)
+                Slots[i].SetBounds(layout.SlotAt(i - first));
+        }
+
+        //the rows moved under the pointer, so the slot under it is another one: the hover ends until the pointer moves,
+        //as it does for a slot that hid
+        if ((HoveredSlot is { } hovered) && ((Rows.Offset != FirstRowPlaced) || !Slots[hovered - 1].Visible))
+        {
+            HoveredSlot = null;
+            RaiseHover();
+        }
+
+        FirstRowPlaced = Rows.Offset;
+
+        ShowRowButtons();
+    }
+
+    //H and E go to the first and the last rows: each is enabled while the grid can move that way
+    private void ShowRowButtons()
+    {
+        HomeButton.SetEnabled(Rows.Offset > 0);
+        EndButton.SetEnabled(Rows.Offset < Rows.Max);
+    }
+
+    //the wheel moves the rows of the window form one row each notch; the panel shows every row
+    public override void OnMouseScroll(MouseScrollEvent e)
+    {
+        if (Rows.CanScroll && (e.Delta != 0))
+        {
+            Rows.WheelBy(Math.Sign(e.Delta));
+            e.Handled = true;
+        }
+
+        base.OnMouseScroll(e);
     }
 
     private TextButton AddButton(string name, string text)
@@ -318,4 +400,14 @@ internal sealed class InventoryWindowControl : HudWindowContent
         GoldText.Text = HudFormat.Number(Attributes.Gold);
     }
 
+}
+
+/// <summary>The two forms of <see cref="InventoryWindowControl" /> (BRIG-186).</summary>
+internal enum InventoryForm
+{
+    /// <summary>The content of the Inventory panel: the row under the title and the full grid.</summary>
+    Panel,
+
+    /// <summary>The inside of the movable inventory window: the buttons in the title row, 4 rows showing and a scroll bar.</summary>
+    Window
 }

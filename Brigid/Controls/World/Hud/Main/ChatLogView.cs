@@ -29,7 +29,7 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
     //the most wrapped entries that the view keeps; the log holds 1000
     private const int MAX_CACHED = 1200;
 
-    private readonly ChatScrollBar Bar;
+    private readonly HudScrollBar Bar;
     private readonly Dictionary<long, IReadOnlyList<string>> Wrapped = [];
     private readonly UILabel[] Lines;
     private readonly Chat Log;
@@ -67,7 +67,11 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
             AddChild(Lines[i]);
         }
 
-        Bar = new ChatScrollBar(Model, new Rectangle(bounds.Width - MainHudLayout.CHAT_SCROLL_WIDTH, 0, MainHudLayout.CHAT_SCROLL_WIDTH, bounds.Height));
+        Bar = new HudScrollBar(
+            Model,
+            new Rectangle(bounds.Width - MainHudLayout.CHAT_SCROLL_WIDTH, 0, MainHudLayout.CHAT_SCROLL_WIDTH, bounds.Height),
+            ThemeRoles.HudChatScrollTrack,
+            ThemeRoles.HudChatScrollThumb);
         AddChild(Bar);
         Model.Changed += OnModelChanged;
 
@@ -81,7 +85,7 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
     internal ChatLogWindow Window { get; }
 
     /// <summary>The scroll bar of the view.</summary>
-    internal ChatScrollBar ScrollBar => Bar;
+    internal HudScrollBar ScrollBar => Bar;
 
     /// <summary>The model of the scroll bar: the entries of the tab, and the entries below the bottom one.</summary>
     internal ScrollModel ScrollModel => Model;

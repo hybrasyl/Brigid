@@ -794,27 +794,61 @@ public sealed partial class WorldScreen
 
         var inventory = new InventoryWindowControl(WorldState.Inventory, WorldState.Attributes, locked: () => Game.Connection.InventoryLocked);
         InventoryWindow = inventory;
-        inventory.UseRequested += HandleInventorySlotClicked;
-        inventory.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
-        inventory.CompactRequested += CompactInventory;
-        inventory.HoverChanged += ShowInventoryWindowTooltip;
-        inventory.ListRequested += OpenInventoryList;
-        inventory.UnequipRequested += Game.Connection.Unequip;
+        WireInventoryWindow(inventory);
 
         //the window button also selects the hidden classic inventory, as A does, until the post-merge keybind fix of
-        //BRIG-127 (the number keys use the hotbar, BRIG-146). The lists close with the window
+        //BRIG-127 (the number keys use the hotbar, BRIG-146). The lists close with the window. The panel and the movable
+        //window are one inventory: the panel that opens (A, the window button, the dock button) closes the window
         windows.BindPanel(
             HudWindows.Inventory,
             inventory,
-            () => MainHud.ShowTab(HudTab.Inventory),
+            () =>
+            {
+                MainHud.ShowTab(HudTab.Inventory);
+                InventorySwitch.Close();
+            },
             () =>
             {
                 inventory.ClearHover();
                 InventoryLists.Hide();
             });
 
-        //the title button that changes the panel to the movable inventory window (BRIG-186); phase 2 builds the window
-        windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Enabled = false;
+        //the movable inventory window (BRIG-186): the same content in its window form, above the panels
+        var movable = new InventoryWindowControl(
+            WorldState.Inventory,
+            WorldState.Attributes,
+            locked: () => Game.Connection.InventoryLocked,
+            form: InventoryForm.Window);
+        MovableInventoryContent = movable;
+        WireInventoryWindow(movable);
+
+        MovableInventory = new HudFloatingWindow(
+            "movable_inventory_window",
+            HudWindows.Inventory.Name,
+            MainHudLayout.MovableInventorySize,
+            docks: true,
+            MainHudLayout.MovableInventoryTitleClear);
+
+        MovableInventory.SetContent(movable);
+        MainHud.AddFloatingWindow(MovableInventory);
+
+        InventorySwitch = new MovableInventorySwitch(windows, MovableInventory, ClientSettings.MovableInventoryOpen, ClientSettings.MovableInventoryPlace);
+        InventorySwitch.SettingsChanged += () =>
+        {
+            ClientSettings.MovableInventoryOpen = InventorySwitch.RemembersOpen;
+            ClientSettings.MovableInventoryPlace = InventorySwitch.Place;
+            ClientSettings.Save();
+        };
+        InventorySwitch.WindowShown += () => MainHud.ShowTab(HudTab.Inventory);
+        InventorySwitch.WindowHidden += () =>
+        {
+            movable.ClearHover();
+            InventoryLists.Hide();
+        };
+        MovableInventory.CloseRequested += () => InventorySwitch.Close();
+        MovableInventory.DockRequested += InventorySwitch.Dock;
+        windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Clicked += InventorySwitch.Float;
+        InventorySwitch.Restore();
 
         var equipment = new EquipmentWindowControl(WorldState.Equipment, WorldState.Attributes);
         EquipmentWindow = equipment;
@@ -924,6 +958,17 @@ public sealed partial class WorldScreen
             _                 => throw new UnreachableException()
         };
 
+    //the panel and the movable window of the inventory raise the same events, and the world screen does the same with each
+    private void WireInventoryWindow(InventoryWindowControl window)
+    {
+        window.UseRequested += HandleInventorySlotClicked;
+        window.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
+        window.CompactRequested += CompactInventory;
+        window.HoverChanged += ShowInventoryWindowTooltip;
+        window.ListRequested += OpenInventoryList;
+        window.UnequipRequested += Game.Connection.Unequip;
+    }
+
     /// <summary>
     ///     Shows <paramref name="hud" /> in place of the current HUD, and moves the camera and each popup that is placed in
     ///     the world area to its viewport.
@@ -932,10 +977,12 @@ public sealed partial class WorldScreen
     {
         WorldHud.Inventory.ForceHoverExit();
 
-        //the panels of the new hud stay open while it is hidden, so its Inventory window ends its hover and its lists here
+        //the panels and the movable inventory of the new hud stay open while it is hidden, so they end their hover and the
+        //lists close here
         if (WorldHud == MainHud)
         {
             InventoryWindow.ClearHover();
+            MovableInventoryContent.ClearHover();
             EquipmentWindow.ClearHover();
             InventoryLists.Hide();
         }
