@@ -51,8 +51,11 @@ public sealed partial class WorldScreen
     {
         var panel = MainHud.Windows.PanelFor(HudWindows.Inventory);
 
+        //the lists open over the inventory that shows: the panel or the movable window
         if (panel.Visible)
             InventoryLists.Open(kind, [], panel.ScreenBounds);
+        else if (MovableInventory.Visible)
+            InventoryLists.Open(kind, [], MovableInventory.ScreenBounds);
     }
 
     //the item under the pointer in the Inventory window of the new hud, or none
@@ -188,8 +191,7 @@ public sealed partial class WorldScreen
         //not fall through to the ground under the window
         if ((slot != 0) && Exchange.Visible && Exchange.ContainsPoint(mouseX, mouseY))
         {
-            if (WorldState.Exchange.TakesOffers)
-                Game.Connection.SendExchangeInteraction(ExchangeRequestType.AddItem, Exchange.OtherUserId, slot);
+            OfferToExchange(slot);
 
             return;
         }
@@ -900,8 +902,16 @@ public sealed partial class WorldScreen
         //OnKeyDown while it's the top of the stack).
         if ((e.Key == Keys.Escape) && (InputDispatcher.Instance?.ControlStackCount == 0))
         {
-            //the panels of the new hud close first, and the next escape opens the menu
-            if ((WorldHud == MainHud) && MainHud.ClosePanels())
+            //on the new hud Escape cancels an open trade, as on the classic exchange window, and waits for the server
+            if (TradeWindows.Escape())
+            {
+                e.Handled = true;
+
+                return;
+            }
+
+            //the panels and the movable inventory of the new hud close first, and the next escape opens the menu
+            if ((WorldHud == MainHud) && (MainHud.ClosePanels() | InventorySwitch.Close()))
             {
                 e.Handled = true;
 
@@ -1694,7 +1704,10 @@ public sealed partial class WorldScreen
         /// <summary>Nothing: the drop passes on.</summary>
         None,
 
-        /// <summary>The drag ends with no action: a skill of the Abilities window, or an item of the Equipment window.</summary>
+        /// <summary>
+        ///     The drag ends with no action: a skill of the Abilities window, an item of the Equipment window, a hotbar slot, or
+        ///     an item of the Vault window.
+        /// </summary>
         Ends,
 
         /// <summary>A spell of the Abilities window, cast at the aisling or the creature under the pointer.</summary>
@@ -1719,6 +1732,7 @@ public sealed partial class WorldScreen
             GoldDragPayload                      => RootDrop.Gold,
             EquipmentDragPayload                 => RootDrop.Ends,
             HotbarDragPayload                    => RootDrop.Ends,
+            StockDragPayload                     => RootDrop.Ends,
             SlotDragPayload                      => RootDrop.ClassicSlot,
             _                                    => RootDrop.None
         };

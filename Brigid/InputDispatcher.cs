@@ -146,6 +146,21 @@ public sealed class InputDispatcher : IDisposable
     public object? ActiveDragPayload => DragPayload;
 
     /// <summary>
+    ///     Ends the drag in progress with no drop: the source gets <see cref="UIElement.OnDragCancel" />. The capture ends
+    ///     too, so the drag does not start again before the release, and the release makes no click.
+    /// </summary>
+    public void CancelDrag()
+    {
+        if (!DragActive)
+            return;
+
+        CapturedElement?.OnDragCancel();
+        DragActive = false;
+        DragPayload = null;
+        CapturedElement = null;
+    }
+
+    /// <summary>
     ///     Sets explicit focus to the specified element. Pass null to clear.
     /// </summary>
     public void SetExplicitFocus(UIElement? element) => ExplicitFocusElement = element;

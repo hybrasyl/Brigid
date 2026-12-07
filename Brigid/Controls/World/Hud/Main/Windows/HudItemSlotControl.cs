@@ -16,7 +16,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     subclass, the count of a stack for a subclass that shows one, what the subclass draws over the icon
 ///     (<see cref="DrawOverIcon" />), the dim (<see cref="Dimmed" />, by default a slot that takes nothing), and the border
 ///     of a drop target while a drag that the slot takes is over it. By default a single click does nothing and does not reach the world under the slot; a left drag of an icon carries the
-///     payload of the subclass. The icon is a cached texture of <see cref="UiRenderer" />; the slot does not own it.
+///     payload of the subclass, and a subclass with no payload starts no drag. The icon is a cached texture of <see cref="UiRenderer" />; the slot does not own it.
 /// </summary>
 internal abstract class HudItemSlotControl : UIPanel
 {
@@ -26,6 +26,9 @@ internal abstract class HudItemSlotControl : UIPanel
     private readonly UILabel? CountText;
     private bool IsDropTarget;
     private uint ShownCount;
+
+    /// <summary>True while the pointer is on the slot; a hide of the slot or its window ends it.</summary>
+    public bool PointerOn { get; private set; }
 
     /// <param name="usable">False for a slot that takes nothing: it shows dimmed, with no item, and takes no drop.</param>
     /// <param name="showsCount">True for a slot that shows the count of a stack at the bottom right (<see cref="ShowCount" />).</param>
@@ -82,8 +85,8 @@ internal abstract class HudItemSlotControl : UIPanel
     /// <summary>True for a drag that this slot takes: the slot shows the drop border while the drag is over it.</summary>
     protected abstract bool TakesDrop(object? payload);
 
-    /// <summary>The payload of a left drag of the slot that shows <paramref name="icon" />.</summary>
-    protected abstract object DragPayloadOf(IconTexture icon);
+    /// <summary>The payload of a left drag of the slot that shows <paramref name="icon" />, or null for a slot that starts no drag (the default).</summary>
+    protected virtual object? DragPayloadOf(IconTexture icon) => null;
 
     /// <summary>A drop on the slot. The drop border ends before it.</summary>
     protected abstract void HandleDrop(DragDropEvent e);
@@ -133,14 +136,23 @@ internal abstract class HudItemSlotControl : UIPanel
     public override void OnMouseEnter()
     {
         base.OnMouseEnter();
+        PointerOn = true;
         OnPointer(true);
     }
 
     public override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        PointerOn = false;
         IsDropTarget = false;
         OnPointer(false);
+    }
+
+    public override void ResetInteractionState()
+    {
+        PointerOn = false;
+        IsDropTarget = false;
+        base.ResetInteractionState();
     }
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)

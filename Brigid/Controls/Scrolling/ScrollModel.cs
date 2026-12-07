@@ -131,6 +131,20 @@ public sealed class ScrollModel
     public bool WheelBy(int wheelDelta) => ScrollTo(Offset + ((Inverted ? 1 : -1) * wheelDelta * Step));
 
     /// <summary>
+    ///     One notch of the wheel in the direction of <paramref name="wheelDelta" />, whatever its size, as the windows of the
+    ///     new HUD scroll. Returns true when the model can scroll, so that the turn stops at the list, also at an end.
+    /// </summary>
+    public bool WheelNotch(int wheelDelta)
+    {
+        if (!CanScroll || (wheelDelta == 0))
+            return false;
+
+        WheelBy(Math.Sign(wheelDelta));
+
+        return true;
+    }
+
+    /// <summary>
     ///     Pages by roughly one viewport in the given direction (-1 = toward start, +1 = toward end); <see cref="Inverted" />
     ///     flips it. Returns true if the offset moved.
     /// </summary>

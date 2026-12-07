@@ -114,9 +114,11 @@ public sealed class MainHudControl : UIPanel, IWorldHud
         foreach (var panel in Windows.Panels)
             AddChild(panel);
 
-        //the toasts (BRIG-162) are above the panels, and the tooltip is above them
-        Toasts = new ToastStack();
+        //the toasts (BRIG-162) are over the panels and the floating windows of the HUD, and the tooltip of the HUD is over
+        //the toasts
+        Toasts = new ToastStack { ZIndex = 1 };
         AddChild(Toasts);
+        Tooltip.ZIndex = 2;
         AddChild(Tooltip);
 
         //a hidden HUD shows no tooltip, also when it shows again with the mouse still on the box
@@ -198,15 +200,29 @@ public sealed class MainHudControl : UIPanel, IWorldHud
     }
 
 
+    private readonly List<HudFloatingWindow> FloatingWindows = [];
+
+    /// <summary>
+    ///     Puts a floating window in the HUD (BRIG-186): above the panels, under the HUD tooltip and under every popup of the
+    ///     world screen, which are above the HUD's layer. It hides with the HUD, and the mouse over it does not reach the world.
+    /// </summary>
+    internal void AddFloatingWindow(HudFloatingWindow window)
+    {
+        FloatingWindows.Add(window);
+        AddChild(window);
+    }
+
     /// <summary>Closes the open panels. Returns true when a panel was open, so that Escape closes the panels first.</summary>
     public bool ClosePanels() => Windows.CloseAll();
 
     /// <summary>
-    ///     True when an open panel or the chat box takes the mouse at the screen point, so that a click or a drop there does
-    ///     not reach the world.
+    ///     True when an open panel, a floating window or the chat box takes the mouse at the screen point, so that a click or a
+    ///     drop there does not reach the world.
     /// </summary>
     public bool IsOverPanel(int screenX, int screenY)
-        => Windows.IsOverPanel(screenX, screenY) || ChatBox.TakesMouseAt(screenX, screenY);
+        => Windows.IsOverPanel(screenX, screenY)
+           || FloatingWindows.Any(window => window.Visible && window.ScreenBounds.Contains(screenX, screenY))
+           || ChatBox.TakesMouseAt(screenX, screenY);
 
     public override void Update(GameTime gameTime)
     {

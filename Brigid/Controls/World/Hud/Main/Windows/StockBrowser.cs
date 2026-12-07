@@ -1,0 +1,508 @@
+#region
+using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
+using Brigid.Controls.Scrolling;
+using Brigid.Controls.World.Popups.Dialog;
+using Brigid.Definitions;
+using Brigid.Models;
+using Brigid.Rendering;
+using Chaos.Extensions.Common;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+#endregion
+
+namespace Brigid.Controls.World.Hud.Main.Windows;
+
+/// <summary>
+///     The list of an NPC's items in the Merchant and Vault windows of the new HUD (BRIG-198): the category column (from the
+///     item metafile, <see cref="MerchantStock" />) and the entries of the selected category, as rows of 17 px (icon, name,
+///     count) or, in the icon view, as a grid of item slots with the count. Each list has a slim scroll bar, and the wheel
+///     moves the list under the pointer. A double click on an entry raises <see cref="Picked" />; the pointer on an entry
+///     raises <see cref="HoverChanged" />. The options of a window: <c>draggable</c> lets the player drag an entry, which
+///     carries a <see cref="StockDragPayload" />, and <c>iconView</c> makes the item slots of the icon view. A filter text
+///     shows only the entries whose name contains it, and only their categories. A drop on the browser passes on to its
+///     window.
+/// </summary>
+internal sealed class StockBrowser : UIPanel
+{
+    private readonly bool Draggable;
+    private readonly bool HasIconView;
+    private readonly string NamePrefix;
+    private readonly UILabel CategoryHeader;
+    private readonly UILabel ItemsHeader;
+    private readonly ScrollModel CategoryScroll = new();
+    private readonly ScrollModel ItemScroll = new();
+    private readonly HudScrollBar CategoryBar;
+    private readonly HudScrollBar ItemBar;
+    private readonly List<SelectableTab> CategoryRows = [];
+    private readonly List<StockRow> ItemRows = [];
+    private readonly List<StockIconSlot> IconSlots = [];
+    private readonly List<MerchantStockEntry> Entries = [];
+    private readonly List<string> Categories = [];
+    private readonly List<int> Shown = [];
+    private StockBrowserParts? Parts;
+    private Point Origin;
+    private int CategoryIndex;
+    private string Filter = string.Empty;
+
+    /// <param name="itemsHeader">The heading of the entries: "Stock" for a shop, "Items" for a vault.</param>
+    /// <param name="namePrefix">The start of the names of the entries' heading, bar and rows ("stock", "items").</param>
+    /// <param name="draggable">True when the player can drag an entry out of the browser.</param>
+    /// <param name="iconView">True when the entries can show as a grid of item slots.</param>
+    public StockBrowser(string itemsHeader, string namePrefix, bool draggable, bool iconView)
+    {
+        Name = "browser";
+        Draggable = draggable;
+        HasIconView = iconView;
+        NamePrefix = namePrefix;
+
+        CategoryHeader = AddLabel("category_header", "Category");
+        ItemsHeader = AddLabel($"{namePrefix}_header", itemsHeader);
+
+        CategoryBar = HudScrollBar.ForWindow(CategoryScroll, "category_bar");
+        AddChild(CategoryBar);
+        ItemBar = HudScrollBar.ForWindow(ItemScroll, $"{namePrefix}_bar");
+        AddChild(ItemBar);
+
+        CategoryScroll.Changed += _ => PlaceCategories();
+        ItemScroll.Changed += _ => PlaceItems();
+    }
+
+    /// <summary>A double click on an entry.</summary>
+    public event Action<MerchantStockEntry>? Picked;
+
+    /// <summary>The pointer is on an entry, or on none (null).</summary>
+    public event Action<MerchantStockEntry?>? HoverChanged;
+
+    /// <summary>The entry under the pointer, or null.</summary>
+    public MerchantStockEntry? HoveredEntry { get; private set; }
+
+    /// <summary>True while the entries show as a grid of item slots; false for the rows.</summary>
+    public bool IconView { get; private set; }
+
+    internal IReadOnlyList<string> CategoryNames => Categories;
+
+    internal string SelectedCategory => Categories.Count > 0 ? Categories[CategoryIndex] : string.Empty;
+
+    /// <summary>The entries of the selected category that match the filter, in their order.</summary>
+    internal IEnumerable<MerchantStockEntry> ShownEntries => Shown.Select(index => Entries[index]);
+
+    internal IReadOnlyList<StockRow> Rows => ItemRows;
+
+    internal IReadOnlyList<StockIconSlot> Slots => IconSlots;
+
+    internal IReadOnlyList<SelectableTab> CategoryTabs => CategoryRows;
+
+    /// <summary>
+    ///     Shows <paramref name="entries" /> with the first category selected. With <paramref name="keepPlace" /> (the same
+    ///     list again) the category and the scroll of both lists stay, when the new list still has that category.
+    /// </summary>
+    public void Show(IReadOnlyList<MerchantStockEntry> entries, bool keepPlace = false)
+    {
+        Entries.Clear();
+        Entries.AddRange(entries);
+        Rebuild(keepPlace);
+    }
+
+    /// <summary>Shows only the entries whose name contains <paramref name="text" />, ignoring case; an empty text shows all.</summary>
+    public void SetFilter(string text)
+    {
+        text = text.Trim();
+
+        if (string.Equals(Filter, text, StringComparison.Ordinal))
+            return;
+
+        Filter = text;
+        Rebuild(keepPlace: true);
+    }
+
+    /// <summary>
+    ///     Shows the entries as a grid of item slots (true) or as rows (false), from the first line. A browser with no icon
+    ///     view keeps its rows.
+    /// </summary>
+    public void SetIconView(bool iconView)
+    {
+        iconView &= HasIconView;
+
+        if (IconView == iconView)
+            return;
+
+        IconView = iconView;
+        ApplyItemMetrics();
+        ItemScroll.ScrollToStart();
+        PlaceItems();
+    }
+
+    /// <summary>Selects a category; its entries show from the first line.</summary>
+    public void SelectCategory(int index)
+    {
+        CategoryIndex = Categories.Count == 0 ? 0 : Math.Clamp(index, 0, Categories.Count - 1);
+        Shown.Clear();
+
+        for (var i = 0; i < Entries.Count; i++)
+            if (Matches(Entries[i])
+                && ((Categories.Count == 0)
+                    || MerchantStock.CategoryOf(Entries[i]).EqualsI(Categories[CategoryIndex])))
+                Shown.Add(i);
+
+        CategoryScroll.SetMetrics(Categories.Count, RowsShown);
+        ApplyItemMetrics();
+        ItemScroll.ScrollToStart();
+        PlaceCategories();
+        PlaceItems();
+    }
+
+    /// <summary>The pointer is no longer on an entry: the window closed under it.</summary>
+    public void ClearHover() => SetHover(null);
+
+    /// <summary>
+    ///     Turns the wheel at <paramref name="screenX" />: the categories move when the pointer is over their column, else the
+    ///     entries. False when the list under the pointer cannot move.
+    /// </summary>
+    public bool Wheel(int screenX, int delta)
+    {
+        var overCategories = Parts is { } parts && (screenX < ScreenX + Local(parts.CategoryBar).Right);
+        var list = overCategories ? CategoryScroll : ItemScroll;
+
+        return Visible && list.WheelNotch(delta);
+    }
+
+    public override void OnMouseScroll(MouseScrollEvent e)
+    {
+        if (Wheel(e.ScreenX, e.Delta))
+            e.Handled = true;
+
+        base.OnMouseScroll(e);
+    }
+
+    /// <summary>Places the browser and its parts, which are given in the content of its window.</summary>
+    public void Place(StockBrowserParts parts)
+    {
+        Parts = parts;
+        Origin = parts.CategoryHeader.Location;
+        SetBounds(new Rectangle(Origin.X, Origin.Y, parts.ItemBar.Right - Origin.X, parts.ItemList.Bottom - Origin.Y));
+
+        CategoryHeader.SetBounds(Local(parts.CategoryHeader));
+        ItemsHeader.SetBounds(Local(parts.ItemsHeader));
+        CategoryBar.SetBounds(Local(parts.CategoryBar));
+        ItemBar.SetBounds(Local(parts.ItemBar));
+
+        var list = Local(parts.CategoryList);
+
+        while (CategoryRows.Count < parts.RowsShown)
+        {
+            var index = CategoryRows.Count;
+            var row = new SelectableTab(string.Empty, list.Width, MainHudLayout.MERCHANT_ROW) { Name = $"category_{index}" };
+            row.Clicked += () => SelectCategory(CategoryScroll.Offset + index);
+            CategoryRows.Add(row);
+            AddChild(row);
+        }
+
+        while (ItemRows.Count < parts.RowsShown)
+        {
+            var row = new StockRow(Draggable) { Name = $"{NamePrefix}_{ItemRows.Count}" };
+            row.Picked += entry => Picked?.Invoke(entry);
+            row.PointerChanged += OnEntryPointer;
+            ItemRows.Add(row);
+            AddChild(row);
+        }
+
+        if (HasIconView)
+            while (IconSlots.Count < parts.IconColumns * parts.IconRowsShown)
+            {
+                var slot = new StockIconSlot(Draggable) { Name = $"icon_{IconSlots.Count}" };
+                slot.Picked += entry => Picked?.Invoke(entry);
+                slot.PointerChanged += OnEntryPointer;
+                IconSlots.Add(slot);
+                AddChild(slot);
+            }
+
+        for (var i = 0; i < CategoryRows.Count; i++)
+            CategoryRows[i].SetBounds(new Rectangle(list.X, list.Y + i * MainHudLayout.MERCHANT_ROW, list.Width, MainHudLayout.MERCHANT_ROW));
+
+        var items = Local(parts.ItemList);
+
+        for (var i = 0; i < ItemRows.Count; i++)
+            ItemRows[i].SetBounds(new Rectangle(items.X, items.Y + i * MainHudLayout.MERCHANT_ROW, items.Width, MainHudLayout.MERCHANT_ROW));
+
+        for (var i = 0; i < IconSlots.Count; i++)
+            IconSlots[i].SetBounds(Local(parts.IconSlotAt(i)));
+
+        CategoryScroll.SetMetrics(Categories.Count, parts.RowsShown);
+        ApplyItemMetrics();
+        PlaceCategories();
+        PlaceItems();
+    }
+
+    private int RowsShown => Parts?.RowsShown ?? 0;
+
+    private Rectangle Local(Rectangle rect) => rect with { X = rect.X - Origin.X, Y = rect.Y - Origin.Y };
+
+    private bool Matches(MerchantStockEntry entry) => (Filter.Length == 0) || entry.Name.ContainsI(Filter);
+
+    //the categories of the entries that match the filter; the category that showed stays when it still has entries
+    private void Rebuild(bool keepPlace)
+    {
+        var category = keepPlace ? SelectedCategory : null;
+        var categoryRow = CategoryScroll.Offset;
+        var itemRow = ItemScroll.Offset;
+
+        Categories.Clear();
+        Categories.AddRange(MerchantStock.Categories(Entries.Where(Matches)));
+
+        var kept = category is null ? -1 : Categories.FindIndex(name => name.EqualsI(category));
+
+        SelectCategory(Math.Max(0, kept));
+
+        if (kept >= 0)
+        {
+            CategoryScroll.ScrollTo(categoryRow);
+            ItemScroll.ScrollTo(itemRow);
+        } else
+            CategoryScroll.ScrollToStart();
+    }
+
+    //the rows scroll by one entry; the grid scrolls by one line of slots
+    private void ApplyItemMetrics()
+    {
+        if (Parts is not { } parts)
+            return;
+
+        if (IconView)
+            ItemScroll.SetMetrics((Shown.Count + parts.IconColumns - 1) / parts.IconColumns, parts.IconRowsShown);
+        else
+            ItemScroll.SetMetrics(Shown.Count, parts.RowsShown);
+    }
+
+    private void PlaceCategories()
+    {
+        for (var i = 0; i < CategoryRows.Count; i++)
+        {
+            var index = CategoryScroll.Offset + i;
+            var row = CategoryRows[i];
+            row.Visible = index < Categories.Count;
+
+            if (!row.Visible)
+                continue;
+
+            row.SetText(Categories[index]);
+            row.IsSelected = index == CategoryIndex;
+        }
+    }
+
+    private void PlaceItems()
+    {
+        for (var i = 0; i < ItemRows.Count; i++)
+        {
+            var index = ItemScroll.Offset + i;
+            var row = ItemRows[i];
+            row.Visible = !IconView && (index < Shown.Count);
+            row.Show(row.Visible ? Entries[Shown[index]] : null);
+        }
+
+        var first = ItemScroll.Offset * (Parts?.IconColumns ?? 0);
+
+        for (var i = 0; i < IconSlots.Count; i++)
+        {
+            var index = first + i;
+            var slot = IconSlots[i];
+            slot.Visible = IconView;
+            slot.Show(IconView && (index < Shown.Count) ? Entries[Shown[index]] : null);
+        }
+
+        //the entries moved under the pointer: the tooltip shows the entry that the row or slot under it shows now
+        SetHover(EntryUnderPointer());
+    }
+
+    private MerchantStockEntry? EntryUnderPointer()
+    {
+        foreach (var row in ItemRows)
+            if (row is { Visible: true, PointerOn: true })
+                return row.Entry;
+
+        foreach (var slot in IconSlots)
+            if (slot is { Visible: true, PointerOn: true })
+                return slot.Entry;
+
+        return null;
+    }
+
+    private void OnEntryPointer(MerchantStockEntry? entry, bool entered)
+    {
+        if (entered)
+            SetHover(entry);
+        else if (HoveredEntry == entry)
+            SetHover(null);
+    }
+
+    private void SetHover(MerchantStockEntry? entry)
+    {
+        if (HoveredEntry == entry)
+            return;
+
+        HoveredEntry = entry;
+        HoverChanged?.Invoke(entry);
+    }
+
+    private UILabel AddLabel(string name, string text)
+    {
+        var label = HudText.Label(name, ThemeRoles.TextTitle);
+        label.Text = text;
+        AddChild(label);
+
+        return label;
+    }
+}
+
+/// <summary>
+///     One row of a <see cref="StockBrowser" />: the item icon at half size, the name, and the count at the right (the price
+///     of a shop, the stored count of a vault). A double click raises <see cref="Picked" />; a draggable row carries a
+///     <see cref="StockDragPayload" />.
+/// </summary>
+internal sealed class StockRow : UIPanel
+{
+    private const int ICON = 16;
+    private const int COUNT_WIDTH = 46;
+
+    private readonly bool Draggable;
+    private readonly UILabel NameText = HudText.Label("name", ThemeRoles.Text);
+    private readonly UILabel CountText = HudText.Label("count", ThemeRoles.Text, HorizontalAlignment.Right);
+    private bool Hovered;
+
+    public StockRow(bool draggable)
+    {
+        Draggable = draggable;
+        AddChild(NameText);
+        AddChild(CountText);
+    }
+
+    /// <summary>The entry of the row, or null for an empty row.</summary>
+    public MerchantStockEntry? Entry { get; private set; }
+
+    internal string NameShown => NameText.Text;
+
+    internal string CountShown => CountText.Text;
+
+    /// <summary>A double click on the row.</summary>
+    public event Action<MerchantStockEntry>? Picked;
+
+    /// <summary>The pointer came onto the row (true) or left it.</summary>
+    public event Action<MerchantStockEntry?, bool>? PointerChanged;
+
+    public void Show(MerchantStockEntry? entry)
+    {
+        Entry = entry;
+        NameText.Text = entry?.Name ?? string.Empty;
+        CountText.Text = entry is null ? string.Empty : HudFormat.Number((ulong)Math.Max(0, entry.Count));
+    }
+
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        NameText.SetBounds(new Rectangle(ICON + 3, 0, Math.Max(0, bounds.Width - ICON - 3 - COUNT_WIDTH), bounds.Height));
+        CountText.SetBounds(new Rectangle(bounds.Width - COUNT_WIDTH, 0, COUNT_WIDTH, bounds.Height));
+    }
+
+    public override void OnDoubleClick(DoubleClickEvent e)
+    {
+        if ((e.Button != MouseButton.Left) || Entry is not { } entry)
+            return;
+
+        Picked?.Invoke(entry);
+        e.Handled = true;
+    }
+
+    public override void OnDragStart(DragStartEvent e)
+    {
+        if (Draggable && (e.Button == MouseButton.Left) && Entry is { } entry)
+            e.Payload = new StockDragPayload(entry.Name, entry.Icon?.Texture);
+    }
+
+    public override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        Hovered = true;
+        PointerChanged?.Invoke(Entry, true);
+    }
+
+    public override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        Hovered = false;
+        PointerChanged?.Invoke(Entry, false);
+    }
+
+    /// <summary>True while the pointer is on the row; a hide of the row or its window ends it.</summary>
+    public bool PointerOn => Hovered;
+
+    public override void ResetInteractionState()
+    {
+        Hovered = false;
+        base.ResetInteractionState();
+    }
+
+    protected internal override Color? DrawnBackgroundColor => Hovered && Entry is not null ? ThemeColor(ThemeRoles.RowHover) : null;
+
+    public override void Draw(SpriteBatch spriteBatch)
+    {
+        base.Draw(spriteBatch);
+
+        if (!Visible || Entry?.Icon is not { } icon || icon.Texture is null)
+            return;
+
+        spriteBatch.Draw(icon.Texture, new Rectangle(ScreenX + 1, ScreenY, ICON, ICON), Color.White);
+    }
+}
+
+/// <summary>
+///     One item slot of the icon view of a <see cref="StockBrowser" />: the icon and the count. A double click raises
+///     <see cref="Picked" />, and a drag of the icon of a draggable slot carries a <see cref="StockDragPayload" />. The slot
+///     takes no drop; a drop on it passes on to the window.
+/// </summary>
+internal sealed class StockIconSlot : HudItemSlotControl
+{
+    private readonly bool Draggable;
+
+    public StockIconSlot(bool draggable) : base(usable: true, showsCount: true) => Draggable = draggable;
+
+    /// <summary>The entry of the slot, or null for an empty slot.</summary>
+    public MerchantStockEntry? Entry { get; private set; }
+
+    protected override string SlotRole => ThemeRoles.HudInventorySlot;
+
+    /// <summary>A double click on an entry.</summary>
+    public event Action<MerchantStockEntry>? Picked;
+
+    /// <summary>The pointer came onto the slot (true) or left it.</summary>
+    public event Action<MerchantStockEntry?, bool>? PointerChanged;
+
+    public void Show(MerchantStockEntry? entry)
+    {
+        Entry = entry;
+        SetIcon(entry?.Icon);
+        ShowCount(entry is null ? 0 : (uint)Math.Max(0, entry.Count));
+    }
+
+    public override void OnDoubleClick(DoubleClickEvent e)
+    {
+        if ((e.Button != MouseButton.Left) || Entry is not { } entry)
+            return;
+
+        Picked?.Invoke(entry);
+        e.Handled = true;
+    }
+
+    public override void OnDragStart(DragStartEvent e)
+    {
+        if (Draggable)
+            base.OnDragStart(e);
+    }
+
+    protected override bool TakesDrop(object? payload) => false;
+
+    protected override object DragPayloadOf(IconTexture icon) => new StockDragPayload(Entry?.Name ?? string.Empty, icon.Texture);
+
+    protected override void HandleDrop(DragDropEvent e) { }
+
+    protected override void OnPointer(bool entered) => PointerChanged?.Invoke(Entry, entered);
+}

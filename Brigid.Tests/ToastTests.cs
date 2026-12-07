@@ -441,6 +441,26 @@ public sealed class ToastStackTests : IDisposable
         Assert.True(toasts < children.FindIndex(child => child.Name == "hud_tooltip"));
         Assert.DoesNotContain(children, child => child.Name == "toast");
     }
+
+    //a floating window (the movable inventory, BRIG-186) comes after the HUD is made, and a toast still draws over it and
+    //takes the mouse first
+    [Fact]
+    public void TheToastsAreAboveAFloatingWindow()
+    {
+        var classic = DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>();
+        var hud = new MainHudControl(classic, chat: new Chat());
+        Owned.Add(hud);
+
+        var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
+        hud.AddFloatingWindow(window);
+        hud.EnsureChildOrder();
+
+        var children = hud.Children.ToList();
+        var toasts = children.IndexOf(hud.Toasts);
+
+        Assert.True(toasts > children.IndexOf(window));
+        Assert.True(toasts < children.FindIndex(child => child is HudTooltip));
+    }
 }
 
 /// <summary>BRIG-162: the toast settings, and where a toast that does not show goes.</summary>

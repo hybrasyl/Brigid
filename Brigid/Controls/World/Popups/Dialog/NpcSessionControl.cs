@@ -4,6 +4,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Networking;
 using Brigid.Rendering.Models;
+using Brigid.Systems;
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
@@ -686,18 +687,15 @@ public sealed class NpcSessionControl : PrefabPanel
             SetNavigationButtons(LastHasNext, LastHasPrevious);
     }
 
+    /// <summary>The text of an option of the option menu that shows, or null.</summary>
+    public string? GetOptionText(int index) => DialogOption.GetOptionText(index);
+
     //retail's empty-bank withdraw returns no packet at all (Hybrasyl instead sends an empty ShowItems the QA path
     //handles). Flag the withdraw-items selection by option text so the pacing-latch timeout can surface a soft notice
     //rather than a silent dead-end. Heuristic and retail-oriented; Hybrasyl answers before the timeout, so on QA this
-    //never fires. Matches "withdraw" + "item" to exclude "Withdraw gold" and other options.
+    //never fires. The text rule of MerchantFlow: "withdraw" with no word for gold.
     private bool IsWithdrawItemsOption(int index)
-    {
-        var text = DialogOption.GetOptionText(index);
-
-        return (text is not null)
-               && text.Contains("withdraw", StringComparison.OrdinalIgnoreCase)
-               && text.Contains("item", StringComparison.OrdinalIgnoreCase);
-    }
+        => DialogOption.GetOptionText(index) is { } text && (MerchantFlow.OptionKindOfText(text) == MerchantOption.Withdraw);
 
     /// <summary>
     ///     Sets the NPC portrait texture. If ownsTexture is true, the container will dispose the texture when replaced or
@@ -872,12 +870,7 @@ public sealed class NpcSessionControl : PrefabPanel
         {
             case MenuType.Menu:
             case MenuType.MenuWithArgs:
-                var menuOptions = pkt.Menu switch
-                {
-                    OptionsMenu m             => m.Options,
-                    OptionsWithArgumentMenu m => m.Options,
-                    _                         => null,
-                };
+                var menuOptions = MenuOptions(pkt.Menu);
 
                 if (menuOptions is { Count: > 0 })
                 {
@@ -945,8 +938,18 @@ public sealed class NpcSessionControl : PrefabPanel
         Show();
     }
 
+    /// <summary>The options of an options menu, or null for any other menu (BRIG-198: also read by the new HUD's merchant windows).</summary>
+    internal static IList<NpcMenuOption>? MenuOptions(NpcMenu? menu)
+        => menu switch
+        {
+            OptionsMenu m             => m.Options,
+            OptionsWithArgumentMenu m => m.Options,
+            _                         => null
+        };
+
     //The menu's pursuit id lives on the body (the prefix carries none); options menus use per-option pursuits.
-    private static ushort MenuPursuitId(NpcMenu menu) => menu switch
+    /// <summary>The pursuit that a menu's pick sends (BRIG-198: also read by the new HUD's merchant windows).</summary>
+    internal static ushort MenuPursuitId(NpcMenu menu) => menu switch
     {
         TextEntryMenu m             => m.PursuitId,
         TextEntryWithArgumentMenu m => m.PursuitId,

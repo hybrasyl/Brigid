@@ -338,6 +338,9 @@ public sealed partial class WorldScreen
             if (evt is not { Kind: BufferedInputKind.MouseButton, IsPress: true })
                 continue;
 
+            //a press outside the Vault's focused filter ends the typing first, so the press reaches what is under it
+            VaultWindow.EndFilterOnPressOutside(evt.X, evt.Y);
+
             if (evt.Button == MouseButton.Right)
             {
                 HidePopupsOnPressOutside(evt.X, evt.Y, all: true);

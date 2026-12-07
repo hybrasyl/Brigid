@@ -14,6 +14,8 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     an item a double click raises <see cref="UseRequested" />, as on the classic panel, and a drag carries an
 ///     <see cref="ItemDragPayload" />; a drop of an item from another slot raises <see cref="SwapRequested" />. A slot past
 ///     the inventory size of today is dimmed and takes no item and no drop. A drop of another payload goes on to the window.
+///     While the inventory is locked (<see cref="Locked" />) the slot shows dimmed, and a double click, a drag and a drop do
+///     nothing.
 /// </summary>
 internal sealed class InventorySlotControl : HudItemSlotControl
 {
@@ -29,7 +31,12 @@ internal sealed class InventorySlotControl : HudItemSlotControl
     /// <summary>The inventory slot, from 1.</summary>
     public byte Slot { get; }
 
+    /// <summary>True while a compact waits for the server: the slot names an item that the player does not see there.</summary>
+    public bool Locked { get; set; }
+
     protected override string SlotRole => ThemeRoles.HudInventorySlot;
+
+    protected override bool Dimmed => base.Dimmed || Locked;
 
     /// <summary>A double click on an item: use it.</summary>
     public event Action<byte>? UseRequested;
@@ -53,11 +60,19 @@ internal sealed class InventorySlotControl : HudItemSlotControl
         if ((e.Button != MouseButton.Left) || Icon is null)
             return;
 
-        UseRequested?.Invoke(Slot);
+        if (!Locked)
+            UseRequested?.Invoke(Slot);
+
         e.Handled = true;
     }
 
-    protected override bool TakesDrop(object? payload) => payload is ItemDragPayload;
+    public override void OnDragStart(DragStartEvent e)
+    {
+        if (!Locked)
+            base.OnDragStart(e);
+    }
+
+    protected override bool TakesDrop(object? payload) => !Locked && payload is ItemDragPayload;
 
     protected override object DragPayloadOf(IconTexture icon) => new ItemDragPayload(Slot, icon.Texture);
 
@@ -67,7 +82,7 @@ internal sealed class InventorySlotControl : HudItemSlotControl
         if (e.Payload is not ItemDragPayload item)
             return;
 
-        if (Usable && (item.Slot != Slot))
+        if (Usable && !Locked && (item.Slot != Slot))
             SwapRequested?.Invoke(item.Slot, Slot);
 
         e.Handled = true;
