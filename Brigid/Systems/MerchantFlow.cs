@@ -50,6 +50,19 @@ internal sealed class MerchantFlow
     /// <summary>The pursuit of the list on the screen, which its pick sends; 0 while no list shows.</summary>
     public ushort ListShownPursuit => Shown?.Pursuit ?? 0;
 
+    /// <summary>True when the NPC's menus carry the Hybrasyl merchant pursuits; false for a retail server, whose text decides.</summary>
+    public bool IsHybrasyl { get; private set; }
+
+    /// <summary>
+    ///     True when the sell list takes a pick from the Merchant window: on Hybrasyl. A retail sell does not go through the
+    ///     window (Sabrael's retail test, 2026-12-06), so there the Sell tab is greyed out and the sell list shows in the
+    ///     dialogue.
+    /// </summary>
+    public bool SellsInWindow => IsHybrasyl;
+
+    /// <summary>True when the last menu was a merchant main menu (an options menu with a merchant option).</summary>
+    public bool LastWasMainMenu { get; private set; }
+
     /// <summary>True while a request waits for its list, for <see cref="WAIT_MS" /> at most.</summary>
     public bool IsWaiting
     {
@@ -87,6 +100,7 @@ internal sealed class MerchantFlow
         var openedBy = LastOptionText;
         LastOptionText = null;
         Shown = null;
+        LastWasMainMenu = false;
 
         switch (type)
         {
@@ -106,6 +120,8 @@ internal sealed class MerchantFlow
                         MainOptions[kind] = option;
 
                     MainMenuArgs = type == MenuType.MenuWithArgs ? args : null;
+                    IsHybrasyl = byPursuit;
+                    LastWasMainMenu = true;
                 }
 
                 return null;
@@ -118,6 +134,7 @@ internal sealed class MerchantFlow
                     pursuit,
                     (type == MenuType.ShowPlayerItems) && slots is not null ? [..slots] : null);
                 Shown = shown;
+                IsHybrasyl |= pursuit >= HYBRASYL_FIRST;
 
                 return pending is { } request && (request.Kind == shown.Kind) ? PickOf(request) : null;
 
@@ -132,6 +149,7 @@ internal sealed class MerchantFlow
         Pending = null;
         LastOptionText = null;
         Shown = null;
+        LastWasMainMenu = false;
     }
 
     /// <summary>The player picked an option of a menu in the dialogue: its text names the next list on a retail server.</summary>
@@ -149,13 +167,16 @@ internal sealed class MerchantFlow
         Pending = null;
         Shown = null;
         Source = null;
+        IsHybrasyl = false;
+        LastWasMainMenu = false;
     }
 
     /// <summary>
     ///     True when a request for <paramref name="kind" /> can go now: no request waits, and its list shows or the main menu
     ///     has its option. A window greys out a tab for which this is false.
     /// </summary>
-    public bool CanShow(MerchantListKind kind) => !IsWaiting && ((ListShown == kind) || (OptionFor(kind) is not null));
+    public bool CanShow(MerchantListKind kind)
+        => !IsWaiting && ((kind != MerchantListKind.Sell) || SellsInWindow) && ((ListShown == kind) || (OptionFor(kind) is not null));
 
     /// <summary>
     ///     True when the list of the player's items that shows names <paramref name="slot" />, or when that list names no

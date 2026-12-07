@@ -39,6 +39,22 @@ public class MerchantFlowTests
 
     private long Now;
 
+    //a retail sell does not go through the Merchant window, so its tab is greyed out; Buy stays
+    [Fact]
+    public void OnRetailTheSellTabIsGreyedOut_OnHybrasylItIsNot()
+    {
+        var retail = WithMainMenu(RetailVendor);
+
+        Assert.False(retail.IsHybrasyl);
+        Assert.False(retail.CanShow(MerchantListKind.Sell));
+        Assert.True(retail.CanShow(MerchantListKind.Buy));
+
+        var hybrasyl = WithMainMenu(HybrasylVendor);
+
+        Assert.True(hybrasyl.IsHybrasyl);
+        Assert.True(hybrasyl.CanShow(MerchantListKind.Sell));
+    }
+
     private MerchantFlow WithMainMenu(MerchantMenuOption[] options)
     {
         var flow = new MerchantFlow(() => Now);
@@ -131,7 +147,7 @@ public class MerchantFlowTests
 
         flow.OnMenu(NPC, MenuType.Menu, 0, [new MerchantMenuOption("Yes", 0x0001), new MerchantMenuOption("No", 0x0002)]);
 
-        Assert.True(flow.CanShow(MerchantListKind.Sell));
+        Assert.True(flow.CanShow(MerchantListKind.Buy));
     }
 
     // the requests

@@ -487,6 +487,13 @@ public sealed partial class WorldScreen
             //a list of an NPC window that the player closed does not show
             case NpcMenuWindow.None:
                 return;
+
+            //the Vault keeps the retail main menu that answered its withdraw or deposit, and asks for its list again
+            case NpcMenuWindow.Kept:
+                NpcSession.HideAll();
+                SendNpcMenuStep(waitedPick);
+
+                return;
             case NpcMenuWindow.Merchant:
                 ShowMerchant(menu);
                 SendNpcMenuStep(waitedPick);

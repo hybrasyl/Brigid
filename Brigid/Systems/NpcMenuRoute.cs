@@ -49,6 +49,12 @@ public enum NpcMenuWindow
     /// <summary>No window: a list of an NPC window that the player closed (<c>NpcWindowSwitch</c>).</summary>
     None,
 
+    /// <summary>
+    ///     No window, and the dialogue hides: the Vault keeps the NPC's main menu that answered its withdraw or deposit on a
+    ///     retail server (<c>NpcWindowSwitch</c>).
+    /// </summary>
+    Kept,
+
     /// <summary>The NPC session (the classic dialogue, until BRIG-201).</summary>
     Session,
 

@@ -18,8 +18,10 @@ namespace Brigid.Controls.World.Hud.Main;
 ///         <item>A sell or a deposit that waits for its list goes only while its slot holds the item that the player
 ///         offered.</item>
 ///         <item>A withdraw or a deposit that the Vault sent makes the next dialogue close ask for the withdraw list again,
-///         because a server ends one that went through with a close (Hybrasyl's <c>SendCloseDialog</c>). An options menu
-///         (a refusal, or the NPC's main menu) ends that.</item>
+///         because Hybrasyl ends one that went through with a close (<c>SendCloseDialog</c>). A retail server answers it with
+///         the NPC's main menu: the Vault keeps that menu (<see cref="NpcMenuWindow.Kept" />, the dialogue does not show) and
+///         asks for the withdraw list again. Any other options menu (a refusal) ends the refresh.</item>
+///         <item>A retail sell list shows in the dialogue, not in the Merchant window (<see cref="MerchantFlow.SellsInWindow" />).</item>
 ///         <item>A deposit list that opens the Vault asks for the withdraw list, when no pick waits, so the items show.</item>
 ///     </list>
 /// </summary>
@@ -32,6 +34,7 @@ internal sealed class NpcWindowSwitch
     private (byte Slot, string Item)? PendingOffer;
     private bool Replacing;
     private bool Dismissed;
+    private bool Kept;
     private uint? LastSource;
 
     /// <param name="windows">The windows of the new HUD.</param>
@@ -97,6 +100,18 @@ internal sealed class NpcWindowSwitch
         }
 
         var waited = KeepWaitedOffer(Flow.OnMenu(source, type, pursuit, options, args, slots));
+        Kept = false;
+
+        //retail answers a withdraw or a deposit of the Vault with the NPC's main menu: the Vault keeps it, and its list
+        //comes again with the new counts
+        if (Flow.LastWasMainMenu && !SourceChanged && VaultItemSent && Shows(HudWindows.Vault))
+        {
+            Kept = true;
+            VaultItemSent = false;
+            Dismissed = false;
+
+            return Flow.Request(MerchantRequest.Show(MerchantListKind.Withdraw));
+        }
 
         if (type is MenuType.Menu or MenuType.MenuWithArgs)
         {
@@ -110,7 +125,14 @@ internal sealed class NpcWindowSwitch
     /// <summary>The window that shows the menu that came last; <see cref="NpcMenuWindow.None" /> for a list that the player closed.</summary>
     public NpcMenuWindow WindowFor(bool newHud)
     {
+        if (Kept && newHud)
+            return NpcMenuWindow.Kept;
+
         var window = NpcMenuRoute.WindowFor(newHud, Flow.ListShown);
+
+        //a retail sell list shows in the dialogue
+        if ((window == NpcMenuWindow.Merchant) && (Flow.ListShown == MerchantListKind.Sell) && !Flow.SellsInWindow)
+            window = NpcMenuWindow.Session;
 
         return Dismissed && (window != NpcMenuWindow.Session) ? NpcMenuWindow.None : window;
     }

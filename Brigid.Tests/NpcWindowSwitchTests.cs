@@ -259,6 +259,67 @@ public class NpcWindowSwitchTests
         Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
     }
 
+    //a retail bank (its menus carry no Hybrasyl pursuits, so the text decides)
+    private static readonly MerchantMenuOption[] RetailBank =
+    [
+        new("Withdraw Item", 0x0021),
+        new("Deposit Item", 0x0022),
+        new("Talk", 0x0023)
+    ];
+
+    //retail answers a withdraw or a deposit with the NPC's main menu, not a close: the Vault keeps it and asks for its
+    //list again, so the dialogue does not show over the Vault
+    [Fact]
+    public void ARetailMainMenuAfterAVaultWithdrawIsKeptAndAsksForTheListAgain()
+    {
+        Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank);
+        Flow.OnOptionPicked("Withdraw Item");
+        Switch.OnMenu(NPC, MenuType.ShowItems, 0x0050, []);
+        Switch.Open(HudWindows.Vault);
+        Assert.NotNull(Switch.Withdraw("Apple"));
+
+        var step = Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank);
+
+        Assert.Equal(NpcMenuWindow.Kept, Switch.WindowFor(newHud: true));
+        Assert.Equal(MerchantStep.Option(0x0021, null), step);
+        Assert.True(Switch.Shows(HudWindows.Vault));
+
+        //the next main menu, with no send of the Vault before it, shows in the dialogue
+        Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank);
+
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+    }
+
+    [Fact]
+    public void AMainMenuWithNoVaultSendShowsTheDialogue()
+    {
+        Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank);
+        Flow.OnOptionPicked("Withdraw Item");
+        Switch.OnMenu(NPC, MenuType.ShowItems, 0x0050, []);
+        Switch.Open(HudWindows.Vault);
+
+        Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank);
+
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+    }
+
+    //a retail sell does not go through the Merchant window: its list shows in the dialogue
+    [Fact]
+    public void ARetailSellListShowsInTheDialogue_AHybrasylOneInTheMerchant()
+    {
+        Switch.OnMenu(NPC, MenuType.Menu, 0, [new("Buy items", 0x0012), new("Sell items", 0x0013)]);
+        Flow.OnOptionPicked("Sell items");
+        Switch.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0060, [], slots: [3]);
+
+        Assert.Equal(MerchantListKind.Sell, Flow.ListShown);
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+
+        MainMenu(OTHER_NPC);
+        Switch.OnMenu(OTHER_NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [3]);
+
+        Assert.Equal(NpcMenuWindow.Merchant, Switch.WindowFor(newHud: true));
+    }
+
     //the windows of one NPC must not send to the next: a pick there would go to the new NPC's menu
     [Fact]
     public void AnotherNpcClosesTheWindowsOfTheLastNpcAndKeepsItsOwnMenu()
