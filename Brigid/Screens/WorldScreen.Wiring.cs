@@ -744,6 +744,18 @@ public sealed partial class WorldScreen
         Game.Connection.RequestSelfProfile();
     }
 
+    /// <summary>
+    ///     Shows <paramref name="toast" /> on the new HUD (BRIG-162). While a classic HUD shows, or when the player turned
+    ///     toasts or the toast's source off, the text goes to the System chat tab, so the event is not lost.
+    /// </summary>
+    private void ShowToast(Toast toast)
+    {
+        if ((WorldHud == MainHud) && ClientSettings.ShowsToast(toast.Source))
+            MainHud.Toasts.Add(toast);
+        else
+            WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
+    }
+
     /// <summary>The new HUD's own controls; its legacy panels are the classic HUD's, which WireHudPanels wired.</summary>
     private void WireMainHud()
     {
@@ -914,12 +926,16 @@ public sealed partial class WorldScreen
     {
         WorldHud.Inventory.ForceHoverExit();
 
-        //the panels of the new hud stay open while it is hidden, so its Inventory window ends its hover and its lists here
+        //the panels of the new hud stay open while it is hidden, so its Inventory window ends its hover and its lists here.
+        //A hidden hud does not update, so its toasts would wait: they go to the System tab, as a toast does on a classic hud
         if (WorldHud == MainHud)
         {
             InventoryWindow.ClearHover();
             EquipmentWindow.ClearHover();
             InventoryLists.Hide();
+
+            foreach (var toast in MainHud.Toasts.TakeAll())
+                WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
         }
 
         //a chat box that has the focus would keep its chat mode while its hud is hidden

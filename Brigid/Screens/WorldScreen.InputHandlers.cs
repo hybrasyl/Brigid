@@ -1098,6 +1098,15 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //ctrl+t while the debug overlay is up — a test toast (BRIG-162); quick presses show the stack and the queue
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.T, Ctrl: true })
+        {
+            ShowTestToast();
+            e.Handled = true;
+
+            return;
+        }
+
         //f3 — macro menu
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
@@ -2122,6 +2131,27 @@ public sealed partial class WorldScreen
             Pathfinding.Path = path;
     }
     #endregion
+
+    //the number of the last test toast
+    private int TestToastCount;
+
+    //debug-only (overlay + Ctrl+T): a test toast. Each second one has an icon and a text that is too long for two lines,
+    //and a click on a test toast writes a line to the System tab
+    private void ShowTestToast()
+    {
+        var number = ++TestToastCount;
+        var full = (number % 2) == 0;
+        var text = full
+            ? $"Test toast {number}: a longer notice, which wraps onto a second line and ends in an ellipsis when it does not fit"
+            : $"Test toast {number}";
+
+        ShowToast(
+            new Toast(
+                text,
+                Source: "debug",
+                Open: () => WorldState.Chat.Add(ChatChannel.System, $"Test toast {number} opened.", TextColors.System),
+                IconRole: full ? ThemeRoles.StatusAwake : null));
+    }
 
     /// <summary>
     ///     Debug-only (overlay + Ctrl+M): shows the markdown notice with <c>markdown-test.md</c> from the app base

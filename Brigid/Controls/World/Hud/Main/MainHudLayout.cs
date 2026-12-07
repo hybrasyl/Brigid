@@ -280,7 +280,30 @@ internal static class MainHudLayout
 
     //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right
     public static readonly Rectangle ChatBox = new(10, World.Bottom - 124, 248, 118);
-    public static readonly Rectangle Toast = new(450, World.Bottom - 28, 186, 28);
+    private const int TOAST_HEIGHT = 28;
+    public static readonly Rectangle Toast = new(450, World.Bottom - TOAST_HEIGHT, 186, TOAST_HEIGHT);
+
+    //the toasts stack upward from the place of the toast, with a gap between them; the stack ends at the bottom of the
+    //world, so it clips a toast that rises from or falls to the top edge of the bottom area
+    private const int TOAST_GAP = 2;
+    public const int TOAST_PITCH = TOAST_HEIGHT + TOAST_GAP;
+    public static readonly Rectangle ToastStack = new(
+        Toast.X,
+        Toast.Bottom - Systems.ToastQueue.MAX_SHOWN * TOAST_PITCH + TOAST_GAP,
+        Toast.Width,
+        Systems.ToastQueue.MAX_SHOWN * TOAST_PITCH - TOAST_GAP);
+
+    //the parts of a toast, in the coordinates of the toast: the icon at the left, and one or two lines of text beside it,
+    //a wider gap from the icon than from the edges
+    private const int TOAST_PAD = 3;
+    private const int TOAST_ICON = 24;
+    private const int TOAST_TEXT_GAP = 4;
+    public static readonly Rectangle ToastIcon = new(TOAST_PAD, (TOAST_HEIGHT - TOAST_ICON) / 2, TOAST_ICON, TOAST_ICON);
+    public static readonly Rectangle ToastText = new(
+        ToastIcon.Right + TOAST_TEXT_GAP,
+        TOAST_PAD,
+        Toast.Width - ToastIcon.Right - TOAST_TEXT_GAP - TOAST_PAD,
+        TOAST_HEIGHT - 2 * TOAST_PAD);
 
     //the parts of the chat box, in the coordinates of the box. While it shows: the tab row at the top, with the hide
     //button at its right, the lines down to the bottom, and the chat input at the bottom while it has the focus. While
