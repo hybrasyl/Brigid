@@ -48,7 +48,8 @@ public enum ModalFrame
 /// </summary>
 public abstract class CenteredModalPanel : FramePanel
 {
-    protected const int PADDING = 6;
+    //the padding of both looks; the title row of the new HUD has the same
+    protected const int PADDING = TitleRowSizes.PADDING;
 
     /// <summary>Height of the title band.</summary>
     protected const int TITLE_H = 20;
@@ -60,13 +61,8 @@ public abstract class CenteredModalPanel : FramePanel
     private const int BUTTON_GAP = 6;
     private const int CLOSE_W = 52;
 
-    //the title-row look: the row, the square buttons in it, the buttons of the bottom row and the gap under and above
-    //the rows. The title keeps the place of two buttons clear at each end, so it stays centred
-    private const int TITLE_ROW_H = 16;
-    private const int TITLE_BUTTON = 14;
+    //the buttons of the bottom row of the title-row look
     private const int ROW_BUTTON_H = 16;
-    private const int ROW_GAP = 2;
-    private const int TITLE_CLEAR = 2 * TITLE_BUTTON + ROW_GAP;
 
     private readonly UILabel TitleLabel;
     private readonly bool TitleRow;
@@ -93,17 +89,17 @@ public abstract class CenteredModalPanel : FramePanel
     private int ChromeOffset => Inset - PADDING;
 
     /// <summary>Top of the content area (below the title band and its divider, or below the title row).</summary>
-    protected int ContentTop => TitleRow ? PADDING + TITLE_ROW_H : ChromeOffset + TITLE_H + 1;
+    protected int ContentTop => TitleRow ? PADDING + TitleRowSizes.HEIGHT : ChromeOffset + TITLE_H + 1;
 
     /// <summary>
     ///     Top of the bottom action bar, or in the title-row look the bottom of the content. Internal for the layout tests.
     /// </summary>
     protected internal int BottomBarTop => TitleRow
-        ? Height - PADDING - (BottomBarButtons.Count > 0 ? ROW_GAP + ROW_BUTTON_H : 0)
+        ? Height - PADDING - (BottomBarButtons.Count > 0 ? TitleRowSizes.GAP + ROW_BUTTON_H : 0)
         : Height - ChromeOffset - BOTTOM_H;
 
-    //the top of the bottom-bar buttons
-    private int BarButtonY => TitleRow ? Height - PADDING - ROW_BUTTON_H : BottomBarTop + (BOTTOM_H - BUTTON_H) / 2;
+    /// <summary>The top of the bottom-bar buttons, for a subclass that puts its own buttons on that row.</summary>
+    protected int BarButtonY => TitleRow ? Height - PADDING - ROW_BUTTON_H : BottomBarTop + (BOTTOM_H - BUTTON_H) / 2;
 
     /// <summary>
     ///     The content region between the title band and the bottom bar, in panel-local coordinates. Internal for the layout
@@ -172,11 +168,11 @@ public abstract class CenteredModalPanel : FramePanel
 
         if (TitleRow)
         {
-            CloseButton = new TextButton("X", TITLE_BUTTON, TITLE_BUTTON)
+            CloseButton = new TextButton("X", TitleRowSizes.BUTTON, TitleRowSizes.BUTTON)
             {
                 Name = "close",
                 X = PADDING,
-                Y = PADDING + (TITLE_ROW_H - TITLE_BUTTON) / 2
+                Y = PADDING + (TitleRowSizes.HEIGHT - TitleRowSizes.BUTTON) / 2
             };
             CloseButton.Clicked += Hide;
             AddChild(CloseButton);
@@ -190,7 +186,7 @@ public abstract class CenteredModalPanel : FramePanel
     {
         if (TitleRow)
         {
-            TitleLabel.SetBounds(new Rectangle(PADDING + TITLE_CLEAR, PADDING, Math.Max(0, Width - 2 * (PADDING + TITLE_CLEAR)), TITLE_ROW_H));
+            TitleLabel.SetBounds(new Rectangle(PADDING + TitleRowSizes.CLEAR, PADDING, Math.Max(0, Width - 2 * (PADDING + TitleRowSizes.CLEAR)), TitleRowSizes.HEIGHT));
             TitleLabel.VerticalAlignment = VerticalAlignment.Center;
         } else
             TitleLabel.SetBounds(new Rectangle(0, ChromeOffset + (TITLE_H - TextRenderer.CHAR_HEIGHT) / 2, Width, TextRenderer.CHAR_HEIGHT));
@@ -205,7 +201,7 @@ public abstract class CenteredModalPanel : FramePanel
         if (!TitleRow)
             throw new InvalidOperationException("Only the title-row look has title buttons.");
 
-        var button = new TextButton(text, TITLE_BUTTON, TITLE_BUTTON)
+        var button = new TextButton(text, TitleRowSizes.BUTTON, TitleRowSizes.BUTTON)
         {
             Name = name,
             Y = CloseButton.Y
@@ -225,7 +221,7 @@ public abstract class CenteredModalPanel : FramePanel
         foreach (var button in TitleButtons)
         {
             button.X = right - button.Width;
-            right = button.X - ROW_GAP;
+            right = button.X - TitleRowSizes.GAP;
         }
     }
 

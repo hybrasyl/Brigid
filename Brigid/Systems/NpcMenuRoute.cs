@@ -35,6 +35,24 @@ internal static class NpcMenuRoute
             : InventoryDoubleClick.Use;
 
     /// <summary>
+    ///     True when the dialogue shows in the Dialogue window (BRIG-201): on the new HUD, for a text, options, a prompt, the
+    ///     Protected prompt, or a list of the player's items (a retail sell). Else it shows in the classic NPC session, which
+    ///     also shows the NPC's items and the other lists.
+    /// </summary>
+    public static bool DialogueInWindow(bool newHud, NpcDialogue dialogue)
+        => newHud
+           && (dialogue.State is NpcDialogueState.Text or NpcDialogueState.Options or NpcDialogueState.Prompt or NpcDialogueState.Protected
+               || ((dialogue.State == NpcDialogueState.List) && (dialogue.CurrentMenuType == Chaos.DarkAges.Definitions.MenuType.ShowPlayerItems)));
+
+    /// <summary>
+    ///     True when a HUD switch moves the open dialogue to the other window: the Dialogue window shows and the new HUD
+    ///     is a classic HUD, or the classic session shows and the new HUD is the new HUD and its window takes the state. A
+    ///     list of the NPC's items stays in the classic session.
+    /// </summary>
+    public static bool DialogueMoves(bool newHud, bool windowShows, bool sessionShows, NpcDialogue dialogue)
+        => dialogue.IsOpen && ((windowShows && !newHud) || (sessionShows && DialogueInWindow(newHud, dialogue)));
+
+    /// <summary>
     ///     True when an offer of an item that waited for its list (a sell or a deposit) can go: the slot still holds the item
     ///     that the player offered. A swap during the wait would otherwise offer another item, and the server's offer does not
     ///     name it.

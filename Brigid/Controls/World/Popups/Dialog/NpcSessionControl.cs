@@ -20,7 +20,7 @@ namespace Brigid.Controls.World.Popups.Dialog;
 ///     text, and navigation buttons (Next/Prev/Close/Top). Content sub-panels (Layer 2) float on top for specific
 ///     interaction types.
 /// </summary>
-public sealed class NpcSessionControl : PrefabPanel
+public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
 {
     //scroll arrow buttons for dialog text overflow (nd_arw.spf)
     private const float ARROW_ANIM_INTERVAL = 0.5f;
@@ -67,10 +67,6 @@ public sealed class NpcSessionControl : PrefabPanel
     //arrows-only dialog-text scroll: a bare model (no bar) drives the label offset; the nd_arw.spf buttons stay
     private readonly ScrollModel DialogScroll = new();
     private readonly LabelScrollSource DialogSource;
-    public DialogType? CurrentDialogType { get; private set; }
-    public MenuType? CurrentMenuType { get; private set; }
-    public ushort DialogId { get; private set; }
-    public bool IsDialogOpcode { get; private set; }
 
     // ─────────────────────────────────────────────────────────────────────────────────────────────────────
     //  RETAIL-COMPAT DIALOG PACING LATCH  —  DIVERGENCE POINT
@@ -104,37 +100,8 @@ public sealed class NpcSessionControl : PrefabPanel
     //on the still-open option menu instead of the confusing stale-nav restore. Cleared whenever the latch resets.
     private bool PendingBankWithdraw;
 
-    //menu args echoed back for menuwithargs
-    public string? MenuArgs { get; private set; }
-
-    //portrait metadata for rendering by worldscreen
-    public string? NpcName { get; private set; }
-    public DisplayColor PortraitColor { get; private set; }
-    public ushort PortraitSpriteId { get; private set; }
-    public ushort PursuitId { get; private set; }
-
-    /// <summary>
-    ///     Server-sent index into the NPC's variant list. Picks which SPF filename to load when the current NPC
-    ///     name has multiple variants defined in <c>npci.tbl</c> or the server's <c>NPCIllust</c> metafile. 0 is the
-    ///     near-universal default and means "first filename".
-    /// </summary>
-    public byte IllustrationIndex { get; private set; }
-
-    //session state
-    public EntityType SourceEntityType { get; private set; }
-
-    /// <summary>
-    ///     The raw wire object-type byte (creature 1, item 2, reactor 4, castable 5, async 0xFE). Echoed verbatim
-    ///     in 0x39/0x3A responses — the server branches its lookup on it, so it must not be collapsed to
-    ///     <see cref="SourceEntityType" /> (which only covers rendering).
-    /// </summary>
-    public byte SourceObjectType { get; private set; }
-
-    public uint? SourceId { get; private set; }
-
-    //speak dialog: prompt prefix and epilog suffix for the say broadcast
-    public string? SpeakEpilog { get; private set; }
-    public string? SpeakPrompt { get; private set; }
+    //the argument of a menu with an argument, which its text entry shows. The state that a reply sends is in NpcDialogue
+    private string? MenuArgs;
 
     public NpcSessionControl()
         : base("lnpcd", false)
@@ -442,19 +409,9 @@ public sealed class NpcSessionControl : PrefabPanel
     public byte? GetListEntrySlot(int index) => MenuList.GetEntrySlot(index);
 
     /// <summary>
-    ///     Returns the previous args string for menu text entry (TextEntryWithArgs).
-    /// </summary>
-    public string? GetMenuTextPreviousArgs() => MenuTextEntry.PreviousArgs;
-
-    /// <summary>
     ///     Returns the name of the merchant entry at the given index.
     /// </summary>
     public string? GetMerchantEntryName(int index) => MenuShop.GetEntryName(index);
-
-    /// <summary>
-    ///     Returns the pursuit ID for the option at the given index in the OptionMenu sub-panel.
-    /// </summary>
-    public ushort GetOptionPursuitId(int index) => DialogOption.GetOptionPursuitId(index);
 
     /// <summary>
     ///     Hides the container and all sub-panels.
@@ -687,9 +644,6 @@ public sealed class NpcSessionControl : PrefabPanel
             SetNavigationButtons(LastHasNext, LastHasPrevious);
     }
 
-    /// <summary>The text of an option of the option menu that shows, or null.</summary>
-    public string? GetOptionText(int index) => DialogOption.GetOptionText(index);
-
     //retail's empty-bank withdraw returns no packet at all (Hybrasyl instead sends an empty ShowItems the QA path
     //handles). Flag the withdraw-items selection by option text so the pacing-latch timeout can surface a soft notice
     //rather than a silent dead-end. Heuristic and retail-oriented; Hybrasyl answers before the timeout, so on QA this
@@ -743,30 +697,10 @@ public sealed class NpcSessionControl : PrefabPanel
         //dialogs always use the default chrome (no from-scratch content panel suppresses it)
         ApplyChromeSuppression(false);
 
-        IsDialogOpcode = true;
-        CurrentDialogType = dialogType;
-        CurrentMenuType = null;
-        SourceEntityType = pkt.ObjectType switch
-        {
-            NpcDialogPacket.ObjectTypeItem => EntityType.Item,
-            _                              => EntityType.Creature,
-        };
-        SourceObjectType = pkt.ObjectType;
-        SourceId = pkt.SourceId;
-        PursuitId = pkt.PursuitId;
-        DialogId = pkt.DialogId;
-        NpcName = pkt.Name;
-        PortraitSpriteId = pkt.Sprite;
-        PortraitColor = (DisplayColor)pkt.Color;
-        //the 0x30 wire carries no illustration-index byte (unlike 0x2F); 0 = "first variant"
-        IllustrationIndex = 0;
-
         HideAllSubPanels();
         SetDialogText(pkt.Text);
         SetNavigationButtons(pkt.HasNextButton, pkt.HasPreviousButton);
         MenuArgs = null;
-        SpeakPrompt = null;
-        SpeakEpilog = null;
 
         switch (dialogType)
         {
@@ -792,12 +726,6 @@ public sealed class NpcSessionControl : PrefabPanel
                 var input = pkt.Body as TextInputDialog;
                 var prompt = input?.TopCaption ?? string.Empty;
                 var epilog = input?.BottomCaption ?? string.Empty;
-
-                if (dialogType is DialogType.Speak)
-                {
-                    SpeakPrompt = prompt;
-                    SpeakEpilog = epilog;
-                }
 
                 DialogTextEntry.ShowTextEntry(prompt, (byte)(input?.InputLength ?? 255), epilog);
 
@@ -835,26 +763,8 @@ public sealed class NpcSessionControl : PrefabPanel
 
         var menuType = (MenuType)(byte)pkt.MenuType;
 
-        IsDialogOpcode = false;
-        CurrentDialogType = null;
-        CurrentMenuType = menuType;
-
         //the from-scratch BankShopPanel owns the whole screen for ShowItems — hide the legacy bar/portrait/name chrome
         ApplyChromeSuppression(menuType == MenuType.ShowItems);
-
-        SourceEntityType = pkt.EntityType switch
-        {
-            2 => EntityType.Item,
-            _ => EntityType.Creature,
-        };
-        SourceObjectType = pkt.EntityType;
-        SourceId = pkt.SourceId;
-        PursuitId = MenuPursuitId(pkt.Menu);
-        DialogId = 0;
-        NpcName = pkt.Name;
-        PortraitSpriteId = pkt.Sprite;
-        PortraitColor = (DisplayColor)pkt.Color;
-        IllustrationIndex = pkt.IllustrationIndex;
 
         MenuArgs = pkt.Menu switch
         {
@@ -870,7 +780,7 @@ public sealed class NpcSessionControl : PrefabPanel
         {
             case MenuType.Menu:
             case MenuType.MenuWithArgs:
-                var menuOptions = MenuOptions(pkt.Menu);
+                var menuOptions = NpcDialogue.OptionsOf(pkt.Menu);
 
                 if (menuOptions is { Count: > 0 })
                 {
@@ -937,32 +847,6 @@ public sealed class NpcSessionControl : PrefabPanel
 
         Show();
     }
-
-    /// <summary>The options of an options menu, or null for any other menu (BRIG-198: also read by the new HUD's merchant windows).</summary>
-    internal static IList<NpcMenuOption>? MenuOptions(NpcMenu? menu)
-        => menu switch
-        {
-            OptionsMenu m             => m.Options,
-            OptionsWithArgumentMenu m => m.Options,
-            _                         => null
-        };
-
-    //The menu's pursuit id lives on the body (the prefix carries none); options menus use per-option pursuits.
-    /// <summary>The pursuit that a menu's pick sends (BRIG-198: also read by the new HUD's merchant windows).</summary>
-    internal static ushort MenuPursuitId(NpcMenu menu) => menu switch
-    {
-        TextEntryMenu m             => m.PursuitId,
-        TextEntryWithArgumentMenu m => m.PursuitId,
-        ItemListMenu m              => m.PursuitId,
-        ServerItemMenu              => ServerItemMenu.ServerItemPursuit,
-        PlayerItemListMenu m        => m.PursuitId,
-        PlayerItemHandleMenu        => PlayerItemHandleMenu.HandlePursuit,
-        SpellListMenu m             => m.PursuitId,
-        SkillListMenu m             => m.PursuitId,
-        PlayerSpellListMenu m       => m.PursuitId,
-        PlayerSkillListMenu m       => m.PursuitId,
-        _                           => (ushort)0,
-    };
 
     public override void Update(GameTime gameTime)
     {

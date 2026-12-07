@@ -1,0 +1,428 @@
+#region
+using Brigid.Collections;
+using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
+using Brigid.Controls.World.Popups.Dialog;
+using Brigid.Definitions;
+using Brigid.Rendering;
+using Brigid.Systems;
+using Chaos.DarkAges.Definitions;
+using DALib.Networking.Packets.Server;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using Xunit;
+#endregion
+
+namespace Brigid.Tests;
+
+/// <summary>
+///     BRIG-201: the Dialogue window shows each state of an <see cref="NpcDialogue" />: the text with its pages, the
+///     options, the prompt and the Protected prompt; one reply waits at a time; the keys; and the close events.
+/// </summary>
+[Collection("FontEngine")]
+public sealed class DialogueWindowTests : IDisposable
+{
+    //the world of the new HUD
+    private static readonly Rectangle World = new(4, 24, 632, 347);
+
+    private readonly NpcDialogue Dialogue = new();
+    private readonly DialogueWindowControl Window;
+
+    public DialogueWindowTests()
+    {
+        FontEngine.Initialize(0);
+        Window = new DialogueWindowControl(Dialogue);
+        Window.SetViewportBounds(World);
+    }
+
+    public void Dispose() => Window.Dispose();
+
+    internal static NpcDialogPacket Dialog(DialogType type, NpcDialog? body = null, bool next = true, bool previous = false, string text = "Hello.")
+        => new()
+        {
+            DialogType = (NpcDialogType)(byte)type,
+            ObjectType = 1,
+            SourceId = 77,
+            PursuitId = 12,
+            DialogId = 5,
+            HasNextButton = next,
+            HasPreviousButton = previous,
+            Name = "Aingeal",
+            Text = text,
+            Body = body ?? new TextDialog()
+        };
+
+    private void Show(NpcDialogPacket packet)
+    {
+        Dialogue.Show(packet);
+        Window.ShowDialogue();
+    }
+
+    private TextButton Button(string name) => Window.FindChild<TextButton>(name)!;
+
+    [Fact]
+    public void EveryChildHasAUniqueName() => UiAssert.NamedTree(Window);
+
+    [Fact]
+    public void ATextHasPagesAndClose()
+    {
+        Show(Dialog(DialogType.Normal, next: true, previous: false));
+
+        Assert.True(Window.Visible);
+        Assert.Equal(new Point(312, 339), new Point(Window.Width, Window.Height));
+        Assert.Equal("Aingeal", Window.TitleText);
+        Assert.Equal(World.X + (World.Width - 312) / 2, Window.X);
+        Assert.Equal(new Point(6, 7), new Point(Button("close").X, Button("close").Y));
+        Assert.True(Button("previous").Visible);
+        Assert.False(Button("previous").Enabled);
+        Assert.True(Button("next").Enabled);
+        Assert.True(Button("close_dialogue").Visible);
+        Assert.False(Button("cancel").Visible);
+        Assert.False(Button("ok").Visible);
+        Assert.False(Window.FindChild<UIPanel>("options")!.Visible);
+
+        //the text fills the window under the title row
+        var text = Window.FindChild<UIPanel>("text")!;
+        Assert.Equal(Window.ContentBounds, new Rectangle(text.X, text.Y, text.Width, text.Height));
+    }
+
+    [Fact]
+    public void AWaitingReplyDisablesThePages()
+    {
+        Show(Dialog(DialogType.Normal, next: true, previous: true));
+
+        Dialogue.TryBeginReply();
+        Window.Update(new GameTime());
+
+        Assert.False(Button("next").Enabled);
+        Assert.False(Button("previous").Enabled);
+
+        Dialogue.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        Window.Update(new GameTime());
+
+        Assert.True(Button("next").Enabled);
+    }
+
+    [Fact]
+    public void OptionsShowUnderTheTextWithCancel()
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
+        var picks = new List<int>();
+        Window.OptionPicked += picks.Add;
+
+        var options = Window.FindChild<UIPanel>("options")!;
+        var text = Window.FindChild<UIPanel>("text")!;
+
+        Assert.True(options.Visible);
+        Assert.Equal(["Yes", "No"], Window.ShownChoices.Select(choice => choice.Text));
+        Assert.True(Button("cancel").Visible);
+        Assert.False(Button("close_dialogue").Visible);
+        Assert.Equal(6 * 14, options.Height);
+        Assert.Equal(Window.ContentBounds.Height - 4 - options.Height, text.Height);
+        Assert.Equal(text.Y + text.Height + 4, options.Y);
+
+        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + 14 + 3 });
+
+        Assert.Equal([1], picks);
+    }
+
+    [Fact]
+    public void AnOptionTakesNoClickWhileAReplyWaits()
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
+        var picks = 0;
+        Window.OptionPicked += _ => picks++;
+        Dialogue.TryBeginReply();
+
+        var options = Window.FindChild<UIPanel>("options")!;
+        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + 3 });
+
+        Assert.Equal(0, picks);
+    }
+
+    [Fact]
+    public void APromptShowsItsCaptionAndSubmitsWithEnter()
+    {
+        Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "Your name:", InputLength = 8, BottomCaption = "" }));
+        string? submitted = null;
+        Window.TextSubmitted += text => submitted = text;
+
+        Assert.True(Window.FindChild<UIPanel>("prompt")!.Visible);
+        Assert.Equal("Your name:", Window.FindChild<UILabel>("caption")!.Text);
+        Assert.True(Window.Prompt.Field.IsFocused);
+        Assert.Equal(8, Window.Prompt.Field.MaxLength);
+        Assert.True(Button("ok").Visible);
+        Assert.True(Button("close_dialogue").Visible);
+        Assert.False(Button("previous").Visible);
+
+        foreach (var c in "Brigid")
+            Window.Prompt.Field.OnTextInput(new TextInputEvent { Character = c });
+
+        Window.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal("Brigid", submitted);
+        Assert.True(Window.Visible);
+    }
+
+    [Fact]
+    public void TheProtectedPromptMasksThePasswordAndSubmitsBothFields()
+    {
+        Show(Dialog(DialogType.Protected));
+        (string Id, string Password)? submitted = null;
+        Window.ProtectedSubmitted += (id, password) => submitted = (id, password);
+
+        Assert.True(Window.FindChild<UIPanel>("protected")!.Visible);
+        Assert.True(Window.ProtectedPrompt.PasswordField.IsMasked);
+        Assert.False(Window.ProtectedPrompt.IdField.IsMasked);
+        Assert.True(Window.ProtectedPrompt.IdField.IsFocused);
+
+        Window.ProtectedPrompt.IdField.Text = "brigid";
+        Window.ProtectedPrompt.PasswordField.Text = "secret";
+        Button("ok").PerformClick();
+
+        Assert.Equal(("brigid", "secret"), submitted);
+    }
+
+    [Fact]
+    public void EnterInATextGoesToTheNextPageElseCloses()
+    {
+        Show(Dialog(DialogType.Normal, next: true));
+        var nexts = 0;
+        var closes = 0;
+        Window.NextRequested += () => nexts++;
+        Window.CloseRequested += () => closes++;
+
+        Window.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal(1, nexts);
+        Assert.True(Window.Visible);
+
+        Show(Dialog(DialogType.Normal, next: false));
+        Window.OnKeyDown(new KeyDownEvent { Key = Keys.Space });
+
+        Assert.Equal(1, closes);
+        Assert.False(Window.Visible);
+    }
+
+    [Theory]
+    [InlineData("escape")]
+    [InlineData("x")]
+    [InlineData("close")]
+    public void ThePlayersCloseRaisesTheCloseEventOnce(string how)
+    {
+        Show(Dialog(DialogType.Normal));
+        var closes = 0;
+        Window.CloseRequested += () => closes++;
+
+        switch (how)
+        {
+            case "escape":
+                Window.OnKeyDown(new KeyDownEvent { Key = Keys.Escape });
+
+                break;
+            case "x":
+                Button("close").PerformClick();
+
+                break;
+            default:
+                Button("close_dialogue").PerformClick();
+
+                break;
+        }
+
+        Window.Hide();
+
+        Assert.False(Window.Visible);
+        Assert.Equal(1, closes);
+    }
+
+    [Fact]
+    public void DismissHidesWithNoCloseEvent()
+    {
+        Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "", InputLength = 8, BottomCaption = "" }));
+        var closes = 0;
+        Window.CloseRequested += () => closes++;
+
+        Window.Dismiss();
+
+        Assert.False(Window.Visible);
+        Assert.False(Window.Prompt.Field.IsFocused);
+        Assert.Equal(0, closes);
+    }
+
+    [Fact]
+    public void AKeyTheWindowDoesNotUseGoesOn()
+    {
+        Show(Dialog(DialogType.Normal));
+
+        var e = new KeyDownEvent { Key = Keys.F1 };
+        Window.OnKeyDown(e);
+
+        Assert.False(e.Handled);
+    }
+
+    private static readonly System.Reflection.MethodInfo UpdateClipRect =
+        typeof(UIElement).GetMethod("UpdateClipRect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+    //the clips of the panels are read top down, as their draws read them; the portrait reads its own when it draws
+    private static void LayClips(UIElement element)
+    {
+        if (element is NpcPortraitView)
+            return;
+
+        UpdateClipRect.Invoke(element, null);
+
+        if (element is UIPanel panel)
+            foreach (var child in panel.Children)
+                LayClips(child);
+    }
+
+    //the portrait reads its clip when it draws, so it shows inside the scroll view, and the part that scrolls out is cut
+    [Fact]
+    public void ThePortraitShowsInsideTheScrollView()
+    {
+        //a long text makes the flow taller than the portrait, as a portrait does when it shows
+        Show(Dialog(DialogType.Normal, text: string.Join(" ", Enumerable.Repeat("word", 200))));
+        LayClips(Window);
+
+        var portrait = Window.FindChild<NpcPortraitView>("portrait")!;
+        var (target, shown) = portrait.DrawArea(new Point(32, 32));
+
+        Assert.False(shown.IsEmpty);
+        Assert.Equal(target, shown);
+
+        var flow = Window.FindChild<UIPanel>("flow")!;
+        flow.Y = -40;
+        LayClips(Window);
+
+        (target, shown) = portrait.DrawArea(new Point(64, 64));
+
+        Assert.True(shown.Height < target.Height);
+        Assert.Equal(target.Bottom, shown.Bottom);
+    }
+
+    [Fact]
+    public void AnOptionRowShowsTheHoverFill()
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes"] }));
+        var row = Window.FindChild<DialogueChoiceRow>("option_0")!;
+
+        row.OnMouseEnter();
+
+        Assert.True(row.ShowsHover);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.RowHover), row.DrawnBackgroundColor);
+
+        row.OnMouseLeave();
+
+        Assert.Null(row.DrawnBackgroundColor);
+    }
+
+    [Fact]
+    public void TabGoesBetweenTheIdAndThePasswordFields()
+    {
+        Show(Dialog(DialogType.Protected));
+
+        Assert.True(Window.ProtectedPrompt.IdField.IsTabStop);
+        Assert.True(Window.ProtectedPrompt.PasswordField.IsTabStop);
+    }
+
+    //a text that flows around a picture takes a width for each line by its index, over the paragraphs, and an inline
+    //colour code continues onto a line of another width
+    [Fact]
+    public void AWrapWithAWidthForEachLineCountsTheLinesOverTheParagraphs()
+    {
+        var narrow = TextRenderer.MeasureWidth("word word");
+        var lines = TextRenderer.WrapText("word word word\nword word word word", line => line < 2 ? narrow : 1000);
+
+        Assert.Equal(["word word", "word", "word word word word"], lines);
+
+        var coloured = TextRenderer.WrapText("{=bword word word", line => line == 0 ? narrow : 1000);
+
+        Assert.Equal("{=bword word", coloured[0]);
+        Assert.StartsWith("{=b", coloured[1]);
+    }
+
+    [Fact]
+    public void TheTextFlowsAroundThePortrait()
+    {
+        const int width = 284;
+        var text = string.Join(" ", Enumerable.Repeat("word", 120));
+
+        var (beside, under) = DialogueTextView.Split(text, width, portrait: true);
+
+        Assert.Equal(DialogueTextView.BESIDE_LINES, beside.Count);
+        Assert.NotEmpty(under);
+        Assert.All(beside, line => Assert.True(TextRenderer.MeasureWidth(line) <= width - DialogueTextView.PORTRAIT - 6));
+        Assert.All(under, line => Assert.True(TextRenderer.MeasureWidth(line) <= width));
+
+        //a line under the portrait is wider than a line beside it
+        Assert.True(TextRenderer.MeasureWidth(under[0]) > TextRenderer.MeasureWidth(beside[0]));
+
+        var (none, all) = DialogueTextView.Split(text, width, portrait: false);
+
+        Assert.Empty(none);
+        Assert.Equal(TextRenderer.WrapText(text, width), all);
+    }
+
+    [Fact]
+    public void AShortTextBesideThePortraitHasNoLinesUnderIt()
+    {
+        var (beside, under) = DialogueTextView.Split("Hello.", 284, portrait: true);
+
+        Assert.Equal(["Hello."], beside);
+        Assert.Empty(under);
+    }
+
+    [Theory]
+    [InlineData(32, 32, 0, 0, 16, 16, 32, 32)]
+    [InlineData(128, 256, 0, 0, 16, 0, 32, 64)]
+    [InlineData(40, 30, 4, 2, 10, 16, 40, 30)]
+    public void APortraitFitsItsSquareAndCentres(int w, int h, int offsetX, int offsetY, int x, int y, int width, int height)
+        => Assert.Equal(
+            new Rectangle(x, y, width, height),
+            NpcPortraitView.Fit(new Point(w, h), new Point(offsetX, offsetY), new Rectangle(0, 0, 64, 64)));
+}
+
+/// <summary>BRIG-201: a retail sell list shows the player's items as options of the Dialogue window.</summary>
+[Collection("WorldState")]
+public sealed class DialogueWindowListTests : IDisposable
+{
+    public DialogueWindowListTests()
+    {
+        FontEngine.Initialize(0);
+        WorldState.ResetAll();
+    }
+
+    public void Dispose() => WorldState.ResetAll();
+
+    [Fact]
+    public void AListOfThePlayersItemsShowsTheItemsAndPicksASlot()
+    {
+        WorldState.Inventory.SetSlot(3, 1, DisplayColor.Default, "Apple", true, 5, 0, 0);
+        WorldState.Inventory.SetSlot(7, 2, DisplayColor.Default, "Sword", false, 1, 10, 10);
+
+        var dialogue = new NpcDialogue();
+        using var window = new DialogueWindowControl(dialogue);
+        var picks = new List<byte>();
+        window.ItemPicked += picks.Add;
+
+        dialogue.Show(
+            new NpcMenuPacket
+            {
+                MenuType = (NpcMenuType)(byte)MenuType.ShowPlayerItems,
+                SourceId = 77,
+                Name = "Merchant",
+                Text = "What will you sell?",
+                Menu = new PlayerItemListMenu { PursuitId = 40, Slots = [3, 4, 7] }
+            });
+        window.ShowDialogue();
+
+        Assert.Equal([(byte)3, (byte)7], window.ShownChoices.Select(choice => choice.Slot!.Value));
+        Assert.Equal("Sword", window.ShownChoices[1].Text);
+
+        var options = window.FindChild<UIPanel>("options")!;
+        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + 14 + 3 });
+
+        Assert.Equal([(byte)7], picks);
+    }
+}

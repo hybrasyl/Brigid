@@ -202,6 +202,10 @@ public sealed partial class WorldScreen : IScreen
     //overlay panels (rendered on top of hud)
     private PaperControl Notepad = null!;
     private NpcSessionControl NpcSession = null!;
+
+    //the NPC dialogue or menu that shows, and the replies of each step (BRIG-201); the new hud shows it in its window
+    private readonly NpcDialogue Dialogue = new();
+    private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
     private Action? PendingBoardSuccessAction;
     private Action? PendingDeleteAction;
@@ -332,6 +336,10 @@ public sealed partial class WorldScreen : IScreen
         //overlay panels — zindex: -2 sub-panels, -1 slide panels, 0 standard (default), 1 popups, 2 context menu
         NpcSession = new NpcSessionControl();
         WireNpcSession();
+
+        DialogueWindow = new DialogueWindowControl(Dialogue);
+        DialogueWindow.SetViewportBounds(viewport);
+        WireDialogueWindow();
 
         PauseMenu = new PauseMenuControl
         {
@@ -722,6 +730,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(MainHud);
         Root.AddChild(SystemMessagePane);
         Root.AddChild(NpcSession);
+        Root.AddChild(DialogueWindow);
         Root.AddChild(ItemTooltip);
         Root.AddChild(PauseMenu);
         Root.AddChild(OptionsModal);

@@ -98,8 +98,8 @@ public sealed partial class WorldScreen
         ItemTooltip.Show(name ?? string.Empty, currentDurability, maxDurability, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
-    //a panel that hides the item tooltip: the other profile, the npc session, or a modal
-    private bool ItemTooltipBlocked => OtherProfile.Visible || NpcSession.Visible || InputDispatcher.Instance?.TopModal is not null;
+    //a panel that hides the item tooltip: the other profile, the npc session or the Dialogue window, or a modal
+    private bool ItemTooltipBlocked => OtherProfile.Visible || NpcSession.Visible || DialogueWindow.Visible || InputDispatcher.Instance?.TopModal is not null;
 
     /// <summary>
     ///     Returns true if the point is over any visible popup window, preventing drops from passing through.
@@ -974,7 +974,7 @@ public sealed partial class WorldScreen
         //f1 — help merchant (server-side). Above the stack guard so that it also works while an NPC or vendor window is
         //the top popup; any other popup on top still blocks it
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
-            && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession))
+            && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow))
         {
             Game.Connection.ClickEntity(uint.MaxValue);
             e.Handled = true;
@@ -1457,11 +1457,12 @@ public sealed partial class WorldScreen
            && (entity.Id != playerId);
 
     /// <summary>
-    ///     True when F1 (help) passes the popup guard: no popup is open, or the NPC window is the top popup. Any other
+    ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or
+    ///     the Dialogue window) is the top popup. Any other
     ///     popup on top blocks it.
     /// </summary>
-    internal static bool IsHelpAllowed(int stackCount, UIPanel? top, UIPanel? npcSession)
-        => (stackCount == 0) || (top == npcSession);
+    internal static bool IsHelpAllowed(int stackCount, UIPanel? top, params UIPanel?[] npcWindows)
+        => (stackCount == 0) || ((top is not null) && npcWindows.Contains(top));
 
     /// <summary>
     ///     Handles mouse clicks that bubble up to the root panel (no child element consumed them).

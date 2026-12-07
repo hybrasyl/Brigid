@@ -44,6 +44,9 @@ public sealed partial class WorldScreen
 
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
 
+        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201)
+        Dialogue.Tick(elapsedMs);
+
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
         //timer would confirm to no server) and an open exchange (a cancel that waits would wait forever)
         if (Game.Connection.State != ConnectionState.World)

@@ -1,0 +1,122 @@
+#region
+using Brigid.Controls.Components;
+using Brigid.Rendering;
+using Brigid.Rendering.Models;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+#endregion
+
+namespace Brigid.Controls.World.Popups.Dialog;
+
+/// <summary>A control that shows the portrait of the NPC that talks: the classic session or the Dialogue window.</summary>
+internal interface INpcPortraitHost
+{
+    /// <summary>Shows <paramref name="texture" />, or no portrait; the host disposes a texture that it owns when it changes.</summary>
+    void SetPortrait(Texture2D? texture, bool ownsTexture);
+
+    /// <summary>Shows a creature's sprite frame, which the renderer's cache owns.</summary>
+    void SetPortrait(SpriteFrame spriteFrame);
+}
+
+/// <summary>
+///     The portrait of the Dialogue window (BRIG-201): the NPC's illustration, or its creature or item sprite, fitted in
+///     its square with no change of aspect and centred. A smaller sprite keeps its size; a larger image becomes smaller.
+///     It disposes an illustration that it owns when the portrait changes or the view goes.
+/// </summary>
+internal sealed class NpcPortraitView : UIElement, INpcPortraitHost
+{
+    private Texture2D? Texture;
+    private bool Owns;
+
+    //a sprite frame centres its visual anchor, as in the classic session
+    private Point FrameOffset;
+
+    /// <summary>True while a portrait shows.</summary>
+    public bool HasPortrait => Texture is not null;
+
+    public void SetPortrait(Texture2D? texture, bool ownsTexture)
+    {
+        Release();
+        Texture = texture;
+        Owns = ownsTexture && texture is not null;
+        FrameOffset = Point.Zero;
+    }
+
+    public void SetPortrait(SpriteFrame spriteFrame)
+    {
+        Release();
+        Texture = spriteFrame.Texture;
+        Owns = false;
+        FrameOffset = new Point(spriteFrame.Left, spriteFrame.Top);
+    }
+
+    /// <summary>The place of the image in the view: fitted and centred. Internal for the tests.</summary>
+    internal static Rectangle Fit(Point image, Point offset, Rectangle view)
+    {
+        if ((image.X <= 0) || (image.Y <= 0))
+            return Rectangle.Empty;
+
+        var scale = Math.Min(1f, Math.Min(view.Width / (float)image.X, view.Height / (float)image.Y));
+        var width = Math.Max(1, (int)(image.X * scale));
+        var height = Math.Max(1, (int)(image.Y * scale));
+
+        //the offset of a sprite frame moves its anchor to the centre; a fitted image has no offset
+        var x = view.X + (view.Width - width - (scale < 1f ? 0 : offset.X)) / 2;
+        var y = view.Y + (view.Height - height - (scale < 1f ? 0 : offset.Y)) / 2;
+
+        return new Rectangle(x, y, width, height);
+    }
+
+    /// <summary>
+    ///     The place of an image of <paramref name="image" /> in the view on the screen, and the part of it inside the clip of
+    ///     the parents (the scroll view). It reads the clip again, as a draw does. Internal for the tests.
+    /// </summary>
+    internal (Rectangle Target, Rectangle Shown) DrawArea(Point image)
+    {
+        UpdateClipRect();
+
+        var target = Fit(image, FrameOffset, ScreenBounds);
+
+        return (target, Rectangle.Intersect(target, ClipRect));
+    }
+
+    public override void Draw(SpriteBatch spriteBatch)
+    {
+        if (!Visible || Texture is not { } texture)
+            return;
+
+        var (target, shown) = DrawArea(new Point(texture.Width, texture.Height));
+
+        if (shown.IsEmpty)
+            return;
+
+        //the part of the image that shows, when the scroll view cuts the portrait; a cached frame is a region of an atlas
+        var (actual, region) = texture is CachedTexture2D { AtlasRegion: { } atlas }
+            ? (atlas.Atlas, atlas.SourceRect)
+            : (texture, new Rectangle(0, 0, texture.Width, texture.Height));
+        var scaleX = region.Width / (float)target.Width;
+        var scaleY = region.Height / (float)target.Height;
+        var source = new Rectangle(
+            region.X + (int)((shown.X - target.X) * scaleX),
+            region.Y + (int)((shown.Y - target.Y) * scaleY),
+            Math.Max(1, (int)(shown.Width * scaleX)),
+            Math.Max(1, (int)(shown.Height * scaleY)));
+
+        spriteBatch.Draw(actual, shown, source, Color.White);
+    }
+
+    public override void Dispose()
+    {
+        Release();
+        base.Dispose();
+    }
+
+    private void Release()
+    {
+        if (Owns)
+            Texture?.Dispose();
+
+        Texture = null;
+        Owns = false;
+    }
+}
