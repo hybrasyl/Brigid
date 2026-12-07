@@ -306,7 +306,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
                 WordWrap = true,
                 Height = 2 * CAPTION_H,
                 Text = $"{ThemeRoles.MainMenuBackground}, {ThemeRoles.StoryBackground} (Story), "
-                       + $"{ThemeRoles.FrameSign} (360 by 180, the wooden sign)"
+                       + $"{ThemeRoles.FrameSign} (330 by 200, the wooden sign)"
             },
             bx,
             by - SAMPLE_H,

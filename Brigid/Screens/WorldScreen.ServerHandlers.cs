@@ -1361,23 +1361,14 @@ public sealed partial class WorldScreen
     {
         ItemTooltip.Hide();
 
-        Notepad.ShowReadonly(
-            (byte)args.Type,
-            args.Width,
-            args.Height,
-            args.Text);
+        Notepad.ShowPaper(args.Text, args.Width, args.Height, args.Centered);
     }
 
     private void HandleDisplayEditableNotepad(EditablePaperPacket args)
     {
         ItemTooltip.Hide();
 
-        Notepad.ShowEditable(
-            args.Slot,
-            (byte)args.Type,
-            args.Width,
-            args.Height,
-            args.Text);
+        Notepad.ShowEditablePaper(args.Slot, args.Text, args.Width, args.Height);
     }
 
     //--- exit / state ---

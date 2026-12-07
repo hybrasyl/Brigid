@@ -10,8 +10,9 @@ using Microsoft.Xna.Framework.Input;
 namespace Brigid.Controls.World.Popups;
 
 /// <summary>
-///     Base for the amount prompts (BRIG-122): a themed <see cref="CenteredModalPanel" /> with a line of text, one number
-///     field on an <see cref="InputSlotPane" />, and OK and Cancel on the bottom bar. <see cref="ItemAmountControl" /> and
+///     Base for the amount prompts (BRIG-122, the layout of BRIG-203): a <see cref="CenteredModalPanel" /> of 210 by 84
+///     with the <see cref="ModalFrame.TitleRow" /> frame, with a question, one number field on an <see cref="InputSlotPane" />, and OK and Cancel at the
+///     bottom right. It has one size under any theme. <see cref="ItemAmountControl" /> and
 ///     <see cref="GoldAmountControl" /> derive from it.
 ///     <para>
 ///         The field takes digits only. OK is disabled, and Enter does nothing, while the field is empty. OK and Enter hide
@@ -23,12 +24,12 @@ namespace Brigid.Controls.World.Popups;
 /// </summary>
 public abstract class AmountPromptPanel : CenteredModalPanel
 {
-    private const int PANEL_W = 220;
-    private const int ACTION_W = 64;
+    public const int PANEL_W = 210;
+    private const int ACTION_W = 44;
     private const int GAP = 6;
     private const int PROMPT_H = 14;
     private const int FIELD_H = 18;
-    private const int CONTENT_H = GAP + PROMPT_H + GAP + FIELD_H + GAP;
+    private const int CONTENT_H = PROMPT_H + GAP + FIELD_H;
 
     private readonly UILabel Prompt;
     private readonly InputSlotPane FieldPane;
@@ -43,18 +44,17 @@ public abstract class AmountPromptPanel : CenteredModalPanel
     public event AmountConfirmedHandler? OnConfirm;
 
     /// <param name="name">The panel name, <c>[a-z0-9_]</c>.</param>
-    /// <param name="title">The text of the title band.</param>
-    /// <param name="prompt">The line of text above the field.</param>
+    /// <param name="title">The text of the title row.</param>
+    /// <param name="prompt">The question above the field.</param>
     /// <param name="maxLength">The most digits that the field takes.</param>
     protected AmountPromptPanel(string name, string title, string prompt, int maxLength)
         //SetContentHeight sets the height
-        : base(title, PANEL_W, 0, useTheme: true)
+        : base(title, PANEL_W, 0, ModalFrame.TitleRow)
     {
         Name = name;
         IsModal = true;
 
-        //Cancel takes the place of Close; OK sits left of it
-        CloseButton.Visible = false;
+        //X closes as Cancel does; OK sits left of Cancel
         CancelButton = AddBottomBarButton("Cancel", ACTION_W, Hide, "cancel");
         OkButton = AddBottomBarButton("OK", ACTION_W, Confirm, "ok");
         OkButton.SetEnabled(false);
@@ -90,13 +90,23 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         LayoutContent();
     }
 
-    //the prompt above the field, both the width of the content area
+    /// <summary>The question above the field. Internal for the tests.</summary>
+    internal string PromptText => Prompt.Text;
+
+    /// <summary>Sets the title and the question, for a prompt whose text names its action.</summary>
+    protected void SetText(string title, string prompt)
+    {
+        SetTitle(title);
+        Prompt.Text = prompt;
+    }
+
+    //the question above the field, both the width of the content area
     protected override void LayoutContent()
     {
         var content = ContentBounds;
 
         Prompt.X = content.X;
-        Prompt.Y = content.Y + GAP;
+        Prompt.Y = content.Y;
         Prompt.Width = content.Width;
 
         FieldPane.X = content.X;

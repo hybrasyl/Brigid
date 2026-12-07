@@ -48,7 +48,7 @@ public sealed class ThemedModalLayoutTests : IDisposable
 
     //Options is left out: its setting labels read msg.tbl, which a test does not load. It lays out from ContentBounds as
     //the others do
-    public static TheoryData<string> Modals => ["boards", "castable", "keybind", "serverinfo", "certificate", "insecure", "pause", "popup", "itemamount", "goldamount", "textpopup", "profiletext", "abilitydetails", "eventdetails", "exchange", "group", "groupbox"];
+    public static TheoryData<string> Modals => ["boards", "castable", "keybind", "serverinfo", "certificate", "insecure", "pause", "popup", "profiletext", "abilitydetails", "eventdetails", "exchange", "group", "groupbox"];
 
     //the windows of the new HUD have one size: the theme fits the frame (Sabrael, 2026-11-18), so a wide border does not
     //move the content
@@ -95,32 +95,34 @@ public sealed class ThemedModalLayoutTests : IDisposable
         Assert.True(window.Height <= 308, $"the group window is {window.Height} px tall");
     }
 
-    [Fact]
-    public void TheTextPopupSignKeepsTheRetailSizeInsideAThemedFrame()
+    //BRIG-203: the modals of the title-row look have one size, as the windows of the new HUD have
+    [Theory]
+    [InlineData("itemamount")]
+    [InlineData("goldamount")]
+    [InlineData("textpopup")]
+    [InlineData("paper")]
+    public void ATitleRowModalKeepsItsSizeAndContentUnderAWideThemedFrame(string modal)
     {
-        var popup = new TextPopupControl();
-        var scroll = popup.FindChild<ScrollView>("text")!;
-        var grow = 2 * (THEMED_INSET - FLAT_PADDING);
+        using var themed = Create(modal);
+        Rectangle flatContent;
+        Point flatSize;
 
-        popup.Show("Framed.");
+        AssetPackRegistry.SetUiThemeForTests(null);
 
-        Assert.Equal(360 + grow, popup.Width);
-        Assert.Equal(180 + grow, popup.Height);
+        try
+        {
+            using var flat = Create(modal);
+            flatContent = flat.ContentBounds;
+            flatSize = new Point(flat.Width, flat.Height);
+        } finally
+        {
+            AssetPackRegistry.SetUiThemeForTests(Theme);
+        }
 
-        popup.Show("A sign.", PopupStyle.Wooden);
-
-        //the sign is the retail 360 by 180, with the text 16 px in at the sides, 12 px from the top and 32 px from the bottom
-        Assert.Equal(360, popup.Width);
-        Assert.Equal(180, popup.Height);
-        Assert.Equal(new Rectangle(16, 12, 328, 136), new Rectangle(scroll.X, scroll.Y, scroll.Width, scroll.Height));
-        Assert.Equal((ChaosGame.VIRTUAL_WIDTH - 360) / 2, popup.X);
-
-        popup.Show("Framed again.");
-
-        Assert.Equal(360 + grow, popup.Width);
-        Assert.Equal((ChaosGame.VIRTUAL_WIDTH - popup.Width) / 2, popup.X);
-        Assert.True(scroll.Y >= popup.ContentBounds.Y);
-        Assert.True(scroll.Y + scroll.Height <= popup.ContentBounds.Bottom);
+        Assert.True(themed.IsThemed);
+        Assert.Equal(flatSize, new Point(themed.Width, themed.Height));
+        Assert.Equal(flatContent, themed.ContentBounds);
+        Assert.Equal(FLAT_PADDING, themed.ContentBounds.X);
     }
 
     [Fact]
@@ -214,6 +216,7 @@ public sealed class ThemedModalLayoutTests : IDisposable
         "itemamount"  => new ItemAmountControl(),
         "goldamount"  => new GoldAmountControl(),
         "textpopup"   => new TextPopupControl(),
+        "paper"       => new PaperControl(),
         "profiletext" => new SelfProfileTextEditorControl(),
         "abilitydetails" => new AbilityMetadataDetailsControl(),
         "eventdetails" => new EventMetadataDetailsControl(),

@@ -4,6 +4,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
 #endregion
@@ -11,68 +12,147 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     The BRIG-122 text popup: every child has a lowercase name, the framed look has the title band, the scroll bar and
-///     Close, the wooden sign has none of them and the retail size, and Escape, Space and Enter close the popup.
+///     The Sign, Paper and Book modal (BRIG-122, the layout of BRIG-203): the title-row frame at 330 by 200, the title of
+///     each look, the pages of a book, and the keys.
 /// </summary>
 [Collection("FontEngine")]
 public class TextPopupControlTests
 {
+    //the world of the new HUD
+    private static readonly Rectangle World = new(4, 24, 632, 347);
+
     public TextPopupControlTests() => FontEngine.Initialize(0);
+
+    private static TextPopupControl Popup()
+    {
+        var popup = new TextPopupControl();
+        popup.SetViewportBounds(World);
+
+        return popup;
+    }
 
     [Fact]
     public void EveryChildHasAUniqueName() => UiAssert.NamedTree(new TextPopupControl());
 
-    [Fact]
-    public void TheWoodenSignHasNoFrameChrome()
+    [Theory]
+    [InlineData(PopupStyle.Scroll, "Paper", false)]
+    [InlineData(PopupStyle.NonScroll, "Paper", false)]
+    [InlineData(PopupStyle.Wooden, "Sign", true)]
+    public void EachLookHasTheWireframeSizeAndItsTitle(PopupStyle style, string title, bool sign)
     {
-        var popup = new TextPopupControl();
-        var title = popup.FindChild<UILabel>("title")!;
-        var close = popup.FindChild<TextButton>("close")!;
+        var popup = Popup();
         var scroll = popup.FindChild<ScrollView>("text")!;
+        var close = popup.FindChild<TextButton>("close")!;
 
-        popup.Show("Framed text.");
-        var framedWidth = popup.Width;
+        popup.Show("Text.", style);
 
-        Assert.True(title.Visible);
+        Assert.Equal(title, popup.TitleText);
+        Assert.Equal(sign, popup.ShowsSign);
+        Assert.Equal(new Point(330, 200), new Point(popup.Width, popup.Height));
         Assert.True(close.Visible);
+        Assert.Equal(new Point(6, 7), new Point(close.X, close.Y));
         Assert.True(scroll.Bar.Visible);
 
-        //a second Show while open changes the style and keeps the popup open
+        //the text fills the panel under the title row, inside the frame padding
+        Assert.Equal(new Rectangle(6, 22, 318, 172), new Rectangle(scroll.X, scroll.Y, scroll.Width, scroll.Height));
+        Assert.Equal(World.X + (World.Width - 330) / 2, popup.X);
+
+        popup.Hide();
+    }
+
+    [Fact]
+    public void ASecondShowChangesTheLookAndKeepsThePopupOpen()
+    {
+        var popup = Popup();
+        var closes = 0;
+        popup.OnClose += () => closes++;
+
+        popup.Show("A paper.");
         popup.Show("A sign.", PopupStyle.Wooden);
 
         Assert.True(popup.Visible);
-        Assert.False(title.Visible);
-        Assert.False(close.Visible);
-        Assert.False(scroll.Bar.Visible);
-        Assert.Equal(360, popup.Width);
-        Assert.Equal(180, popup.Height);
-
-        popup.Show("Framed again.", PopupStyle.NonScroll);
-
-        Assert.True(title.Visible);
-        Assert.True(close.Visible);
-        Assert.Equal(framedWidth, popup.Width);
+        Assert.Equal("Sign", popup.TitleText);
+        Assert.Equal("A sign.", popup.ShownText);
+        Assert.Equal(0, closes);
     }
 
-    //BRIG-138: with no frame.sign part, the sign is the flat frame with the sign's text margins, and its text takes the
-    //text role as every other style does
     [Fact]
-    public void WithNoThemeTheSignKeepsItsTextMarginsAndTheTextRole()
+    public void TheTextTakesTheTextRole()
     {
-        var popup = new TextPopupControl();
-        var scroll = popup.FindChild<ScrollView>("text")!;
+        var popup = Popup();
         var message = popup.FindChild<UILabel>("message")!;
 
         popup.Show("A sign.", PopupStyle.Wooden);
         message.ApplyForegroundRole();
 
-        Assert.Equal(16, scroll.X);
-        Assert.Equal(12, scroll.Y);
-        Assert.Equal(360 - 2 * 16, scroll.Width);
-        Assert.Equal(180 - 12 - 32, scroll.Height);
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), message.DrawnForegroundColor);
+    }
 
-        popup.Hide();
+    [Fact]
+    public void ABookTurnsItsPagesWithTheButtonsAndTheKeys()
+    {
+        var popup = Popup();
+        var previous = popup.FindChild<TextButton>("previous_page")!;
+        var next = popup.FindChild<TextButton>("next_page")!;
+
+        popup.ShowBook("Book", ["One.", "Two.", "Three."]);
+
+        Assert.Equal("Book 1/3", popup.TitleText);
+        Assert.Equal("One.", popup.ShownText);
+        Assert.True(previous.Visible);
+        Assert.False(previous.Enabled);
+        Assert.True(next.Enabled);
+
+        //< and > are at the right end of the title row, > at the end
+        Assert.Equal(330 - 6 - 14, next.X);
+        Assert.Equal(next.X - 2 - 14, previous.X);
+
+        next.PerformClick();
+        Assert.Equal("Book 2/3", popup.TitleText);
+        Assert.Equal("Two.", popup.ShownText);
+
+        popup.OnKeyDown(new KeyDownEvent { Key = Keys.Right });
+        Assert.Equal("Book 3/3", popup.TitleText);
+        Assert.False(next.Enabled);
+
+        //the last page does not turn further, and the key does not close the book
+        popup.OnKeyDown(new KeyDownEvent { Key = Keys.Right });
+        Assert.Equal(2, popup.PageIndex);
+        Assert.True(popup.Visible);
+
+        popup.OnKeyDown(new KeyDownEvent { Key = Keys.Left });
+        Assert.Equal("Book 2/3", popup.TitleText);
+        Assert.True(previous.Enabled);
+    }
+
+    [Fact]
+    public void ABookWithNoPagesHasOneEmptyPage()
+    {
+        var popup = Popup();
+
+        popup.ShowBook("Book", []);
+
+        Assert.Equal(1, popup.PageCount);
+        Assert.Equal("Book 1/1", popup.TitleText);
+        Assert.Equal(string.Empty, popup.ShownText);
+        Assert.False(popup.FindChild<TextButton>("next_page")!.Enabled);
+    }
+
+    [Fact]
+    public void APaperHasNoPageButtons()
+    {
+        var popup = Popup();
+
+        popup.ShowBook("Book", ["One.", "Two."]);
+        popup.Show("A paper.");
+
+        Assert.False(popup.FindChild<TextButton>("previous_page")!.Visible);
+        Assert.False(popup.FindChild<TextButton>("next_page")!.Visible);
+        Assert.Equal(0, popup.PageCount);
+
+        //Left and Right do not turn the pages of a paper
+        popup.OnKeyDown(new KeyDownEvent { Key = Keys.Right });
+        Assert.Equal("A paper.", popup.ShownText);
     }
 
     [Theory]
@@ -82,7 +162,7 @@ public class TextPopupControlTests
     [InlineData(Keys.A, true)]
     public void TheKeysCloseThePopup(Keys key, bool staysOpen)
     {
-        var popup = new TextPopupControl();
+        var popup = Popup();
         var closes = 0;
         popup.OnClose += () => closes++;
         popup.Show("Text.");
@@ -98,11 +178,22 @@ public class TextPopupControlTests
     [Fact]
     public void AltEnterDoesNotCloseThePopup()
     {
-        var popup = new TextPopupControl();
+        var popup = Popup();
         popup.Show("Text.");
 
         popup.OnKeyDown(new KeyDownEvent { Key = Keys.Enter, Modifiers = KeyModifiers.Alt });
 
         Assert.True(popup.Visible);
+    }
+
+    [Fact]
+    public void XClosesThePopup()
+    {
+        var popup = Popup();
+        popup.Show("Text.");
+
+        popup.FindChild<TextButton>("close")!.PerformClick();
+
+        Assert.False(popup.Visible);
     }
 }

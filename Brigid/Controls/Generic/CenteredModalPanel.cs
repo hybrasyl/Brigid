@@ -9,6 +9,19 @@ using Microsoft.Xna.Framework.Input;
 
 namespace Brigid.Controls.Generic;
 
+/// <summary>The frame of a <see cref="CenteredModalPanel" />.</summary>
+public enum ModalFrame
+{
+    /// <summary>The title band and the bottom bar; the modal is flat, or takes the theme from a parent.</summary>
+    Flat,
+
+    /// <summary>The title band and the bottom bar; the modal takes the theme itself, and grows around a wider frame.</summary>
+    Themed,
+
+    /// <summary>The title row of the new HUD windows; the modal takes the theme, and has one size under any theme.</summary>
+    TitleRow
+}
+
 /// <summary>
 ///     Base for from-scratch (asset-free) centered modals in the modernized-dialog family: a
 ///     <see cref="DialogPalette" />-framed panel, centered on the viewport (unless a subclass overrides <see cref="PositionIn" />), with a title band, a bottom
@@ -25,6 +38,13 @@ namespace Brigid.Controls.Generic;
 ///         data (call <c>base.Show()</c> to push and reveal), <see cref="Hide" /> for teardown, and
 ///         <see cref="OnMouseScroll" /> to route the wheel to a scroll model.
 ///     </para>
+///     <para>
+///         <see cref="ModalFrame.TitleRow" /> (BRIG-203) is the look of the new HUD windows: no title band and no dividers,
+///         but a title row inside the frame padding, as in <c>HudPanel</c>, with X at its left end, the title centred, and
+///         the buttons of <see cref="AddTitleButton" /> at its right end. The bottom-bar buttons go in one row at the bottom
+///         right. With no bottom-bar buttons, the panel keeps no space for that row. The panel has one size under any
+///         theme: the theme fits the frame, so a frame border wider than <see cref="PADDING" /> lies over the content.
+///     </para>
 /// </summary>
 public abstract class CenteredModalPanel : FramePanel
 {
@@ -40,10 +60,22 @@ public abstract class CenteredModalPanel : FramePanel
     private const int BUTTON_GAP = 6;
     private const int CLOSE_W = 52;
 
-    private readonly UILabel TitleLabel;
+    //the title-row look: the row, the square buttons in it, the buttons of the bottom row and the gap under and above
+    //the rows. The title keeps the place of two buttons clear at each end, so it stays centred
+    private const int TITLE_ROW_H = 16;
+    private const int TITLE_BUTTON = 14;
+    private const int ROW_BUTTON_H = 16;
+    private const int ROW_GAP = 2;
+    private const int TITLE_CLEAR = 2 * TITLE_BUTTON + ROW_GAP;
 
-    //bottom-bar buttons in creation order (Close first), so RelayoutBottomBar can re-pack them.
+    private readonly UILabel TitleLabel;
+    private readonly bool TitleRow;
+
+    //bottom-bar buttons in creation order (Close first in the band look), so RelayoutBottomBar can re-pack them.
     private readonly List<TextButton> BottomBarButtons = [];
+
+    //the buttons at the right end of the title row, from the right
+    private readonly List<TextButton> TitleButtons = [];
 
     //the viewport the panel is placed within; defaults to the full virtual screen until SetViewportBounds runs.
     private Rectangle Viewport = new(0, 0, ChaosGame.VIRTUAL_WIDTH, ChaosGame.VIRTUAL_HEIGHT);
@@ -55,16 +87,23 @@ public abstract class CenteredModalPanel : FramePanel
     ///     The distance from the panel edge to the content: <see cref="PADDING" />, or more inside a themed frame whose border
     ///     art is wider. The title band and the bottom bar move in by the same extra amount.
     /// </summary>
-    protected int Inset => InsetFor(PADDING);
+    protected int Inset => TitleRow ? PADDING : InsetFor(PADDING);
 
     //how far the title band and the bottom bar sit from the top and bottom edges: 0 for the flat frame
     private int ChromeOffset => Inset - PADDING;
 
-    /// <summary>Top of the content area (below the title band and its divider).</summary>
-    protected int ContentTop => ChromeOffset + TITLE_H + 1;
+    /// <summary>Top of the content area (below the title band and its divider, or below the title row).</summary>
+    protected int ContentTop => TitleRow ? PADDING + TITLE_ROW_H : ChromeOffset + TITLE_H + 1;
 
-    /// <summary>Top of the bottom action bar. Internal for the layout tests.</summary>
-    protected internal int BottomBarTop => Height - ChromeOffset - BOTTOM_H;
+    /// <summary>
+    ///     Top of the bottom action bar, or in the title-row look the bottom of the content. Internal for the layout tests.
+    /// </summary>
+    protected internal int BottomBarTop => TitleRow
+        ? Height - PADDING - (BottomBarButtons.Count > 0 ? ROW_GAP + ROW_BUTTON_H : 0)
+        : Height - ChromeOffset - BOTTOM_H;
+
+    //the top of the bottom-bar buttons
+    private int BarButtonY => TitleRow ? Height - PADDING - ROW_BUTTON_H : BottomBarTop + (BOTTOM_H - BUTTON_H) / 2;
 
     /// <summary>
     ///     The content region between the title band and the bottom bar, in panel-local coordinates. Internal for the layout
@@ -72,7 +111,10 @@ public abstract class CenteredModalPanel : FramePanel
     /// </summary>
     protected internal Rectangle ContentBounds => new(Inset, ContentTop, Width - 2 * Inset, BottomBarTop - ContentTop);
 
-    /// <summary>The Close button. Hang teardown off <see cref="OnClose" /> (not this) so Escape is covered too.</summary>
+    /// <summary>
+    ///     The Close button, or X in the title-row look. Hang teardown off <see cref="OnClose" /> (not this) so Escape is
+    ///     covered too.
+    /// </summary>
     protected TextButton CloseButton { get; }
 
     public event CloseHandler? OnClose;
@@ -81,25 +123,34 @@ public abstract class CenteredModalPanel : FramePanel
     /// <param name="width">The panel width.</param>
     /// <param name="height">The panel height.</param>
     /// <param name="useTheme">
-    ///     True for a modal that takes the theme itself. The title band, the bottom bar and <see cref="ContentBounds" /> are
+    ///     True for <see cref="ModalFrame.Themed" />: the title band, the bottom bar and <see cref="ContentBounds" /> are
     ///     then inside the themed frame from the start, so a subclass can lay out its content in its constructor. A themed
     ///     frame can be wider than the flat one; the panel then grows by the difference, so that
     ///     <see cref="ContentBounds" /> has the same size with and without the theme. Construct such a modal after the asset
-    ///     packs load, or it lays out flat. False for a modal that is flat or that takes the theme from a parent; it lays out
-    ///     again in <see cref="LayoutContent" />, and its content area becomes smaller.
+    ///     packs load, or it lays out flat. False for <see cref="ModalFrame.Flat" />: a modal that is flat or that takes the
+    ///     theme from a parent; it lays out again in <see cref="LayoutContent" />, and its content area becomes smaller.
     /// </param>
     protected CenteredModalPanel(string title, int width, int height, bool useTheme = false)
+        : this(title, width, height, useTheme ? ModalFrame.Themed : ModalFrame.Flat) { }
+
+    /// <param name="title">The text of the title.</param>
+    /// <param name="width">The panel width; for <see cref="ModalFrame.TitleRow" />, the width under any theme.</param>
+    /// <param name="height">The panel height; for <see cref="ModalFrame.TitleRow" />, the height under any theme.</param>
+    /// <param name="frame">The frame of the modal.</param>
+    protected CenteredModalPanel(string title, int width, int height, ModalFrame frame)
     {
         Name = GetType().Name;
         Visible = false;
         UsesControlStack = true;
+        TitleRow = frame == ModalFrame.TitleRow;
         Width = width;
         Height = height;
 
-        if (useTheme)
-        {
+        if (frame != ModalFrame.Flat)
             UseTheme = true;
 
+        if (frame == ModalFrame.Themed)
+        {
             var extra = Inset - PADDING;
             Width += 2 * extra;
             Height += 2 * extra;
@@ -111,19 +162,90 @@ public abstract class CenteredModalPanel : FramePanel
         TitleLabel = new UILabel
         {
             Name = "title",
-            X = 0,
-            Y = ChromeOffset + (TITLE_H - TextRenderer.CHAR_HEIGHT) / 2,
-            Width = Width,
-            Height = TextRenderer.CHAR_HEIGHT,
             HorizontalAlignment = HorizontalAlignment.Center,
             Text = title,
             IsHitTestVisible = false
         };
         TitleLabel.SetForegroundRole(ThemeRoles.TextTitle);
+        PlaceTitle();
         AddChild(TitleLabel);
 
-        CloseButton = AddBottomBarButton("Close", CLOSE_W, Hide, "close");
+        if (TitleRow)
+        {
+            CloseButton = new TextButton("X", TITLE_BUTTON, TITLE_BUTTON)
+            {
+                Name = "close",
+                X = PADDING,
+                Y = PADDING + (TITLE_ROW_H - TITLE_BUTTON) / 2
+            };
+            CloseButton.Clicked += Hide;
+            AddChild(CloseButton);
+        } else
+            CloseButton = AddBottomBarButton("Close", CLOSE_W, Hide, "close");
     }
+
+    //the title spans the panel in the band look. In the title row it is centred on the row, as in HudPanel, between the
+    //places of the buttons
+    private void PlaceTitle()
+    {
+        if (TitleRow)
+        {
+            TitleLabel.SetBounds(new Rectangle(PADDING + TITLE_CLEAR, PADDING, Math.Max(0, Width - 2 * (PADDING + TITLE_CLEAR)), TITLE_ROW_H));
+            TitleLabel.VerticalAlignment = VerticalAlignment.Center;
+        } else
+            TitleLabel.SetBounds(new Rectangle(0, ChromeOffset + (TITLE_H - TextRenderer.CHAR_HEIGHT) / 2, Width, TextRenderer.CHAR_HEIGHT));
+    }
+
+    /// <summary>
+    ///     Adds a square button at the right end of the title row, at the left of the buttons that are there. For
+    ///     <see cref="ModalFrame.TitleRow" /> only.
+    /// </summary>
+    protected TextButton AddTitleButton(string text, ClickedHandler onClick, string name)
+    {
+        if (!TitleRow)
+            throw new InvalidOperationException("Only the title-row look has title buttons.");
+
+        var button = new TextButton(text, TITLE_BUTTON, TITLE_BUTTON)
+        {
+            Name = name,
+            Y = CloseButton.Y
+        };
+        button.Clicked += onClick;
+        TitleButtons.Add(button);
+        AddChild(button);
+        PlaceTitleButtons();
+
+        return button;
+    }
+
+    private void PlaceTitleButtons()
+    {
+        var right = Width - PADDING;
+
+        foreach (var button in TitleButtons)
+        {
+            button.X = right - button.Width;
+            right = button.X - ROW_GAP;
+        }
+    }
+
+    /// <summary>
+    ///     Gives the panel a new size, for a modal whose size comes from its data (the paper). The title, the buttons and
+    ///     the place in the viewport follow; the subclass places its content again after this call.
+    /// </summary>
+    protected void Resize(int width, int height)
+    {
+        Width = width;
+        Height = height;
+        PlaceTitle();
+        PlaceTitleButtons();
+        PlaceBottomBarRow();
+        RelayoutBottomBar();
+        PlaceInViewport();
+    }
+
+    /// <summary>The viewport the panel is placed within.</summary>
+    protected Rectangle ViewportBounds => Viewport;
 
     /// <summary>
     ///     Adds a button to the bottom action bar, stacked right-to-left after Close. Returns it so subclasses
@@ -132,14 +254,14 @@ public abstract class CenteredModalPanel : FramePanel
     /// </summary>
     protected TextButton AddBottomBarButton(string text, int width, ClickedHandler onClick, string? name = null)
     {
-        var button = new TextButton(text, width, BUTTON_H)
+        var button = new TextButton(text, width, TitleRow ? ROW_BUTTON_H : BUTTON_H)
         {
-            Name = name ?? string.Empty,
-            Y = BottomBarTop + (BOTTOM_H - BUTTON_H) / 2
+            Name = name ?? string.Empty
         };
         button.Clicked += onClick;
         BottomBarButtons.Add(button);
         AddChild(button);
+        PlaceBottomBarRow();
         RelayoutBottomBar();
 
         return button;
@@ -183,31 +305,22 @@ public abstract class CenteredModalPanel : FramePanel
 
     protected void SetTitle(string title) => TitleLabel.Text = title;
 
-    //false while a subclass shows a second look with its own chrome
-    private bool TitleBandShown = true;
-
-    /// <summary>
-    ///     True (the default) when the panel shows its title band and the two dividers. A subclass with a second look that
-    ///     draws its own chrome (the text popup's wooden sign) sets it to false. The bottom-bar buttons do not change; the
-    ///     subclass hides them itself.
-    /// </summary>
-    protected bool ShowsTitleBand
-    {
-        get => TitleBandShown;
-
-        set
-        {
-            TitleBandShown = value;
-            TitleLabel.Visible = value;
-        }
-    }
+    /// <summary>The text of the title. Internal for the tests.</summary>
+    internal string TitleText => TitleLabel.Text;
 
     /// <summary>Places the panel again within an arbitrary viewport rect (typically the HUD's play area).</summary>
     public void SetViewportBounds(Rectangle viewport)
     {
         Viewport = viewport;
+        OnViewportChanged();
         PlaceInViewport();
     }
+
+    /// <summary>
+    ///     Called when the viewport changed, before the panel is placed in it. A modal whose size comes from the viewport
+    ///     sizes itself again here.
+    /// </summary>
+    protected virtual void OnViewportChanged() { }
 
     /// <summary>
     ///     The position of the panel in <paramref name="viewport" />. The default centers the panel. A subclass that sits at
@@ -237,7 +350,7 @@ public abstract class CenteredModalPanel : FramePanel
             return;
 
         LaidOutInset = Inset;
-        TitleLabel.Y = ChromeOffset + (TITLE_H - TextRenderer.CHAR_HEIGHT) / 2;
+        PlaceTitle();
 
         PlaceBottomBarRow();
         RelayoutBottomBar();
@@ -248,7 +361,7 @@ public abstract class CenteredModalPanel : FramePanel
     private void PlaceBottomBarRow()
     {
         foreach (var button in BottomBarButtons)
-            button.Y = BottomBarTop + (BOTTOM_H - BUTTON_H) / 2;
+            button.Y = BarButtonY;
     }
 
     /// <summary>
@@ -259,7 +372,7 @@ public abstract class CenteredModalPanel : FramePanel
     /// </summary>
     protected void SetContentHeight(int contentHeight)
     {
-        Height = ContentTop + contentHeight + ChromeOffset + BOTTOM_H;
+        Height = ContentTop + contentHeight + (Height - BottomBarTop);
         PlaceBottomBarRow();
         PlaceInViewport();
     }
@@ -305,7 +418,7 @@ public abstract class CenteredModalPanel : FramePanel
     {
         base.Draw(spriteBatch);
 
-        if (!Visible || !ShowsTitleBand)
+        if (!Visible || TitleRow)
             return;
 
         //dividers framing the title band and the bottom action bar (drawn over the fill, inset by PADDING like

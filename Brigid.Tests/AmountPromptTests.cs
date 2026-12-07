@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Controls.World.Popups;
 using Brigid.Definitions;
 using Brigid.Rendering;
@@ -30,6 +31,63 @@ public class AmountPromptTests
     {
         UiAssert.NamedTree(new ItemAmountControl());
         UiAssert.NamedTree(new GoldAmountControl());
+    }
+
+    //BRIG-203: the wireframe is 210 by 84, with X at the left of the title row and OK and Cancel of 44 by 16 at the bottom
+    //right
+    [Fact]
+    public void ThePromptHasTheWireframeLayout()
+    {
+        var prompt = new GoldAmountControl();
+        var close = prompt.FindChild<TextButton>("close")!;
+        var ok = prompt.OkButton;
+        var cancel = prompt.CancelButton;
+
+        Assert.Equal(new Point(210, 84), new Point(prompt.Width, prompt.Height));
+        Assert.Equal(new Point(6, 7), new Point(close.X, close.Y));
+        Assert.Equal(new Rectangle(210 - 6 - 44, 84 - 6 - 16, 44, 16), new Rectangle(cancel.X, cancel.Y, cancel.Width, cancel.Height));
+        Assert.Equal(new Rectangle(cancel.X - 6 - 44, cancel.Y, 44, 16), new Rectangle(ok.X, ok.Y, ok.Width, ok.Height));
+        Assert.True(prompt.AmountTextBox.Parent!.Y + prompt.AmountTextBox.Parent.Height <= ok.Y);
+    }
+
+    [Fact]
+    public void TheGoldPromptShowsTheTextOfItsUse()
+    {
+        var prompt = new GoldAmountControl();
+
+        prompt.ShowForExchange();
+
+        Assert.Equal(GoldAction.Trade, prompt.Action);
+        Assert.True(prompt.ForExchange);
+        Assert.Equal("Trade Gold", prompt.TitleText);
+        Assert.Equal("Trade how much gold?", prompt.PromptText);
+
+        prompt.Hide();
+        prompt.ShowForTarget(9, 3, 4);
+
+        Assert.Equal(GoldAction.Drop, prompt.Action);
+        Assert.False(prompt.ForExchange);
+        Assert.Equal(9u, prompt.TargetEntityId);
+        Assert.Equal("Drop Gold", prompt.TitleText);
+        Assert.Equal("Drop how much gold?", prompt.PromptText);
+    }
+
+    [Fact]
+    public void XClosesThePromptAsCancelDoes()
+    {
+        var prompt = new GoldAmountControl();
+        var closes = 0;
+        var confirms = 0;
+        prompt.OnClose += () => closes++;
+        prompt.OnConfirm += _ => confirms++;
+        prompt.Show();
+        Type(prompt.AmountTextBox, "5");
+
+        prompt.FindChild<TextButton>("close")!.PerformClick();
+
+        Assert.False(prompt.Visible);
+        Assert.Equal(1, closes);
+        Assert.Equal(0, confirms);
     }
 
     [Fact]

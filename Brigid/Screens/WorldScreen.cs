@@ -180,7 +180,7 @@ public sealed partial class WorldScreen : IScreen
     private MapRenderer MapRenderer = null!;
 
     //overlay panels (rendered on top of hud)
-    private NotepadControl Notepad = null!;
+    private PaperControl Notepad = null!;
     private NpcSessionControl NpcSession = null!;
     private OtherProfileTabControl OtherProfile = null!;
     private Action? PendingBoardSuccessAction;
@@ -625,10 +625,12 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 4
         };
 
-        Notepad = new NotepadControl
+        //the server's papers have their own modal, so a text window or its close does not take the place of a paper
+        Notepad = new PaperControl
         {
             ZIndex = 2
         };
+        Notepad.SetViewportBounds(viewport);
         Notepad.OnSave += (slot, text) => Game.Connection.SendSetNotepad(slot, text);
 
         OtherProfile = new OtherProfileTabControl

@@ -971,6 +971,7 @@ public sealed partial class WorldScreen
         WorldList.SetViewportBounds(viewport);
         MarkdownNotice.SetViewportBounds(viewport);
         TextPopup.SetViewportBounds(viewport);
+        Notepad.SetViewportBounds(viewport);
         SelfProfileTextEditor.SetViewportBounds(viewport);
         Exchange.SetViewportBounds(viewport);
         //a prompt over the exchange moves with it; a prompt for a drop stays in the viewport

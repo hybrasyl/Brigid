@@ -1107,6 +1107,15 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //ctrl+b while the debug overlay is up — a test book of three pages (BRIG-203); no server sends a book yet
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.B, Ctrl: true })
+        {
+            ShowTestBook();
+            e.Handled = true;
+
+            return;
+        }
+
         //f3 — macro menu
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
@@ -2152,6 +2161,16 @@ public sealed partial class WorldScreen
                 Open: () => WorldState.Chat.Add(ChatChannel.System, $"Test toast {number} opened.", TextColors.System),
                 IconRole: full ? ThemeRoles.StatusAwake : null));
     }
+
+    //debug-only (overlay + Ctrl+B): a book of three pages; the second page is long, so it scrolls
+    private void ShowTestBook()
+        => TextPopup.ShowBook(
+            "Test Book",
+            [
+                "The first page of the test book. Use > or the Right key to turn the page.",
+                string.Join("\n\n", Enumerable.Range(1, 12).Select(line => $"Line {line} of the second page, which is longer than the page and scrolls.")),
+                "The last page. > is disabled here, and < turns back."
+            ]);
 
     /// <summary>
     ///     Debug-only (overlay + Ctrl+M): shows the markdown notice with <c>markdown-test.md</c> from the app base
