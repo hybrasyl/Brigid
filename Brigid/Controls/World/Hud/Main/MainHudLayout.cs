@@ -16,6 +16,9 @@ internal static class MainHudLayout
 
     private const int SCREEN_WIDTH = ChaosGame.VIRTUAL_WIDTH;
     private const int SCREEN_HEIGHT = ChaosGame.VIRTUAL_HEIGHT;
+
+    /// <summary>The middle of the screen: a button tooltip shows under a button above it, and over a button under it.</summary>
+    public const int SCREEN_MIDDLE = SCREEN_HEIGHT / 2;
     private const int TOP_BAR_HEIGHT = 24;
     private const int EDGE = 4;
     private const int WORLD_HEIGHT = 347;

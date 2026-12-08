@@ -231,6 +231,8 @@ public class LegendWindowTests : IDisposable
         Assert.Contains("Legend", tooltip.WrappedText);
         Assert.True(tooltip.Y >= book.ScreenY + book.Height);
 
+        //the press of a click comes first, and hides the tooltip of a button: the click acts
+        book.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
         book.OnClick(new ClickEvent { Button = MouseButton.Left });
 
         //a large panel closes the compact panels, and the book under the cursor goes with Details, so its tooltip goes too

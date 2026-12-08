@@ -51,7 +51,7 @@ internal sealed class HudFloatingWindow : FramePanel
 
         if (!fixedPlace)
         {
-            var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close", X = PADDING, Y = buttonY };
+            var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close", X = PADDING, Y = buttonY, TooltipLines = ButtonTooltip.Text("Close") };
             close.Clicked += () => CloseRequested?.Invoke();
             AddChild(close);
         }
@@ -62,7 +62,8 @@ internal sealed class HudFloatingWindow : FramePanel
                 ThemeRoles.IconPanelDock,
                 new Rectangle(PADDING + TITLE_BUTTON_SIZE + BUTTON_GAP, buttonY, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
             {
-                Name = "dock"
+                Name = "dock",
+                TooltipLines = ButtonTooltip.Text("Dock")
             };
 
             DockButton.Clicked += () => DockRequested?.Invoke();

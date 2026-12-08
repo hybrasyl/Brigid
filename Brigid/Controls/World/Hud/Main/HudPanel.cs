@@ -57,6 +57,7 @@ internal sealed class HudPanel : FramePanel
         var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE)
         {
             Name = "close",
+            TooltipLines = ButtonTooltip.Text("Close"),
             X = Width - inset - TITLE_BUTTON_SIZE,
             Y = inset + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2
         };
@@ -70,7 +71,8 @@ internal sealed class HudPanel : FramePanel
         {
             var swap = new IconButton(ThemeRoles.IconPanelSwapSides, new Rectangle(close.X - BUTTON_GAP - TITLE_BUTTON_SIZE, close.Y, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
             {
-                Name = "swap_sides"
+                Name = "swap_sides",
+                TooltipLines = ButtonTooltip.Text("Swap sides")
             };
 
             swap.Clicked += () => SwapSidesRequested?.Invoke();
@@ -121,13 +123,15 @@ internal sealed class HudPanel : FramePanel
     /// <summary>
     ///     Adds a button with the icon <paramref name="role" /> to the title row, at the left of the buttons already at the
     ///     right end (X, then the swap button of a compact panel, then the buttons added before). The title moves in to
-    ///     stay centred and clear of the buttons. The window binds the button.
+    ///     stay centred and clear of the buttons. The window binds the button. Each title button has a tooltip
+    ///     (<paramref name="tooltip" />), because an icon alone does not say what it does.
     /// </summary>
-    public IconButton AddTitleButton(string name, string role)
+    public IconButton AddTitleButton(string name, string role, Func<IReadOnlyList<TooltipLine>> tooltip)
     {
         var button = new IconButton(role, new Rectangle(RightButtonsLeft - BUTTON_GAP - TITLE_BUTTON_SIZE, PADDING + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
         {
-            Name = name
+            Name = name,
+            TooltipLines = tooltip
         };
 
         AddChild(button);

@@ -50,7 +50,7 @@ public class HudPanelTests : IDisposable
     {
         var panel = NewPanel(HudWindows.Inventory);
 
-        var added = panel.AddTitleButton("float", ThemeRoles.IconPanelFloat);
+        var added = panel.AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("float"));
         var swap = Child(panel, "swap_sides");
         var close = Child(panel, "close");
 
@@ -67,7 +67,7 @@ public class HudPanelTests : IDisposable
     public void ADisabledTitleButtonDimsItsIcon()
     {
         var panel = NewPanel(HudWindows.Inventory);
-        var added = panel.AddTitleButton("float", ThemeRoles.IconPanelFloat);
+        var added = panel.AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("float"));
 
         Assert.Null(added.IconTint);
 
@@ -81,8 +81,8 @@ public class HudPanelTests : IDisposable
     {
         var panel = NewPanel(HudWindows.Inventory);
 
-        var first = panel.AddTitleButton("first", ThemeRoles.IconPanelFloat);
-        var second = panel.AddTitleButton("second", ThemeRoles.IconPanelFloat);
+        var first = panel.AddTitleButton("first", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("first"));
+        var second = panel.AddTitleButton("second", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("second"));
 
         Assert.True(second.X + second.Width < first.X);
         Assert.Equal(first.X - second.X, Child(panel, "swap_sides").X - first.X);
@@ -93,7 +93,7 @@ public class HudPanelTests : IDisposable
     {
         var panel = NewPanel(HudWindows.Mastery);
 
-        var added = panel.AddTitleButton("extra", ThemeRoles.IconPanelFloat);
+        var added = panel.AddTitleButton("extra", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("extra"));
 
         Assert.True(added.X + added.Width < Child(panel, "close").X);
         AssertTitleCentredAndClear(panel);
@@ -108,11 +108,11 @@ public class HudPanelTests : IDisposable
 
         AssertTitleCentredAndClear(panel);
 
-        panel.AddTitleButton("float", ThemeRoles.IconPanelFloat);
+        panel.AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("float"));
         AssertTitleCentredAndClear(panel);
         Assert.True(Child(panel, "title").Width < widthBefore);
 
-        panel.AddTitleButton("second", ThemeRoles.IconPanelFloat);
+        panel.AddTitleButton("second", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("second"));
         AssertTitleCentredAndClear(panel);
     }
 

@@ -84,20 +84,25 @@ internal sealed class InventoryWindowControl : HudWindowContent
         AddChild(GoldBag);
 
         CompactButton = AddButton("compact", "C");
+        CompactButton.TooltipLines = ButtonTooltip.Text("Compact to the first slots (right click: to the last slots)");
         CompactButton.Clicked += () => Compact(false);
         CompactButton.RightClicked += () => Compact(true);
         HomeButton = AddButton("home", "H");
+        HomeButton.TooltipLines = ButtonTooltip.Text("First row");
         HomeButton.Clicked += () => Rows.ScrollToStart();
         EndButton = AddButton("end", "E");
+        EndButton.TooltipLines = ButtonTooltip.Text("Last row");
         EndButton.Clicked += () => Rows.ScrollToEnd();
         QuestItemsButton = AddButton("quest_items", "Q");
+        QuestItemsButton.TooltipLines = ButtonTooltip.Text("Quest items");
         QuestItemsButton.Clicked += () => ListRequested?.Invoke(InventoryListKind.QuestItems);
 
         CurrencyButton = new IconButton(
             ThemeRoles.IconHudGold,
             new Rectangle(0, 0, MainHudLayout.INVENTORY_BUTTON_WIDTH, MainHudLayout.INVENTORY_BUTTON_HEIGHT))
         {
-            Name = "currency"
+            Name = "currency",
+            TooltipLines = ButtonTooltip.Text("Currencies")
         };
         CurrencyButton.Clicked += () => ListRequested?.Invoke(InventoryListKind.Currency);
         AddChild(CurrencyButton);

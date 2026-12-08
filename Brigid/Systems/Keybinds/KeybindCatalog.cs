@@ -126,6 +126,10 @@ public static class KeybindCatalog
         _                           => section.ToString()
     };
 
+    /// <summary>The key of <paramref name="command" /> as the keybinds resolve it now, or null while it has no key.</summary>
+    public static string? KeyText(CommandId command)
+        => Keybinds.Effective(command) is { Primary.Key: not Microsoft.Xna.Framework.Input.Keys.None } binding ? Format(binding) : null;
+
     /// <summary>
     ///     Formats a binding for the chord button: the primary chord, plus <c>" / "</c> and the secondary when
     ///     the command has an alternate chord (movement's zxcv, redo's Ctrl+Y).

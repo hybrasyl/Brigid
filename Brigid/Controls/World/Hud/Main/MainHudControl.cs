@@ -23,7 +23,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     nothing is wired twice. Each card replaces its member, and BRIG-156 removes the rest. The chat input is this HUD's
 ///     own, in its chat box (BRIG-145). The legacy buttons are absent.
 /// </remarks>
-public sealed class MainHudControl : UIPanel, IWorldHud
+public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 {
     private readonly PlayerAttributes Attributes;
     private readonly IWorldHud Classic;
@@ -107,7 +107,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud
         Plate = new HudPlayerPlate();
         Plate.Clicked += () => PlateClicked?.Invoke();
         AddChild(Plate);
-        Windows = new HudWindowHost(Tooltip);
+        Windows = new HudWindowHost();
         AddChild(Windows.Row);
 
         PersistentMessage = new PersistentMessageControl(ViewportBounds) { Name = "persistent_message" };
@@ -215,6 +215,18 @@ public sealed class MainHudControl : UIPanel, IWorldHud
 
     /// <summary>Closes the open panels. Returns true when a panel was open, so that Escape closes the panels first.</summary>
     public bool ClosePanels() => Windows.CloseAll();
+
+    //a button's tooltip, in the HUD's one tooltip: under a button in the upper half of the screen (a title row), over a
+    //button in the lower half (the window buttons, the bottom area, the chat box)
+    public void ShowTooltip(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines)
+    {
+        if (anchor.ScreenY < MainHudLayout.SCREEN_MIDDLE)
+            Tooltip.ShowBelow(anchor, lines);
+        else
+            Tooltip.ShowAbove(anchor, lines);
+    }
+
+    public void HideTooltip(UIElement anchor) => Tooltip.HideFor(anchor);
 
     public override void Update(GameTime gameTime)
     {

@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -62,13 +63,18 @@ public sealed class ChatBoxControl : UIPanel
 
         AddButton = new IconButton(ThemeRoles.IconChatAdd, new Rectangle(0, 0, MainHudLayout.CHAT_TAB_HEIGHT, MainHudLayout.CHAT_TAB_HEIGHT))
         {
-            Name = "add_tab_button"
+            Name = "add_tab_button",
+            TooltipLines = ButtonTooltip.Text("New tab")
         };
 
         AddButton.Clicked += () => AddTabRequested?.Invoke();
         AddChild(AddButton);
 
-        HideButton = new IconButton(ThemeRoles.IconChatHide, MainHudLayout.ChatHideButton) { Name = "hide_button" };
+        HideButton = new IconButton(ThemeRoles.IconChatHide, MainHudLayout.ChatHideButton)
+        {
+            Name = "hide_button",
+            TooltipLines = HudTooltip.WithKey(() => IsCollapsed ? "Show chat" : "Hide chat", CommandId.World_TabChat)
+        };
         HideButton.Clicked += () => SetCollapsed(!IsCollapsed);
         AddChild(HideButton);
 

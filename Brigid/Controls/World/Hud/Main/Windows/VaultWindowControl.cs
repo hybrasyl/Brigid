@@ -109,9 +109,9 @@ internal sealed class VaultWindowControl : HudWindowContent
     /// </summary>
     public void AddTitleButtons(HudPanel panel)
     {
-        WithdrawButton = panel.AddTitleButton("withdraw_gold", ThemeRoles.IconPanelWithdrawGold);
-        DepositButton = panel.AddTitleButton("deposit_gold", ThemeRoles.IconPanelDepositGold);
-        ViewButton = panel.AddTitleButton("view", ThemeRoles.IconPanelViewIcons);
+        WithdrawButton = panel.AddTitleButton("withdraw_gold", ThemeRoles.IconPanelWithdrawGold, ButtonTooltip.Text("Withdraw gold"));
+        DepositButton = panel.AddTitleButton("deposit_gold", ThemeRoles.IconPanelDepositGold, ButtonTooltip.Text("Deposit gold"));
+        ViewButton = panel.AddTitleButton("view", ThemeRoles.IconPanelViewIcons, ButtonTooltip.Text(() => IconView ? "List view" : "Icon view"));
 
         ViewButton.Clicked += () =>
         {

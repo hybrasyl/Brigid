@@ -854,7 +854,7 @@ public sealed partial class WorldScreen
         InventorySwitch.WindowHidden += InventoryLists.Hide;
         MovableInventory.CloseRequested += () => InventorySwitch.Close();
         MovableInventory.DockRequested += InventorySwitch.Dock;
-        windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Clicked += InventorySwitch.Float;
+        windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("Float")).Clicked += InventorySwitch.Float;
         InventorySwitch.Restore();
 
         //the Trade window (BRIG-199): it opens with an exchange and closes with it (OpenTradeWindow, CloseTradeWindow)
@@ -915,7 +915,7 @@ public sealed partial class WorldScreen
         //each NPC window has the up arrow beside its swap button and X: back to the NPC's main menu. It comes first, so the
         //Vault's buttons go at its left
         foreach (var npcWindow in HudWindows.NpcWindows)
-            windows.PanelFor(npcWindow).AddTitleButton("main_menu", ThemeRoles.IconPanelMainMenu).Clicked += () => ReturnToNpcMainMenu(npcWindow);
+            windows.PanelFor(npcWindow).AddTitleButton("main_menu", ThemeRoles.IconPanelMainMenu, ButtonTooltip.Text("Main menu")).Clicked += () => ReturnToNpcMainMenu(npcWindow);
 
         VaultWindow.AddTitleButtons(windows.PanelFor(HudWindows.Vault));
 

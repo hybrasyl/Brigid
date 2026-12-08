@@ -416,7 +416,7 @@ public sealed class TradeWindowTests : IDisposable
     private sealed class TradeRig : IDisposable
     {
         public readonly Exchange State = new();
-        public readonly HudWindowHost Windows = new(new HudTooltip());
+        public readonly HudWindowHost Windows = new();
         public readonly HudFloatingWindow Window = HudFloatingWindow.Fixed("trade_window", "Trade", MainHudLayout.TradeSize);
         public readonly HudFloatingWindow Inventory;
         public readonly MovableInventorySwitch InventorySwitch;
@@ -594,7 +594,7 @@ public sealed class TradeWindowTests : IDisposable
         var screen = new UIPanel { Name = "screen" };
         screen.SetBounds(new Rectangle(0, 0, 640, 480));
         Owned.Add(screen);
-        var windows = new HudWindowHost(new HudTooltip());
+        var windows = new HudWindowHost();
         var window = new HudFloatingWindow("movable_inventory_window", "Inventory", MainHudLayout.MovableInventorySize, true, MainHudLayout.MovableInventoryTitleClear);
         screen.AddChild(window);
         var inventorySwitch = new MovableInventorySwitch(windows, window, open, place);

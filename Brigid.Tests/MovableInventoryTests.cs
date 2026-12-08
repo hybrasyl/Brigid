@@ -381,7 +381,7 @@ public class MovableInventoryTests : IDisposable
         (int X, int Y)? place = null)
     {
         var screen = NewScreen();
-        var windows = new HudWindowHost(new HudTooltip());
+        var windows = new HudWindowHost();
         var window = NewWindow();
         window.SetContent(NewContent());
         screen.AddChild(window);

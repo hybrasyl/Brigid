@@ -557,8 +557,9 @@ public abstract class UIElement : IDisposable
     public virtual void OnDragEnd(DragEndEvent e) { }
 
     /// <summary>
-    ///     The pointer came on this element: the dispatcher gave it the hover. A host that shows a tooltip for an element
-    ///     listens here, so the element needs no override.
+    ///     The pointer came on this element: the dispatcher gave it the hover. A host that shows a tooltip for an element that
+    ///     is not a button (a text line, a list row) listens here, so the element needs no override; a button has
+    ///     <see cref="Brigid.Controls.Generic.ButtonBase.TooltipLines" />.
     /// </summary>
     public event Action<UIElement>? PointerEntered;
 

@@ -66,7 +66,7 @@ internal sealed class HotbarControl : UIPanel
         Name = "hotbar";
         SetBounds(MainHudLayout.Hotbar);
 
-        var pageUp = new IconButton(ThemeRoles.IconHotbarPageUp, MainHudLayout.HotbarPageUp) { Name = "page_up" };
+        var pageUp = new IconButton(ThemeRoles.IconHotbarPageUp, MainHudLayout.HotbarPageUp) { Name = "page_up", TooltipLines = ButtonTooltip.Text("Next page") };
         pageUp.Clicked += () => Model.SetPage(Model.Page + 1);
         AddChild(pageUp);
 
@@ -74,7 +74,7 @@ internal sealed class HotbarControl : UIPanel
         PageText.SetBounds(MainHudLayout.HotbarPageNumber);
         AddChild(PageText);
 
-        var pageDown = new IconButton(ThemeRoles.IconHotbarPageDown, MainHudLayout.HotbarPageDown) { Name = "page_down" };
+        var pageDown = new IconButton(ThemeRoles.IconHotbarPageDown, MainHudLayout.HotbarPageDown) { Name = "page_down", TooltipLines = ButtonTooltip.Text("Previous page") };
         pageDown.Clicked += () => Model.SetPage(Model.Page - 1);
         AddChild(pageDown);
 

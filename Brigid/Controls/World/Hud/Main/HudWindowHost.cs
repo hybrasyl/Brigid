@@ -1,7 +1,6 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
-using Brigid.Systems.Keybinds;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main;
@@ -21,7 +20,6 @@ namespace Brigid.Controls.World.Hud.Main;
 internal sealed class HudWindowHost
 {
     private readonly HudPanelHost Host = new();
-    private readonly HudTooltip Tooltip;
     private readonly Dictionary<HudWindow, IconButton> Buttons = [];
     private readonly Dictionary<HudWindow, HudPanel> PanelOf = [];
     private readonly Dictionary<HudWindow, WindowBinding> Bindings = [];
@@ -33,9 +31,8 @@ internal sealed class HudWindowHost
     //what a window card does when its panel opens and closes
     private sealed record PanelBinding(Action? Opened, Action? Closed);
 
-    public HudWindowHost(HudTooltip tooltip)
+    public HudWindowHost()
     {
-        Tooltip = tooltip;
         Row = new UIPanel { Name = "window_buttons", IsPassThrough = true };
         Row.SetBounds(MainHudLayout.WindowButtons);
 
@@ -47,8 +44,7 @@ internal sealed class HudWindowHost
 
             button.Clicked += () => Toggle(window);
             button.RightClicked += () => RightClick(window);
-            button.Entered += hovered => Tooltip.ShowAbove(hovered, () => Lines(window));
-            button.Left += Tooltip.Hide;
+            button.TooltipLines = () => Lines(window);
             Buttons[window] = button;
             Row.AddChild(button);
 
@@ -76,18 +72,12 @@ internal sealed class HudWindowHost
         panel.SwapSidesRequested += SwapSides;
         PanelOf[window] = panel;
 
-        //the link opens its window, which can close this panel under a cursor that does not move, so the click hides the
-        //tooltip; the title row is at the top of the world, so the tooltip shows under the button
+        //the link opens its window; its tooltip names that window, as a window button does
         if (panel.LinkButton is { } button)
         {
             var link = window.TitleLink!;
-            button.Clicked += () =>
-            {
-                Tooltip.Hide();
-                Open(link);
-            };
-            button.Entered += hovered => Tooltip.ShowBelow(hovered, () => Lines(link));
-            button.Left += Tooltip.Hide;
+            button.Clicked += () => Open(link);
+            button.TooltipLines = () => Lines(link);
         }
     }
 
@@ -221,10 +211,8 @@ internal sealed class HudWindowHost
         if (Bindings.TryGetValue(window, out var binding) && binding.Lines is { } extra)
             lines.AddRange(extra());
 
-        var key = window.Key is { } command ? KeybindCatalog.Format(Keybinds.Effective(command)) : window.FixedKey;
-
-        if (key is not null)
-            lines.Add(TooltipLine.Themed($"Key: {key}", ThemeRoles.TextDisabled));
+        if (HudTooltip.KeyLine(window.Key, window.FixedKey) is { } key)
+            lines.Add(key);
 
         return lines;
     }

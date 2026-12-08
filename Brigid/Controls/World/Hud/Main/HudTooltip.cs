@@ -1,6 +1,8 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Rendering;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -101,6 +103,17 @@ internal sealed class HudTooltip : TooltipFrame
             _ => TooltipPlacement.CursorAnchored(PointerX(), PointerY(), Width, Height)
         };
     }
+
+    /// <summary>
+    ///     The line under a tooltip that names a key, as "Key: F", in the disabled text role; null while the command has no
+    ///     key. The key is read at each call, so a rebinding shows at once.
+    /// </summary>
+    public static TooltipLine? KeyLine(CommandId? command, string? fixedKey = null)
+        => (command is { } id ? KeybindCatalog.KeyText(id) : fixedKey) is { } key ? TooltipLine.Themed($"Key: {key}", ThemeRoles.TextDisabled) : null;
+
+    /// <summary>A button tooltip of a text and the key of <paramref name="command" />, as the window buttons show them.</summary>
+    public static Func<IReadOnlyList<TooltipLine>> WithKey(Func<string> text, CommandId command)
+        => () => KeyLine(command) is { } key ? [TooltipLine.Themed(text(), ThemeRoles.Text), key] : [TooltipLine.Themed(text(), ThemeRoles.Text)];
 
     /// <summary>The pointer that a tooltip at the pointer follows; the input buffer's, or a test's.</summary>
     internal Func<int> PointerX { get; set; } = () => InputBuffer.MouseX;

@@ -99,11 +99,11 @@ internal sealed class DetailsWindowControl : HudWindowContent
             StatValues[i] = HudText.Label(name, ThemeRoles.Text);
             AddChild(StatValues[i]);
 
-            RaiseButtons[i] = new IconButton(ThemeRoles.IconDetailsRaise, Rectangle.Empty) { Name = $"raise_{name}" };
+            RaiseButtons[i] = new IconButton(ThemeRoles.IconDetailsRaise, Rectangle.Empty) { Name = $"raise_{name}", TooltipLines = ButtonTooltip.Text($"Raise {stat}") };
             RaiseButtons[i].Clicked += () => Change(StatPoints.Add(stat));
             AddChild(RaiseButtons[i]);
 
-            LowerButtons[i] = new IconButton(ThemeRoles.IconDetailsLower, Rectangle.Empty) { Name = $"lower_{name}" };
+            LowerButtons[i] = new IconButton(ThemeRoles.IconDetailsLower, Rectangle.Empty) { Name = $"lower_{name}", TooltipLines = ButtonTooltip.Text($"Lower {stat}") };
             LowerButtons[i].Clicked += () => Change(StatPoints.Remove(stat));
             AddChild(LowerButtons[i]);
         }

@@ -619,4 +619,23 @@ public sealed class KeybindsTests
 
         return new KeyDownEvent { Key = chord.Key, Modifiers = mods };
     }
+
+    //BRIG-215: a HUD button's tooltip names the key of its command under its text, as a window button does, read at each
+    //show, so a rebinding shows at once; an unbound command names no key
+    [Fact]
+    public void AButtonTooltipNamesTheKeyOfItsCommand()
+    {
+        Keybinds.ResetAll();
+        var lines = Brigid.Controls.World.Hud.Main.HudTooltip.WithKey(() => "Hide chat", CommandId.World_TabChat);
+
+        Assert.Equal(["Hide chat", "Key: F"], lines().Select(line => line.Text));
+
+        Keybinds.SetBinding(CommandId.World_TabChat, new KeyChord(Keys.K));
+        Assert.Equal(["Hide chat", "Key: K"], lines().Select(line => line.Text));
+
+        Keybinds.SetBinding(CommandId.World_TabChat, new KeyChord(Keys.None));
+        Assert.Equal(["Hide chat"], lines().Select(line => line.Text));
+
+        Keybinds.ResetAll();
+    }
 }
