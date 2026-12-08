@@ -7,10 +7,12 @@ using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Panel;
+using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Extensions;
 using Brigid.Models;
+using Brigid.Networking;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
@@ -205,6 +207,9 @@ public sealed partial class WorldScreen
         DialogueWindow.TextSubmitted += SubmitNpcText;
         DialogueWindow.ProtectedSubmitted += (id, password) => SendNpcReplyOnce(Dialogue.SubmitProtected(id, password));
 
+        //no server sends a puzzle. The answer of the debug puzzle (Ctrl+P) goes to the debug log
+        DialogueWindow.PuzzleAnswered += index => NoticeDebugLog.Write(index is { } picked ? $"[puzzle] option {picked + 1}" : "[puzzle] cancelled");
+
         //an item that a swap holds is not offered, so the pick does not wait for an answer that does not come
         DialogueWindow.ItemPicked += slot =>
         {
@@ -224,11 +229,13 @@ public sealed partial class WorldScreen
         Dialogue.End();
     }
 
-    //hides the dialogue in both windows with no close: the server ended it, or another window shows the NPC
+    //hides the dialogue in both windows and in the Gold modal with no close: the server ended it, or another window shows
+    //the NPC
     private void HideNpcDialogue()
     {
         NpcSession.HideAll();
-        DialogueWindow.Dismiss();
+        DialogueWindow.Hide();
+        NpcGold.Hide();
     }
 
     //an option of the dialogue; on a retail server the text of the option names the list that comes next
@@ -299,11 +306,26 @@ public sealed partial class WorldScreen
         }
     }
 
-    //the dialogue shows in the Dialogue window on the new hud, and in the classic session on a classic hud or for a state
-    //that the window does not show (a list of the NPC's items, on a classic route)
+    //the dialogue shows on the new hud in the Gold modal for a gold entry (BRIG-203), else in the Dialogue window; and in
+    //the classic session on a classic hud or for a state that the window does not show (a list of the NPC's items)
     private void ShowNpcDialogue()
     {
-        if (NpcMenuRoute.DialogueInWindow(WorldHud == MainHud, Dialogue))
+        var newHud = WorldHud == MainHud;
+
+        //the modal's question is the NPC's text, which gives the gold in the vault; a new entry starts with an empty field
+        NpcGold.Hide();
+
+        if (NpcMenuRoute.DialogueInGold(newHud, Dialogue, NpcMenus.GoldEntryShown))
+        {
+            NpcSession.HideAll();
+            DialogueWindow.Hide();
+            NpcGold.SetViewportBounds(WorldHud.ViewportBounds);
+            NpcGold.ShowForNpc(NpcMenus.GoldEntryShown == MerchantOption.DepositGold ? GoldAction.Deposit : GoldAction.Withdraw, Dialogue.Text);
+
+            return;
+        }
+
+        if (NpcMenuRoute.DialogueInWindow(newHud, Dialogue))
         {
             NpcSession.HideAll();
             DialogueWindow.ShowDialogue();
@@ -312,7 +334,7 @@ public sealed partial class WorldScreen
             return;
         }
 
-        DialogueWindow.Dismiss();
+        DialogueWindow.Hide();
 
         if (Dialogue.Dialog is { } dialog)
             NpcSession.ShowDialog(dialog);
@@ -325,7 +347,7 @@ public sealed partial class WorldScreen
     //a hud switch moves an open dialogue to the window of the other hud; a list of the classic session stays there
     private void MoveNpcDialogue()
     {
-        if (NpcMenuRoute.DialogueMoves(WorldHud == MainHud, DialogueWindow.Visible, NpcSession.Visible, Dialogue))
+        if (NpcMenuRoute.DialogueMoves(WorldHud == MainHud, DialogueWindow.Visible || NpcGold.Visible, NpcSession.Visible, Dialogue))
             ShowNpcDialogue();
     }
     #endregion
@@ -877,7 +899,7 @@ public sealed partial class WorldScreen
         NpcWindows = new NpcWindowSwitch(
             windows,
             NpcMenus,
-            () => NpcSession.Visible || DialogueWindow.Visible,
+            () => NpcSession.Visible || DialogueWindow.Visible || NpcGold.Visible,
             () => MovableInventory.Visible,
             slot => WorldState.Inventory.GetSlot(slot).Name);
 
@@ -891,7 +913,8 @@ public sealed partial class WorldScreen
         Root!.AddChild(StockTooltip);
 
         //the Vault window: withdraws, deposits and the gold; the view is kept in the settings
-        VaultWindow = new VaultWindowControl(NpcMenus.CanRequestOption);
+        //D and W wait while the Gold modal asks the amount of the last one
+        VaultWindow = new VaultWindowControl(option => !NpcGold.Visible && NpcMenus.CanRequestOption(option));
         VaultWindow.WithdrawRequested += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
         VaultWindow.DepositRequested += slot => OfferInventorySlot(MerchantListKind.Deposit, slot);
         VaultWindow.GoldRequested += option => SendNpcMenuStep(NpcMenus.RequestOption(option));
@@ -1314,6 +1337,7 @@ public sealed partial class WorldScreen
 
         //a prompt over the exchange moves with it; a prompt for a drop stays in the viewport
         GoldDrop.SetViewportBounds(GoldDrop.ForExchange ? ExchangeBounds : viewport);
+        NpcGold.SetViewportBounds(viewport);
         ItemAmount.SetViewportBounds(ExchangeBounds);
         GroupPanel.SetViewportBounds(viewport);
         GroupBoxViewer.SetViewportBounds(viewport);

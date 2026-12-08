@@ -174,10 +174,10 @@ public abstract class CenteredModalPanel : FramePanel
                 X = PADDING,
                 Y = PADDING + (TitleRowSizes.HEIGHT - TitleRowSizes.BUTTON) / 2
             };
-            CloseButton.Clicked += Hide;
+            CloseButton.Clicked += CloseByPlayer;
             AddChild(CloseButton);
         } else
-            CloseButton = AddBottomBarButton("Close", CLOSE_W, Hide, "close");
+            CloseButton = AddBottomBarButton("Close", CLOSE_W, CloseByPlayer, "close");
     }
 
     //the title spans the panel in the band look. In the title row it is centred on the row, as in HudPanel, between the
@@ -399,6 +399,12 @@ public abstract class CenteredModalPanel : FramePanel
         Visible = true;
     }
 
+    /// <summary>
+    ///     The player closes the panel: X (or Close) and Escape. It hides the panel. A subclass whose close by the player
+    ///     means more than a hide (a cancel) overrides it; <see cref="Hide" /> stays the quiet close for the caller.
+    /// </summary>
+    protected virtual void CloseByPlayer() => Hide();
+
     /// <summary>Removes the panel from the control stack, hides it, and raises <see cref="OnClose" />. Idempotent.</summary>
     public virtual void Hide()
     {
@@ -433,7 +439,7 @@ public abstract class CenteredModalPanel : FramePanel
     {
         if (e.Key == Keys.Escape)
         {
-            Hide();
+            CloseByPlayer();
             e.Handled = true;
 
             return;

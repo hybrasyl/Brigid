@@ -17,9 +17,14 @@ namespace Brigid.Controls.World.Popups;
 ///     <para>
 ///         The field takes digits only. OK is disabled, and Enter does nothing, while the field is empty. OK and Enter hide
 ///         the prompt and raise <see cref="OnConfirm" /> with the amount, when the amount is more than 0; an amount larger
-///         than <see cref="uint.MaxValue" /> becomes <see cref="uint.MaxValue" />. Cancel and Escape hide it. Each close
-///         raises the base <see cref="CenteredModalPanel.OnClose" /> once. A caller centres the prompt with
+///         than <see cref="uint.MaxValue" /> becomes <see cref="uint.MaxValue" />. Cancel, X, Escape and an amount of 0
+///         hide it and raise <see cref="OnCancel" />; <see cref="Hide" /> hides it with no cancel. Each close raises the
+///         base <see cref="CenteredModalPanel.OnClose" /> once. A caller centres the prompt with
 ///         <see cref="CenteredModalPanel.SetViewportBounds" /> before it shows it.
+///     </para>
+///     <para>
+///         A question of one line keeps the 84 px height. A longer question (the server's text of a gold entry) wraps, and
+///         the prompt grows to fit it, up to <see cref="MAX_PROMPT_LINES" /> lines.
 ///     </para>
 /// </summary>
 public abstract class AmountPromptPanel : CenteredModalPanel
@@ -29,10 +34,12 @@ public abstract class AmountPromptPanel : CenteredModalPanel
     private const int GAP = 6;
     private const int PROMPT_H = 14;
     private const int FIELD_H = 18;
-    private const int CONTENT_H = PROMPT_H + GAP + FIELD_H;
+    /// <summary>The most lines of the question; a longer question is cut.</summary>
+    internal const int MAX_PROMPT_LINES = 4;
 
     private readonly UILabel Prompt;
     private readonly InputSlotPane FieldPane;
+    private readonly FontGenerationStamp Fitted = new();
 
     /// <summary>The number field.</summary>
     public UITextBox AmountTextBox { get; }
@@ -42,6 +49,9 @@ public abstract class AmountPromptPanel : CenteredModalPanel
 
     /// <summary>Raised when the player confirms an amount more than 0. The parameter is the amount.</summary>
     public event AmountConfirmedHandler? OnConfirm;
+
+    /// <summary>Raised when the player closes the prompt with no amount: Cancel, X, Escape, or OK with an amount of 0.</summary>
+    public event Action? OnCancel;
 
     /// <param name="name">The panel name, <c>[a-z0-9_]</c>.</param>
     /// <param name="title">The text of the title row.</param>
@@ -55,7 +65,7 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         IsModal = true;
 
         //X closes as Cancel does; OK sits left of Cancel
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, Hide, "cancel");
+        CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
         OkButton = AddBottomBarButton("OK", ACTION_W, Confirm, "ok");
         OkButton.SetEnabled(false);
 
@@ -64,6 +74,7 @@ public abstract class AmountPromptPanel : CenteredModalPanel
             Name = "prompt",
             Text = prompt,
             Height = PROMPT_H,
+            WordWrap = true,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
@@ -86,7 +97,6 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         FieldPane.AddChild(AmountTextBox);
         AddChild(FieldPane);
 
-        SetContentHeight(CONTENT_H);
         LayoutContent();
     }
 
@@ -98,9 +108,10 @@ public abstract class AmountPromptPanel : CenteredModalPanel
     {
         SetTitle(title);
         Prompt.Text = prompt;
+        LayoutContent();
     }
 
-    //the question above the field, both the width of the content area
+    //the question above the field, both the width of the content area; the height fits the wrapped question
     protected override void LayoutContent()
     {
         var content = ContentBounds;
@@ -109,8 +120,20 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         Prompt.Y = content.Y;
         Prompt.Width = content.Width;
 
+        //a new width or a new FontEngine generation wraps the question again
+        Prompt.Text = Prompt.Text;
+        Fitted.Mark();
+
+        //a wrapped label draws from its top, so one line sits at the centre of its 14 px row by its place
+        var lines = Math.Clamp(Prompt.ContentHeight / TextRenderer.CHAR_HEIGHT, 1, MAX_PROMPT_LINES);
+        var textHeight = lines * TextRenderer.CHAR_HEIGHT;
+        var promptHeight = Math.Max(PROMPT_H, textHeight);
+        Prompt.Y = content.Y + (promptHeight - textHeight) / 2;
+        Prompt.Height = textHeight;
+        SetContentHeight(promptHeight + GAP + FIELD_H);
+
         FieldPane.X = content.X;
-        FieldPane.Y = Prompt.Y + PROMPT_H + GAP;
+        FieldPane.Y = content.Y + promptHeight + GAP;
         FieldPane.Width = content.Width;
         FieldPane.Height = FIELD_H;
         AmountTextBox.Width = content.Width;
@@ -138,10 +161,23 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         AmountTextBox.IsFocused = false;
     }
 
+    //Cancel, X and Escape: the player gives no amount
+    protected override void CloseByPlayer()
+    {
+        if (!Visible)
+            return;
+
+        Hide();
+        OnCancel?.Invoke();
+    }
+
     public override void Update(GameTime gameTime)
     {
         if (Visible)
         {
+            if (Fitted.Changed)
+                LayoutContent();
+
             var hasText = AmountTextBox.Text.Length > 0;
 
             if (OkButton.Enabled != hasText)
@@ -164,8 +200,11 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         //the field takes digits only, so the parse fails only when the number is too large for a ulong
         var amount = ulong.TryParse(text, out var parsed) ? (uint)Math.Min(parsed, uint.MaxValue) : uint.MaxValue;
 
+        //an amount of 0 asks for nothing, so it is a cancel: an NPC's text entry then ends, and does not wait
         if (amount > 0)
             OnConfirm?.Invoke(amount);
+        else
+            OnCancel?.Invoke();
     }
 
     public override void OnKeyDown(KeyDownEvent e)

@@ -173,6 +173,9 @@ public sealed partial class WorldScreen : IScreen
     private ChaosGame Game = null!;
     private GoldAmountControl GoldDrop = null!;
 
+    //the Gold modal of an NPC's gold text entry (BRIG-203), apart from the drop and trade prompt
+    private GoldAmountControl NpcGold = null!;
+
     private GroupBoxViewerControl GroupBoxViewer = null!;
 
     //true when j was pressed — the next selfprofile response triggers group highlighting instead of opening the panel
@@ -505,6 +508,14 @@ public sealed partial class WorldScreen : IScreen
         //being operated on even though nothing is hovered. clear it when the popup closes.
         GoldDrop.OnClose += () => WorldHud.SetDescription(null);
 
+        //OK sends the amount as the text of the NPC's entry; a cancel closes the entry, as the dialogue's Close does
+        NpcGold = new GoldAmountControl
+        {
+            ZIndex = 2
+        };
+        NpcGold.OnConfirm += amount => SubmitNpcText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        NpcGold.OnCancel += CloseNpcDialogue;
+
         ItemAmount = new ItemAmountControl
         {
             ZIndex = 2
@@ -741,6 +752,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(WorldList);
         Root.AddChild(Exchange);
         Root.AddChild(GoldDrop);
+        Root.AddChild(NpcGold);
         Root.AddChild(ItemAmount);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);

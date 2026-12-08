@@ -20,8 +20,8 @@ internal interface INpcPortraitHost
 
 /// <summary>
 ///     The portrait of the Dialogue window (BRIG-201): the NPC's illustration, or its creature or item sprite, fitted in
-///     its square with no change of aspect and centred. A smaller sprite keeps its size; a larger image becomes smaller.
-///     It disposes an illustration that it owns when the portrait changes or the view goes.
+///     its area with no change of aspect and centred. A smaller sprite keeps its size; a larger image becomes smaller.
+///     It disposes an illustration that it owns when the portrait changes or the view goes. The puzzle's image uses it too.
 /// </summary>
 internal sealed class NpcPortraitView : UIElement, INpcPortraitHost
 {

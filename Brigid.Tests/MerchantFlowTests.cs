@@ -469,4 +469,89 @@ public class MerchantFlowTests
         Assert.False(flow.CanShow(MerchantListKind.Sell));
         Assert.Null(flow.ListShown);
     }
+
+    // the gold entry (BRIG-203): the text entry that answers a gold deposit or withdraw
+
+    //on Hybrasyl the pursuit of the text entry names the gold, whatever option opened it
+    [Theory]
+    [InlineData(0xFF25, MerchantOption.DepositGold)]
+    [InlineData(0xFF24, MerchantOption.WithdrawGold)]
+    public void AHybrasylGoldEntryIsKnownByItsPursuit(int pursuit, MerchantOption gold)
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        flow.OnMenu(NPC, MenuType.TextEntry, (ushort)pursuit, []);
+
+        Assert.Equal(gold, flow.GoldEntryShown);
+    }
+
+    //another Hybrasyl text entry (an item count) is no gold entry, also after a gold option: only the pursuit decides
+    [Fact]
+    public void AnotherHybrasylTextEntryIsNoGoldEntry()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
+        flow.OnMenu(NPC, MenuType.TextEntry, 0xFF22, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    //on retail the text of the option that opened the entry names the gold; the Vault's D and W send that option
+    [Theory]
+    [InlineData(MerchantOption.DepositGold)]
+    [InlineData(MerchantOption.WithdrawGold)]
+    public void ARetailGoldEntryIsKnownByTheOptionThatOpenedIt(MerchantOption gold)
+    {
+        var flow = WithMainMenu([new("Deposit Gold", 0x0031), new("Withdraw Gold", 0x0032), new("Talk", 0x0033)]);
+
+        Assert.NotNull(flow.RequestOption(gold));
+        flow.OnMenu(NPC, MenuType.TextEntryWithArgs, 0x0040, []);
+
+        Assert.Equal(gold, flow.GoldEntryShown);
+    }
+
+    //a Hybrasyl script's text entry (a pursuit under 0xFF00) is no gold entry, though an option text names gold
+    [Fact]
+    public void AHybrasylScriptTextEntryIsNoGoldEntry()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        flow.OnOptionPicked("Deposit coins at the shrine");
+        flow.OnMenu(NPC, MenuType.TextEntry, 0x0042, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    [Fact]
+    public void ARetailTextEntryOfNoKnownKindIsNoGoldEntry()
+    {
+        var flow = WithMainMenu(RetailVendor);
+
+        flow.OnOptionPicked("Talk");
+        flow.OnMenu(NPC, MenuType.TextEntry, 0x0040, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    //the gold entry ends with the next menu, a dialogue and the end of the session
+    [Fact]
+    public void TheGoldEntryEndsWithTheNextMenuADialogueAndAReset()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        void Entry() => flow.OnMenu(NPC, MenuType.TextEntry, 0xFF25, []);
+
+        Entry();
+        flow.OnMenu(NPC, MenuType.Menu, 0, HybrasylVendor);
+        Assert.Null(flow.GoldEntryShown);
+
+        Entry();
+        flow.OnDialog();
+        Assert.Null(flow.GoldEntryShown);
+
+        Entry();
+        flow.Reset();
+        Assert.Null(flow.GoldEntryShown);
+    }
 }

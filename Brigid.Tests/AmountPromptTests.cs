@@ -244,4 +244,130 @@ public class AmountPromptTests
         Assert.Equal(exchange.X + (exchange.Width - prompt.Width) / 2, prompt.X);
         Assert.Equal(exchange.Y + (exchange.Height - prompt.Height) / 2, prompt.Y);
     }
+
+    // the NPC's gold entry (BRIG-203)
+
+    //a deposit or a withdraw answers an NPC's text entry: the title names it, and the question is the NPC's text
+    [Theory]
+    [InlineData(GoldAction.Deposit, "Deposit Gold")]
+    [InlineData(GoldAction.Withdraw, "Withdraw Gold")]
+    public void TheNpcGoldPromptShowsTheNpcText(GoldAction action, string title)
+    {
+        var prompt = new GoldAmountControl();
+
+        prompt.ShowForNpc(action, "You have 5 coins.");
+
+        Assert.Equal(action, prompt.Action);
+        Assert.False(prompt.ForExchange);
+        Assert.Equal(title, prompt.TitleText);
+        Assert.Equal("You have 5 coins.", prompt.PromptText);
+        Assert.Equal(84, prompt.Height);
+    }
+
+    [Fact]
+    public void AnNpcGoldPromptWithNoTextAsksTheQuestionOfItsAction()
+    {
+        var prompt = new GoldAmountControl();
+
+        prompt.ShowForNpc(GoldAction.Deposit, "  ");
+
+        Assert.Equal("Deposit how much gold?", prompt.PromptText);
+    }
+
+    [Fact]
+    public void AnNpcGoldPromptTakesOnlyADepositOrAWithdraw()
+        => Assert.Throws<ArgumentOutOfRangeException>(() => new GoldAmountControl().ShowForNpc(GoldAction.Trade, null));
+
+    //one line of question sits at the centre of its 14 px row, as the label of one line drew it before the wrap
+    [Fact]
+    public void AQuestionOfOneLineIsCentredInItsRow()
+    {
+        var prompt = new GoldAmountControl();
+        var label = prompt.FindChild<UILabel>("prompt")!;
+
+        prompt.ShowForExchange();
+
+        Assert.Equal(prompt.ContentBounds.Y + 1, label.Y);
+        Assert.Equal(TextRenderer.CHAR_HEIGHT, label.Height);
+        Assert.Equal(prompt.ContentBounds.Y + 14 + 6, prompt.AmountTextBox.Parent!.Y);
+    }
+
+    //the NPC's text wraps and the prompt grows to fit it, up to the line limit; the field and the buttons stay under it
+    [Fact]
+    public void ALongQuestionWrapsAndThePromptGrows()
+    {
+        var prompt = new GoldAmountControl();
+        var text = "Lessee... I've got 1234 coins of yours. How much more you going to put in today?";
+
+        prompt.ShowForNpc(GoldAction.Deposit, text);
+
+        var label = prompt.FindChild<UILabel>("prompt")!;
+        var lines = label.Height / TextRenderer.CHAR_HEIGHT;
+        var field = prompt.AmountTextBox.Parent!;
+
+        Assert.True(lines >= 2);
+        Assert.Equal(prompt.ContentBounds.Y, label.Y);
+        Assert.Equal(84 - 14 + lines * TextRenderer.CHAR_HEIGHT, prompt.Height);
+        Assert.Equal(210, prompt.Width);
+        Assert.Equal(label.Y + label.Height + 6, field.Y);
+        Assert.True(field.Y + field.Height <= prompt.OkButton.Y);
+
+        //the next use of one line has the 84 px height again
+        prompt.Hide();
+        prompt.ShowForExchange();
+
+        Assert.Equal(84, prompt.Height);
+    }
+
+    [Fact]
+    public void AVeryLongQuestionIsCutAtTheLineLimit()
+    {
+        var prompt = new GoldAmountControl();
+
+        prompt.ShowForNpc(GoldAction.Withdraw, string.Join(" ", Enumerable.Repeat("You have many coins in the vault.", 20)));
+
+        Assert.Equal(84 - 14 + AmountPromptPanel.MAX_PROMPT_LINES * TextRenderer.CHAR_HEIGHT, prompt.Height);
+    }
+
+    //Cancel, X, Escape and OK with an amount of 0 raise OnCancel; OK with an amount and Hide do not
+    [Fact]
+    public void OnlyACloseWithNoAmountIsACancel()
+    {
+        var prompt = new GoldAmountControl();
+        var cancels = 0;
+        var confirms = 0;
+        prompt.OnCancel += () => cancels++;
+        prompt.OnConfirm += _ => confirms++;
+
+        prompt.ShowForNpc(GoldAction.Deposit, null);
+        prompt.CancelButton.OnClick(new ClickEvent { Button = MouseButton.Left });
+        Assert.Equal(1, cancels);
+
+        prompt.ShowForNpc(GoldAction.Deposit, null);
+        prompt.FindChild<TextButton>("close")!.PerformClick();
+        Assert.Equal(2, cancels);
+
+        prompt.ShowForNpc(GoldAction.Deposit, null);
+        prompt.OnKeyDown(new KeyDownEvent { Key = Keys.Escape });
+        Assert.Equal(3, cancels);
+
+        prompt.ShowForNpc(GoldAction.Deposit, null);
+        Type(prompt.AmountTextBox, "000");
+        prompt.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+        Assert.False(prompt.Visible);
+        Assert.Equal(4, cancels);
+        Assert.Equal(0, confirms);
+
+        prompt.ShowForNpc(GoldAction.Deposit, null);
+        Type(prompt.AmountTextBox, "5");
+        prompt.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+        Assert.False(prompt.Visible);
+        Assert.Equal(4, cancels);
+        Assert.Equal(1, confirms);
+
+        prompt.ShowForNpc(GoldAction.Deposit, null);
+        prompt.Hide();
+        Assert.False(prompt.Visible);
+        Assert.Equal(4, cancels);
+    }
 }

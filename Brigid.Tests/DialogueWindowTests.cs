@@ -2,6 +2,7 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Definitions;
 using Brigid.Rendering;
@@ -237,13 +238,13 @@ public sealed class DialogueWindowTests : IDisposable
     }
 
     [Fact]
-    public void DismissHidesWithNoCloseEvent()
+    public void HideHasNoCloseEvent()
     {
         Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "", InputLength = 8, BottomCaption = "" }));
         var closes = 0;
         Window.CloseRequested += () => closes++;
 
-        Window.Dismiss();
+        Window.Hide();
 
         Assert.False(Window.Visible);
         Assert.False(Window.Prompt.Field.IsFocused);
@@ -381,6 +382,214 @@ public sealed class DialogueWindowTests : IDisposable
         => Assert.Equal(
             new Rectangle(x, y, width, height),
             NpcPortraitView.Fit(new Point(w, h), new Point(offsetX, offsetY), new Rectangle(0, 0, 64, 64)));
+
+    // the puzzle (BRIG-201 outcome 3)
+
+    private static readonly DialoguePuzzle TestPuzzle = new("The Door", "Which stone opens the door?", ["Red", "Blue", "Green"]);
+
+    private void ClickOption(int index)
+    {
+        var options = Window.FindChild<UIPanel>("options")!;
+        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + index * 14 + 3 });
+    }
+
+    //the wireframe: the title, the image at the top, the text under it, the options at the bottom, and OK and Cancel
+    [Fact]
+    public void APuzzleShowsItsImageTextAndOptionsWithOkAndCancel()
+    {
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+
+        var content = Window.ContentBounds;
+        var image = Window.FindChild<UIElement>("image")!;
+        var text = Window.FindChild<UIPanel>("text")!;
+        var options = Window.FindChild<UIPanel>("options")!;
+
+        Assert.True(Window.Visible);
+        Assert.True(Window.ShowsPuzzle);
+        Assert.Equal("The Door", Window.TitleText);
+        Assert.Equal(["Red", "Blue", "Green"], Window.ShownChoices.Select(choice => choice.Text));
+        Assert.True(image.Visible);
+        Assert.Equal(new Rectangle(content.X, content.Y, content.Width, DialogueWindowControl.PUZZLE_IMAGE_H), new Rectangle(image.X, image.Y, image.Width, image.Height));
+        Assert.Equal(image.Y + image.Height + 4, text.Y);
+        Assert.Equal(text.Y + text.Height + 4, options.Y);
+        Assert.Equal(content.Bottom, options.Y + options.Height);
+        Assert.True(Button("ok").Visible);
+        Assert.False(Button("ok").Enabled);
+        Assert.True(Button("cancel").Visible);
+        Assert.True(Button("ok").X < Button("cancel").X);
+        Assert.False(Button("close_dialogue").Visible);
+        Assert.False(Button("previous").Visible);
+        Assert.False(Button("next").Visible);
+    }
+
+    //a click selects an option and enables OK; OK answers with it and closes the window with no close event
+    [Fact]
+    public void AClickSelectsAnOptionAndOkAnswersWithIt()
+    {
+        var answers = new List<int?>();
+        var closes = 0;
+        var picks = 0;
+        Window.PuzzleAnswered += answers.Add;
+        Window.CloseRequested += () => closes++;
+        Window.OptionPicked += _ => picks++;
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+
+        ClickOption(1);
+
+        Assert.True(Button("ok").Enabled);
+        Assert.Equal(1, Window.FindChild<VirtualizedListView<DialogueChoice, DialogueChoiceRow>>("options")!.SelectedIndex);
+        Assert.Empty(answers);
+
+        Button("ok").PerformClick();
+
+        Assert.Equal([1], answers);
+        Assert.False(Window.Visible);
+        Assert.False(Window.ShowsPuzzle);
+        Assert.Equal(0, closes);
+        Assert.Equal(0, picks);
+    }
+
+    //the selected row (a puzzle's option) shows the selected fill over the hover fill
+    [Fact]
+    public void ASelectedRowShowsTheSelectedFill()
+    {
+        var row = new DialogueChoiceRow(100, 14);
+
+        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red", null), Selected = true });
+        row.OnMouseEnter();
+
+        Assert.True(row.ShowsSelected);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.RowSelected), row.DrawnBackgroundColor);
+
+        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red", null) });
+
+        Assert.False(row.ShowsSelected);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.RowHover), row.DrawnBackgroundColor);
+    }
+
+    [Fact]
+    public void EnterAnswersWithTheSelectedOptionAndDoesNothingWithNone()
+    {
+        var answers = new List<int?>();
+        Window.PuzzleAnswered += answers.Add;
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+
+        var none = new KeyDownEvent { Key = Keys.Enter };
+        Window.OnKeyDown(none);
+
+        Assert.True(none.Handled);
+        Assert.True(Window.Visible);
+        Assert.Empty(answers);
+
+        ClickOption(2);
+        Window.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal([2], answers);
+        Assert.False(Window.Visible);
+    }
+
+    //Cancel, X and Escape answer with no option, and send no close of a dialogue
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("close")]
+    [InlineData("escape")]
+    public void ACancelAnswersWithNoOption(string how)
+    {
+        var answers = new List<int?>();
+        var closes = 0;
+        Window.PuzzleAnswered += answers.Add;
+        Window.CloseRequested += () => closes++;
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+        ClickOption(0);
+
+        if (how == "escape")
+            Window.OnKeyDown(new KeyDownEvent { Key = Keys.Escape });
+        else
+            Button(how).PerformClick();
+
+        Assert.Equal([(int?)null], answers);
+        Assert.False(Window.Visible);
+        Assert.Equal(0, closes);
+    }
+
+    //a puzzle has no packet, so a reply that waits does not stop its options
+    [Fact]
+    public void APuzzleOptionTakesAClickWhileADialogueReplyWaits()
+    {
+        Dialogue.Show(Dialog(DialogType.Normal));
+        Dialogue.TryBeginReply();
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+
+        ClickOption(0);
+
+        Assert.True(Button("ok").Enabled);
+    }
+
+    //a dialogue that comes ends the puzzle with no answer, and shows as it does with no puzzle
+    [Fact]
+    public void ADialogueEndsThePuzzle()
+    {
+        var answers = 0;
+        Window.PuzzleAnswered += _ => answers++;
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+        ClickOption(0);
+
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
+
+        var options = Window.FindChild<UIPanel>("options")!;
+        var text = Window.FindChild<UIPanel>("text")!;
+
+        Assert.False(Window.ShowsPuzzle);
+        Assert.Equal(0, answers);
+        Assert.Equal("Aingeal", Window.TitleText);
+        Assert.False(Window.FindChild<UIElement>("image")!.Visible);
+        Assert.Equal(-1, Window.FindChild<VirtualizedListView<DialogueChoice, DialogueChoiceRow>>("options")!.SelectedIndex);
+        Assert.Equal(Window.ContentBounds.Y, text.Y);
+        Assert.Equal(text.Y + text.Height + 4, options.Y);
+
+        Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "", InputLength = 8, BottomCaption = "" }));
+
+        Assert.True(Button("ok").Enabled);
+    }
+
+    //a prompt after a puzzle that had no answer has OK enabled again
+    [Fact]
+    public void APromptAfterAPuzzleHasOk()
+    {
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+        Assert.False(Button("ok").Enabled);
+
+        Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "", InputLength = 8, BottomCaption = "" }));
+
+        Assert.True(Button("ok").Enabled);
+    }
+
+    //a puzzle over a prompt takes the focus from the prompt's field, which hides
+    [Fact]
+    public void APuzzleOverAPromptUnfocusesItsField()
+    {
+        Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "", InputLength = 8, BottomCaption = "" }));
+        Assert.True(Window.Prompt.Field.IsFocused);
+
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+
+        Assert.False(Window.Prompt.Visible);
+        Assert.False(Window.Prompt.Field.IsFocused);
+    }
+
+    [Fact]
+    public void HideEndsThePuzzleWithNoAnswer()
+    {
+        var answers = 0;
+        Window.PuzzleAnswered += _ => answers++;
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+
+        Window.Hide();
+
+        Assert.False(Window.Visible);
+        Assert.False(Window.ShowsPuzzle);
+        Assert.Equal(0, answers);
+    }
 }
 
 /// <summary>BRIG-201: a retail sell list shows the player's items as options of the Dialogue window.</summary>

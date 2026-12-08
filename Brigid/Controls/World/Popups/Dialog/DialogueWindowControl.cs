@@ -8,6 +8,7 @@ using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
@@ -15,6 +16,9 @@ namespace Brigid.Controls.World.Popups.Dialog;
 
 /// <summary>An option row of the Dialogue window: its text, and the inventory slot of a list of the player's items.</summary>
 internal sealed record DialogueChoice(string Text, byte? Slot);
+
+/// <summary>A puzzle of a script (BRIG-201): the title, the text and the options. The image goes beside it.</summary>
+internal sealed record DialoguePuzzle(string Title, string Text, IReadOnlyList<string> Options);
 
 /// <summary>
 ///     The Dialogue window of the new HUD (BRIG-201): a <see cref="CenteredModalPanel" /> with the
@@ -33,11 +37,17 @@ internal sealed record DialogueChoice(string Text, byte? Slot);
 ///             OK and Close. The Protected prompt (<see cref="DialogueProtectedPrompt" />) has an ID field and a masked
 ///             password field.
 ///         </item>
+///         <item>
+///             Puzzle (<see cref="ShowPuzzle" />): the image at the top, the text under it, the options at the bottom,
+///             and OK and Cancel. A click selects an option, and OK (or Enter) answers with it
+///             (<see cref="PuzzleAnswered" />); Cancel, X and Escape answer with no option. A puzzle has no packet: it
+///             does not touch the <see cref="NpcDialogue" />, and a dialogue that comes or a hide ends it with no answer.
+///         </item>
 ///     </list>
 ///     While a reply waits (<see cref="NpcDialogue.Waiting" />), &lt; and &gt; are disabled and the options take no click.
-///     Escape, X, Close and Cancel close the dialogue; Enter is OK in a prompt, and Next, else Close, in a text. A key that
-///     the window does not use goes on to the world screen. <see cref="Dismiss" /> hides the window with no close event, for
-///     a dialogue that the server ended or that another window takes.
+///     Escape, X, Close and Cancel close the dialogue (<see cref="CloseRequested" />); Enter is OK in a prompt, and Next,
+///     else Close, in a text. A key that the window does not use goes on to the world screen. <see cref="Hide" /> hides the
+///     window with no close event, for a dialogue that the server ended or that another window takes.
 /// </summary>
 internal sealed class DialogueWindowControl : CenteredModalPanel
 {
@@ -50,6 +60,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     private const int ROW_H = 14;
     private const int OPTION_ROWS = 6;
 
+    /// <summary>The height of the puzzle's image (the wireframe); the image fits in it with no change of aspect.</summary>
+    public const int PUZZLE_IMAGE_H = 124;
+
     private readonly NpcDialogue Dialogue;
     private readonly DialogueTextView Text;
     private readonly VirtualizedListView<DialogueChoice, DialogueChoiceRow> Options;
@@ -58,8 +71,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     private readonly TextButton OkButton;
     private readonly TextButton CancelButton;
     private readonly TextButton CloseAction;
+    private readonly NpcPortraitView PuzzleImage = new() { Name = "image", IsHitTestVisible = false, Visible = false };
     private IReadOnlyList<DialogueChoice> Choices = [];
-    private bool Dismissing;
+    private DialoguePuzzle? Puzzle;
 
     public DialogueWindowControl(NpcDialogue dialogue)
         : base(string.Empty, WIDTH, HEIGHT, ModalFrame.TitleRow)
@@ -80,7 +94,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         {
             Name = "options",
             Selectable = true,
-            InteractionGate = () => !Dialogue.Waiting
+            InteractionGate = () => (Puzzle is not null) || !Dialogue.Waiting
         };
         Options.SelectionChanged += PickChoice;
         AddChild(Options);
@@ -91,8 +105,10 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         ProtectedPrompt = new DialogueProtectedPrompt { Name = "protected" };
         AddChild(ProtectedPrompt);
 
-        CloseAction = AddBottomBarButton("Close", ACTION_W, Hide, "close_dialogue");
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, Hide, "cancel");
+        AddChild(PuzzleImage);
+
+        CloseAction = AddBottomBarButton("Close", ACTION_W, CloseByPlayer, "close_dialogue");
+        CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
         OkButton = AddBottomBarButton("OK", ACTION_W, Submit, "ok");
 
         Previous = new TextButton("<", PAGE_W, ROW_H + 2) { Name = "previous" };
@@ -130,12 +146,19 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     public event Action<string>? TextSubmitted;
     public event Action<string, string>? ProtectedSubmitted;
 
+    /// <summary>The player answered the puzzle: the index of the option, from 0, or null for Cancel, X or Escape.</summary>
+    public event Action<int?>? PuzzleAnswered;
+
+    /// <summary>True while the window shows a puzzle.</summary>
+    public bool ShowsPuzzle => Puzzle is not null;
+
     /// <summary>The window gives each key that it does not use to the world screen, as the classic session does.</summary>
     protected override bool LetsKeysThrough => true;
 
     /// <summary>Shows the state of the dialogue, and opens the window when it is closed.</summary>
     public void ShowDialogue()
     {
+        EndPuzzle();
         SetTitle(Dialogue.Name);
 
         var state = Dialogue.State;
@@ -184,20 +207,42 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             ProtectedPrompt.IdField.IsFocused = true;
     }
 
-    /// <summary>Hides the window with no close event: the server ended the dialogue, or another window takes it.</summary>
-    public void Dismiss()
+    /// <summary>
+    ///     Shows <paramref name="puzzle" /> with <paramref name="image" /> (none for null), and opens the window when it is
+    ///     closed. The window disposes an image that it owns when the puzzle ends.
+    /// </summary>
+    public void ShowPuzzle(DialoguePuzzle puzzle, Texture2D? image, bool ownsImage)
     {
-        Dismissing = true;
+        Unfocus();
+        Puzzle = puzzle;
+        SetTitle(puzzle.Title);
+        Text.Portrait.SetPortrait(null, false);
+        PuzzleImage.SetPortrait(image, ownsImage);
+        PuzzleImage.Visible = true;
 
-        try
-        {
-            Hide();
-        } finally
-        {
-            Dismissing = false;
-        }
+        Choices = puzzle.Options.Select(option => new DialogueChoice(option, null)).ToList();
+        Options.Visible = true;
+        Options.SetItems(Choices);
+        Options.SetSelectedIndex(-1);
+
+        Prompt.Visible = false;
+        ProtectedPrompt.Visible = false;
+        Previous.Visible = false;
+        Next.Visible = false;
+
+        OkButton.SetEnabled(false);
+        SetBottomBarActions(OkButton, CancelButton);
+
+        LayoutContent();
+        Text.Show(puzzle.Text);
+
+        if (Visible)
+            InputDispatcher.Instance?.PushControl(this);
+        else
+            Show();
     }
 
+    /// <summary>Hides the window with no close event: the server ended the dialogue, or another window takes it.</summary>
     public override void Hide()
     {
         if (!Visible)
@@ -205,28 +250,44 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
         Unfocus();
         Text.Portrait.SetPortrait(null, false);
+        EndPuzzle();
         base.Hide();
+    }
 
-        if (!Dismissing)
+    //X, Escape, Close and Cancel: the player closes the dialogue, or answers the puzzle with no option
+    protected override void CloseByPlayer()
+    {
+        if (!Visible)
+            return;
+
+        var puzzle = Puzzle is not null;
+        Hide();
+
+        if (puzzle)
+            PuzzleAnswered?.Invoke(null);
+        else
             CloseRequested?.Invoke();
     }
 
     public override void Dispose()
     {
         Unfocus();
+        EndPuzzle();
         base.Dispose();
     }
 
-    //the text takes the height that the state leaves; the options, the prompt or the Protected prompt are under it
+    //the text takes the height that the state leaves; the options, the prompt or the Protected prompt are under it, and
+    //the puzzle's image is over it
     protected override void LayoutContent()
     {
         var content = ContentBounds;
         UIElement? under = Options.Visible ? Options : Prompt.Visible ? Prompt : ProtectedPrompt.Visible ? ProtectedPrompt : null;
-        var textHeight = under is { } shown ? content.Height - GAP - shown.Height : content.Height;
+        var underTop = under is { } shown ? content.Bottom - shown.Height : content.Bottom + GAP;
+        var textTop = Puzzle is not null ? content.Y + PUZZLE_IMAGE_H + GAP : content.Y;
 
-        Text.Layout(new Rectangle(content.X, content.Y, content.Width, textHeight));
+        PuzzleImage.SetBounds(new Rectangle(content.X, content.Y, content.Width, PUZZLE_IMAGE_H));
+        Text.Layout(new Rectangle(content.X, textTop, content.Width, Math.Max(0, underTop - GAP - textTop)));
 
-        var underTop = content.Y + textHeight + GAP;
         Options.X = content.X;
         Options.Y = underTop;
         Prompt.SetBounds(new Rectangle(content.X, underTop, content.Width, DialoguePrompt.HEIGHT));
@@ -254,6 +315,22 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         //Alt+Enter changes the window size
         var enter = (e.Key == Keys.Enter) && !e.Alt;
 
+        if (Puzzle is not null)
+        {
+            if (enter)
+            {
+                AnswerPuzzle();
+                e.Handled = true;
+
+                return;
+            }
+
+            //Escape answers with no option; every other key goes on
+            base.OnKeyDown(e);
+
+            return;
+        }
+
         if ((Dialogue.State is NpcDialogueState.Prompt or NpcDialogueState.Protected) && enter)
         {
             Submit();
@@ -267,7 +344,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             if (Next.Enabled)
                 NextRequested?.Invoke();
             else if (!Dialogue.Waiting)
-                Hide();
+                CloseByPlayer();
 
             e.Handled = true;
 
@@ -302,8 +379,41 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         Next.SetEnabled(Dialogue.HasNext && !Dialogue.Waiting);
     }
 
+    //the puzzle ends: its image goes, no option stays selected, and OK is enabled again for the prompts
+    private void EndPuzzle()
+    {
+        if (Puzzle is null)
+            return;
+
+        Puzzle = null;
+        PuzzleImage.SetPortrait(null, false);
+        PuzzleImage.Visible = false;
+        Options.SetSelectedIndex(-1);
+        OkButton.SetEnabled(true);
+    }
+
+    //OK of the puzzle: the selected option answers it
+    private void AnswerPuzzle()
+    {
+        var index = Options.SelectedIndex;
+
+        if ((Puzzle is null) || (index < 0) || (index >= Choices.Count))
+            return;
+
+        Hide();
+        PuzzleAnswered?.Invoke(index);
+    }
+
     private void PickChoice(int index)
     {
+        //a click on a puzzle's option selects it, and OK answers
+        if (Puzzle is not null)
+        {
+            OkButton.SetEnabled((index >= 0) && (index < Choices.Count));
+
+            return;
+        }
+
         Options.SetSelectedIndex(-1);
 
         if ((index < 0) || (index >= Choices.Count))
@@ -317,7 +427,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
     private void Submit()
     {
-        if (Dialogue.State == NpcDialogueState.Protected)
+        if (Puzzle is not null)
+            AnswerPuzzle();
+        else if (Dialogue.State == NpcDialogueState.Protected)
             ProtectedSubmitted?.Invoke(ProtectedPrompt.IdField.Text, ProtectedPrompt.PasswordField.Text);
         else if (Dialogue.State == NpcDialogueState.Prompt)
             TextSubmitted?.Invoke(Prompt.Field.Text);
@@ -454,11 +566,15 @@ internal sealed class DialogueProtectedPrompt : UIPanel
     }
 }
 
-/// <summary>A row of the options of the Dialogue window: the text, on <see cref="ThemeRoles.RowHover" /> under the pointer.</summary>
+/// <summary>
+///     A row of the options of the Dialogue window: the text, on <see cref="ThemeRoles.RowSelected" /> when it is selected
+///     (a puzzle's option), else on <see cref="ThemeRoles.RowHover" /> under the pointer.
+/// </summary>
 internal sealed class DialogueChoiceRow : UIPanel
 {
     private readonly UILabel Label = HudText.Label("text", ThemeRoles.Text);
     private bool Hovered;
+    private bool Selected;
 
     public DialogueChoiceRow(int width, int height)
     {
@@ -473,9 +589,13 @@ internal sealed class DialogueChoiceRow : UIPanel
     /// <summary>True while the pointer is on the row. Internal for the tests.</summary>
     internal bool ShowsHover => Hovered;
 
+    /// <summary>True while the row is selected. Internal for the tests.</summary>
+    internal bool ShowsSelected => Selected;
+
     public void Bind(VirtualRow<DialogueChoice> row)
     {
         Visible = row.Kind == VirtualRowKind.Item;
+        Selected = Visible && row.Selected;
         Label.Text = Visible ? row.Item.Text : string.Empty;
     }
 
@@ -497,5 +617,6 @@ internal sealed class DialogueChoiceRow : UIPanel
         base.ResetInteractionState();
     }
 
-    protected internal override Color? DrawnBackgroundColor => Hovered ? ThemeColor(ThemeRoles.RowHover) : null;
+    protected internal override Color? DrawnBackgroundColor
+        => Selected ? ThemeColor(ThemeRoles.RowSelected) : Hovered ? ThemeColor(ThemeRoles.RowHover) : null;
 }

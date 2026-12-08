@@ -47,6 +47,13 @@ internal sealed class MerchantFlow
     /// <summary>The kind of the list on the screen, or null while no list shows.</summary>
     public MerchantListKind? ListShown => Shown?.Kind;
 
+    /// <summary>
+    ///     The gold that the last text entry asks for (<see cref="MerchantOption.DepositGold" /> or
+    ///     <see cref="MerchantOption.WithdrawGold" />), or null for another text entry or menu. On Hybrasyl its pursuit names
+    ///     it; on another server the text of the option that opened it. The next menu or dialogue ends it.
+    /// </summary>
+    public MerchantOption? GoldEntryShown { get; private set; }
+
     /// <summary>The pursuit of the list on the screen, which its pick sends; 0 while no list shows.</summary>
     public ushort ListShownPursuit => Shown?.Pursuit ?? 0;
 
@@ -100,6 +107,7 @@ internal sealed class MerchantFlow
         var openedBy = LastOptionText;
         LastOptionText = null;
         Shown = null;
+        GoldEntryShown = null;
         LastWasMainMenu = false;
 
         switch (type)
@@ -138,6 +146,11 @@ internal sealed class MerchantFlow
 
                 return pending is { } request && (request.Kind == shown.Kind) ? PickOf(request) : null;
 
+            case MenuType.TextEntry or MenuType.TextEntryWithArgs:
+                GoldEntryShown = GoldEntryOf(pursuit, openedBy, IsHybrasyl);
+
+                return null;
+
             default:
                 return null;
         }
@@ -149,6 +162,7 @@ internal sealed class MerchantFlow
         Pending = null;
         LastOptionText = null;
         Shown = null;
+        GoldEntryShown = null;
         LastWasMainMenu = false;
     }
 
@@ -158,6 +172,7 @@ internal sealed class MerchantFlow
     /// <summary>The window closed the list on the client, as retail closes a merchant list with no packet: no list shows.</summary>
     public void OnListClosed() => Shown = null;
 
+
     /// <summary>The NPC session ended: nothing is kept.</summary>
     public void Reset()
     {
@@ -166,6 +181,7 @@ internal sealed class MerchantFlow
         LastOptionText = null;
         Pending = null;
         Shown = null;
+        GoldEntryShown = null;
         Source = null;
         IsHybrasyl = false;
         LastWasMainMenu = false;
@@ -303,6 +319,13 @@ internal sealed class MerchantFlow
         [0xFF40] = MerchantListKind.Repair
     };
 
+    //the pursuit of the Hybrasyl gold text entries (server Objects/Merchant.cs, MerchantMenuItem)
+    private static readonly Dictionary<ushort, MerchantOption> HybrasylGoldEntries = new()
+    {
+        [0xFF24] = MerchantOption.WithdrawGold,
+        [0xFF25] = MerchantOption.DepositGold
+    };
+
     /// <summary>
     ///     What a main-menu option opens. In a menu with Hybrasyl pursuits (<paramref name="byPursuit" />) only the pursuit
     ///     decides, so a quest option such as "Buy me a drink" is not a merchant option; in another menu the text decides.
@@ -343,6 +366,22 @@ internal sealed class MerchantFlow
             return MerchantOption.Repair;
 
         return null;
+    }
+
+    /// <summary>
+    ///     The gold that a text entry asks for: the Hybrasyl pursuit (<c>WithdrawGoldQuantity</c>,
+    ///     <c>DepositGoldQuantity</c>), else the text of the option that opened it. For a Hybrasyl NPC
+    ///     (<paramref name="byPursuit" />) only the pursuit decides, so a script's text entry is not a gold entry. Null for
+    ///     any other text entry.
+    /// </summary>
+    public static MerchantOption? GoldEntryOf(ushort pursuit, string? openedBy, bool byPursuit)
+    {
+        if (byPursuit || (pursuit >= HYBRASYL_FIRST))
+            return HybrasylGoldEntries.TryGetValue(pursuit, out var exact) ? exact : null;
+
+        var kind = openedBy is null ? null : OptionKindOfText(openedBy);
+
+        return kind is MerchantOption.DepositGold or MerchantOption.WithdrawGold ? kind : null;
     }
 
     /// <summary>

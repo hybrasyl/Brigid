@@ -303,6 +303,35 @@ public sealed class NpcDialogueTests
     public void TheWindowTakesEachDialogue(DialogType type)
         => Assert.True(NpcMenuRoute.DialogueInWindow(true, Showing(Dialog(type, type == DialogType.DialogMenu ? new OptionsDialog { Options = ["A"] } : null))));
 
+    //BRIG-203: a menu's text entry that asks for gold shows in the Gold modal on the new HUD; a classic HUD, another text
+    //entry, a dialogue's text entry and other states do not
+    [Theory]
+    [InlineData(true, MerchantOption.DepositGold, true)]
+    [InlineData(true, MerchantOption.WithdrawGold, true)]
+    [InlineData(false, MerchantOption.DepositGold, false)]
+    [InlineData(true, null, false)]
+    public void AGoldEntryShowsInTheGoldModalOnTheNewHud(bool newHud, MerchantOption? gold, bool inGold)
+        => Assert.Equal(inGold, NpcMenuRoute.DialogueInGold(newHud, Showing(Menu(MenuType.TextEntry, new TextEntryMenu())), gold));
+
+    [Fact]
+    public void OnlyAMenuTextEntryShowsInTheGoldModal()
+    {
+        Assert.False(NpcMenuRoute.DialogueInGold(true, Showing(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "", InputLength = 8, BottomCaption = "" })), MerchantOption.DepositGold));
+        Assert.False(NpcMenuRoute.DialogueInGold(true, Showing(Menu(MenuType.Menu, new OptionsMenu { Options = [] })), MerchantOption.DepositGold));
+    }
+
+    //the Gold modal's OK sends the amount as the text of the entry: the gold pursuit and the amount
+    [Fact]
+    public void TheGoldAmountIsTheTextOfTheEntry()
+    {
+        var dialogue = Showing(Menu(MenuType.TextEntry, new TextEntryMenu { PursuitId = 0xFF25 }));
+
+        var reply = Assert.IsType<MenuReply>(Assert.Single(dialogue.SubmitText("500")));
+
+        Assert.Equal(0xFF25, reply.PursuitId);
+        Assert.Equal(["500"], reply.Args!);
+    }
+
     //a hud switch moves an open dialogue from the window to the classic session and back; a classic list stays
     [Theory]
     [InlineData(false, true, false, true)]

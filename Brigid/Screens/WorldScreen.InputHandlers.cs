@@ -8,6 +8,7 @@ using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.Hud.Panel.Slots;
 using Brigid.Controls.World.Popups;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Data;
 using Brigid.Data.Models;
@@ -19,6 +20,7 @@ using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Pathfinder = Brigid.Systems.Pathfinder;
 #endregion
@@ -1126,6 +1128,15 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //ctrl+p while the debug overlay is up: a test puzzle (BRIG-201). No server sends a puzzle
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.P, Ctrl: true })
+        {
+            ShowTestPuzzle();
+            e.Handled = true;
+
+            return;
+        }
+
         //f3 — macro menu
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
@@ -2175,6 +2186,46 @@ public sealed partial class WorldScreen
                 Source: "debug",
                 Open: () => WorldState.Chat.Add(ChatChannel.System, $"Test toast {number} opened.", TextColors.System),
                 IconRole: full ? ThemeRoles.StatusAwake : null));
+    }
+
+    //debug-only (overlay + Ctrl+P): a puzzle with a test image and eight options, so the list scrolls. An open dialogue
+    //closes first, as its Close does. The answer goes to the debug log (WireDialogueWindow)
+    private void ShowTestPuzzle()
+    {
+        if (Dialogue.IsOpen)
+        {
+            HideNpcDialogue();
+            CloseNpcDialogue();
+        }
+
+        DialogueWindow.ShowPuzzle(
+            new DialoguePuzzle(
+                "Test Puzzle",
+                "Eight stones lie before the altar. Which stone opens the door? Select an option, then OK.",
+                [..Enumerable.Range(1, 8).Select(number => $"Stone {number}")]),
+            TestPuzzleImage(),
+            ownsImage: true);
+    }
+
+    //a gradient with a grid, the size of the puzzle's image area
+    private Texture2D TestPuzzleImage()
+    {
+        const int WIDTH = 294;
+        const int HEIGHT = DialogueWindowControl.PUZZLE_IMAGE_H;
+        const int CELL = 16;
+
+        var pixels = new Color[WIDTH * HEIGHT];
+
+        for (var y = 0; y < HEIGHT; y++)
+            for (var x = 0; x < WIDTH; x++)
+                pixels[y * WIDTH + x] = (x % CELL == 0) || (y % CELL == 0)
+                    ? new Color(200, 190, 150)
+                    : new Color(40 + x * 80 / WIDTH, 50 + y * 60 / HEIGHT, 90);
+
+        var texture = new Texture2D(Device, WIDTH, HEIGHT);
+        texture.SetData(pixels);
+
+        return texture;
     }
 
     //debug-only (overlay + Ctrl+B): a book of three pages; the second page is long, so it scrolls

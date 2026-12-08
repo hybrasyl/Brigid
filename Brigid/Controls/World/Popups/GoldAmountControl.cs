@@ -7,13 +7,20 @@ public enum GoldAction
     Drop,
 
     /// <summary>Gold to put in the open exchange.</summary>
-    Trade
+    Trade,
+
+    /// <summary>Gold to put in the vault of an NPC: the answer to the NPC's text entry.</summary>
+    Deposit,
+
+    /// <summary>Gold to take from the vault of an NPC: the answer to the NPC's text entry.</summary>
+    Withdraw
 }
 
 /// <summary>
 ///     The Gold modal (BRIG-122, the layout of BRIG-203): one prompt for each <see cref="GoldAction" />, whose title and
 ///     question name the action ("Trade Gold", "Trade how much gold?"). It keeps the target, so that the caller only shows
-///     it and handles <see cref="AmountPromptPanel.OnConfirm" />.
+///     it and handles <see cref="AmountPromptPanel.OnConfirm" />. A deposit or a withdraw answers an NPC's text entry
+///     (<see cref="ShowForNpc" />), and its question is the NPC's text, which gives the gold in the vault.
 /// </summary>
 public sealed class GoldAmountControl : AmountPromptPanel
 {
@@ -52,6 +59,22 @@ public sealed class GoldAmountControl : AmountPromptPanel
     public void ShowForExchange()
     {
         Open(GoldAction.Trade);
+        Show();
+    }
+
+    /// <summary>
+    ///     Shows the prompt for an NPC's text entry: <paramref name="action" /> is <see cref="GoldAction.Deposit" /> or
+    ///     <see cref="GoldAction.Withdraw" />. The question is <paramref name="question" />, the NPC's text, or the question of
+    ///     the action when the NPC gives none.
+    /// </summary>
+    public void ShowForNpc(GoldAction action, string? question)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(action is GoldAction.Deposit or GoldAction.Withdraw, true);
+        Open(action);
+
+        if (!string.IsNullOrWhiteSpace(question))
+            SetText(TitleOf(action), question);
+
         Show();
     }
 

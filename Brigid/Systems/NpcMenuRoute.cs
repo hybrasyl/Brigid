@@ -45,9 +45,17 @@ internal static class NpcMenuRoute
                || ((dialogue.State == NpcDialogueState.List) && (dialogue.CurrentMenuType == Chaos.DarkAges.Definitions.MenuType.ShowPlayerItems)));
 
     /// <summary>
-    ///     True when a HUD switch moves the open dialogue to the other window: the Dialogue window shows and the new HUD
-    ///     is a classic HUD, or the classic session shows and the new HUD is the new HUD and its window takes the state. A
-    ///     list of the NPC's items stays in the classic session.
+    ///     True when the dialogue shows in the Gold modal (BRIG-203): on the new HUD, for a menu's text entry that asks for
+    ///     gold to deposit or withdraw (<paramref name="goldEntry" />, <see cref="MerchantFlow.GoldEntryShown" />). The
+    ///     modal's OK sends the amount as the prompt's text.
+    /// </summary>
+    public static bool DialogueInGold(bool newHud, NpcDialogue dialogue, MerchantOption? goldEntry)
+        => newHud && goldEntry is not null && (dialogue.State == NpcDialogueState.Prompt) && !dialogue.IsDialogOpcode;
+
+    /// <summary>
+    ///     True when a HUD switch moves the open dialogue to the other window: a window of the new HUD (the Dialogue window
+    ///     or the Gold modal) shows it and the new HUD is a classic HUD, or the classic session shows and the new HUD is the
+    ///     new HUD and its window takes the state. A list of the NPC's items stays in the classic session.
     /// </summary>
     public static bool DialogueMoves(bool newHud, bool windowShows, bool sessionShows, NpcDialogue dialogue)
         => dialogue.IsOpen && ((windowShows && !newHud) || (sessionShows && DialogueInWindow(newHud, dialogue)));
