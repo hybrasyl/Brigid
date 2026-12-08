@@ -140,7 +140,7 @@ public sealed class DialogueWindowTests : IDisposable
         typeof(VirtualizedListView<DialogueChoice, DialogueChoiceRow>)
             .GetMethod("RebindRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .Invoke(options, null);
-        LayClips(Window);
+        UiClips.Lay(Window, element => element is NpcPortraitView);
 
         var x = options.ScreenX + 5;
         var y = options.ScreenY + DialogueWindowControl.ROW_H + 3;
@@ -289,29 +289,13 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.False(e.Handled);
     }
 
-    private static readonly System.Reflection.MethodInfo UpdateClipRect =
-        typeof(UIElement).GetMethod("UpdateClipRect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-
-    //the clips of the panels are read top down, as their draws read them; the portrait reads its own when it draws
-    private static void LayClips(UIElement element)
-    {
-        if (element is NpcPortraitView)
-            return;
-
-        UpdateClipRect.Invoke(element, null);
-
-        if (element is UIPanel panel)
-            foreach (var child in panel.Children)
-                LayClips(child);
-    }
-
     //the portrait reads its clip when it draws, so it shows inside the scroll view, and the part that scrolls out is cut
     [Fact]
     public void ThePortraitShowsInsideTheScrollView()
     {
         //a long text makes the flow taller than the portrait, as a portrait does when it shows
         Show(Dialog(DialogType.Normal, text: string.Join(" ", Enumerable.Repeat("word", 200))));
-        LayClips(Window);
+        UiClips.Lay(Window, element => element is NpcPortraitView);
 
         var portrait = Window.FindChild<NpcPortraitView>("portrait")!;
         var (target, shown) = portrait.DrawArea(new Point(32, 32));
@@ -321,7 +305,7 @@ public sealed class DialogueWindowTests : IDisposable
 
         var flow = Window.FindChild<UIPanel>("flow")!;
         flow.Y = -40;
-        LayClips(Window);
+        UiClips.Lay(Window, element => element is NpcPortraitView);
 
         (target, shown) = portrait.DrawArea(new Point(64, 64));
 

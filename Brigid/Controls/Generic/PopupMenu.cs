@@ -142,6 +142,8 @@ public class PopupMenu : FramePanel
         Visible = true;
     }
 
+    protected internal override void DismissForPressOutside() => Hide();
+
     /// <summary>Closes the menu. Does nothing when the menu is not open.</summary>
     public void Hide()
     {

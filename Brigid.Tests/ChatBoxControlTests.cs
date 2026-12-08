@@ -193,8 +193,9 @@ public sealed class ChatBoxControlTests : IDisposable
         //the row takes the mouse, also between the tabs; the rest of the box passes it to the world
         var rowPoint = (Box.ScreenX + Box.Width - 40, Box.ScreenY + row.Y + 2);
         var abovePoint = (Box.ScreenX + 40, Box.ScreenY + 20);
-        Assert.True(Box.TakesMouseAt(rowPoint.Item1, rowPoint.Item2));
-        Assert.False(Box.TakesMouseAt(abovePoint.Item1, abovePoint.Item2));
+        UiClips.Lay(Box);
+        Assert.NotNull(InputDispatcher.HitTest(Box, rowPoint.Item1, rowPoint.Item2));
+        Assert.Null(InputDispatcher.HitTest(Box, abovePoint.Item1, abovePoint.Item2));
         Assert.True(Box.IsPassThrough);
 
         //the dispatcher's hit test reads the clip of a draw, so the test checks the backdrop that takes the row's clicks

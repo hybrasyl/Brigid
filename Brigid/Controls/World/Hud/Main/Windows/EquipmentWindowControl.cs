@@ -81,16 +81,6 @@ internal sealed class EquipmentWindowControl : HudWindowContent
     /// <summary>Shows the saved pins of the character in Personal View, with no <see cref="PinsChanged" />.</summary>
     public void SetPins(IReadOnlyList<PersonalStat> pins) => PersonalView.SetPins(pins);
 
-    /// <summary>The pointer is no longer on a slot: the window closed under it.</summary>
-    public void ClearHover()
-    {
-        if (HoveredSlot is null)
-            return;
-
-        HoveredSlot = null;
-        HoverChanged?.Invoke(null);
-    }
-
     public override void Dispose()
     {
         Items.SlotChanged -= OnSlotChanged;

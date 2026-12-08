@@ -547,5 +547,39 @@ public abstract class UIElement : IDisposable
     /// </summary>
     public virtual void OnDragCancel() { }
 
+    /// <summary>
+    ///     A drag left this element: the pointer moved to an element that is not in this element, or the drag ended. Clear
+    ///     a drop look that <see cref="OnDragMove" /> set.
+    /// </summary>
+    public virtual void OnDragLeave() { }
+
+    /// <summary>The dispatcher ended a drag that this element started, after the drop or the cancel.</summary>
+    public virtual void OnDragEnd(DragEndEvent e) { }
+
+    /// <summary>
+    ///     The pointer came on this element: the dispatcher gave it the hover. A host that shows a tooltip for an element
+    ///     listens here, so the element needs no override.
+    /// </summary>
+    public event Action<UIElement>? PointerEntered;
+
+    /// <summary>
+    ///     The pointer left this element: it moved away, or the element hid, moved or was covered under it, or a drag started.
+    /// </summary>
+    public event Action<UIElement>? PointerLeft;
+
+    //the dispatcher's hover change: the override first, then the listeners
+    internal void SetPointerOn(bool on)
+    {
+        if (on)
+        {
+            OnMouseEnter();
+            PointerEntered?.Invoke(this);
+        } else
+        {
+            OnMouseLeave();
+            PointerLeft?.Invoke(this);
+        }
+    }
+
     public event VisibilityChangedHandler? VisibilityChanged;
 }

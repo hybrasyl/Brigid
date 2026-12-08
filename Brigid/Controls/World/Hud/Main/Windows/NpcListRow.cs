@@ -44,9 +44,6 @@ internal sealed class NpcListRow : UIPanel
         NameText.SetForegroundRole(NameRole);
     }
 
-    /// <summary>The pointer is no longer on the row: the window closed under it.</summary>
-    public void ClearHover() => Hovered = false;
-
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);

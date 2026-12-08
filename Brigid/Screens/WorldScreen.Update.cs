@@ -299,12 +299,7 @@ public sealed partial class WorldScreen
         if (ItemTooltip.Visible)
             ItemTooltip.UpdatePosition(InputBuffer.MouseX, InputBuffer.MouseY);
 
-        //── tooltip dismissal — hide the item tooltip when blocking panels are visible ──
-        if (InventoryTooltipShown && ItemTooltipBlocked)
-        {
-            InventoryTooltipShown = false;
-            ItemTooltip.Hide();
-        }
+        HideBlockedItemTooltips();
 
         //── track which entity the mouse is hovering over ──
         var hoverEntity = GetEntityAtScreen(InputBuffer.MouseX, InputBuffer.MouseY);
@@ -328,32 +323,11 @@ public sealed partial class WorldScreen
         //initial press and os key-repeat keydowns through the event pipeline, so dialogs
         //that consume spacebar (via e.Handled = true) naturally block it.
 
-        //a press outside a context menu or a details popup closes it. A right press still goes on, so it walks to the tile,
-        //as on retail (BRIG-141); the door menu is Brigid's own, and takes the same rule. A left press is swallowed, and
-        //only that press, so a key or another press in the same frame still dispatches. Each press sees the popups as the
-        //presses before it left them, as it would in a frame of its own
-        var events = InputBuffer.Events;
-
-        for (var i = 0; i < events.Length; i++)
-        {
-            var evt = events[i];
-
-            if (evt is not { Kind: BufferedInputKind.MouseButton, IsPress: true })
-                continue;
-
-            //a press outside the Vault's focused filter ends the typing first, so the press reaches what is under it
-            VaultWindow.EndFilterOnPressOutside(evt.X, evt.Y);
-
-            if (evt.Button == MouseButton.Right)
-            {
-                HidePopupsOnPressOutside(evt.X, evt.Y, all: true);
-
-                continue;
-            }
-
-            if ((evt.Button == MouseButton.Left) && HidePopupsOnPressOutside(evt.X, evt.Y, all: false))
-                Game.Dispatcher.SwallowPress(i);
-        }
+        //a press outside the Vault's focused filter ends the typing first, so the press reaches what is under it. The
+        //dispatcher closes the context menus and the details popups on a press outside them (DismissesOnPressOutside)
+        foreach (var evt in InputBuffer.Events)
+            if (evt is { Kind: BufferedInputKind.MouseButton, IsPress: true })
+                VaultWindow.EndFilterOnPressOutside(evt.X, evt.Y);
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
 
@@ -361,27 +335,6 @@ public sealed partial class WorldScreen
         PopulateFrameState(newHoveredId);
 
         Root!.Update(gameTime);
-    }
-
-    //hides the visible popups that a press at (x, y) is outside, in order, and returns true when it hid one. With all false
-    //it stops at the first popup that it hides, as the left press did
-    private bool HidePopupsOnPressOutside(int x, int y, bool all)
-    {
-        var hidden = false;
-
-        foreach (var (popup, hide) in PressOutsidePopups)
-        {
-            if (!popup.Visible || popup.ContainsPoint(x, y))
-                continue;
-
-            hide();
-            hidden = true;
-
-            if (!all)
-                break;
-        }
-
-        return hidden;
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Brigid.Collections;
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
@@ -36,17 +37,12 @@ public sealed partial class WorldScreen
     private void HandleInventorySlotClicked(byte slot)
     {
         Game.Connection.UseItem(slot);
-        InventoryTooltipShown = false;
         ItemTooltip.Hide();
     }
 
     private void HandleInventoryHoverEnter(PanelSlot slot) => ShowItemTooltip(slot.SlotName, slot.CurrentDurability, slot.MaxDurability);
 
-    private void HandleInventoryHoverExit()
-    {
-        InventoryTooltipShown = false;
-        ItemTooltip.Hide();
-    }
+    private void HandleInventoryHoverExit() => ItemTooltip.Hide();
 
     //Q or the coin button of the Inventory window: the list at the centre of the Inventory panel. The server sends no
     //currencies and no item tags today, so each list is empty (BRIG-150)
@@ -61,75 +57,80 @@ public sealed partial class WorldScreen
             InventoryLists.Open(kind, [], MovableInventory.ScreenBounds);
     }
 
-    //the item under the pointer in the Inventory window of the new hud, or none
-    private void ShowInventoryWindowTooltip(byte? slot)
-    {
-        if (slot is not { } number)
-        {
-            HandleInventoryHoverExit();
+    //the item under the pointer in an Inventory window of the new hud, or none. The lines are read at each update, so a
+    //count or a durability that changes under the pointer stays current
+    private void ShowInventoryWindowTooltip(InventoryWindowControl window, byte? slot)
+        => ShowWindowTooltip(
+            window,
+            slot is { } number
+                ? () =>
+                {
+                    var item = WorldState.Inventory.GetSlot(number);
 
-            return;
-        }
-
-        var item = WorldState.Inventory.GetSlot(number);
-        ShowItemTooltip(item.NameWithCount, item.CurrentDurability, item.MaxDurability);
-    }
+                    return ItemTooltipControl.LinesOf(item.NameWithCount ?? string.Empty, item.CurrentDurability, item.MaxDurability);
+                }
+                : null,
+            playerItem: true);
 
     //the slot under the pointer in the Equipment window of the new hud: its item, or the name of an empty slot (BRIG-151)
-    private void ShowEquipmentWindowTooltip(EquipmentSlotSpec? slot)
+    private void ShowEquipmentWindowTooltip(EquipmentWindowControl window, EquipmentSlotSpec? slot)
+        => ShowWindowTooltip(
+            window,
+            slot is null
+                ? null
+                : () => slot.Wire is { } wire && WorldState.Equipment.GetSlot(wire) is { } item
+                    ? ItemTooltipControl.LinesOf(item.Name ?? string.Empty, item.CurrentDurability, item.MaxDurability)
+                    : ItemTooltipControl.LinesOf(slot.Wire is null ? $"{slot.Name} (not in use yet)" : slot.Name, 0, 0),
+            playerItem: true);
+
+    //the item under the pointer in a window of the new hud shows its lines in the HUD's tooltip, at the pointer; null
+    //lines hide the tooltip of that window. The dispatcher's leave ends the hover when the window hides, moves or is
+    //covered, so no close clears it by hand. A blocking panel hides it (HideBlockedItemTooltips): for an item of the
+    //player (the inventory, the equipment) the panels of ItemTooltipBlocked, for an item of an NPC or a trade a modal,
+    //because those windows show beside the dialogue
+    private void ShowWindowTooltip(UIElement window, Func<IReadOnlyList<TooltipLine>>? lines, bool playerItem = false)
     {
-        if (slot is null)
+        if (lines is null)
         {
-            HandleInventoryHoverExit();
+            MainHud.Tooltip.HideFor(window);
+
+            if (WindowTooltipOf?.Window == window)
+                WindowTooltipOf = null;
 
             return;
         }
 
-        if (slot.Wire is { } wire && WorldState.Equipment.GetSlot(wire) is { } item)
-            ShowItemTooltip(item.Name, item.CurrentDurability, item.MaxDurability);
-        else
-            ShowItemTooltip(slot.Wire is null ? $"{slot.Name} (not in use yet)" : slot.Name, 0, 0);
+        WindowTooltipOf = (window, playerItem);
+
+        if (!WindowTooltipBlocked(playerItem))
+            MainHud.Tooltip.ShowAtPointer(window, lines);
     }
 
-    //the item tooltip at the pointer, for a hover on an item of either inventory; none while a blocking panel shows
+    private bool WindowTooltipBlocked(bool playerItem) => playerItem ? ItemTooltipBlocked : InputDispatcher.Instance?.TopModal is not null;
+
+    //an item tooltip hides when a panel that blocks it opens away from the item: the world does not enforce modals, so the
+    //item gets no leave. It shows again at the next enter, as on retail
+    private void HideBlockedItemTooltips()
+    {
+        if (ItemTooltip.Visible && ItemTooltipBlocked)
+            ItemTooltip.Hide();
+
+        if (WindowTooltipOf is { } shown && WindowTooltipBlocked(shown.PlayerItem))
+        {
+            MainHud.Tooltip.HideFor(shown.Window);
+            WindowTooltipOf = null;
+        }
+    }
+
+    //the item tooltip of the classic inventory at the pointer; none while a blocking panel shows
     private void ShowItemTooltip(string? name, int currentDurability, int maxDurability)
     {
-        if (ItemTooltipBlocked)
-            return;
-
-        InventoryTooltipShown = true;
-        ItemTooltip.Show(name ?? string.Empty, currentDurability, maxDurability, InputBuffer.MouseX, InputBuffer.MouseY);
+        if (!ItemTooltipBlocked)
+            ItemTooltip.Show(name ?? string.Empty, currentDurability, maxDurability, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
     //a panel that hides the item tooltip: the other profile, the npc session or the Dialogue window, or a modal
     private bool ItemTooltipBlocked => OtherProfile.Visible || NpcSession.Visible || DialogueWindow.Visible || InputDispatcher.Instance?.TopModal is not null;
-
-    /// <summary>
-    ///     Returns true if the point is over any visible popup window, preventing drops from passing through.
-    /// </summary>
-    private bool IsOverVisiblePopup(int screenX, int screenY)
-    {
-        if (Root is null)
-            return false;
-
-        //the new hud is pass-through, so its open panels are not in the loop below
-        if ((WorldHud == MainHud) && MainHud.IsOverPanel(screenX, screenY))
-            return true;
-
-        foreach (var child in Root.Children)
-        {
-            if (child is not UIPanel { Visible: true, IsPassThrough: false } panel)
-                continue;
-
-            if ((panel == SmallHud) || (panel == LargeHud))
-                continue;
-
-            if (panel.ContainsPoint(screenX, screenY))
-                return true;
-        }
-
-        return false;
-    }
 
     //q: the menu. The key and the menu button of the new hud call it
     private void TogglePauseMenu()
@@ -207,14 +208,8 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //block drops that land on any visible popup window
-        if (IsOverVisiblePopup(mouseX, mouseY))
-            return;
-
-        var viewport = WorldHud.ViewportBounds;
-
-        //only drop if released within the world viewport
-        if (!IsInViewport(viewport, mouseX, mouseY))
+        //only a drop on the world: one on a window, a popup or a HUD bar is not a drop on the ground under it
+        if (!RootDropOverWorld)
             return;
 
         if (MapFile is null)
@@ -230,7 +225,7 @@ public sealed partial class WorldScreen
         //gold bag (slot 0) — show the gold amount popup
         if (slot == 0)
         {
-            GoldDrop.SetViewportBounds(viewport);
+            GoldDrop.SetViewportBounds(WorldHud.ViewportBounds);
             GoldDrop.ShowForTarget(droppedOnEntity ? entity!.Id : null, tileX, tileY);
             WorldHud.SetDescription($"Gold( {WorldState.Inventory.Gold} )");
 
@@ -337,10 +332,17 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     True when a drop at (<paramref name="x" />, <paramref name="y" />) is in the world viewport. A drop on a HUD bar
-    ///     (the hotbar, the bottom bar of the new HUD) is not in the world, also when an entity's hit box reaches under it.
+    ///     True when a drop that reached the root landed on the world: the dispatcher hit no element under it (or the root),
+    ///     and it is in the world viewport. A drop on a window, a popup, a HUD bar or a gap of the hotbar hits that element.
+    ///     The classic HUDs draw their bar art themselves and pass the mouse through, so a drop on the art between their
+    ///     buttons hits nothing; the viewport keeps it off the tile behind the bar, also when an entity's hit box reaches
+    ///     under it.
     /// </summary>
-    internal static bool IsInViewport(Rectangle viewport, int x, int y) => viewport.Contains(x, y);
+    internal static bool IsWorldDrop(UIElement? dropTarget, UIElement? root, Rectangle viewport, int x, int y)
+        => ((dropTarget is null) || (dropTarget == root)) && viewport.Contains(x, y);
+
+    //the drop that the root handles now is on the world; the classic panels' drops reach the handlers through the root too
+    private bool RootDropOverWorld;
 
     /// <summary>True for an entity that a dropped spell is cast at: an aisling or a creature, not a ground item.</summary>
     internal static bool IsSpellDropTarget(ClientEntityType? type) => type is ClientEntityType.Aisling or ClientEntityType.Creature;
@@ -348,7 +350,7 @@ public sealed partial class WorldScreen
     private void HandleSpellSlotDropped(byte slot, int mouseX, int mouseY)
     {
         //a spell dropped on a HUD bar or in a gap of the hotbar is not cast at an entity behind the bar
-        if (IsOverVisiblePopup(mouseX, mouseY) || !IsInViewport(WorldHud.ViewportBounds, mouseX, mouseY))
+        if (!RootDropOverWorld)
             return;
 
         var entity = GetEntityAtScreen(mouseX, mouseY);
@@ -1660,9 +1662,6 @@ public sealed partial class WorldScreen
     /// </summary>
     private void OnRootDragMove(DragMoveEvent e)
     {
-        if (e.Payload is IDragIconPayload)
-            DragIconPosition = new Point(e.ScreenX, e.ScreenY);
-
         var dragging = GetDraggingPanel();
 
         dragging?.UpdateDragPosition(e.ScreenX, e.ScreenY);
@@ -1676,6 +1675,8 @@ public sealed partial class WorldScreen
     /// </summary>
     private void OnRootDragDrop(DragDropEvent e)
     {
+        RootDropOverWorld = IsWorldDrop(e.DropTarget, Root, WorldHud.ViewportBounds, e.ScreenX, e.ScreenY);
+
         switch (RootDropOf(e.Payload))
         {
             //a spell from the Abilities window, dropped on an aisling or a creature, is cast at it, as retail does
@@ -1705,9 +1706,13 @@ public sealed partial class WorldScreen
                 break;
 
             default:
+                RootDropOverWorld = false;
+
                 return;
         }
 
+        //the verdict is for this drop only
+        RootDropOverWorld = false;
         e.Handled = true;
     }
 

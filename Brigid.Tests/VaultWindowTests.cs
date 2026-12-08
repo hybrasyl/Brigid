@@ -459,7 +459,7 @@ public sealed class VaultFilterFocusTests : IDisposable
     {
         Window.Filter.IsFocused = true;
 
-        Window.ClearHover();
+        Window.EndTyping();
 
         Assert.False(Window.Filter.IsFocused);
     }

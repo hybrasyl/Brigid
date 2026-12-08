@@ -87,9 +87,6 @@ internal sealed class MerchantWindowControl : HudWindowContent
     /// <summary>The Sell list came: the Sell tab shows.</summary>
     public void ShowSell() => ShowView(MerchantListKind.Sell);
 
-    /// <summary>The pointer is no longer on a row: the window closed under it.</summary>
-    public void ClearHover() => Browser.ClearHover();
-
     //an item of the inventory dropped on the Sell tab, on its background or on a sold slot, sells it
     public override void OnDragDrop(DragDropEvent e)
     {

@@ -33,7 +33,8 @@ public class HotbarControlTests : IDisposable
     private readonly Inventory Items = new();
     private readonly Hotbar Model;
     private readonly HudTooltip Tooltip = new();
-    private object? ActiveDrag;
+    private HotbarSlotControl? DragSource;
+    private object? DragPayload;
 
     //the tests have no graphics device: an icon with no texture stands for the icon of each entry
     private static readonly IconTexture FakeIcon = new(null!, 0, 0);
@@ -57,7 +58,7 @@ public class HotbarControlTests : IDisposable
 
     private HotbarControl NewHotbar()
     {
-        var hotbar = new HotbarControl(Model, Tooltip, (_, _) => FakeIcon, () => ActiveDrag);
+        var hotbar = new HotbarControl(Model, Tooltip, (_, _) => FakeIcon);
         Owned.Add(hotbar);
 
         return hotbar;
@@ -67,20 +68,28 @@ public class HotbarControlTests : IDisposable
 
     private void AddPotions(byte slot, uint count) => Items.SetSlot(slot, 10, DisplayColor.Default, "Hemloch Potion", true, count, 0, 0);
 
-    //a drag as the dispatcher runs it: the start gives the payload, which is the active drag until the drop
+    //a drag as the dispatcher runs it: the start gives the payload, and the source gets the end after the drop or the cancel
     private HotbarDragPayload StartDrag(HotbarSlotControl slot)
     {
         var start = new DragStartEvent { Button = MouseButton.Left };
         slot.OnDragStart(start);
-        ActiveDrag = start.Payload;
+        (DragSource, DragPayload) = (slot, start.Payload);
 
         return Assert.IsType<HotbarDragPayload>(start.Payload);
     }
 
-    private void Drop(HotbarSlotControl slot, object payload)
+    private void Drop(UIElement target, object payload)
     {
-        slot.OnDragDrop(new DragDropEvent { Payload = payload, Button = MouseButton.Left });
-        ActiveDrag = null;
+        var drop = new DragDropEvent { Payload = payload, Button = MouseButton.Left, DropTarget = target };
+        target.OnDragDrop(drop);
+        EndDrag(target, false);
+    }
+
+    //the end of the drag, on the element that the drop hit (null: the world), or a cancel
+    private void EndDrag(UIElement? dropTarget, bool cancelled)
+    {
+        DragSource?.OnDragEnd(new DragEndEvent { Payload = DragPayload, DropTarget = dropTarget, Cancelled = cancelled });
+        (DragSource, DragPayload) = (null, null);
     }
 
     [Fact]
@@ -227,7 +236,7 @@ public class HotbarControlTests : IDisposable
         Update(hotbar);
         Assert.Equal(Assail, Model.Get(0, 0));
 
-        ActiveDrag = null;
+        EndDrag(null, false);
         Update(hotbar);
 
         Assert.Null(Model.Get(0, 0));
@@ -254,17 +263,41 @@ public class HotbarControlTests : IDisposable
         => Assert.Equal(expected, WorldScreen.IsSpellDropTarget(type));
 
     //a spell dropped in a gap of the hotbar reached the root, which cast it at an entity whose hit box reached under the
-    //bar; the root takes a spell or an item only in the world viewport
+    //bar; the root takes a spell or an item only when the dispatcher hit no element under the drop
     [Fact]
-    public void AGapOfTheHotbarIsNotInTheViewport()
+    public void ADropOnAnElementIsNotOnTheWorld()
     {
-        var world = MainHudLayout.World;
-        var hotbar = MainHudLayout.Hotbar;
+        var root = new UIPanel();
+        var hotbar = NewHotbar();
+        root.AddChild(hotbar);
 
-        Assert.False(WorldScreen.IsInViewport(world, hotbar.Center.X, hotbar.Center.Y));
-        Assert.False(WorldScreen.IsInViewport(world, world.X, world.Bottom));
-        Assert.True(WorldScreen.IsInViewport(world, world.X, world.Bottom - 1));
-        Assert.True(WorldScreen.IsInViewport(world, world.Center.X, world.Center.Y));
+        var world = MainHudLayout.World;
+        var (x, y) = (world.Center.X, world.Center.Y);
+
+        Assert.True(WorldScreen.IsWorldDrop(null, root, world, x, y));
+        Assert.True(WorldScreen.IsWorldDrop(root, root, world, x, y));
+        Assert.False(WorldScreen.IsWorldDrop(hotbar, root, world, x, y));
+        Assert.False(WorldScreen.IsWorldDrop(hotbar.SlotAt(0), root, world, x, y));
+
+        //a classic HUD draws its bar art itself and passes the mouse through: a drop on the art hits nothing, and the
+        //viewport keeps it off the world
+        Assert.False(WorldScreen.IsWorldDrop(null, root, world, world.X, world.Bottom));
+        Assert.True(WorldScreen.IsWorldDrop(null, root, world, world.X, world.Bottom - 1));
+    }
+
+    //a drop on a window or on the world that an element handled still clears the slot: it is off the hotbar
+    [Fact]
+    public void ADropOnAnotherElementClearsTheSlot()
+    {
+        var hotbar = NewHotbar();
+        Model.Set(0, 0, Assail);
+        Update(hotbar);
+
+        var payload = StartDrag(hotbar.SlotAt(0));
+        Drop(new UIPanel(), payload);
+        Update(hotbar);
+
+        Assert.Null(Model.Get(0, 0));
     }
 
     //a near miss: a drop in a gap between the slots or on the page column keeps the slot
@@ -276,8 +309,7 @@ public class HotbarControlTests : IDisposable
         Update(hotbar);
 
         var payload = StartDrag(hotbar.SlotAt(0));
-        hotbar.OnDragDrop(new DragDropEvent { Payload = payload, Button = MouseButton.Left });
-        ActiveDrag = null;
+        Drop(hotbar, payload);
         Update(hotbar);
 
         Assert.Equal(Assail, Model.Get(0, 0));
@@ -349,8 +381,7 @@ public class HotbarControlTests : IDisposable
         Update(hotbar);
 
         StartDrag(hotbar.SlotAt(0));
-        hotbar.SlotAt(0).OnDragCancel();
-        ActiveDrag = null;
+        EndDrag(null, true);
         Update(hotbar);
 
         Assert.Equal(Assail, Model.Get(0, 0));
@@ -489,7 +520,7 @@ public class HotbarControlTests : IDisposable
     public void TheIconIsReadAgainOnlyWhenItChanges()
     {
         List<HotbarEntry> reads = [];
-        var hotbar = new HotbarControl(Model, Tooltip, (entry, _) => { reads.Add(entry); return FakeIcon; }, () => ActiveDrag);
+        var hotbar = new HotbarControl(Model, Tooltip, (entry, _) => { reads.Add(entry); return FakeIcon; });
         Owned.Add(hotbar);
         Model.Set(0, 0, Assail);
         Update(hotbar);

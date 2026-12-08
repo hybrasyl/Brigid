@@ -119,7 +119,6 @@ public sealed partial class WorldScreen : IScreen
     private NpcListWindowControl NpcListWindow = null!;
     private NpcWindowSwitch NpcWindows = null!;
     private readonly MerchantFlow NpcMenus = new();
-    private readonly TooltipFrame StockTooltip = new(178) { Name = "stock_tooltip", ZIndex = 5, Visible = false };
     private byte NpcMenuSourceType;
     private uint NpcMenuSourceId;
     private EquipmentWindowControl EquipmentWindow = null!;
@@ -141,9 +140,6 @@ public sealed partial class WorldScreen : IScreen
     private Camera Camera = null!;
     private CastablePopupControl CastablePopup = null!;
 
-    //the pointer during a drag with its own icon (IDragIconPayload). The frame that starts a drag also moves it, so a new
-    //drag never draws at the place of the drag before
-    private Point? DragIconPosition;
     private ushort CurrentMapCheckSum;
     private MapFlags CurrentMapFlags;
     private short CurrentMapId;
@@ -161,8 +157,6 @@ public sealed partial class WorldScreen : IScreen
     //event detail popup (from events tab)
     private EventMetadataDetailsControl EventMetadataDetails = null!;
 
-    //the context menus and the details popups that a press outside closes (WorldScreen.Update), with their hide
-    private (UIPanel Popup, Action Hide)[] PressOutsidePopups = [];
     private ExchangeControl Exchange = null!;
     private OkPopupMessageControl ExchangeResultPopup = null!;
 
@@ -183,10 +177,11 @@ public sealed partial class WorldScreen : IScreen
     private float GroupHighlightTimer;
     private GroupTabControl GroupPanel = null!;
     private HotkeyHelpControl HotkeyHelp = null!;
-    //the item tooltip shows for an item of the classic inventory or of the Inventory window
-    private bool InventoryTooltipShown;
     private bool IsGameMaster => WorldState.Attributes.IsGameMaster;
     private ItemTooltipControl ItemTooltip = null!;
+
+    //the window of the new hud whose item tooltip shows, and whether the item is the player's (ShowWindowTooltip)
+    private (UIElement Window, bool PlayerItem)? WindowTooltipOf;
     //the user option of the group open state (the server's group toggle)
     private const int GROUP_OPEN_OPTION = 12;
 
@@ -776,15 +771,9 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(ChatTabMenu);
         Root.AddChild(ChatTabEditor);
 
-        PressOutsidePopups =
-        [
-            (AislingContext, AislingContext.Hide),
-            (DoorContext, DoorContext.Hide),
-            (ChatTabMenu, ChatTabMenu.Hide),
-            (AbilityMetadataDetails, AbilityMetadataDetails.Hide),
-            (EventMetadataDetails, EventMetadataDetails.Hide),
-            (InventoryLists, InventoryLists.Hide)
-        ];
+        //a press outside a context menu or a details popup closes it: the dispatcher's rule (BRIG-141, BRIG-193)
+        foreach (var popup in (UIPanel[])[AislingContext, DoorContext, ChatTabMenu, AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
+            popup.DismissesOnPressOutside = true;
 
         Root.AddChild(TownMapControl);
         Root.AddChild(ServerInfo);

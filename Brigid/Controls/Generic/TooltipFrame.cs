@@ -58,6 +58,9 @@ public class TooltipFrame : FramePanel
     private readonly FontGenerationStamp Fitted = new();
     private IReadOnlyList<TooltipLine> Lines = [];
 
+    //the text of the one line that DrawLineAtCursor set, so an unchanged text does not wrap again
+    private string? LineShown;
+
     /// <param name="maxTextWidth">The largest width of a line of text; a longer line wraps.</param>
     public TooltipFrame(int maxTextWidth)
     {
@@ -75,8 +78,35 @@ public class TooltipFrame : FramePanel
     /// <summary>Sets the lines, and fits the frame to them.</summary>
     public void SetLines(IReadOnlyList<TooltipLine> lines)
     {
+        LineShown = null;
         Lines = lines;
         Fit();
+    }
+
+    /// <summary>
+    ///     Draws the tooltip at the cursor, for a host that draws a tooltip with no parent at the end of its own draw (see the
+    ///     class summary). The coordinates are screen coordinates.
+    /// </summary>
+    public void DrawAtCursor(SpriteBatch spriteBatch, int mouseX, int mouseY)
+    {
+        PlaceAtCursor(mouseX, mouseY);
+        Visible = true;
+        Draw(spriteBatch);
+    }
+
+    /// <summary>
+    ///     Draws one line of <paramref name="text" /> in the <see cref="ThemeRoles.Text" /> role at the cursor, as
+    ///     <see cref="DrawAtCursor" /> does. The lines change only when the text changes.
+    /// </summary>
+    public void DrawLineAtCursor(SpriteBatch spriteBatch, string text, int mouseX, int mouseY)
+    {
+        if (text != LineShown)
+        {
+            SetLines([TooltipLine.Themed(text, ThemeRoles.Text)]);
+            LineShown = text;
+        }
+
+        DrawAtCursor(spriteBatch, mouseX, mouseY);
     }
 
     /// <summary>

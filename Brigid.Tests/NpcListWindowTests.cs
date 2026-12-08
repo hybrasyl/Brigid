@@ -345,13 +345,14 @@ public class NpcListWindowTests : IDisposable
     }
 
     [Fact]
-    public void TheCloseEndsTheHover()
+    public void TheLeaveEndsTheHover()
     {
         var window = NewWindow();
         Learn(window, "Clobber");
         window.RowControls[0].OnMouseEnter();
 
-        window.ClearHover();
+        //the dispatcher sends the leave also when the window closes under the pointer
+        window.RowControls[0].OnMouseLeave();
 
         Assert.False(window.RowControls[0].ShowsHover);
     }

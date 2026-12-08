@@ -175,10 +175,6 @@ internal sealed class HudWindowHost
         return true;
     }
 
-    /// <summary>True when an open panel is at the screen point, so that a click or a drop there does not reach the world.</summary>
-    public bool IsOverPanel(int screenX, int screenY)
-        => PanelOf.Values.Any(panel => panel.Visible && panel.ScreenBounds.Contains(screenX, screenY));
-
     /// <summary>
     ///     Each button shows selected while its window is open: a panel while the host has it open, a bound window while its
     ///     binding says so. The HUD calls it at each update, because a bound window can open or close elsewhere.

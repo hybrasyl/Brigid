@@ -29,7 +29,8 @@ public sealed class MainHudControl : UIPanel, IWorldHud
     private readonly IWorldHud Classic;
     private readonly PersistentMessageControl PersistentMessage;
     private readonly HudTopBar TopBar;
-    private readonly HudTooltip Tooltip;
+    /// <summary>The one tooltip of the HUD.</summary>
+    internal HudTooltip Tooltip { get; }
 
     /// <summary>
     ///     The layer of the HUD among the children of the world root: under the popups, also the pause menu and the Aisling
@@ -214,15 +215,6 @@ public sealed class MainHudControl : UIPanel, IWorldHud
 
     /// <summary>Closes the open panels. Returns true when a panel was open, so that Escape closes the panels first.</summary>
     public bool ClosePanels() => Windows.CloseAll();
-
-    /// <summary>
-    ///     True when an open panel, a floating window or the chat box takes the mouse at the screen point, so that a click or a
-    ///     drop there does not reach the world.
-    /// </summary>
-    public bool IsOverPanel(int screenX, int screenY)
-        => Windows.IsOverPanel(screenX, screenY)
-           || FloatingWindows.Any(window => window.Visible && window.ScreenBounds.Contains(screenX, screenY))
-           || ChatBox.TakesMouseAt(screenX, screenY);
 
     public override void Update(GameTime gameTime)
     {

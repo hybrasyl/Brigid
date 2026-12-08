@@ -58,6 +58,9 @@ public class DetailsWindowTests : IDisposable
 
     private long Now;
 
+    //the HUD's tooltip of the last window that NewWindow made
+    private HudTooltip Tooltip = null!;
+
     private (DetailsWindowControl Window, SelfProfile Profile, PlayerAttributes Attributes, ActivityLog Activity) NewWindow(byte unspent = 0)
     {
         var profile = new SelfProfile();
@@ -65,7 +68,8 @@ public class DetailsWindowTests : IDisposable
         var activity = new ActivityLog(attributes, profile, () => new DateTime(2026, 11, 18, 9, 5, 0));
         attributes.Update(Primary(unspent: unspent));
 
-        var window = new DetailsWindowControl(profile, attributes, activity, () => Now);
+        Tooltip = new HudTooltip { PointerX = () => 100, PointerY = () => 100 };
+        var window = new DetailsWindowControl(profile, attributes, activity, Tooltip, () => Now);
         window.SetBounds(new Rectangle(6, 22, FLAT_WIDTH, FLAT_HEIGHT));
         Owned.Add(window);
 
@@ -423,6 +427,30 @@ public class DetailsWindowTests : IDisposable
         Assert.Null(window.ActivityFullTextAt(1));
     }
 
+    //BRIG-193: the line takes the pointer (a HUD label does not), and its hover shows the full text in the HUD's tooltip; a
+    //line that fits shows no frame
+    [Fact]
+    public void TheHoverOfACutActivityLineShowsItsFullTextInTheHudTooltip()
+    {
+        var (window, _, _, activity) = NewWindow();
+        activity.ObserveLegendMarks([Mark("Born")]);
+        activity.ObserveLegendMarks([Mark("Born"), Mark("Defeated the Great Dragon of the Eastern Woodlands (x3)")]);
+        var cut = window.FindChild<UILabel>("activity_0")!;
+        var fits = window.FindChild<UILabel>("activity_1")!;
+
+        Assert.True(cut.IsHitTestVisible);
+
+        cut.SetPointerOn(true);
+        Assert.True(Tooltip.Visible);
+        Assert.Equal([window.ActivityFullTextAt(0)!], Tooltip.WrappedText.ToArray() is { Length: 1 } one ? one : [string.Join(" ", Tooltip.WrappedText)]);
+
+        cut.SetPointerOn(false);
+        Assert.False(Tooltip.Visible);
+
+        fits.SetPointerOn(true);
+        Assert.Empty(Tooltip.WrappedText);
+    }
+
     [Theory]
     [InlineData("abc", 30, "abc")]
     [InlineData("abcdef", 30, "abcd…")]
@@ -555,7 +583,7 @@ public class DetailsWindowTests : IDisposable
         var hud = NewHud();
         var profile = new SelfProfile();
         var attributes = new PlayerAttributes();
-        var content = new DetailsWindowControl(profile, attributes, new ActivityLog(attributes, profile));
+        var content = new DetailsWindowControl(profile, attributes, new ActivityLog(attributes, profile), new HudTooltip());
 
         hud.Windows.BindPanel(HudWindows.Details, content);
 

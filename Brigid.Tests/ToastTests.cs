@@ -208,18 +208,6 @@ public sealed class ToastStackTests : IDisposable
     //the control of the toast at place index of the stack, 0 at the bottom
     private static ToastControl At(ToastStack stack, int index) => stack.ControlOf(stack.Queue.Shown[index])!;
 
-    private static readonly MethodInfo UpdateClipRect =
-        typeof(UIElement).GetMethod("UpdateClipRect", BindingFlags.NonPublic | BindingFlags.Instance)!;
-
-    private static void LayClips(UIElement element)
-    {
-        UpdateClipRect.Invoke(element, null);
-
-        if (element is UIPanel panel)
-            foreach (var child in panel.Children)
-                LayClips(child);
-    }
-
     private static UIPanel RootOf(UIElement element)
     {
         var root = element;
@@ -258,7 +246,7 @@ public sealed class ToastStackTests : IDisposable
         Assert.True(toast.Y < stack.Height);
         Assert.True(toast.Y + toast.Height > stack.Height);
 
-        LayClips(RootOf(stack));
+        UiClips.Lay(RootOf(stack));
         Assert.False(toast.ContainsPoint(toast.ScreenX + 4, MainHudLayout.World.Bottom + 1));
     }
 
@@ -276,7 +264,7 @@ public sealed class ToastStackTests : IDisposable
         Assert.True(At(stack, 0).ZIndex > At(stack, 1).ZIndex);
 
         var root = RootOf(stack);
-        LayClips(root);
+        UiClips.Lay(root);
 
         Assert.Same(At(stack, 0), InputDispatcher.HitTest(root, At(stack, 0).ScreenX + 4, At(stack, 0).ScreenY + 4));
 
@@ -354,7 +342,7 @@ public sealed class ToastStackTests : IDisposable
     private void PointAtTheBottomToast(ToastStack stack)
     {
         Pointer = MainHudLayout.Toast.Center;
-        LayClips(RootOf(stack));
+        UiClips.Lay(RootOf(stack));
     }
 
     [Fact]
@@ -414,7 +402,7 @@ public sealed class ToastStackTests : IDisposable
         stack.Advance(ToastQueue.MOTION_MS);
         stack.Add(new Toast("next"));
         stack.Advance(ToastQueue.MOTION_MS);
-        LayClips(RootOf(stack));
+        UiClips.Lay(RootOf(stack));
 
         stack.Advance(ToastQueue.SHOW_MS * 2);
         Assert.Equal(ToastPhase.Showing, stack.Queue.Shown[0].Phase);

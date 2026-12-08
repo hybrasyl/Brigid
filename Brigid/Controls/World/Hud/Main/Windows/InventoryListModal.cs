@@ -42,7 +42,9 @@ internal sealed class InventoryListModal : CenteredModalPanel
     private readonly VirtualizedListView<InventoryListEntry, InventoryListRow> List;
     private readonly UILabel EmptyText;
     private readonly TooltipFrame AmountTooltip = new(TOOLTIP_TEXT_WIDTH) { Name = "amount_tooltip" };
-    private string? AmountTooltipText;
+
+    //the row under the pointer, from the dispatcher's enter and leave: a row covered by a popup above the modal has none
+    private InventoryListRow? HoveredRow;
 
     public InventoryListModal()
         : base(TitleOf(InventoryListKind.Currency), WIDTH, 0, true)
@@ -54,7 +56,7 @@ internal sealed class InventoryListModal : CenteredModalPanel
         List = new VirtualizedListView<InventoryListEntry, InventoryListRow>(
             ContentBounds,
             ROW_HEIGHT,
-            (width, index) => new InventoryListRow(width, ROW_HEIGHT) { Name = $"row_{index}" },
+            (width, index) => WatchHover(new InventoryListRow(width, ROW_HEIGHT) { Name = $"row_{index}" }),
             (row, slot) => row.Bind(slot))
         {
             Name = "list"
@@ -120,21 +122,22 @@ internal sealed class InventoryListModal : CenteredModalPanel
 
         base.Draw(spriteBatch);
 
-        //the tooltip has no parent: its position is in screen coordinates, and the modal does not clip it
-        var hovered = Rows.FirstOrDefault(row => row.Visible && row.ContainsPoint(InputBuffer.MouseX, InputBuffer.MouseY));
+        //the tooltip has no parent: its position is in screen coordinates, and the modal does not clip it. The row can bind
+        //another entry under a still pointer (the wheel), so its amount is read here
+        if (HoveredRow?.FullAmount is { } full)
+            AmountTooltip.DrawLineAtCursor(spriteBatch, full, InputBuffer.MouseX, InputBuffer.MouseY);
+    }
 
-        if (hovered?.FullAmount is not { } full)
-            return;
-
-        if (full != AmountTooltipText)
+    private InventoryListRow WatchHover(InventoryListRow row)
+    {
+        row.PointerEntered += _ => HoveredRow = row;
+        row.PointerLeft += _ =>
         {
-            AmountTooltip.SetLines([TooltipLine.Themed(full, ThemeRoles.Text)]);
-            AmountTooltipText = full;
-        }
+            if (HoveredRow == row)
+                HoveredRow = null;
+        };
 
-        AmountTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        AmountTooltip.Visible = true;
-        AmountTooltip.Draw(spriteBatch);
+        return row;
     }
 
     public override void Dispose()
@@ -165,11 +168,14 @@ internal sealed class InventoryListRow : UIPanel
         Height = height;
         Visible = false;
 
+        //the row takes the pointer, not its texts, so it gets the hover for its tooltip
         NameText = HudText.Label("name", ThemeRoles.Text);
+        NameText.IsHitTestVisible = false;
         NameText.SetBounds(new Rectangle(GAP + ICON + GAP, 0, width - 3 * GAP - ICON - AMOUNT_WIDTH, height));
         AddChild(NameText);
 
         AmountText = HudText.Label("amount", ThemeRoles.Text, HorizontalAlignment.Right);
+        AmountText.IsHitTestVisible = false;
         AmountText.SetBounds(new Rectangle(width - GAP - AMOUNT_WIDTH, 0, AMOUNT_WIDTH, height));
         AddChild(AmountText);
     }

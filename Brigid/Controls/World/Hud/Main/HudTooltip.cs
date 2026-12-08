@@ -7,16 +7,18 @@ using Microsoft.Xna.Framework;
 namespace Brigid.Controls.World.Hud.Main;
 
 /// <summary>
-///     The one tooltip of the new HUD: under a box of the top bar, or over a control of the bottom area. It builds its lines
-///     again at each update while it shows, so a value that changes under the mouse (the latency, the clock) stays current,
-///     and it places itself again, so a new face or window size keeps it on the screen.
+///     The one tooltip of the new HUD: under a box of the top bar, over a control of the bottom area, or at the pointer (an
+///     item, a row of a window). It builds its lines again at each update while it shows, so a value that changes under the
+///     mouse (the latency, the clock) stays current, and it places itself again, so a new face or window size keeps it on
+///     the screen and a tooltip at the pointer follows the pointer.
 /// </summary>
 internal sealed class HudTooltip : TooltipFrame
 {
     private UIElement? Anchor;
-    private bool Below;
+    private Placement Place;
     private Func<IReadOnlyList<TooltipLine>>? Source;
-    private IReadOnlyList<TooltipLine> Shown = [];
+    //the lines that the frame holds; null after a new show, so its first lines always go in
+    private IReadOnlyList<TooltipLine>? Shown;
 
     public HudTooltip()
         : base(MainHudLayout.TOOLTIP_TEXT_WIDTH)
@@ -26,17 +28,33 @@ internal sealed class HudTooltip : TooltipFrame
     }
 
     /// <summary>Shows the lines of <paramref name="lines" /> under <paramref name="anchor" />.</summary>
-    public void ShowBelow(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Show(anchor, lines, true);
+    public void ShowBelow(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Show(anchor, lines, Placement.Below);
 
     /// <summary>Shows the lines of <paramref name="lines" /> over <paramref name="anchor" />.</summary>
-    public void ShowAbove(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Show(anchor, lines, false);
+    public void ShowAbove(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Show(anchor, lines, Placement.Above);
+
+    /// <summary>
+    ///     Shows the lines of <paramref name="lines" /> at the pointer, for <paramref name="anchor" />, the element under the
+    ///     pointer. <see cref="HideFor" /> with the same anchor hides it.
+    /// </summary>
+    public void ShowAtPointer(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Show(anchor, lines, Placement.Pointer);
+
+    /// <summary>
+    ///     Hides the tooltip when it shows for <paramref name="anchor" />; a tooltip that another element showed since stays.
+    /// </summary>
+    public void HideFor(UIElement anchor)
+    {
+        if (Anchor == anchor)
+            Hide();
+    }
 
     /// <summary>True while the host draws the tooltip itself, after the focused chat input.</summary>
     internal bool HoldDraw { get; set; }
 
+    //no lines draw no frame: a source can have nothing to say for a while (an activity line that fits its width)
     public override void Draw(Microsoft.Xna.Framework.Graphics.SpriteBatch spriteBatch)
     {
-        if (!HoldDraw)
+        if (!HoldDraw && Shown is { Count: > 0 })
             base.Draw(spriteBatch);
     }
 
@@ -55,10 +73,10 @@ internal sealed class HudTooltip : TooltipFrame
         base.Update(gameTime);
     }
 
-    private void Show(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines, bool below)
+    private void Show(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines, Placement place)
     {
-        (Anchor, Source, Below) = (anchor, lines, below);
-        Shown = [];
+        (Anchor, Source, Place) = (anchor, lines, place);
+        Shown = null;
         Refresh();
         Visible = true;
     }
@@ -68,7 +86,7 @@ internal sealed class HudTooltip : TooltipFrame
     {
         var lines = Source!();
 
-        if (!lines.SequenceEqual(Shown))
+        if ((Shown is null) || !lines.SequenceEqual(Shown))
         {
             Shown = lines;
             SetLines(lines);
@@ -76,8 +94,24 @@ internal sealed class HudTooltip : TooltipFrame
 
         var anchor = Anchor!.ScreenBounds;
 
-        (X, Y) = Below
-            ? TooltipPlacement.Below(anchor, Width, Height, MainHudLayout.TOOLTIP_GAP)
-            : TooltipPlacement.Above(anchor, Width, Height, MainHudLayout.TOOLTIP_GAP);
+        (X, Y) = Place switch
+        {
+            Placement.Below => TooltipPlacement.Below(anchor, Width, Height, MainHudLayout.TOOLTIP_GAP),
+            Placement.Above => TooltipPlacement.Above(anchor, Width, Height, MainHudLayout.TOOLTIP_GAP),
+            _ => TooltipPlacement.CursorAnchored(PointerX(), PointerY(), Width, Height)
+        };
+    }
+
+    /// <summary>The pointer that a tooltip at the pointer follows; the input buffer's, or a test's.</summary>
+    internal Func<int> PointerX { get; set; } = () => InputBuffer.MouseX;
+
+    /// <inheritdoc cref="PointerX" />
+    internal Func<int> PointerY { get; set; } = () => InputBuffer.MouseY;
+
+    private enum Placement
+    {
+        Below,
+        Above,
+        Pointer
     }
 }

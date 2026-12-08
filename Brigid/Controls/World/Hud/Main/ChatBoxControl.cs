@@ -266,21 +266,6 @@ public sealed class ChatBoxControl : UIPanel
     /// <summary>Scrolls the selected tab by a wheel delta. Returns false when the box is hidden or did not move.</summary>
     public bool Scroll(int delta) => !IsCollapsed && View.Scroll(delta);
 
-    /// <summary>
-    ///     True when the box takes the mouse at the screen point: its full area while it shows, else its tab row, and the
-    ///     chat input while it has the focus. A drop there does not reach the world.
-    /// </summary>
-    public bool TakesMouseAt(int screenX, int screenY)
-    {
-        if (!Visible)
-            return false;
-
-        var area = ShownArea();
-
-        return new Rectangle(ScreenX + area.X, ScreenY + area.Y, area.Width, area.Height).Contains(screenX, screenY)
-               || (Input.IsHitTestVisible && Input.ScreenBounds.Contains(screenX, screenY));
-    }
-
     public override void Update(GameTime gameTime)
     {
         if (TabLayout.Changed)

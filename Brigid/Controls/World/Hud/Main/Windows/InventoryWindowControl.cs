@@ -41,7 +41,6 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly UILabel WeightText;
     private readonly UILabel GoldText;
     private readonly Func<bool> IsLocked;
-    private readonly Func<object?> ActiveDrag;
     private readonly ScrollModel Rows = new();
     private readonly HudScrollBar? ScrollBar;
     private InventoryLayout? Layout;
@@ -52,17 +51,14 @@ internal sealed class InventoryWindowControl : HudWindowContent
     /// <param name="attributes">The player's attributes, which hold the weight and the gold.</param>
     /// <param name="iconSource">The icon of an item sprite in a colour; null for the icons of <see cref="UiRenderer" />.</param>
     /// <param name="locked">True while a compact waits for the server; null for never.</param>
-    /// <param name="activeDrag">The payload of the drag that is active, or null; null for the dispatcher's.</param>
     /// <param name="form">The panel content, or the inside of the movable inventory window.</param>
     public InventoryWindowControl(
         Inventory items,
         PlayerAttributes attributes,
         Func<ushort, DisplayColor, IconTexture?>? iconSource = null,
         Func<bool>? locked = null,
-        Func<object?>? activeDrag = null,
         InventoryForm form = InventoryForm.Panel)
     {
-        ActiveDrag = activeDrag ?? (() => InputDispatcher.Instance?.ActiveDragPayload);
         Form = form;
         Name = form == InventoryForm.Panel ? "inventory_window" : "movable_inventory";
         Items = items;
@@ -220,16 +216,6 @@ internal sealed class InventoryWindowControl : HudWindowContent
         CompactButton.SetEnabled(!locked);
     }
 
-    /// <summary>The pointer is no longer on a slot: the window closed under it.</summary>
-    public void ClearHover()
-    {
-        if (HoveredSlot is null)
-            return;
-
-        HoveredSlot = null;
-        HoverChanged?.Invoke(null);
-    }
-
     //a drop of an equipped item anywhere on the window takes it off, and a drop of a vault item withdraws it; the server
     //puts the item in the first free slot
     public override void OnDragDrop(DragDropEvent e)
@@ -365,34 +351,16 @@ internal sealed class InventoryWindowControl : HudWindowContent
             RaiseHover();
     }
 
-    //a drag that starts on a slot hides the tooltip of that slot at once: the pointer is still on it
     public override void Update(GameTime gameTime)
     {
         ShowLock();
-
-        if ((HoveredSlot is not null) && (ActiveDrag() is not null))
-        {
-            HoveredSlot = null;
-            RaiseHover();
-        }
-
         base.Update(gameTime);
     }
 
+    //the dispatcher sends no enter during a drag, and a leave to the slot under the pointer when a drag starts, so no item
+    //tooltip shows during a drag, as on the classic inventory
     private void OnPointerChanged(byte slot, bool entered)
     {
-        //during a drag no item tooltip shows, as on the classic inventory: the drag icon is what the player looks at
-        if (ActiveDrag() is not null)
-        {
-            if (HoveredSlot is null)
-                return;
-
-            HoveredSlot = null;
-            RaiseHover();
-
-            return;
-        }
-
         if (entered)
             HoveredSlot = slot;
         else if (HoveredSlot == slot)

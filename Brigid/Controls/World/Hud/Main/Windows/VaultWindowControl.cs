@@ -170,11 +170,9 @@ internal sealed class VaultWindowControl : HudWindowContent
             FilterBox.IsFocused = false;
     }
 
-    /// <summary>The pointer is no longer on an item, and the filter gives up the keys: the window closed.</summary>
-    public void ClearHover()
+    /// <summary>The filter gives up the keys: the window closed.</summary>
+    public void EndTyping()
     {
-        Browser.ClearHover();
-
         if (FilterBox.IsFocused)
             FilterBox.IsFocused = false;
     }

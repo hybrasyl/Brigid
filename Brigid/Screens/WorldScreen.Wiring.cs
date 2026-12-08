@@ -822,11 +822,7 @@ public sealed partial class WorldScreen
                 SelectHiddenInventory();
                 InventorySwitch.Close();
             },
-            () =>
-            {
-                inventory.ClearHover();
-                InventoryLists.Hide();
-            });
+            InventoryLists.Hide);
 
         //the movable inventory window (BRIG-186): the same content in its window form, above the panels
         var movable = new InventoryWindowControl(
@@ -855,11 +851,7 @@ public sealed partial class WorldScreen
             ClientSettings.Save();
         };
         InventorySwitch.WindowShown += SelectHiddenInventory;
-        InventorySwitch.WindowHidden += () =>
-        {
-            movable.ClearHover();
-            InventoryLists.Hide();
-        };
+        InventorySwitch.WindowHidden += InventoryLists.Hide;
         MovableInventory.CloseRequested += () => InventorySwitch.Close();
         MovableInventory.DockRequested += InventorySwitch.Dock;
         windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Clicked += InventorySwitch.Float;
@@ -871,7 +863,7 @@ public sealed partial class WorldScreen
         TradeContent.CancelRequested += SendExchangeCancel;
         TradeContent.GoldRequested += OpenExchangeGold;
         TradeContent.ItemOffered += OfferToExchange;
-        TradeContent.HoverChanged += name => ShowItemTooltip(name is null ? null : [TooltipLine.Themed(name, ThemeRoles.Text)]);
+        TradeContent.HoverChanged += name => ShowWindowTooltip(TradeContent, name is null ? null : () => [TooltipLine.Themed(name, ThemeRoles.Text)]);
 
         TradeWindow = HudFloatingWindow.Fixed("trade_window", "Trade", MainHudLayout.TradeSize);
         TradeWindow.SetContent(TradeContent);
@@ -903,9 +895,8 @@ public sealed partial class WorldScreen
         MerchantWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
         MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.PickName(MerchantListKind.Buy, name)));
         MerchantWindow.SellRequested += slot => OfferInventorySlot(MerchantListKind.Sell, slot);
-        MerchantWindow.HoverChanged += ShowStockTooltip;
+        MerchantWindow.HoverChanged += entry => ShowStockTooltip(MerchantWindow, entry);
         windows.BindPanel(HudWindows.Merchant, MerchantWindow, closed: () => CloseNpcWindow(HudWindows.Merchant));
-        Root!.AddChild(StockTooltip);
 
         //the Vault window: withdraws, deposits and the gold; the view is kept in the settings
         //D and W wait while the Gold modal asks the amount of the last one
@@ -913,7 +904,7 @@ public sealed partial class WorldScreen
         VaultWindow.WithdrawRequested += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
         VaultWindow.DepositRequested += slot => OfferInventorySlot(MerchantListKind.Deposit, slot);
         VaultWindow.GoldRequested += option => SendNpcMenuStep(NpcMenus.RequestOption(option));
-        VaultWindow.HoverChanged += ShowStockTooltip;
+        VaultWindow.HoverChanged += entry => ShowStockTooltip(VaultWindow, entry);
         VaultWindow.ViewChanged += iconView =>
         {
             ClientSettings.VaultIconView = iconView;
@@ -940,13 +931,13 @@ public sealed partial class WorldScreen
         EquipmentWindow = equipment;
         equipment.UnequipRequested += Game.Connection.Unequip;
         equipment.EquipRequested += slot => Game.Connection.UseItem(slot);
-        equipment.HoverChanged += ShowEquipmentWindowTooltip;
+        equipment.HoverChanged += slot => ShowEquipmentWindowTooltip(equipment, slot);
         equipment.PinsChanged += SavePersonalViewPins;
-        windows.BindPanel(HudWindows.Equipment, equipment, closed: equipment.ClearHover);
+        windows.BindPanel(HudWindows.Equipment, equipment);
 
         //the Details window asks for the self profile when it opens, so its facts and the legend are fresh; the reply
         //does not open the status book
-        var details = new DetailsWindowControl(WorldState.SelfProfile, WorldState.Attributes, WorldState.Activity);
+        var details = new DetailsWindowControl(WorldState.SelfProfile, WorldState.Attributes, WorldState.Activity, MainHud.Tooltip);
         details.RaiseRequested += Game.Connection.RaiseStat;
         details.ProfileTextRequested += () => SelfProfileTextEditor.Show(WorldState.SelfProfile.ProfileText);
         windows.BindPanel(HudWindows.Details, details, Game.Connection.RequestSelfProfile, details.ClearPending);
@@ -1058,7 +1049,7 @@ public sealed partial class WorldScreen
         window.UseRequested += UseOrOfferInventorySlot;
         window.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
         window.CompactRequested += CompactInventory;
-        window.HoverChanged += ShowInventoryWindowTooltip;
+        window.HoverChanged += slot => ShowInventoryWindowTooltip(window, slot);
         window.ListRequested += OpenInventoryList;
         window.UnequipRequested += Game.Connection.Unequip;
         window.StockDropped += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
@@ -1146,40 +1137,15 @@ public sealed partial class WorldScreen
     }
 
     //the stock row under the pointer in the Merchant or Vault window shows its tooltip
-    private void ShowStockTooltip(MerchantStockEntry? entry) => ShowItemTooltip(entry is null ? null : MerchantStock.TooltipLines(entry));
-
-    //the item under the pointer in an NPC window or the Trade window shows its lines at the pointer; null lines, or a
-    //modal that shows, hide the tooltip
-    private void ShowItemTooltip(IReadOnlyList<TooltipLine>? lines)
-    {
-        if ((lines is null) || (InputDispatcher.Instance?.TopModal is not null))
-        {
-            StockTooltip.Visible = false;
-
-            return;
-        }
-
-        StockTooltip.SetLines(lines);
-        StockTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        StockTooltip.Visible = true;
-    }
-
-    //the pointer is no longer on an item of the NPC windows and the Trade window: one of them closed, or the hud changed
-    private void ClearItemHovers()
-    {
-        MerchantWindow.ClearHover();
-        VaultWindow.ClearHover();
-        NpcListWindow.ClearHover();
-        TradeContent.ClearHover();
-        StockTooltip.Visible = false;
-    }
+    private void ShowStockTooltip(UIElement window, MerchantStockEntry? entry)
+        => ShowWindowTooltip(window, entry is null ? null : () => MerchantStock.TooltipLines(entry));
 
     //the Merchant or Vault window closed (its X, a map change, a hud switch): retail closes a merchant list on the client
     //with no packet, so the window sends nothing. The switch ends its list, and the menu state when nothing of the NPC
     //shows
     private void CloseNpcWindow(HudWindow window)
     {
-        ClearItemHovers();
+        VaultWindow.EndTyping();
         NpcWindows.OnWindowClosed(window);
     }
 
@@ -1287,10 +1253,6 @@ public sealed partial class WorldScreen
         //does on a classic hud
         if (WorldHud == MainHud)
         {
-            InventoryWindow.ClearHover();
-            MovableInventoryContent.ClearHover();
-            EquipmentWindow.ClearHover();
-            ClearItemHovers();
             InventoryLists.Hide();
 
             //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
