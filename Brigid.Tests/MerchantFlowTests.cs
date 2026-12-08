@@ -39,19 +39,23 @@ public class MerchantFlowTests
 
     private long Now;
 
-    //a retail sell does not go through the Merchant window, so its tab is greyed out; Buy stays
+    //the Sell tab asks for the sell list on retail too: the list shows in the NPC list window there, and in the Merchant
+    //window on Hybrasyl
     [Fact]
-    public void OnRetailTheSellTabIsGreyedOut_OnHybrasylItIsNot()
+    public void OnRetailTheSellTabAsksForTheSellList_WhichShowsOutsideTheMerchant()
     {
         var retail = WithMainMenu(RetailVendor);
 
         Assert.False(retail.IsHybrasyl);
-        Assert.False(retail.CanShow(MerchantListKind.Sell));
+        Assert.False(retail.SellsInWindow);
+        Assert.True(retail.CanShow(MerchantListKind.Sell));
         Assert.True(retail.CanShow(MerchantListKind.Buy));
+        Assert.Equal(MerchantStep.Option(0x0013, null), retail.Request(MerchantRequest.Show(MerchantListKind.Sell)));
 
         var hybrasyl = WithMainMenu(HybrasylVendor);
 
         Assert.True(hybrasyl.IsHybrasyl);
+        Assert.True(hybrasyl.SellsInWindow);
         Assert.True(hybrasyl.CanShow(MerchantListKind.Sell));
     }
 
@@ -148,6 +152,45 @@ public class MerchantFlowTests
         flow.OnMenu(NPC, MenuType.Menu, 0, [new MerchantMenuOption("Yes", 0x0001), new MerchantMenuOption("No", 0x0002)]);
 
         Assert.True(flow.CanShow(MerchantListKind.Buy));
+    }
+
+    //retail sends a list again after a buy or a sale, with no option text that names it: none after a typed count, "Yes"
+    //after a confirmation. It keeps the kind that it had
+    [Theory]
+    [InlineData("Buy items", MenuType.ShowItems, MerchantListKind.Buy, null)]
+    [InlineData("Sell items", MenuType.ShowPlayerItems, MerchantListKind.Sell, null)]
+    [InlineData("Sell items", MenuType.ShowPlayerItems, MerchantListKind.Sell, "Yes")]
+    public void ARetailListThatComesAgainKeepsItsKind(string option, MenuType type, MerchantListKind kind, string? followUp)
+    {
+        var flow = WithMainMenu(RetailVendor);
+        flow.OnOptionPicked(option);
+        flow.OnMenu(NPC, type, 0x0060, []);
+        Assert.Equal(kind, flow.ListShown);
+
+        //the pick's follow-up, a dialogue (retail's "I'll give you x for y" with Yes and No), then the list again
+        flow.OnDialog();
+
+        if (followUp is not null)
+            flow.OnOptionPicked(followUp);
+
+        flow.OnMenu(NPC, type, 0x0060, []);
+        Assert.Equal(kind, flow.ListShown);
+
+        //another list with no option text is not that list
+        flow.OnMenu(NPC, type, 0x0061, []);
+        Assert.Equal(MerchantListKind.Other, flow.ListShown);
+    }
+
+    [Fact]
+    public void AnotherNpcForgetsTheKindsOfTheLists()
+    {
+        var flow = WithMainMenu(RetailVendor);
+        flow.OnOptionPicked("Sell items");
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0060, []);
+
+        flow.OnMenu(OTHER_NPC, MenuType.ShowPlayerItems, 0x0060, []);
+
+        Assert.Equal(MerchantListKind.Other, flow.ListShown);
     }
 
     // the requests

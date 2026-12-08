@@ -87,6 +87,33 @@ public sealed class NpcDialogueTests
         Assert.False(Showing(Dialog(DialogType.Normal)).FromItem);
     }
 
+    //a menu has no pages: a Next or Previous after a dialogue does not send the dialogue's id against the menu
+    [Fact]
+    public void AMenuAfterADialogueKeepsNoDialogIdAndSendsNoStep()
+    {
+        var dialogue = Showing(Dialog(DialogType.Normal));
+        dialogue.Show(Menu(MenuType.Menu, new OptionsMenu { Options = [new NpcMenuOption("Buy", 3)] }));
+
+        Assert.Equal(0, dialogue.DialogId);
+        Assert.Null(dialogue.Next());
+        Assert.Null(dialogue.Previous());
+        Assert.Null(dialogue.CurrentDialogType);
+        Assert.Equal(MenuType.Menu, dialogue.CurrentMenuType);
+    }
+
+    [Fact]
+    public void AnEndedDialogueIsNotAnItem()
+    {
+        var dialog = Dialog(DialogType.Normal);
+        dialog.ObjectType = NpcDialogPacket.ObjectTypeItem;
+        var dialogue = Showing(dialog);
+
+        dialogue.End();
+
+        Assert.False(dialogue.FromItem);
+        Assert.Null(dialogue.CurrentDialogType);
+    }
+
     [Fact]
     public void AClosedDialogueSendsItsPursuitAndDialogIdBack()
         => Assert.Equal(new DialogReply(CREATURE, SOURCE, PURSUIT, DIALOG), Showing(Dialog(DialogType.Normal)).Close());
@@ -279,15 +306,14 @@ public sealed class NpcDialogueTests
     public void ADialogueShowsInTheWindowOnTheNewHudOnly(bool newHud, bool inWindow)
         => Assert.Equal(inWindow, NpcMenuRoute.DialogueInWindow(newHud, Showing(Dialog(DialogType.Normal))));
 
-    //the window shows a text, options, a prompt, the Protected prompt and a retail sell list; the NPC's items and the
-    //other lists show in other windows
+    //the window shows a text, options, a prompt and the Protected prompt; every list shows in another window
     [Theory]
     [InlineData(MenuType.ShowItems, false)]
     [InlineData(MenuType.ShowSkills, false)]
     [InlineData(MenuType.ShowSpells, false)]
     [InlineData(MenuType.ShowPlayerSkills, false)]
     [InlineData(MenuType.ShowPlayerSpells, false)]
-    [InlineData(MenuType.ShowPlayerItems, true)]
+    [InlineData(MenuType.ShowPlayerItems, false)]
     [InlineData(MenuType.TextEntry, true)]
     public void TheWindowTakesTheStatesItShows(MenuType type, bool inWindow)
     {

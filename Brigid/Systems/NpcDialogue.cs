@@ -109,10 +109,10 @@ internal sealed class NpcDialogue
     public bool IsDialogOpcode => Dialog is not null;
 
     /// <summary>The type of the dialogue, or null for a menu.</summary>
-    public DialogType? CurrentDialogType { get; private set; }
+    public DialogType? CurrentDialogType => Dialog is { } dialog ? (DialogType)(byte)dialog.DialogType : null;
 
     /// <summary>The type of the menu, or null for a dialogue.</summary>
-    public MenuType? CurrentMenuType { get; private set; }
+    public MenuType? CurrentMenuType => Menu is { } menu ? (MenuType)(byte)menu.MenuType : null;
 
     /// <summary>The wire object type of the source (creature 1, item 2, …), echoed in each reply.</summary>
     public byte ObjectType { get; private set; }
@@ -147,7 +147,7 @@ internal sealed class NpcDialogue
     public byte IllustrationIndex { get; private set; }
 
     /// <summary>True when the source is an item, so the portrait is an item sprite, not a creature.</summary>
-    public bool FromItem { get; private set; }
+    public bool FromItem => IsOpen && (ObjectType == NpcDialogPacket.ObjectTypeItem);
 
     /// <summary>The argument of a menu with an argument, or null.</summary>
     public string? MenuArgs { get; private set; }
@@ -182,7 +182,6 @@ internal sealed class NpcDialogue
 
         Clear();
         Dialog = packet;
-        CurrentDialogType = (DialogType)(byte)packet.DialogType;
         ObjectType = packet.ObjectType;
         SourceId = packet.SourceId;
         PursuitId = packet.PursuitId;
@@ -191,7 +190,6 @@ internal sealed class NpcDialogue
         Text = packet.Text ?? string.Empty;
         Sprite = packet.Sprite;
         Color = packet.Color;
-        FromItem = packet.ObjectType == NpcDialogPacket.ObjectTypeItem;
         HasPrevious = packet.HasPreviousButton;
         HasNext = packet.HasNextButton;
 
@@ -231,7 +229,6 @@ internal sealed class NpcDialogue
     {
         Clear();
         Menu = packet;
-        CurrentMenuType = (MenuType)(byte)packet.MenuType;
         ObjectType = packet.EntityType;
         SourceId = packet.SourceId;
         PursuitId = packet.Menu is { } body ? PursuitOf(body) : (ushort)0;
@@ -240,7 +237,6 @@ internal sealed class NpcDialogue
         Sprite = packet.Sprite;
         Color = packet.Color;
         IllustrationIndex = packet.IllustrationIndex;
-        FromItem = packet.EntityType == NpcDialogPacket.ObjectTypeItem;
 
         MenuArgs = packet.Menu switch
         {
@@ -414,7 +410,9 @@ internal sealed class NpcDialogue
         return true;
     }
 
-    private NpcReply? Step(int step) => SourceId is { } source ? new DialogReply(ObjectType, source, PursuitId, (ushort)(DialogId + step)) : null;
+    //a menu has no pages, so only a dialogue steps
+    private NpcReply? Step(int step)
+        => IsDialogOpcode && SourceId is { } source ? new DialogReply(ObjectType, source, PursuitId, (ushort)(DialogId + step)) : null;
 
     //a prompt or the Protected prompt has no pages
     private void NoPages()
@@ -428,8 +426,7 @@ internal sealed class NpcDialogue
         State = NpcDialogueState.None;
         Dialog = null;
         Menu = null;
-        CurrentDialogType = null;
-        CurrentMenuType = null;
+        DialogId = 0;
         MenuArgs = null;
         Choices = [];
         PromptTop = string.Empty;
@@ -441,7 +438,6 @@ internal sealed class NpcDialogue
         Sprite = 0;
         Color = 0;
         IllustrationIndex = 0;
-        FromItem = false;
         Waiting = false;
         WaitedMs = 0;
     }

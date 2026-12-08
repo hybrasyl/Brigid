@@ -96,7 +96,7 @@ public sealed class PaperControl : CenteredModalPanel
     {
         Open(editable: false, width, height);
         Text.Show(FromWire(text), centered);
-        Reveal();
+        ShowOrRaise();
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public sealed class PaperControl : CenteredModalPanel
         NoteBox.Text = FromWire(text);
         NoteBox.CursorPosition = 0;
         NoteBox.ScrollOffset = 0;
-        Reveal();
+        ShowOrRaise();
         NoteBox.IsFocused = true;
     }
 
@@ -152,15 +152,6 @@ public sealed class PaperControl : CenteredModalPanel
     }
 
     protected override void OnViewportChanged() => Fit();
-
-    //a second paper comes back to the top of the control stack, so that the keys come to it again
-    private void Reveal()
-    {
-        if (Visible)
-            InputDispatcher.Instance?.PushControl(this);
-        else
-            base.Show();
-    }
 
     private void Save()
     {

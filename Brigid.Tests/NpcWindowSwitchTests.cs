@@ -303,16 +303,18 @@ public class NpcWindowSwitchTests
         Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
     }
 
-    //a retail sell does not go through the Merchant window: its list shows in the dialogue
+    //a retail sell does not go through the Merchant window: its list shows in the NPC list window, as retail shows it in a
+    //list like the learn and forget lists
     [Fact]
-    public void ARetailSellListShowsInTheDialogue_AHybrasylOneInTheMerchant()
+    public void ARetailSellListShowsInTheNpcList_AHybrasylOneInTheMerchant()
     {
         Switch.OnMenu(NPC, MenuType.Menu, 0, [new("Buy items", 0x0012), new("Sell items", 0x0013)]);
         Flow.OnOptionPicked("Sell items");
         Switch.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0060, [], slots: [3]);
 
         Assert.Equal(MerchantListKind.Sell, Flow.ListShown);
-        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+        Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: false));
 
         MainMenu(OTHER_NPC);
         Switch.OnMenu(OTHER_NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [3]);

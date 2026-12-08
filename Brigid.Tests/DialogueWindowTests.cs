@@ -118,11 +118,38 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(["Yes", "No"], Window.ShownChoices.Select(choice => choice.Text));
         Assert.True(Button("cancel").Visible);
         Assert.False(Button("close_dialogue").Visible);
-        Assert.Equal(6 * 14, options.Height);
+        Assert.Equal(DialogueWindowControl.OPTION_ROWS * DialogueWindowControl.ROW_H, options.Height);
         Assert.Equal(Window.ContentBounds.Height - 4 - options.Height, text.Height);
         Assert.Equal(text.Y + text.Height + 4, options.Y);
 
-        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + 14 + 3 });
+        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + DialogueWindowControl.ROW_H + 3 });
+
+        Assert.Equal([1], picks);
+    }
+
+    //the dispatcher gives a click to the deepest element under the pointer and ends it at the first panel on the way up:
+    //the row must not be a panel, so the click reaches the list
+    [Fact]
+    public void AClickThatTheDispatcherGivesToARowPicksItsOption()
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
+        var picks = new List<int>();
+        Window.OptionPicked += picks.Add;
+
+        var options = Window.FindChild<UIPanel>("options")!;
+        typeof(VirtualizedListView<DialogueChoice, DialogueChoiceRow>)
+            .GetMethod("RebindRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(options, null);
+        LayClips(Window);
+
+        var x = options.ScreenX + 5;
+        var y = options.ScreenY + DialogueWindowControl.ROW_H + 3;
+        var hit = InputDispatcher.HitTest(Window, x, y);
+        Assert.IsType<DialogueChoiceRow>(hit);
+
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
+        dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
 
         Assert.Equal([1], picks);
     }
@@ -302,20 +329,25 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(target.Bottom, shown.Bottom);
     }
 
+    //an option is a bordered label: the button fills, and 1 px shorter than the row pitch, so two borders do not touch
     [Fact]
-    public void AnOptionRowShowsTheHoverFill()
+    public void AnOptionRowLooksLikeAButtonAndShowsTheHoverFill()
     {
         Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes"] }));
         var row = Window.FindChild<DialogueChoiceRow>("option_0")!;
 
+        Assert.Equal(DialogueWindowControl.ROW_H - 1, row.Height);
+        Assert.Equal(DialogPalette.ButtonIdleFill, row.DrawnBackgroundColor);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.Border), row.DrawnBorderColor);
+
         row.OnMouseEnter();
 
         Assert.True(row.ShowsHover);
-        Assert.Equal(DialogPalette.ForRole(ThemeRoles.RowHover), row.DrawnBackgroundColor);
+        Assert.Equal(DialogPalette.ButtonHoverFill, row.DrawnBackgroundColor);
 
         row.OnMouseLeave();
 
-        Assert.Null(row.DrawnBackgroundColor);
+        Assert.Equal(DialogPalette.ButtonIdleFill, row.DrawnBackgroundColor);
     }
 
     [Fact]
@@ -390,7 +422,7 @@ public sealed class DialogueWindowTests : IDisposable
     private void ClickOption(int index)
     {
         var options = Window.FindChild<UIPanel>("options")!;
-        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + index * 14 + 3 });
+        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + index * DialogueWindowControl.ROW_H + 3 });
     }
 
     //the wireframe: the title, the image at the top, the text under it, the options at the bottom, and OK and Cancel
@@ -449,22 +481,22 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(0, picks);
     }
 
-    //the selected row (a puzzle's option) shows the selected fill over the hover fill
+    //the selected row (a puzzle's option) shows the pressed fill over the hover fill
     [Fact]
     public void ASelectedRowShowsTheSelectedFill()
     {
-        var row = new DialogueChoiceRow(100, 14);
+        var row = new DialogueChoiceRow(100, DialogueWindowControl.ROW_H);
 
-        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red", null), Selected = true });
+        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red"), Selected = true });
         row.OnMouseEnter();
 
         Assert.True(row.ShowsSelected);
-        Assert.Equal(DialogPalette.ForRole(ThemeRoles.RowSelected), row.DrawnBackgroundColor);
+        Assert.Equal(DialogPalette.ButtonPressFill, row.DrawnBackgroundColor);
 
-        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red", null) });
+        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red") });
 
         Assert.False(row.ShowsSelected);
-        Assert.Equal(DialogPalette.ForRole(ThemeRoles.RowHover), row.DrawnBackgroundColor);
+        Assert.Equal(DialogPalette.ButtonHoverFill, row.DrawnBackgroundColor);
     }
 
     [Fact]
@@ -589,49 +621,5 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.False(Window.Visible);
         Assert.False(Window.ShowsPuzzle);
         Assert.Equal(0, answers);
-    }
-}
-
-/// <summary>BRIG-201: a retail sell list shows the player's items as options of the Dialogue window.</summary>
-[Collection("WorldState")]
-public sealed class DialogueWindowListTests : IDisposable
-{
-    public DialogueWindowListTests()
-    {
-        FontEngine.Initialize(0);
-        WorldState.ResetAll();
-    }
-
-    public void Dispose() => WorldState.ResetAll();
-
-    [Fact]
-    public void AListOfThePlayersItemsShowsTheItemsAndPicksASlot()
-    {
-        WorldState.Inventory.SetSlot(3, 1, DisplayColor.Default, "Apple", true, 5, 0, 0);
-        WorldState.Inventory.SetSlot(7, 2, DisplayColor.Default, "Sword", false, 1, 10, 10);
-
-        var dialogue = new NpcDialogue();
-        using var window = new DialogueWindowControl(dialogue);
-        var picks = new List<byte>();
-        window.ItemPicked += picks.Add;
-
-        dialogue.Show(
-            new NpcMenuPacket
-            {
-                MenuType = (NpcMenuType)(byte)MenuType.ShowPlayerItems,
-                SourceId = 77,
-                Name = "Merchant",
-                Text = "What will you sell?",
-                Menu = new PlayerItemListMenu { PursuitId = 40, Slots = [3, 4, 7] }
-            });
-        window.ShowDialogue();
-
-        Assert.Equal([(byte)3, (byte)7], window.ShownChoices.Select(choice => choice.Slot!.Value));
-        Assert.Equal("Sword", window.ShownChoices[1].Text);
-
-        var options = window.FindChild<UIPanel>("options")!;
-        options.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = options.ScreenX + 5, ScreenY = options.ScreenY + 14 + 3 });
-
-        Assert.Equal([(byte)7], picks);
     }
 }

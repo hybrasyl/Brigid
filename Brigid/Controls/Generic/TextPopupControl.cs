@@ -18,7 +18,8 @@ namespace Brigid.Controls.Generic;
 ///         <item>
 ///             The server's ScrollWindow and NonScrollWindow show as a paper ("Paper"), and its WoodenBoard as a sign
 ///             ("Sign"). No server sends a title. The sign draws the <see cref="ThemeRoles.FrameSign" /> part, else the
-///             flat frame (not the theme's <c>frame.panel</c>).
+///             flat frame (not the theme's <c>frame.panel</c>). Its text ends <see cref="SIGN_POSTS_H" /> above the bottom,
+///             over the posts of the sign art.
 ///         </item>
 ///         <item>A book has pages: &lt; and &gt; at the right end of the title row, and the title shows the page number.</item>
 ///     </list>
@@ -29,6 +30,9 @@ public sealed class TextPopupControl : CenteredModalPanel
 {
     public const int PANEL_W = 330;
     public const int PANEL_H = 200;
+
+    //the text of the sign ends this far above the bottom of the modal, as on retail: the posts of the sign art are there
+    internal const int SIGN_POSTS_H = 32;
 
     private readonly TextView Text;
     private readonly TextButton PreviousPage;
@@ -84,7 +88,7 @@ public sealed class TextPopupControl : CenteredModalPanel
 
         Open(sign ? Look.Sign : Look.Paper, sign ? "Sign" : "Paper");
         Text.Show(text, centered: false);
-        Reveal();
+        ShowOrRaise();
     }
 
     /// <summary>Shows a book of <paramref name="pages" /> at its first page. A book with no pages has one empty page.</summary>
@@ -96,15 +100,19 @@ public sealed class TextPopupControl : CenteredModalPanel
 
         Open(Look.Book, BookTitle);
         ShowPage();
-        Reveal();
+        ShowOrRaise();
     }
 
     private void Open(Look look, string title)
     {
+        var relayout = (Shown == Look.Sign) != (look == Look.Sign);
         Shown = look;
         SetTitle(title);
         PreviousPage.Visible = look == Look.Book;
         NextPage.Visible = look == Look.Book;
+
+        if (relayout)
+            LayoutContent();
     }
 
     private void ShowPage()
@@ -126,16 +134,15 @@ public sealed class TextPopupControl : CenteredModalPanel
         ShowPage();
     }
 
-    //a second text comes back to the top of the control stack, so that the keys come to it again
-    private void Reveal()
+    protected override void LayoutContent()
     {
-        if (Visible)
-            InputDispatcher.Instance?.PushControl(this);
-        else
-            base.Show();
-    }
+        var content = ContentBounds;
 
-    protected override void LayoutContent() => Text.Layout(ContentBounds);
+        if (Shown == Look.Sign)
+            content.Height = Math.Min(content.Height, Height - SIGN_POSTS_H - content.Y);
+
+        Text.Layout(content);
+    }
 
     public override void Update(GameTime gameTime)
     {

@@ -35,14 +35,12 @@ internal static class NpcMenuRoute
             : InventoryDoubleClick.Use;
 
     /// <summary>
-    ///     True when the dialogue shows in the Dialogue window (BRIG-201): on the new HUD, for a text, options, a prompt, the
-    ///     Protected prompt, or a list of the player's items (a retail sell). Else it shows in the classic NPC session, which
-    ///     also shows the NPC's items and the other lists.
+    ///     True when the dialogue shows in the Dialogue window (BRIG-201): on the new HUD, for a text, options, a prompt or the
+    ///     Protected prompt. Else it shows in the classic NPC session, which also shows the lists that no window of the new HUD
+    ///     takes.
     /// </summary>
     public static bool DialogueInWindow(bool newHud, NpcDialogue dialogue)
-        => newHud
-           && (dialogue.State is NpcDialogueState.Text or NpcDialogueState.Options or NpcDialogueState.Prompt or NpcDialogueState.Protected
-               || ((dialogue.State == NpcDialogueState.List) && (dialogue.CurrentMenuType == Chaos.DarkAges.Definitions.MenuType.ShowPlayerItems)));
+        => newHud && dialogue.State is NpcDialogueState.Text or NpcDialogueState.Options or NpcDialogueState.Prompt or NpcDialogueState.Protected;
 
     /// <summary>
     ///     True when the dialogue shows in the Gold modal (BRIG-203): on the new HUD, for a menu's text entry that asks for

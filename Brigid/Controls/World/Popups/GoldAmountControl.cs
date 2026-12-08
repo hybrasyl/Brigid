@@ -70,20 +70,16 @@ public sealed class GoldAmountControl : AmountPromptPanel
     public void ShowForNpc(GoldAction action, string? question)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(action is GoldAction.Deposit or GoldAction.Withdraw, true);
-        Open(action);
-
-        if (!string.IsNullOrWhiteSpace(question))
-            SetText(TitleOf(action), question);
-
+        Open(action, string.IsNullOrWhiteSpace(question) ? null : question);
         Show();
     }
 
-    private void Open(GoldAction action)
+    private void Open(GoldAction action, string? question = null)
     {
         Action = action;
         TargetEntityId = null;
         TargetTileX = 0;
         TargetTileY = 0;
-        SetText(TitleOf(action), QuestionOf(action));
+        SetText(TitleOf(action), question ?? QuestionOf(action));
     }
 }

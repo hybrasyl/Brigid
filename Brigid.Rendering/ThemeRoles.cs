@@ -144,6 +144,10 @@ public static class ThemeRoles
     public const string IconPanelDepositGold = "icon.panel.deposit_gold";
     public const string IconPanelWithdrawGold = "icon.panel.withdraw_gold";
 
+    //the button in the title row of each NPC window of the new HUD (the Merchant, the Vault and the NPC list) that goes back
+    //to the NPC's main menu: the up chevron of icon.details.raise
+    public const string IconPanelMainMenu = "icon.panel.main_menu";
+
     //the arrows of the stat raise of the Details window of the new HUD (BRIG-151)
     public const string IconDetailsRaise = "icon.details.raise";
     public const string IconDetailsLower = "icon.details.lower";
@@ -253,7 +257,7 @@ public static class ThemeRoles
     public static readonly string[] PanelIcons =
     [
         IconPanelSwapSides, IconPanelLegend, IconPanelFloat, IconPanelDock, IconPanelViewIcons, IconPanelViewList, IconPanelDepositGold,
-        IconPanelWithdrawGold
+        IconPanelWithdrawGold, IconPanelMainMenu
     ];
 
     /// <summary>The arrows of the stat raise of the Details window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>

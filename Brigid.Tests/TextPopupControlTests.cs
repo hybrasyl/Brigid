@@ -53,8 +53,8 @@ public class TextPopupControlTests
         Assert.Equal(new Point(6, 7), new Point(close.X, close.Y));
         Assert.True(scroll.Bar.Visible);
 
-        //the text fills the panel under the title row, inside the frame padding
-        Assert.Equal(new Rectangle(6, 22, 318, 172), new Rectangle(scroll.X, scroll.Y, scroll.Width, scroll.Height));
+        //the text fills the panel under the title row, inside the frame padding; the sign's text ends above its posts
+        Assert.Equal(new Rectangle(6, 22, 318, sign ? 200 - TextPopupControl.SIGN_POSTS_H - 22 : 172), new Rectangle(scroll.X, scroll.Y, scroll.Width, scroll.Height));
         Assert.Equal(World.X + (World.Width - 330) / 2, popup.X);
 
         popup.Hide();
@@ -74,6 +74,10 @@ public class TextPopupControlTests
         Assert.Equal("Sign", popup.TitleText);
         Assert.Equal("A sign.", popup.ShownText);
         Assert.Equal(0, closes);
+
+        //a paper after the sign takes the full text area again
+        popup.Show("A paper.");
+        Assert.Equal(172, popup.FindChild<ScrollView>("text")!.Height);
     }
 
     [Fact]

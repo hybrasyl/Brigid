@@ -14,8 +14,8 @@ using Microsoft.Xna.Framework.Input;
 
 namespace Brigid.Controls.World.Popups.Dialog;
 
-/// <summary>An option row of the Dialogue window: its text, and the inventory slot of a list of the player's items.</summary>
-internal sealed record DialogueChoice(string Text, byte? Slot);
+/// <summary>An option row of the Dialogue window: its text.</summary>
+internal sealed record DialogueChoice(string Text);
 
 /// <summary>A puzzle of a script (BRIG-201): the title, the text and the options. The image goes beside it.</summary>
 internal sealed record DialoguePuzzle(string Title, string Text, IReadOnlyList<string> Options);
@@ -29,8 +29,7 @@ internal sealed record DialoguePuzzle(string Title, string Text, IReadOnlyList<s
 ///     <list type="bullet">
 ///         <item>Text: the text fills the window; &lt; and &gt; at the bottom left, Close at the bottom right.</item>
 ///         <item>
-///             Options: a list of the options under the text, and Cancel. A list of the player's items (a retail sell)
-///             shows its items as options.
+///             Options: a list of the options under the text, and Cancel.
 ///         </item>
 ///         <item>
 ///             Prompt (<see cref="DialoguePrompt" />): the caption that the script gives, the text field and its epilog, and
@@ -57,8 +56,13 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     private const int GAP = 4;
     private const int PAGE_W = 40;
     private const int ACTION_W = 44;
-    private const int ROW_H = 14;
-    private const int OPTION_ROWS = 6;
+    //an option is a button 1 px shorter than the pitch: 16 px, 2 px above and below the 12 px line of text
+    internal const int ROW_H = 17;
+
+    //5 rows of 17 px keep the list at the 84 px of the wireframe
+    internal const int OPTION_ROWS = 5;
+
+    private const int PAGE_H = 16;
 
     /// <summary>The height of the puzzle's image (the wireframe); the image fits in it with no change of aspect.</summary>
     public const int PUZZLE_IMAGE_H = 124;
@@ -111,11 +115,11 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
         OkButton = AddBottomBarButton("OK", ACTION_W, Submit, "ok");
 
-        Previous = new TextButton("<", PAGE_W, ROW_H + 2) { Name = "previous" };
+        Previous = new TextButton("<", PAGE_W, PAGE_H) { Name = "previous" };
         Previous.Clicked += () => PreviousRequested?.Invoke();
         AddChild(Previous);
 
-        Next = new TextButton(">", PAGE_W, ROW_H + 2) { Name = "next" };
+        Next = new TextButton(">", PAGE_W, PAGE_H) { Name = "next" };
         Next.Clicked += () => NextRequested?.Invoke();
         AddChild(Next);
 
@@ -140,17 +144,14 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     /// <summary>The player picked the option of this index, from 0.</summary>
     public event Action<int>? OptionPicked;
 
-    /// <summary>The player picked an item of a list of the player's items; the parameter is its inventory slot.</summary>
-    public event Action<byte>? ItemPicked;
-
     public event Action<string>? TextSubmitted;
     public event Action<string, string>? ProtectedSubmitted;
 
     /// <summary>The player answered the puzzle: the index of the option, from 0, or null for Cancel, X or Escape.</summary>
     public event Action<int?>? PuzzleAnswered;
 
-    /// <summary>True while the window shows a puzzle.</summary>
-    public bool ShowsPuzzle => Puzzle is not null;
+    /// <summary>True while the window shows a puzzle. Internal for the tests.</summary>
+    internal bool ShowsPuzzle => Puzzle is not null;
 
     /// <summary>The window gives each key that it does not use to the world screen, as the classic session does.</summary>
     protected override bool LetsKeysThrough => true;
@@ -162,15 +163,11 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         SetTitle(Dialogue.Name);
 
         var state = Dialogue.State;
-        var options = state is NpcDialogueState.Options or NpcDialogueState.List;
+        var options = state == NpcDialogueState.Options;
         var prompt = state == NpcDialogueState.Prompt;
         var protectedPrompt = state == NpcDialogueState.Protected;
 
-        Choices = state == NpcDialogueState.List
-            ? Dialogue.ItemSlots.Where(slot => WorldState.Inventory.GetSlot(slot).IsOccupied)
-                      .Select(slot => new DialogueChoice(WorldState.Inventory.GetSlot(slot).NameWithCount ?? string.Empty, slot))
-                      .ToList()
-            : Dialogue.Choices.Select(choice => new DialogueChoice(choice.Text, null)).ToList();
+        Choices = Dialogue.Choices.Select(choice => new DialogueChoice(choice.Text)).ToList();
 
         Options.Visible = options;
         Options.SetItems(Choices);
@@ -196,10 +193,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         Text.Show(Dialogue.Text);
         RefreshPages();
 
-        if (Visible)
-            InputDispatcher.Instance?.PushControl(this);
-        else
-            Show();
+        ShowOrRaise();
 
         if (prompt)
             Prompt.Field.IsFocused = true;
@@ -220,7 +214,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         PuzzleImage.SetPortrait(image, ownsImage);
         PuzzleImage.Visible = true;
 
-        Choices = puzzle.Options.Select(option => new DialogueChoice(option, null)).ToList();
+        Choices = puzzle.Options.Select(option => new DialogueChoice(option)).ToList();
         Options.Visible = true;
         Options.SetItems(Choices);
         Options.SetSelectedIndex(-1);
@@ -236,10 +230,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         LayoutContent();
         Text.Show(puzzle.Text);
 
-        if (Visible)
-            InputDispatcher.Instance?.PushControl(this);
-        else
-            Show();
+        ShowOrRaise();
     }
 
     /// <summary>Hides the window with no close event: the server ended the dialogue, or another window takes it.</summary>
@@ -373,10 +364,17 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         ProtectedPrompt.PasswordField.IsFocused = false;
     }
 
+    //runs each frame, so a button changes only when its state changes: a change sets its label colour again
     private void RefreshPages()
     {
-        Previous.SetEnabled(Dialogue.HasPrevious && !Dialogue.Waiting);
-        Next.SetEnabled(Dialogue.HasNext && !Dialogue.Waiting);
+        SetEnabledIfChanged(Previous, Dialogue.HasPrevious && !Dialogue.Waiting);
+        SetEnabledIfChanged(Next, Dialogue.HasNext && !Dialogue.Waiting);
+    }
+
+    private static void SetEnabledIfChanged(TextButton button, bool enabled)
+    {
+        if (button.Enabled != enabled)
+            button.SetEnabled(enabled);
     }
 
     //the puzzle ends: its image goes, no option stays selected, and OK is enabled again for the prompts
@@ -416,12 +414,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
         Options.SetSelectedIndex(-1);
 
-        if ((index < 0) || (index >= Choices.Count))
-            return;
-
-        if (Choices[index].Slot is { } slot)
-            ItemPicked?.Invoke(slot);
-        else
+        if ((index >= 0) && (index < Choices.Count))
             OptionPicked?.Invoke(index);
     }
 
@@ -567,23 +560,17 @@ internal sealed class DialogueProtectedPrompt : UIPanel
 }
 
 /// <summary>
-///     A row of the options of the Dialogue window: the text, on <see cref="ThemeRoles.RowSelected" /> when it is selected
-///     (a puzzle's option), else on <see cref="ThemeRoles.RowHover" /> under the pointer.
+///     A row of the options of the Dialogue window: a <see cref="BorderedLabel" />, so it looks like a button, and its
+///     clicks go on to the list, which selects and picks. A selected row (a puzzle's option) shows the pressed look. It is
+///     1 px shorter than the row pitch, so the borders of two rows do not touch.
 /// </summary>
-internal sealed class DialogueChoiceRow : UIPanel
+internal sealed class DialogueChoiceRow : BorderedLabel
 {
-    private readonly UILabel Label = HudText.Label("text", ThemeRoles.Text);
-    private bool Hovered;
-    private bool Selected;
-
     public DialogueChoiceRow(int width, int height)
     {
         Width = width;
-        Height = height;
+        Height = Math.Max(1, height - 1);
         Visible = false;
-
-        Label.SetBounds(new Rectangle(4, 0, width - 8, height));
-        AddChild(Label);
     }
 
     /// <summary>True while the pointer is on the row. Internal for the tests.</summary>
@@ -596,27 +583,6 @@ internal sealed class DialogueChoiceRow : UIPanel
     {
         Visible = row.Kind == VirtualRowKind.Item;
         Selected = Visible && row.Selected;
-        Label.Text = Visible ? row.Item.Text : string.Empty;
+        Text = Visible ? row.Item.Text : string.Empty;
     }
-
-    public override void OnMouseEnter()
-    {
-        base.OnMouseEnter();
-        Hovered = true;
-    }
-
-    public override void OnMouseLeave()
-    {
-        base.OnMouseLeave();
-        Hovered = false;
-    }
-
-    public override void ResetInteractionState()
-    {
-        Hovered = false;
-        base.ResetInteractionState();
-    }
-
-    protected internal override Color? DrawnBackgroundColor
-        => Selected ? ThemeColor(ThemeRoles.RowSelected) : Hovered ? ThemeColor(ThemeRoles.RowHover) : null;
 }

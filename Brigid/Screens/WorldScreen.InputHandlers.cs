@@ -14,6 +14,7 @@ using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Extensions;
 using Brigid.Models;
+using Brigid.Rendering.Utility;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
@@ -2192,7 +2193,8 @@ public sealed partial class WorldScreen
     //closes first, as its Close does. The answer goes to the debug log (WireDialogueWindow)
     private void ShowTestPuzzle()
     {
-        if (Dialogue.IsOpen)
+        //only a dialogue that shows closes; a dialogue whose list another NPC window took stays with that window
+        if (NpcSession.Visible || DialogueWindow.Visible || NpcGold.Visible)
         {
             HideNpcDialogue();
             CloseNpcDialogue();
@@ -2207,20 +2209,14 @@ public sealed partial class WorldScreen
             ownsImage: true);
     }
 
-    //a gradient with a grid, the size of the puzzle's image area
+    //a checker pattern, the size of the puzzle's image area
     private Texture2D TestPuzzleImage()
     {
         const int WIDTH = 294;
         const int HEIGHT = DialogueWindowControl.PUZZLE_IMAGE_H;
-        const int CELL = 16;
 
         var pixels = new Color[WIDTH * HEIGHT];
-
-        for (var y = 0; y < HEIGHT; y++)
-            for (var x = 0; x < WIDTH; x++)
-                pixels[y * WIDTH + x] = (x % CELL == 0) || (y % CELL == 0)
-                    ? new Color(200, 190, 150)
-                    : new Color(40 + x * 80 / WIDTH, 50 + y * 60 / HEIGHT, 90);
+        ImageUtil.FillCheckerPatternRect(pixels, WIDTH, HEIGHT, 16, new Color(60, 70, 110), new Color(90, 100, 140));
 
         var texture = new Texture2D(Device, WIDTH, HEIGHT);
         texture.SetData(pixels);

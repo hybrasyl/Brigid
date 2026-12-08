@@ -375,6 +375,32 @@ public sealed class ToastStackTests : IDisposable
         Assert.Equal(ToastPhase.Falling, stack.Queue.Shown[0].Phase);
     }
 
+    //while a toast falls into the toast under it, the pointer holds the toast on top, the lower one, whatever the order of
+    //the controls
+    [Fact]
+    public void ThePointerHoldsTheTopToastWhereTwoToastsOverlap()
+    {
+        var stack = NewStack();
+        stack.Add(new Toast("falls"));
+        stack.Advance(ToastQueue.MOTION_MS);
+        stack.Add(new Toast("held"));
+        stack.Advance(ToastQueue.MOTION_MS);
+
+        var falling = stack.Queue.Shown[1];
+        var bottom = stack.Queue.Shown[0];
+        Assert.Same(stack.Controls[0], stack.ControlOf(falling));
+
+        stack.Queue.Close(falling);
+        stack.Advance(ToastQueue.MOTION_MS * 0.9);
+        PointAtTheBottomToast(stack);
+        Assert.True(stack.ControlOf(falling)!.ContainsPoint(Pointer.X, Pointer.Y));
+
+        var remaining = bottom.RemainingMs;
+        stack.Advance(10);
+
+        Assert.Equal(remaining, bottom.RemainingMs);
+    }
+
     //a toast that shows next in a control under a still pointer gets no new enter from the dispatcher; it is held all the same
     [Fact]
     public void TheNextToastUnderAStillPointerIsHeld()

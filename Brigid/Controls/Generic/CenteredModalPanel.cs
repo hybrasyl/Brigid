@@ -400,6 +400,18 @@ public abstract class CenteredModalPanel : FramePanel
     }
 
     /// <summary>
+    ///     Shows the panel, or, when it shows, brings it back to the top of the control stack, so that the keys come to it
+    ///     again. A panel that shows new content in place of its old content uses it.
+    /// </summary>
+    protected void ShowOrRaise()
+    {
+        if (Visible)
+            InputDispatcher.Instance?.PushControl(this);
+        else
+            Show();
+    }
+
+    /// <summary>
     ///     The player closes the panel: X (or Close) and Escape. It hides the panel. A subclass whose close by the player
     ///     means more than a hide (a cancel) overrides it; <see cref="Hide" /> stays the quiet close for the caller.
     /// </summary>

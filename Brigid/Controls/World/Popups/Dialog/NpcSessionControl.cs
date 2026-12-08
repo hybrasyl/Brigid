@@ -100,9 +100,6 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
     //on the still-open option menu instead of the confusing stale-nav restore. Cleared whenever the latch resets.
     private bool PendingBankWithdraw;
 
-    //the argument of a menu with an argument, which its text entry shows. The state that a reply sends is in NpcDialogue
-    private string? MenuArgs;
-
     public NpcSessionControl()
         : base("lnpcd", false)
     {
@@ -700,7 +697,6 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         HideAllSubPanels();
         SetDialogText(pkt.Text);
         SetNavigationButtons(pkt.HasNextButton, pkt.HasPreviousButton);
-        MenuArgs = null;
 
         switch (dialogType)
         {
@@ -711,10 +707,7 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
             case DialogType.CreatureMenu:
                 if (pkt.Body is OptionsDialog optionsBody && (optionsBody.Options.Count > 0))
                 {
-                    var options = optionsBody.Options
-                                             .Select(o => (o, (ushort)0))
-                                             .ToList();
-                    DialogOption.ShowOptions(options);
+                    DialogOption.ShowOptions(optionsBody.Options);
                 }
 
                 break;
@@ -766,12 +759,6 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         //the from-scratch BankShopPanel owns the whole screen for ShowItems — hide the legacy bar/portrait/name chrome
         ApplyChromeSuppression(menuType == MenuType.ShowItems);
 
-        MenuArgs = pkt.Menu switch
-        {
-            OptionsWithArgumentMenu m   => m.Argument,
-            TextEntryWithArgumentMenu m => m.Argument,
-            _                           => null,
-        };
         HideAllSubPanels();
         HideNavigationButtons();
         SetDialogText(pkt.Text);
@@ -784,21 +771,14 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
 
                 if (menuOptions is { Count: > 0 })
                 {
-                    var options = menuOptions
-                                  .Select(o => (o.Text, o.Pursuit))
-                                  .ToList();
-                    DialogOption.ShowOptions(options);
+                    DialogOption.ShowOptions(menuOptions.Select(o => o.Text).ToList());
                 }
 
                 break;
 
             case MenuType.TextEntry:
-                MenuTextEntry.ShowTextEntry(null);
-
-                break;
-
             case MenuType.TextEntryWithArgs:
-                MenuTextEntry.ShowTextEntry(MenuArgs);
+                MenuTextEntry.ShowTextEntry();
 
                 break;
 

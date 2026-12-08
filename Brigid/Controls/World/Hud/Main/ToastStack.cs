@@ -61,7 +61,15 @@ internal sealed class ToastStack : UIPanel
     internal IReadOnlyList<ToastControl> Controls => Toasts;
 
     /// <summary>The control that shows <paramref name="shown" />, or null.</summary>
-    internal ToastControl? ControlOf(ShownToast shown) => Array.Find(Toasts, toast => ReferenceEquals(toast.Shown, shown));
+    internal ToastControl? ControlOf(ShownToast? shown)
+    {
+        //runs each frame, so it makes no closure
+        foreach (var toast in Toasts)
+            if (ReferenceEquals(toast.Shown, shown))
+                return toast;
+
+        return null;
+    }
 
     /// <summary>Shows <paramref name="toast" />, or puts it in the queue.</summary>
     public void Add(Toast toast)
@@ -88,8 +96,17 @@ internal sealed class ToastStack : UIPanel
     /// <summary>Moves the toasts on by <paramref name="elapsedMs" />. Internal for the tests.</summary>
     internal void Advance(double elapsedMs)
     {
+        //the toast under the pointer is the top one: toasts overlap while one rises or falls, and the higher z-index draws
+        //over the other
         var pointer = Pointer();
-        var held = Toasts.FirstOrDefault(toast => toast.Visible && toast.ContainsPoint(pointer.X, pointer.Y))?.Shown;
+        ToastControl? top = null;
+
+        foreach (var toast in Toasts)
+            if (toast.Visible && toast.ContainsPoint(pointer.X, pointer.Y) && ((top is null) || (toast.ZIndex > top.ZIndex)))
+                top = toast;
+
+        var held = top?.Shown;
+
         Queue.Advance(elapsedMs, held);
         Sync();
     }
@@ -110,7 +127,7 @@ internal sealed class ToastStack : UIPanel
 
         for (var i = 0; i < shown.Count; i++)
         {
-            var control = ControlOf(shown[i]) ?? Array.Find(Toasts, toast => toast.Shown is null)!;
+            var control = ControlOf(shown[i]) ?? ControlOf(null)!;
             control.Show(shown[i]);
             control.Y = TopOf(shown[i]);
             control.ZIndex = Toasts.Length - i;

@@ -28,15 +28,12 @@ internal sealed class DialogueTextView : IScrollSource
     private string Text = string.Empty;
     private int Lines;
 
-    //the text wraps around the portrait only when one shows
-    private bool WrappedAroundPortrait;
-
     public DialogueTextView()
     {
         Scroll = new ScrollView { Name = "text" };
         Flow = new UIPanel { Name = "flow", IsPassThrough = true };
 
-        Portrait = new NpcPortraitView { Name = "portrait" };
+        Portrait = new NpcPortraitView { Name = "portrait", Visible = false };
         Portrait.SetBounds(new Rectangle(0, 0, PORTRAIT, PORTRAIT));
         Flow.AddChild(Portrait);
 
@@ -58,7 +55,7 @@ internal sealed class DialogueTextView : IScrollSource
 
     //the width of the text beside the bar, and beside the portrait
     private int FullWidth => Math.Max(0, Scroll.ContentWidth);
-    private int NarrowWidth => Math.Max(0, FullWidth - PORTRAIT - GAP);
+    private static int NarrowOf(int fullWidth) => Math.Max(0, fullWidth - PORTRAIT - GAP);
 
     public int ContentExtent => Portrait.HasPortrait ? Math.Max(Lines, BESIDE_LINES) : Lines;
 
@@ -84,10 +81,10 @@ internal sealed class DialogueTextView : IScrollSource
         Scroll.ScrollToStart();
     }
 
-    /// <summary>Wraps the text again when the face, the window size or the portrait changed.</summary>
+    /// <summary>Wraps the text again when the face, the window size or the portrait changed: the portrait shows only when the text wraps around it.</summary>
     public void Rewrap()
     {
-        if (Wrapped.Changed || (Portrait.HasPortrait != WrappedAroundPortrait))
+        if (Wrapped.Changed || (Portrait.HasPortrait != Portrait.Visible))
             Fill();
     }
 
@@ -95,7 +92,6 @@ internal sealed class DialogueTextView : IScrollSource
     {
         var portrait = Portrait.HasPortrait;
         Portrait.Visible = portrait;
-        WrappedAroundPortrait = portrait;
 
         var (besideLines, underLines) = Split(Text, FullWidth, portrait);
         var beside = besideLines.Count;
@@ -103,7 +99,7 @@ internal sealed class DialogueTextView : IScrollSource
         Lines = beside + under;
 
         Beside.Visible = beside > 0;
-        Beside.SetBounds(new Rectangle(PORTRAIT + GAP, 0, NarrowWidth, beside * TextRenderer.CHAR_HEIGHT));
+        Beside.SetBounds(new Rectangle(PORTRAIT + GAP, 0, NarrowOf(FullWidth), beside * TextRenderer.CHAR_HEIGHT));
         Beside.Text = string.Join("\n", besideLines);
 
         var underTop = portrait ? BESIDE_LINES * TextRenderer.CHAR_HEIGHT : 0;
@@ -125,7 +121,7 @@ internal sealed class DialogueTextView : IScrollSource
         if (!portrait)
             return ([], TextRenderer.WrapText(text, fullWidth));
 
-        var narrow = Math.Max(0, fullWidth - PORTRAIT - GAP);
+        var narrow = NarrowOf(fullWidth);
         var lines = TextRenderer.WrapText(text, line => line < BESIDE_LINES ? narrow : fullWidth);
         var beside = Math.Min(BESIDE_LINES, lines.Count);
 

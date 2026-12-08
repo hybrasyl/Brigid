@@ -209,13 +209,6 @@ public sealed partial class WorldScreen
 
         //no server sends a puzzle. The answer of the debug puzzle (Ctrl+P) goes to the debug log
         DialogueWindow.PuzzleAnswered += index => NoticeDebugLog.Write(index is { } picked ? $"[puzzle] option {picked + 1}" : "[puzzle] cancelled");
-
-        //an item that a swap holds is not offered, so the pick does not wait for an answer that does not come
-        DialogueWindow.ItemPicked += slot =>
-        {
-            if (!Game.Connection.HoldsInventorySlot(slot))
-                SendNpcReplyOnce(Dialogue.PickListEntry(slot, null));
-        };
     }
 
     //the player closed the dialogue (the classic session or the Dialogue window): the menu state of the NPC ends with
@@ -313,17 +306,16 @@ public sealed partial class WorldScreen
         var newHud = WorldHud == MainHud;
 
         //the modal's question is the NPC's text, which gives the gold in the vault; a new entry starts with an empty field
-        NpcGold.Hide();
-
         if (NpcMenuRoute.DialogueInGold(newHud, Dialogue, NpcMenus.GoldEntryShown))
         {
-            NpcSession.HideAll();
-            DialogueWindow.Hide();
+            HideNpcDialogue();
             NpcGold.SetViewportBounds(WorldHud.ViewportBounds);
             NpcGold.ShowForNpc(NpcMenus.GoldEntryShown == MerchantOption.DepositGold ? GoldAction.Deposit : GoldAction.Withdraw, Dialogue.Text);
 
             return;
         }
+
+        NpcGold.Hide();
 
         if (NpcMenuRoute.DialogueInWindow(newHud, Dialogue))
         {
@@ -762,8 +754,11 @@ public sealed partial class WorldScreen
         if ((WorldHud == MainHud) && ClientSettings.ShowsToast(toast.Source))
             MainHud.Toasts.Add(toast);
         else
-            WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
+            ToastToChat(toast);
     }
+
+    //a toast that the new HUD does not show goes to the System chat tab
+    private static void ToastToChat(Toast toast) => WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
 
     /// <summary>The new HUD's own controls; its legacy panels are the classic HUD's, which WireHudPanels wired.</summary>
     private void WireMainHud()
@@ -926,6 +921,11 @@ public sealed partial class WorldScreen
         };
         VaultWindow.SetIconView(ClientSettings.VaultIconView);
         windows.BindPanel(HudWindows.Vault, VaultWindow, closed: () => CloseNpcWindow(HudWindows.Vault));
+        //each NPC window has the up arrow beside its swap button and X: back to the NPC's main menu. It comes first, so the
+        //Vault's buttons go at its left
+        foreach (var npcWindow in HudWindows.NpcWindows)
+            windows.PanelFor(npcWindow).AddTitleButton("main_menu", ThemeRoles.IconPanelMainMenu).Clicked += () => ReturnToNpcMainMenu(npcWindow);
+
         VaultWindow.AddTitleButtons(windows.PanelFor(HudWindows.Vault));
 
         //the NPC list window: learn, forget and the other item lists; a tab asks for its list, and a pick goes on the list
@@ -1183,6 +1183,14 @@ public sealed partial class WorldScreen
         NpcWindows.OnWindowClosed(window);
     }
 
+    //the up arrow of an NPC window: the window closes and the NPC is clicked, as retail's Top does, so its main menu shows
+    //in the dialogue
+    private void ReturnToNpcMainMenu(HudWindow window)
+    {
+        MainHud.Windows.Close(window);
+        Game.Connection.ClickEntity(NpcMenuSourceId);
+    }
+
     //an NPC window shows a list in place of the dialogue (D51): the dialogue hides, and the panel takes the NPC's name
     private HudPanel PrepareNpcPanel(HudWindow window, DALib.Networking.Packets.Server.NpcMenuPacket menu)
     {
@@ -1289,7 +1297,7 @@ public sealed partial class WorldScreen
             NpcWindows.CloseAll();
 
             foreach (var toast in MainHud.Toasts.TakeAll())
-                WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
+                ToastToChat(toast);
         }
 
         //a chat box that has the focus would keep its chat mode while its hud is hidden

@@ -44,6 +44,11 @@ internal sealed class MerchantFlow
         Clock = clock ?? (() => watch.ElapsedMilliseconds);
     }
 
+    //the kind of each list of the NPC that a kind was found for, by its type and pursuit: on retail the server sends a list
+    //again after a pick (a buy, a sale), with no option text that names it (none after a typed count, "Yes" after a
+    //confirmation), and it is the same list
+    private readonly Dictionary<(MenuType Type, ushort Pursuit), MerchantListKind> KnownLists = [];
+
     /// <summary>The kind of the list on the screen, or null while no list shows.</summary>
     public MerchantListKind? ListShown => Shown?.Kind;
 
@@ -61,9 +66,9 @@ internal sealed class MerchantFlow
     public bool IsHybrasyl { get; private set; }
 
     /// <summary>
-    ///     True when the sell list takes a pick from the Merchant window: on Hybrasyl. A retail sell does not go through the
-    ///     window (Sabrael's retail test, 2026-12-06), so there the Sell tab is greyed out and the sell list shows in the
-    ///     dialogue.
+    ///     True when the sell list shows in the Merchant window: on Hybrasyl. A retail sell does not go through the window
+    ///     (Sabrael's retail test, 2026-12-06), so there the Sell tab asks for the sell list, which shows in the NPC list
+    ///     window, as retail shows it in a list like the learn and forget lists (2026-12-07).
     /// </summary>
     public bool SellsInWindow => IsHybrasyl;
 
@@ -137,7 +142,7 @@ internal sealed class MerchantFlow
             case MenuType.ShowItems or MenuType.ShowPlayerItems or MenuType.ShowSkills or MenuType.ShowSpells
                 or MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells:
                 var shown = new ShownList(
-                    ListKindOf(type, pursuit, openedBy),
+                    KindOfList(type, pursuit, openedBy),
                     type,
                     pursuit,
                     (type == MenuType.ShowPlayerItems) && slots is not null ? [..slots] : null);
@@ -177,6 +182,7 @@ internal sealed class MerchantFlow
     public void Reset()
     {
         MainOptions.Clear();
+        KnownLists.Clear();
         MainMenuArgs = null;
         LastOptionText = null;
         Pending = null;
@@ -192,7 +198,7 @@ internal sealed class MerchantFlow
     ///     has its option. A window greys out a tab for which this is false.
     /// </summary>
     public bool CanShow(MerchantListKind kind)
-        => !IsWaiting && ((kind != MerchantListKind.Sell) || SellsInWindow) && ((ListShown == kind) || (OptionFor(kind) is not null));
+        => !IsWaiting && ((ListShown == kind) || (OptionFor(kind) is not null));
 
     /// <summary>
     ///     True when the list of the player's items that shows names <paramref name="slot" />, or when that list names no
@@ -382,6 +388,20 @@ internal sealed class MerchantFlow
         var kind = openedBy is null ? null : OptionKindOfText(openedBy);
 
         return kind is MerchantOption.DepositGold or MerchantOption.WithdrawGold ? kind : null;
+    }
+
+    //the kind of a list: as ListKindOf, else, for a list that no option text names, the kind of the same list before
+    private MerchantListKind KindOfList(MenuType type, ushort pursuit, string? openedBy)
+    {
+        var kind = ListKindOf(type, pursuit, openedBy);
+
+        if ((kind == MerchantListKind.Other) && KnownLists.TryGetValue((type, pursuit), out var known))
+            return known;
+
+        if (kind != MerchantListKind.Other)
+            KnownLists[(type, pursuit)] = kind;
+
+        return kind;
     }
 
     /// <summary>
