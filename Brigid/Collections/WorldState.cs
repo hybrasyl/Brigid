@@ -49,6 +49,12 @@ public static class WorldState
     public static bool IsMaster { get; set; }
 
     /// <summary>
+    ///     The player's social status, which the player picks (the classic picker, the Community window) and the server does
+    ///     not send back; both pickers and the status book show it.
+    /// </summary>
+    public static Chaos.DarkAges.Definitions.SocialStatus SocialStatus { get; set; }
+
+    /// <summary>
     ///     Active spell/effect animations currently playing in the world.
     /// </summary>
     public static List<Animation> ActiveEffects { get; } = [];

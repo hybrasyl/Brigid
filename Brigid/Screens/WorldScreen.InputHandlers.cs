@@ -13,6 +13,7 @@ using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Data;
 using Brigid.Data.Models;
+using Brigid.Data.Repositories;
 using Brigid.Extensions;
 using Brigid.Models;
 using Brigid.Rendering.Utility;
@@ -20,6 +21,7 @@ using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
+using Chaos.Extensions.Common;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -159,9 +161,16 @@ public sealed partial class WorldScreen
         }
     }
 
-    //e: the aisling list
+    //e: the aisling list; on the new hud the Community window
     private void ToggleWorldList()
     {
+        if (WorldHud == MainHud)
+        {
+            MainHud.Windows.Toggle(HudWindows.Community);
+
+            return;
+        }
+
         ForceCloseOtherTogglePanels(Keys.E);
 
         if (WorldList.Visible)
@@ -169,6 +178,7 @@ public sealed partial class WorldScreen
         else
         {
             WorldHud.UsersButton?.IsSelected = true;
+            WorldList.ExpectList();
             Game.Connection.RequestWorldList();
         }
     }
@@ -705,6 +715,7 @@ public sealed partial class WorldScreen
         var family = DataContext.LocalPlayerSettings.LoadFamilyList();
         StatusBook.SetFamilyMembers(family);
         WorldList.SetFamilyNames(family);
+        CommunityWindow.SetFamilyNames(WorldListRules.FamilyNames(family));
     }
 
     private void SavePlayerFamilyList()
@@ -715,6 +726,7 @@ public sealed partial class WorldScreen
         {
             DataContext.LocalPlayerSettings.SaveFamilyList(family);
             WorldList.SetFamilyNames(family);
+            CommunityWindow.SetFamilyNames(WorldListRules.FamilyNames(family));
         }
     }
 
@@ -724,6 +736,7 @@ public sealed partial class WorldScreen
 
         OptionsModal.SetFriends(names);
         WorldList.SetFriendNames(names);
+        CommunityWindow.SetFriendNames(names);
     }
 
     private void SavePlayerFriendList()
@@ -731,6 +744,7 @@ public sealed partial class WorldScreen
         var names = OptionsModal.GetFriendNames();
         DataContext.LocalPlayerSettings.SaveFriendList(names);
         WorldList.SetFriendNames(names);
+        CommunityWindow.SetFriendNames(names);
     }
 
     private void LoadPlayerMacros()
@@ -1904,18 +1918,39 @@ public sealed partial class WorldScreen
             return;
 
         if ((entity.Type == ClientEntityType.Aisling) && (entity.Id != Game.Connection.AislingId))
-        {
-            var name = entity.Name;
-            var id = entity.Id;
+            ShowPlayerMenu(new PlayerMenuTarget(entity.Name, entity.Id), mouseX, mouseY);
+    }
 
-            AislingContext.Show(
-                mouseX,
-                mouseY,
-                name,
-                () => Game.Connection.ClickEntity(id),
-                () => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name),
-                () => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper));
-        }
+    //the player menu (BRIG-154), from a Ctrl+click on an aisling or a right click on a row of the Community window
+    private void ShowPlayerMenu(PlayerMenuTarget target, int screenX, int screenY)
+        => PlayerMenuPopup.Show(screenX, screenY, target.Name, PlayerMenuEntries.For(target, MenuActions ??= new ScreenPlayerMenuActions(this)));
+
+    //a row of the Community window names a player; Inspect clicks the aisling, so it needs the aisling on the screen
+    private static uint? AislingOnScreen(string name)
+        => WorldState.GetSortedEntities().FirstOrDefault(entity => (entity.Type == ClientEntityType.Aisling) && entity.Name.EqualsI(name))?.Id;
+
+    private ScreenPlayerMenuActions? MenuActions;
+
+    //the packets and the chat of the player menu's entries
+    private sealed class ScreenPlayerMenuActions(WorldScreen screen) : IPlayerMenuActions
+    {
+        public void Inspect(uint entityId) => screen.Game.Connection.ClickEntity(entityId);
+
+        public void GroupRequest(string name) => screen.Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+
+        public void Whisper(string name) => screen.WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
+    }
+
+    //the player's social status, from the classic picker or the Community window: the server, the status book, both huds
+    //and both pickers show it
+    private void SetSocialStatus(SocialStatus status)
+    {
+        Game.Connection.SendSocialStatus(status);
+        WorldState.SocialStatus = status;
+        SocialStatusPicker.SetCurrent(status);
+        CommunityWindow.ShowStatus(status);
+        StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
+        UpdateHuds(HudOps.SetEmoteStatus, status);
     }
 
     private void HandleWorldRightClick(int mouseX, int mouseY)

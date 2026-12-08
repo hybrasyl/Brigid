@@ -41,7 +41,8 @@ internal static class HudWindows
     public static readonly HudWindow Quests = new("quests", "Quests", Panel: HudPanelSize.Compact);
     public static readonly HudWindow Menu = new("menu", "Menu", CommandId.World_TogglePauseMenu);
     public static readonly HudWindow Mail = new("mail", "Mail", CommandId.World_ToggleBoard);
-    public static readonly HudWindow Community = new("community", "Community", CommandId.World_ToggleWorldList);
+    //the Community window (BRIG-154): the Social tab in place of the Aisling list of the classic HUDs
+    public static readonly HudWindow Community = new("community", "Community", CommandId.World_ToggleWorldList, Panel: HudPanelSize.Compact);
     public static readonly HudWindow Map = new("map", "Map", CommandId.World_TownMap);
     //Group's key opens the group window, which is the right click, so its binding names the key
     public static readonly HudWindow Group = new("group", "Group");

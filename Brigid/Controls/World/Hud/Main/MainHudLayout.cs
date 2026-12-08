@@ -261,6 +261,46 @@ internal static class MainHudLayout
     public const int NPC_LIST_PITCH = 38;
     private const int NPC_LIST_COLUMN_GAP = 4;
 
+    //the Community window (BRIG-154), from the layer "(A/B) Quest Log and Social": the tabs, the row of the Friends, Family
+    //and Ignore buttons, the status drop-down, the filter row, and the world list down to the bottom
+    public const int COMMUNITY_TAB_WIDTH = 96;
+    public const int COMMUNITY_TAB_HEIGHT = 20;
+    public const int COMMUNITY_GAP = 4;
+    public const int COMMUNITY_BUTTON_WIDTH = 74;
+    public const int COMMUNITY_ROW = 16;
+    public const int COMMUNITY_FILTER_ROW = 18;
+    public const int COMMUNITY_STATUS_WIDTH = 144;
+    public const int COMMUNITY_CLASS_WIDTH = 120;
+    public const int COMMUNITY_LEVEL_WIDTH = 30;
+    public const int COMMUNITY_DASH_WIDTH = 14;
+    public const int COMMUNITY_CLEAR_WIDTH = 24;
+    public const int COMMUNITY_LIST_ROW = 14;
+
+    /// <summary>The parts of the Community window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static CommunityLayout CommunityIn(int width, int height)
+    {
+        var tabs = new Rectangle(0, 0, 3 * COMMUNITY_TAB_WIDTH + 2 * COMMUNITY_GAP, COMMUNITY_TAB_HEIGHT);
+        var page = new Rectangle(0, tabs.Bottom + COMMUNITY_GAP, width, height - tabs.Bottom - COMMUNITY_GAP);
+
+        var buttonsY = page.Y;
+        Rectangle Button(int index) => new(index * (COMMUNITY_BUTTON_WIDTH + COMMUNITY_GAP), buttonsY, COMMUNITY_BUTTON_WIDTH, COMMUNITY_ROW);
+
+        var status = new Rectangle(0, buttonsY + COMMUNITY_ROW + COMMUNITY_GAP, COMMUNITY_STATUS_WIDTH, COMMUNITY_ROW);
+
+        var filterY = status.Bottom + COMMUNITY_GAP;
+        var classFilter = new Rectangle(0, filterY, COMMUNITY_CLASS_WIDTH, COMMUNITY_FILTER_ROW);
+        var lowest = new Rectangle(classFilter.Right + 2 * COMMUNITY_GAP, filterY, COMMUNITY_LEVEL_WIDTH, COMMUNITY_FILTER_ROW);
+        var dash = new Rectangle(lowest.Right, filterY, COMMUNITY_DASH_WIDTH, COMMUNITY_FILTER_ROW);
+        var highest = new Rectangle(dash.Right, filterY, COMMUNITY_LEVEL_WIDTH, COMMUNITY_FILTER_ROW);
+        var clear = new Rectangle(highest.Right + 2 * COMMUNITY_GAP, filterY, COMMUNITY_CLEAR_WIDTH, COMMUNITY_FILTER_ROW);
+        var apply = new Rectangle(clear.Right + COMMUNITY_GAP, filterY, width - clear.Right - COMMUNITY_GAP, COMMUNITY_FILTER_ROW);
+
+        var listTop = filterY + COMMUNITY_FILTER_ROW + COMMUNITY_GAP;
+        var list = new Rectangle(0, listTop, width, height - listTop);
+
+        return new CommunityLayout(tabs, page, [Button(0), Button(1), Button(2)], status, classFilter, lowest, dash, highest, clear, apply, list);
+    }
+
     /// <summary>The parts of the NPC list window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
     public static NpcListLayout NpcListIn(int width, int height)
     {
@@ -752,6 +792,24 @@ internal sealed record StockBrowserParts(
     /// <summary>The place of the item slot at <paramref name="index" />, from 0: across each line, from the top left.</summary>
     public Rectangle IconSlotAt(int index) => MainHudLayout.GridSlot(ItemList.Location, IconColumns, ICON_PITCH, index);
 }
+
+/// <summary>The parts of the Community window in its content (<see cref="MainHudLayout.CommunityIn" />).</summary>
+/// <param name="Tabs">The Social, Guild and Conquest tabs.</param>
+/// <param name="Page">The area under the tabs, where the Guild and Conquest texts show.</param>
+/// <param name="Buttons">Friends, Family and Ignore.</param>
+/// <param name="List">The world list with its scroll bar.</param>
+internal sealed record CommunityLayout(
+    Rectangle Tabs,
+    Rectangle Page,
+    Rectangle[] Buttons,
+    Rectangle Status,
+    Rectangle ClassFilter,
+    Rectangle LowestLevel,
+    Rectangle Dash,
+    Rectangle HighestLevel,
+    Rectangle Clear,
+    Rectangle Apply,
+    Rectangle List);
 
 /// <summary>The parts of the NPC list window in its content (<see cref="MainHudLayout.NpcListIn" />).</summary>
 internal sealed record NpcListLayout(

@@ -122,7 +122,7 @@ public sealed partial class WorldScreen : IScreen
     private byte NpcMenuSourceType;
     private uint NpcMenuSourceId;
     private EquipmentWindowControl EquipmentWindow = null!;
-    private AislingContextMenu AislingContext = null!;
+    private PlayerMenu PlayerMenuPopup = null!;
     private DoorContextMenu DoorContext = null!;
     private ChatTabMenu ChatTabMenu = null!;
     private ChatTabEditorControl ChatTabEditor = null!;
@@ -260,6 +260,7 @@ public sealed partial class WorldScreen : IScreen
     private Texture2D? TileCursorTexture;
     private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
+    private CommunityWindowControl CommunityWindow = null!;
     private TownMapControl TownMapControl = null!;
     private ServerInfoControl ServerInfo = null!;
     private WorldMap WorldMap = null!;
@@ -641,13 +642,7 @@ public sealed partial class WorldScreen : IScreen
 
         SocialStatusPicker = new SocialStatusControl();
 
-        SocialStatusPicker.OnStatusSelected += status =>
-        {
-            Game.Connection.SendSocialStatus(status);
-            StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
-
-            UpdateHuds(HudOps.SetEmoteStatus, status);
-        };
+        SocialStatusPicker.OnStatusSelected += SetSocialStatus;
 
         TextPopup = new TextPopupControl
         {
@@ -698,7 +693,7 @@ public sealed partial class WorldScreen : IScreen
         };
         MapLoading.CenterIn(viewport);
 
-        AislingContext = new AislingContextMenu
+        PlayerMenuPopup = new PlayerMenu
         {
             ZIndex = 3
         };
@@ -766,13 +761,13 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(CastablePopup);
         Root.AddChild(WorldMap);
         Root.AddChild(SocialStatusPicker);
-        Root.AddChild(AislingContext);
+        Root.AddChild(PlayerMenuPopup);
         Root.AddChild(DoorContext);
         Root.AddChild(ChatTabMenu);
         Root.AddChild(ChatTabEditor);
 
         //a press outside a context menu or a details popup closes it: the dispatcher's rule (BRIG-141, BRIG-193)
-        foreach (var popup in (UIPanel[])[AislingContext, DoorContext, ChatTabMenu, AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
+        foreach (var popup in (UIPanel[])[PlayerMenuPopup, DoorContext, ChatTabMenu, AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
             popup.DismissesOnPressOutside = true;
 
         Root.AddChild(TownMapControl);

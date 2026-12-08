@@ -18,11 +18,25 @@ public sealed class ContextMenuTests
 {
     public ContextMenuTests() => FontEngine.Initialize(0);
 
+    //records the entry that ran
+    private sealed class Recorder : IPlayerMenuActions
+    {
+        public string? Ran;
+
+        public void Inspect(uint entityId) => Ran = $"inspect {entityId}";
+
+        public void GroupRequest(string name) => Ran = $"group request {name}";
+
+        public void Whisper(string name) => Ran = $"whisper {name}";
+    }
+
+    private static readonly Recorder NoActions = new();
+
     [Fact]
     public void TheAislingMenuHasTheNameAsItsTitle_AndEveryChildNamed()
     {
-        var menu = new AislingContextMenu();
-        menu.Show(10, 10, "Angelique", static () => { }, static () => { }, static () => { });
+        var menu = new PlayerMenu();
+        menu.Show(10, 10, "Angelique", PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7), NoActions));
 
         Assert.Equal("Angelique", menu.FindChild<UILabel>("title")!.Text);
         UiAssert.NamedTree(menu);
@@ -39,30 +53,30 @@ public sealed class ContextMenuTests
     }
 
     [Theory]
-    [InlineData(1, "info")]
-    [InlineData(2, "group request")]
-    [InlineData(3, "whisper")]
+    [InlineData(1, "inspect 7")]
+    [InlineData(2, "group request Angelique")]
+    [InlineData(3, "whisper Angelique")]
     public void TheAislingMenuRunsTheActionInItsRow(int downs, string expected)
     {
-        var menu = new AislingContextMenu();
-        string? ran = null;
-        menu.Show(10, 10, "Angelique", () => ran = "info", () => ran = "group request", () => ran = "whisper");
+        var menu = new PlayerMenu();
+        var actions = new Recorder();
+        menu.Show(10, 10, "Angelique", PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7), actions));
 
         for (var i = 0; i < downs; i++)
             menu.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
 
         menu.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
 
-        Assert.Equal(expected, ran);
+        Assert.Equal(expected, actions.Ran);
         Assert.False(menu.Visible);
     }
 
     [Fact]
     public void TheAislingMenuIsWideEnoughForALongName()
     {
-        var menu = new AislingContextMenu();
+        var menu = new PlayerMenu();
         const string NAME = "Wwwwwwwwwwwwwwwwwwwwwwwwwwww";
-        menu.Show(10, 10, NAME, static () => { }, static () => { }, static () => { });
+        menu.Show(10, 10, NAME, PlayerMenuEntries.For(new PlayerMenuTarget(NAME, 7), NoActions));
 
         Assert.True(menu.Width > TextRenderer.MeasureWidth(NAME));
     }
@@ -93,5 +107,13 @@ public sealed class ContextMenuTests
         menu.Show(10, 10, []);
 
         Assert.False(menu.Visible);
+    }
+
+    //BRIG-154: Inspect clicks the aisling, so a player who is not on the screen (a row of the Community window) has none
+    [Fact]
+    public void APlayerOffTheScreenHasNoInspect()
+    {
+        Assert.Equal(["inspect", "group request", "whisper"], PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7), NoActions).Select(entry => entry.Label));
+        Assert.Equal(["group request", "whisper"], PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", null), NoActions).Select(entry => entry.Label));
     }
 }

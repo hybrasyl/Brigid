@@ -137,9 +137,7 @@ public sealed class DialogueWindowTests : IDisposable
         Window.OptionPicked += picks.Add;
 
         var options = Window.FindChild<UIPanel>("options")!;
-        typeof(VirtualizedListView<DialogueChoice, DialogueChoiceRow>)
-            .GetMethod("RebindRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .Invoke(options, null);
+        ((VirtualizedListView<DialogueChoice, DialogueChoiceRow>)options).BindRowsNow();
         UiClips.Lay(Window, element => element is NpcPortraitView);
 
         var x = options.ScreenX + 5;

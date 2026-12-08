@@ -230,6 +230,9 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
         base.Draw(spriteBatch);
     }
 
+    /// <summary>Binds the rows now, as the next draw does. Internal for the tests, which do not draw.</summary>
+    internal void BindRowsNow() => RebindRows();
+
     private void RebindRows()
     {
         var offset = Model.Offset;

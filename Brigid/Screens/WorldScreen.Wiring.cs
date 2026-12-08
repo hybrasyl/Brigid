@@ -591,6 +591,7 @@ public sealed partial class WorldScreen
                 }
 
                 hud.UsersButton!.IsSelected = true;
+                WorldList.ExpectList();
                 Game.Connection.RequestWorldList();
             };
 
@@ -947,7 +948,15 @@ public sealed partial class WorldScreen
 
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
         windows.BindWindow(HudWindows.Mail, ToggleBoards, IsAnyBoardPanelVisible);
-        windows.BindWindow(HudWindows.Community, ToggleWorldList, () => WorldList.Visible);
+        //the Community window (BRIG-154): the Social tab asks for the list when it shows. Friends, Family and Ignore open
+        //their modals (phase 4 of the cluster)
+        CommunityWindow = new CommunityWindowControl(WorldState.WorldList, MainHud.Tooltip, WorldListRules.IsHybrasyl(Game.Connection.ServerName), () => WorldState.PlayerName);
+        CommunityWindow.ListRequested += Game.Connection.RequestWorldList;
+        CommunityWindow.StatusChanged += SetSocialStatus;
+        CommunityWindow.WhisperRequested += name => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
+        CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(new PlayerMenuTarget(name, AislingOnScreen(name)), x, y);
+        CommunityWindow.ShowStatus(WorldState.SocialStatus);
+        windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened, CommunityWindow.EndTyping);
         windows.BindWindow(HudWindows.Map, ToggleTownMap, () => TownMapControl.Visible);
 
         windows.BindWindow(
@@ -1257,6 +1266,7 @@ public sealed partial class WorldScreen
 
             //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
             NpcWindows.CloseAll();
+            CommunityWindow.EndTyping();
 
             foreach (var toast in MainHud.Toasts.TakeAll())
                 ToastToChat(toast);
@@ -1289,6 +1299,14 @@ public sealed partial class WorldScreen
         {
             ChatTabMenu.Hide();
             ChatTabEditor.Hide();
+        } else
+        {
+            //the new hud has the Community window in place of the classic Aisling list; a Community window that stayed
+            //open asks for the list again
+            WorldList.Close();
+
+            if (MainHud.Windows.PanelFor(HudWindows.Community).Visible)
+                CommunityWindow.Opened();
         }
 
         PauseMenu.SetViewportBounds(viewport);

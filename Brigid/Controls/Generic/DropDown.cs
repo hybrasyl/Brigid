@@ -39,6 +39,9 @@ public sealed class DropDown : UIPanel
     private const int TEXT_INSET = 4;
     private const int ARROW_W = 7;
 
+    //the space between the edge of a row and its icon
+    private const int ICON_INSET = 2;
+
     private readonly string[] Items;
     private readonly bool[] DisabledItems;
     private readonly int RowHeight;
@@ -63,6 +66,12 @@ public sealed class DropDown : UIPanel
 
     /// <summary>The entries, in order.</summary>
     public IReadOnlyList<string> Entries => Items;
+
+    /// <summary>
+    ///     An icon role for each entry (<see cref="IconArt" />), drawn at the left of its text in the box and the list, or
+    ///     null for text only. An entry with a null role has no icon.
+    /// </summary>
+    public IReadOnlyList<string?>? IconRoles { get; set; }
 
     /// <param name="items">The entries, in order. The first entry is selected.</param>
     /// <param name="width">Width of the box and of the list.</param>
@@ -185,7 +194,7 @@ public sealed class DropDown : UIPanel
             : ThemeColor(ThemeRoles.TextDisabled);
 
         var inset = ContentInset(ThemeRoles.ButtonNormal);
-        DrawRow(spriteBatch, box, SelectedText, textColor, inset, FontStyle.Regular);
+        DrawRow(spriteBatch, box, SelectedText, IconOf(SelectedIndex), textColor, inset, FontStyle.Regular);
         DrawArrow(spriteBatch, box, textColor, inset);
     }
 
@@ -211,7 +220,7 @@ public sealed class DropDown : UIPanel
 
             if (DisabledItems[i])
             {
-                DrawRow(spriteBatch, row, Items[i], ThemeColor(ThemeRoles.TextDisabled), inset, FontStyle.Italic);
+                DrawRow(spriteBatch, row, Items[i], IconOf(i), ThemeColor(ThemeRoles.TextDisabled), inset, FontStyle.Italic);
 
                 continue;
             }
@@ -220,7 +229,7 @@ public sealed class DropDown : UIPanel
                 ? ThemeColor(ThemeRoles.TextSelected)
                 : ThemeColor(ThemeRoles.Text);
 
-            DrawRow(spriteBatch, row, Items[i], color, inset, FontStyle.Regular);
+            DrawRow(spriteBatch, row, Items[i], IconOf(i), color, inset, FontStyle.Regular);
         }
     }
 
@@ -230,14 +239,29 @@ public sealed class DropDown : UIPanel
     //the text and the arrow keep clear of the border art of a sliced theme part
     private int ContentInset(string role) => TryGetThemeBorder(role, out var border) ? Math.Max(TEXT_INSET, border) : TEXT_INSET;
 
-    private void DrawRow(SpriteBatch spriteBatch, Rectangle row, string text, Color color, int inset, FontStyle style)
-        => FontEngine.Instance.DrawLine(
+    private string? IconOf(int index) => (IconRoles is { } roles) && (index >= 0) && (index < roles.Count) ? roles[index] : null;
+
+    //an entry with an icon draws it in a square at the left, 2 px inside the row, and its text after it
+    private void DrawRow(SpriteBatch spriteBatch, Rectangle row, string text, string? iconRole, Color color, int inset, FontStyle style)
+    {
+        var textX = row.X + inset;
+
+        if (iconRole is not null)
+        {
+            var size = Math.Max(0, row.Height - 2 * ICON_INSET);
+            var icon = new Rectangle(textX, row.Y + ICON_INSET, size, size);
+            IconArt.TryDraw(spriteBatch, iconRole, icon, ClipRect);
+            textX += size + TEXT_INSET;
+        }
+
+        FontEngine.Instance.DrawLine(
             spriteBatch,
             text,
-            new Vector2(row.X + inset, row.Y + (row.Height - TextRenderer.CHAR_HEIGHT) / 2),
+            new Vector2(textX, row.Y + (row.Height - TextRenderer.CHAR_HEIGHT) / 2),
             color,
             ClipRect,
             style: style);
+    }
 
     //a small down-pointing triangle at the right of the box, drawn as rows of pixels so it needs no glyph
     private void DrawArrow(SpriteBatch spriteBatch, Rectangle box, Color color, int inset)

@@ -956,7 +956,7 @@ public sealed partial class WorldScreen
         StatusBook.SetNation(args.NationFlag);
 
         //social status display
-        var status = SocialStatusPicker.CurrentStatus;
+        var status = WorldState.SocialStatus;
         StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
 
         MainHud.SetPlayerClass(args.ClassName);

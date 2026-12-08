@@ -6,6 +6,7 @@ using Brigid.Controls.Scrolling;
 using Brigid.Data.Models;
 using Brigid.Models;
 using Brigid.Rendering;
+using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
@@ -230,18 +231,16 @@ public sealed class WorldListControl : FramePanel
         WorldState.WorldList.Changed += OnWorldListChanged;
     }
 
-    //Class-filter labels. Reuses the same server string the window title bar keys off
-    //(ConnectionManager.ServerName): Hybrasyl servers use the modern Archon/Animist names for the Priest/Monk paths;
-    //legacy Dark Ages servers keep Priest/Monk. Display-only — the underlying BaseClass filter in Matches() is
-    //unchanged regardless of label. When a structured server-type flag replaces the name string, swap the predicate.
+    //the class-filter labels, with the server's class names (WorldListRules.ClassName); the BaseClass filter in Matches()
+    //is the same for any label
     private static string[] ResolveFilterLabels(string serverName)
     {
-        var hybrasyl = serverName.ContainsI("Hybrasyl");
+        var hybrasyl = WorldListRules.IsHybrasyl(serverName);
 
         return
         [
-            "Server", "Master", "Warrior", "Rogue", "Wizard", hybrasyl ? "Archon" : "Priest", hybrasyl ? "Animist" : "Monk",
-            "Peasant", "Guild"
+            "Server", "Master", "Warrior", "Rogue", "Wizard", WorldListRules.ClassName(BaseClass.Priest, hybrasyl),
+            WorldListRules.ClassName(BaseClass.Monk, hybrasyl), "Peasant", "Guild"
         ];
     }
 
@@ -332,7 +331,22 @@ public sealed class WorldListControl : FramePanel
         OnClose?.Invoke();
     }
 
-    private void OnWorldListChanged() => Show(WorldState.WorldList.Entries, WorldState.WorldList.TotalOnline);
+    //a list that comes shows the window only when it asked for it (ExpectList) or shows already: the Community window of
+    //the new HUD asks for the same list
+    private void OnWorldListChanged()
+    {
+        if (!Visible && !ListExpected)
+            return;
+
+        ListExpected = false;
+        Show(WorldState.WorldList.Entries, WorldState.WorldList.TotalOnline);
+    }
+
+    //true from a request of this window until its list comes
+    private bool ListExpected;
+
+    /// <summary>The window asked the server for the list: the list that comes shows it.</summary>
+    public void ExpectList() => ListExpected = true;
 
     private void SelectFilter(int index)
     {
@@ -473,47 +487,12 @@ public sealed class WorldListControl : FramePanel
             }
     }
 
-    private Color NameColorFor(WorldListEntry entry)
-        => FamilyNames.Contains(entry.Name)
-            ? LegendColors.HotPink
-            : FriendNames.Contains(entry.Name)
-                ? LegendColors.Lime
-                : MapWorldListColor(entry.Color);
-
-
-    private static Color MapWorldListColor(WorldListColor color)
-    {
-        if (color == WorldListColor.Invisble)
-            return Color.Transparent;
-
-        if (color == WorldListColor.White)
-            return LegendColors.White;
-
-        return LegendColors.Get((int)color);
-    }
+    private Color NameColorFor(WorldListEntry entry) => WorldListRules.NameColor(entry, FamilyNames, FriendNames);
 
     public void SetFamilyNames(FamilyList? family)
     {
         FamilyNames.Clear();
-
-        if (family is null)
-            return;
-
-        foreach (var name in new[]
-                 {
-                     family.Mother,
-                     family.Father,
-                     family.Son1,
-                     family.Son2,
-                     family.Brother1,
-                     family.Brother2,
-                     family.Brother3,
-                     family.Brother4,
-                     family.Brother5,
-                     family.Brother6
-                 })
-            if (!string.IsNullOrWhiteSpace(name))
-                FamilyNames.Add(name);
+        FamilyNames.UnionWith(WorldListRules.FamilyNames(family));
     }
 
     public void SetFriendNames(IReadOnlyList<string> friends)
