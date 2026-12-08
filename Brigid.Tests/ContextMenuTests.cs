@@ -28,6 +28,14 @@ public sealed class ContextMenuTests
         public void GroupRequest(string name) => Ran = $"group request {name}";
 
         public void Whisper(string name) => Ran = $"whisper {name}";
+
+        public void AddFriend(string name) => Ran = $"add friend {name}";
+
+        public void RemoveFriend(string name) => Ran = $"remove friend {name}";
+
+        public void Ignore(string name) => Ran = $"ignore {name}";
+
+        public void Unignore(string name) => Ran = $"unignore {name}";
     }
 
     private static readonly Recorder NoActions = new();
@@ -56,6 +64,8 @@ public sealed class ContextMenuTests
     [InlineData(1, "inspect 7")]
     [InlineData(2, "group request Angelique")]
     [InlineData(3, "whisper Angelique")]
+    [InlineData(4, "add friend Angelique")]
+    [InlineData(5, "ignore Angelique")]
     public void TheAislingMenuRunsTheActionInItsRow(int downs, string expected)
     {
         var menu = new PlayerMenu();
@@ -113,7 +123,16 @@ public sealed class ContextMenuTests
     [Fact]
     public void APlayerOffTheScreenHasNoInspect()
     {
-        Assert.Equal(["inspect", "group request", "whisper"], PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7), NoActions).Select(entry => entry.Label));
-        Assert.Equal(["group request", "whisper"], PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", null), NoActions).Select(entry => entry.Label));
+        Assert.Equal(["inspect", "group request", "whisper", "add friend", "ignore"], PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7), NoActions).Select(entry => entry.Label));
+        Assert.Equal(["group request", "whisper", "add friend", "ignore"], PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", null), NoActions).Select(entry => entry.Label));
+    }
+
+    //BRIG-154 phase 4: a friend offers remove friend, and an ignored Aisling unignore
+    [Fact]
+    public void AFriendAndAnIgnoredAislingHaveTheirOwnEntries()
+    {
+        var labels = PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", null, IsFriend: true, IsIgnored: true), NoActions).Select(entry => entry.Label);
+
+        Assert.Equal(["group request", "whisper", "remove friend", "unignore"], labels);
     }
 }

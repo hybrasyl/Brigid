@@ -54,8 +54,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
     private readonly UITextBox HighestBox;
     private readonly TextButton ClearButton;
     private readonly TextButton ApplyButton;
-    private readonly HashSet<string> Family = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> Friends = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SocialLists Social;
     private VirtualizedListView<WorldListEntry, CommunityRow>? List;
     private IReadOnlyList<WorldListEntry> Shown = [];
 
@@ -63,10 +62,12 @@ internal sealed class CommunityWindowControl : HudWindowContent
     /// <param name="tooltip">The tooltip of the HUD, which shows the title of a row.</param>
     /// <param name="hybrasyl">True on a Hybrasyl server, which names the Priest and Monk paths Archon and Animist.</param>
     /// <param name="playerName">The player's name: the player's own row opens no player menu.</param>
-    public CommunityWindowControl(WorldListModel source, HudTooltip tooltip, bool hybrasyl, Func<string> playerName)
+    /// <param name="social">The player's friends and family, which colour the names.</param>
+    public CommunityWindowControl(WorldListModel source, HudTooltip tooltip, bool hybrasyl, Func<string> playerName, SocialLists social)
     {
         Name = "community_window";
         Source = source;
+        Social = social;
         Tooltip = tooltip;
         PlayerName = playerName;
         Hybrasyl = hybrasyl;
@@ -122,6 +123,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
         ApplyButton = PageButton("apply", "Apply", ApplyFilter);
 
         Source.Changed += Refresh;
+        Social.Changed += OnSocialChanged;
         ShowTab(SOCIAL);
     }
 
@@ -173,21 +175,6 @@ internal sealed class CommunityWindowControl : HudWindowContent
     /// <summary>Shows the player's status, with no <see cref="StatusChanged" />.</summary>
     public void ShowStatus(SocialStatus status) => StatusBox.SetSelected((int)status);
 
-    /// <summary>The family names, which show in hot pink.</summary>
-    public void SetFamilyNames(IEnumerable<string> names)
-    {
-        Family.Clear();
-        Family.UnionWith(names);
-        BindRows();
-    }
-
-    /// <summary>The friend names, which show in lime.</summary>
-    public void SetFriendNames(IEnumerable<string> names)
-    {
-        Friends.Clear();
-        Friends.UnionWith(names.Where(name => !string.IsNullOrWhiteSpace(name)));
-        BindRows();
-    }
 
     /// <summary>A press outside the focused level field ends the typing, so the press reaches what is under it.</summary>
     public void EndTypingOnPressOutside(int screenX, int screenY)
@@ -224,6 +211,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
     public override void Dispose()
     {
         Source.Changed -= Refresh;
+        Social.Changed -= OnSocialChanged;
         base.Dispose();
     }
 
@@ -320,7 +308,12 @@ internal sealed class CommunityWindowControl : HudWindowContent
             EndTyping();
     }
 
-    private void BindRows() => List?.Refresh();
+    //a change of a friend or the family colours the rows again
+    private void OnSocialChanged(SocialList list)
+    {
+        if (list != SocialList.Ignored)
+            List?.Refresh();
+    }
 
     private void BindRow(CommunityRow row, VirtualRow<WorldListEntry> slot)
     {
@@ -332,7 +325,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
         }
 
         var entry = slot.Item;
-        row.Bind(entry, WorldListRules.DetailText(entry, Hybrasyl), WorldListRules.KindOf(entry, Family, Friends), WorldListRules.NameColor(entry, Family, Friends));
+        row.Bind(entry, WorldListRules.DetailText(entry, Hybrasyl), WorldListRules.KindOf(entry, Social.FamilyNames, Social.FriendNames), WorldListRules.NameColor(entry, Social.FamilyNames, Social.FriendNames));
     }
 
     //the row's title shows in the HUD's tooltip; a click on the row whispers or opens the player menu

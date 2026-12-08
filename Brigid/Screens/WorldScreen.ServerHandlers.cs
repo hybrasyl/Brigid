@@ -46,8 +46,7 @@ public sealed partial class WorldScreen
             var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
             DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
-            LoadPlayerFamilyList();
-            LoadPlayerFriendList();
+            LoadSocialLists();
             LoadPlayerMacros();
             MainHud.ConvertsExperiencePastCap = ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             LoadPlayerExperience();
@@ -261,6 +260,16 @@ public sealed partial class WorldScreen
         var entity = WorldState.GetEntity(args.SourceId);
         var isNpc = entity is not null && entity.Type is not ClientEntityType.Aisling;
 
+        //an ignored Aisling's say or shout does not show, in the chat or over the aisling (BRIG-154). The sender is the
+        //aisling's name, else the name in the text: a shout from off the screen, an invisible aisling
+        if (!isNpc)
+        {
+            var sender = entity?.Name is { Length: > 0 } name ? name : ChatSender.OfPublic(args.Message, messageType == PublicMessageType.Shout);
+
+            if (WorldState.Social.IsIgnored(sender))
+                return;
+        }
+
         var color = messageType switch
         {
             PublicMessageType.Shout => TextColors.Shout,
@@ -331,6 +340,10 @@ public sealed partial class WorldScreen
 
         if (ServerChannelOf(type, args.Message) is { } channel)
         {
+            //an ignored Aisling's whisper does not show (BRIG-154); a retail server also blocks it on the ignore packet
+            if ((channel == ChatChannel.Whisper) && WorldState.Social.IsIgnored(ChatSender.OfWhisper(args.Message)))
+                return;
+
             var color = ServerMessageColor(channel);
             WorldState.Chat.Add(channel, args.Message, color);
 
@@ -1017,7 +1030,7 @@ public sealed partial class WorldScreen
 
         //family info — DALib self-profile has no spouse field; derived below from the group string.
         StatusBook.SetFamilyInfo(string.Empty);
-        LoadPlayerFamilyList();
+        StatusBook.SetFamilyMembers(WorldState.Social.ToLegacy());
 
         //paperdoll — render the player's full aisling at south-facing idle
         var playerEntity = WorldState.GetPlayerEntity();
@@ -1040,6 +1053,7 @@ public sealed partial class WorldScreen
                 var spouseName = args.GroupStatusText[SPOUSE_PREFIX.Length..]
                                      .Trim();
                 StatusBook.SetFamilyInfo(spouseName);
+                WorldState.Social.SetSpouse(spouseName);
                 WorldState.Group.Clear();
             } else
                 WorldState.Group.Clear();

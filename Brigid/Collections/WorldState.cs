@@ -54,6 +54,9 @@ public static class WorldState
     /// </summary>
     public static Chaos.DarkAges.Definitions.SocialStatus SocialStatus { get; set; }
 
+    /// <summary>The player's friends, ignored Aislings and family (BRIG-154), from the character's files.</summary>
+    public static SocialLists Social { get; } = new();
+
     /// <summary>
     ///     Active spell/effect animations currently playing in the world.
     /// </summary>
@@ -343,6 +346,7 @@ public static class WorldState
         SkillBook.Clear();
         SpellBook.Clear();
         Hotbar.Reset();
+        Social.Clear();
         Equipment.Clear();
         Attributes.Clear();
         SelfProfile.Clear();

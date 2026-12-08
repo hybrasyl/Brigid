@@ -710,43 +710,6 @@ public sealed partial class WorldScreen
 
     //--- cache / persistence helpers ---
 
-    private void LoadPlayerFamilyList()
-    {
-        var family = DataContext.LocalPlayerSettings.LoadFamilyList();
-        StatusBook.SetFamilyMembers(family);
-        WorldList.SetFamilyNames(family);
-        CommunityWindow.SetFamilyNames(WorldListRules.FamilyNames(family));
-    }
-
-    private void SavePlayerFamilyList()
-    {
-        var family = StatusBook.GetFamilyMembers();
-
-        if (family is not null)
-        {
-            DataContext.LocalPlayerSettings.SaveFamilyList(family);
-            WorldList.SetFamilyNames(family);
-            CommunityWindow.SetFamilyNames(WorldListRules.FamilyNames(family));
-        }
-    }
-
-    private void LoadPlayerFriendList()
-    {
-        var names = DataContext.LocalPlayerSettings.LoadFriendList();
-
-        OptionsModal.SetFriends(names);
-        WorldList.SetFriendNames(names);
-        CommunityWindow.SetFriendNames(names);
-    }
-
-    private void SavePlayerFriendList()
-    {
-        var names = OptionsModal.GetFriendNames();
-        DataContext.LocalPlayerSettings.SaveFriendList(names);
-        WorldList.SetFriendNames(names);
-        CommunityWindow.SetFriendNames(names);
-    }
-
     private void LoadPlayerMacros()
     {
         var macros = DataContext.LocalPlayerSettings.LoadMacros();
@@ -1199,10 +1162,12 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //f9 — ignore list management (toggle)
+        //f9 — ignore list management (toggle); on the new hud the Ignore modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_IgnoreList))
         {
-            if (WorldHud.ChatInput.Mode != ChatMode.None)
+            if (WorldHud == MainHud)
+                OpenIgnoreModal();
+            else if (WorldHud.ChatInput.Mode != ChatMode.None)
                 WorldHud.ChatInput.Unfocus();
             else
                 WorldHud.ChatInput.FocusIgnore();
@@ -1212,10 +1177,14 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //f10 — friends list
+        //f10 — friends list; on the new hud the Friends modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_FriendsList))
         {
-            OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
+            if (WorldHud == MainHud)
+                OpenFriendsModal();
+            else
+                OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
+
             e.Handled = true;
 
             return;
@@ -1918,27 +1887,7 @@ public sealed partial class WorldScreen
             return;
 
         if ((entity.Type == ClientEntityType.Aisling) && (entity.Id != Game.Connection.AislingId))
-            ShowPlayerMenu(new PlayerMenuTarget(entity.Name, entity.Id), mouseX, mouseY);
-    }
-
-    //the player menu (BRIG-154), from a Ctrl+click on an aisling or a right click on a row of the Community window
-    private void ShowPlayerMenu(PlayerMenuTarget target, int screenX, int screenY)
-        => PlayerMenuPopup.Show(screenX, screenY, target.Name, PlayerMenuEntries.For(target, MenuActions ??= new ScreenPlayerMenuActions(this)));
-
-    //a row of the Community window names a player; Inspect clicks the aisling, so it needs the aisling on the screen
-    private static uint? AislingOnScreen(string name)
-        => WorldState.GetSortedEntities().FirstOrDefault(entity => (entity.Type == ClientEntityType.Aisling) && entity.Name.EqualsI(name))?.Id;
-
-    private ScreenPlayerMenuActions? MenuActions;
-
-    //the packets and the chat of the player menu's entries
-    private sealed class ScreenPlayerMenuActions(WorldScreen screen) : IPlayerMenuActions
-    {
-        public void Inspect(uint entityId) => screen.Game.Connection.ClickEntity(entityId);
-
-        public void GroupRequest(string name) => screen.Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
-
-        public void Whisper(string name) => screen.WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
+            ShowPlayerMenu(PlayerTarget(entity.Name, entity.Id), mouseX, mouseY);
     }
 
     //the player's social status, from the classic picker or the Community window: the server, the status book, both huds

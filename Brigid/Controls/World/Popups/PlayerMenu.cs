@@ -19,12 +19,14 @@ public sealed class PlayerMenu : PopupMenu
 }
 
 /// <summary>
-///     The player that the menu is for. A later phase adds what the entries need to know (a friend, an ignored player, a
-///     group mate that the leader can kick).
+///     The player that the menu is for, and what the entries need to know about the player. A later phase adds a group mate
+///     that the leader can kick.
 /// </summary>
 /// <param name="Name">The player's name, the title of the menu.</param>
 /// <param name="EntityId">The aisling on the screen, or null for a player who is not on it.</param>
-public sealed record PlayerMenuTarget(string Name, uint? EntityId);
+/// <param name="IsFriend">True for a friend: the menu offers remove friend, else add friend.</param>
+/// <param name="IsIgnored">True for an ignored Aisling: the menu offers unignore, else ignore.</param>
+public sealed record PlayerMenuTarget(string Name, uint? EntityId, bool IsFriend = false, bool IsIgnored = false);
 
 /// <summary>What the entries of the player menu do; the world screen gives the packets and the chat.</summary>
 public interface IPlayerMenuActions
@@ -37,6 +39,14 @@ public interface IPlayerMenuActions
 
     /// <summary>Starts a whisper to the player.</summary>
     void Whisper(string name);
+
+    void AddFriend(string name);
+
+    void RemoveFriend(string name);
+
+    void Ignore(string name);
+
+    void Unignore(string name);
 }
 
 /// <summary>The entries of the player menu, in their order.</summary>
@@ -55,6 +65,8 @@ public static class PlayerMenuEntries
 
         entries.Add(("group request", () => actions.GroupRequest(target.Name)));
         entries.Add(("whisper", () => actions.Whisper(target.Name)));
+        entries.Add(target.IsFriend ? ("remove friend", () => actions.RemoveFriend(target.Name)) : ("add friend", () => actions.AddFriend(target.Name)));
+        entries.Add(target.IsIgnored ? ("unignore", () => actions.Unignore(target.Name)) : ("ignore", () => actions.Ignore(target.Name)));
 
         return entries;
     }

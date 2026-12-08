@@ -2,6 +2,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Data.Models;
 using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering;
@@ -18,6 +19,7 @@ namespace Brigid.Tests;
 public sealed class CommunityWindowTests : IDisposable
 {
     private readonly WorldListModel Source = new();
+    private readonly SocialLists Social = new();
     private readonly HudTooltip Tooltip = new() { PointerX = () => 0, PointerY = () => 0 };
     private readonly List<UIElement> Owned = [];
 
@@ -31,7 +33,7 @@ public sealed class CommunityWindowTests : IDisposable
 
     private CommunityWindowControl NewWindow(bool hybrasyl = false)
     {
-        var window = new CommunityWindowControl(Source, Tooltip, hybrasyl, () => "Self");
+        var window = new CommunityWindowControl(Source, Tooltip, hybrasyl, () => "Self", Social);
         window.SetBounds(new Rectangle(0, 0, 298, 311));
         Owned.Add(window);
 
@@ -140,8 +142,8 @@ public sealed class CommunityWindowTests : IDisposable
     {
         var window = NewWindow();
         Source.Update([Entry("Ana"), Entry("Bran"), Entry("Cara")], 3);
-        window.SetFamilyNames(["ana"]);
-        window.SetFriendNames(["Bran"]);
+        Social.SetFamily([new FamilyMember(FamilyRelation.Sibling, "ana")]);
+        Social.SetFriends(["Bran"], []);
 
         var rows = Rows(window);
 

@@ -770,6 +770,8 @@ public sealed partial class WorldScreen : IScreen
         foreach (var popup in (UIPanel[])[PlayerMenuPopup, DoorContext, ChatTabMenu, AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
             popup.DismissesOnPressOutside = true;
 
+        CreateSocialModals();
+
         Root.AddChild(TownMapControl);
         Root.AddChild(ServerInfo);
         Root.AddChild(MapLoading);
@@ -930,6 +932,8 @@ public sealed partial class WorldScreen : IScreen
             SaveHotbar();
 
         WorldState.Hotbar.Changed -= SaveHotbar;
+        WorldState.Social.Changed -= OnSocialChanged;
+        SocialLoaded = false;
         WorldState.ResetAll();
 
         MapRenderer.Dispose();

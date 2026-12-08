@@ -32,22 +32,17 @@ internal sealed record InventoryListEntry(string Name, uint Amount);
 ///     The server sends no currencies (the wallet is HS-1588) and no item tags today, so both lists are empty and the
 ///     modal says so.
 /// </summary>
-internal sealed class InventoryListModal : CenteredModalPanel
+internal sealed class InventoryListModal : TooltipModal
 {
     public const int WIDTH = 230;
     public const int ROW_HEIGHT = 20;
     public const int ROWS = 10;
-    private const int TOOLTIP_TEXT_WIDTH = 160;
 
     private readonly VirtualizedListView<InventoryListEntry, InventoryListRow> List;
     private readonly UILabel EmptyText;
-    private readonly TooltipFrame AmountTooltip = new(TOOLTIP_TEXT_WIDTH) { Name = "amount_tooltip" };
-
-    //the row under the pointer, from the dispatcher's enter and leave: a row covered by a popup above the modal has none
-    private InventoryListRow? HoveredRow;
 
     public InventoryListModal()
-        : base(TitleOf(InventoryListKind.Currency), WIDTH, 0, true)
+        : base(TitleOf(InventoryListKind.Currency), WIDTH, 0, ModalFrame.Themed)
     {
         Name = "inventory_list";
         IsModal = true;
@@ -115,36 +110,14 @@ internal sealed class InventoryListModal : CenteredModalPanel
         EmptyText.SetBounds(content);
     }
 
-    public override void Draw(SpriteBatch spriteBatch)
-    {
-        if (!Visible)
-            return;
-
-        base.Draw(spriteBatch);
-
-        //the tooltip has no parent: its position is in screen coordinates, and the modal does not clip it. The row can bind
-        //another entry under a still pointer (the wheel), so its amount is read here
-        if (HoveredRow?.FullAmount is { } full)
-            AmountTooltip.DrawLineAtCursor(spriteBatch, full, InputBuffer.MouseX, InputBuffer.MouseY);
-    }
-
+    //the amount of a row in its short form shows in full in the modal's tooltip; the row can bind another entry under a
+    //still pointer (the wheel), so its amount is read while the tooltip shows
     private InventoryListRow WatchHover(InventoryListRow row)
     {
-        row.PointerEntered += _ => HoveredRow = row;
-        row.PointerLeft += _ =>
-        {
-            if (HoveredRow == row)
-                HoveredRow = null;
-        };
+        row.PointerEntered += _ => ShowTooltip(row, () => row.FullAmount is { } full ? [TooltipLine.Themed(full, ThemeRoles.Text)] : []);
+        row.PointerLeft += HideTooltip;
 
         return row;
-    }
-
-    public override void Dispose()
-    {
-        AmountTooltip.Dispose();
-
-        base.Dispose();
     }
 }
 

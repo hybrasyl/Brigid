@@ -99,8 +99,6 @@ public sealed class WorldListControl : FramePanel
 
     private IReadOnlyList<WorldListEntry> AllEntries = [];
     private IReadOnlyList<WorldListEntry> FilteredEntries = [];
-    private readonly HashSet<string> FamilyNames = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> FriendNames = new(StringComparer.OrdinalIgnoreCase);
     private int ActiveFilter;
     private ushort TotalOnline;
 
@@ -229,6 +227,7 @@ public sealed class WorldListControl : FramePanel
         Y = (ChaosGame.VIRTUAL_HEIGHT - Height) / 2;
 
         WorldState.WorldList.Changed += OnWorldListChanged;
+        WorldState.Social.Changed += OnSocialChanged;
     }
 
     //the class-filter labels, with the server's class names (WorldListRules.ClassName); the BaseClass filter in Matches()
@@ -487,21 +486,13 @@ public sealed class WorldListControl : FramePanel
             }
     }
 
-    private Color NameColorFor(WorldListEntry entry) => WorldListRules.NameColor(entry, FamilyNames, FriendNames);
+    //the colours read the player's lists (WorldState.Social), so a change of a friend or the family colours the rows again
+    private Color NameColorFor(WorldListEntry entry) => WorldListRules.NameColor(entry, WorldState.Social.FamilyNames, WorldState.Social.FriendNames);
 
-    public void SetFamilyNames(FamilyList? family)
+    private void OnSocialChanged(SocialList list)
     {
-        FamilyNames.Clear();
-        FamilyNames.UnionWith(WorldListRules.FamilyNames(family));
-    }
-
-    public void SetFriendNames(IReadOnlyList<string> friends)
-    {
-        FriendNames.Clear();
-
-        foreach (var name in friends)
-            if (!string.IsNullOrWhiteSpace(name))
-                FriendNames.Add(name);
+        if (list != SocialList.Ignored)
+            UpdateRows();
     }
 
     public void SetViewportBounds(Rectangle viewport)
@@ -528,6 +519,7 @@ public sealed class WorldListControl : FramePanel
     public override void Dispose()
     {
         WorldState.WorldList.Changed -= OnWorldListChanged;
+        WorldState.Social.Changed -= OnSocialChanged;
 
         base.Dispose();
     }

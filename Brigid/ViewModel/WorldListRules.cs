@@ -1,5 +1,4 @@
 #region
-using Brigid.Data.Models;
 using Brigid.Models;
 using Brigid.Rendering;
 using Chaos.DarkAges.Definitions;
@@ -11,8 +10,7 @@ namespace Brigid.ViewModel;
 
 /// <summary>
 ///     The rules of the world list (<see cref="WorldList" />) that the classic Aisling list and the Community window of the
-///     new HUD share: the class names, the text of an entry after its name, the colour of a name, and the family names
-///     that colour it.
+///     new HUD share: the class names, the text of an entry after its name, and the colour of a name.
 /// </summary>
 internal static class WorldListRules
 {
@@ -74,25 +72,6 @@ internal static class WorldListRules
             WorldListColor.White => LegendColors.White,
             _ => LegendColors.Get((int)color)
         };
-
-    /// <summary>The names of the player's family list that colour a name in the list.</summary>
-    public static IEnumerable<string> FamilyNames(FamilyList? family)
-        => family is null
-            ? []
-            : new[]
-                {
-                    family.Mother,
-                    family.Father,
-                    family.Son1,
-                    family.Son2,
-                    family.Brother1,
-                    family.Brother2,
-                    family.Brother3,
-                    family.Brother4,
-                    family.Brother5,
-                    family.Brother6
-                }.Where(name => !string.IsNullOrWhiteSpace(name))
-                 .Select(name => name!);
 }
 
 /// <summary>What a name in the list is to the player, which sets its colour.</summary>

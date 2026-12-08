@@ -733,8 +733,9 @@ public sealed partial class WorldScreen
         input.MessageSent += msg => Game.Connection.SendPublicMessage(msg);
         input.ShoutSent += msg => Game.Connection.SendShout(msg);
         input.WhisperSent += (target, msg) => Game.Connection.SendWhisper(target, msg);
-        input.IgnoreAdded += name => Game.Connection.SendAddIgnore(name);
-        input.IgnoreRemoved += name => Game.Connection.SendRemoveIgnore(name);
+        //the classic F9 prompt changes the same list as the Ignore modal, so the client hides the name too (BRIG-154)
+        input.IgnoreAdded += IgnoreAisling;
+        input.IgnoreRemoved += UnignoreAisling;
         input.IgnoreListRequested += () => Game.Connection.SendIgnoreRequest();
     }
 
@@ -948,13 +949,21 @@ public sealed partial class WorldScreen
 
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
         windows.BindWindow(HudWindows.Mail, ToggleBoards, IsAnyBoardPanelVisible);
-        //the Community window (BRIG-154): the Social tab asks for the list when it shows. Friends, Family and Ignore open
-        //their modals (phase 4 of the cluster)
-        CommunityWindow = new CommunityWindowControl(WorldState.WorldList, MainHud.Tooltip, WorldListRules.IsHybrasyl(Game.Connection.ServerName), () => WorldState.PlayerName);
+        //the Community window (BRIG-154): the Social tab asks for the list when it shows; Friends, Family and Ignore open
+        //their modals
+        CommunityWindow = new CommunityWindowControl(
+            WorldState.WorldList,
+            MainHud.Tooltip,
+            WorldListRules.IsHybrasyl(Game.Connection.ServerName),
+            () => WorldState.PlayerName,
+            WorldState.Social);
+        CommunityWindow.FriendsRequested += OpenFriendsModal;
+        CommunityWindow.FamilyRequested += OpenFamilyModal;
+        CommunityWindow.IgnoreRequested += OpenIgnoreModal;
         CommunityWindow.ListRequested += Game.Connection.RequestWorldList;
         CommunityWindow.StatusChanged += SetSocialStatus;
         CommunityWindow.WhisperRequested += name => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
-        CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(new PlayerMenuTarget(name, AislingOnScreen(name)), x, y);
+        CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
         CommunityWindow.ShowStatus(WorldState.SocialStatus);
         windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened, CommunityWindow.EndTyping);
         windows.BindWindow(HudWindows.Map, ToggleTownMap, () => TownMapControl.Visible);
@@ -1311,6 +1320,9 @@ public sealed partial class WorldScreen
 
         PauseMenu.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
+
+        foreach (var modal in (CenteredModalPanel[])[FriendsModal, IgnoreModal, FamilyWindow, FamilyAdd, NoteEditor])
+            modal.SetViewportBounds(viewport);
         MarkdownNotice.SetViewportBounds(viewport);
         TextPopup.SetViewportBounds(viewport);
         Notepad.SetViewportBounds(viewport);
