@@ -4,14 +4,21 @@ using Microsoft.Xna.Framework;
 
 namespace Brigid.Controls.World.Hud.Main;
 
-/// <summary>The two sizes of a window of the new HUD (BRIG-127 D30).</summary>
+/// <summary>The sizes of a window of the new HUD (BRIG-127 D30, D45).</summary>
 internal enum HudPanelSize
 {
     /// <summary>Half of the world area: <see cref="MainHudLayout.CompactLeft" /> or <see cref="MainHudLayout.CompactRight" />.</summary>
     Compact,
 
     /// <summary>The world area: <see cref="MainHudLayout.LargePanel" />.</summary>
-    Large
+    Large,
+
+    /// <summary>
+    ///     A large panel with a maximize (D45, the (H) kind): it opens at <see cref="MainHudLayout.LargePanel" />, and its
+    ///     maximize button changes it to the full screen (<see cref="MainHudLayout.Screen" />), over the bars and the window
+    ///     row of the HUD, and back. The floating windows, the toasts and the tooltip of the HUD stay above it.
+    /// </summary>
+    Help
 }
 
 /// <summary>
@@ -19,13 +26,20 @@ internal enum HudPanelSize
 ///     second opens on the left; a third takes the place of the left one. A large panel closes the compact panels, and a
 ///     compact panel closes the large panel. When the right panel closes, the left panel moves to the right.
 ///     <see cref="SwapSides" /> changes the sides of the compact panels (BRIG-150); after a swap of one panel to the left,
-///     the next compact panel opens on the right.
+///     the next compact panel opens on the right. A (H) panel takes the place of the large panel; it opens at its size, and
+///     <see cref="ToggleMaximized" /> changes it to the full screen and back.
 /// </summary>
 internal sealed class HudPanelHost
 {
     public string? Left { get; private set; }
     public string? Right { get; private set; }
     public string? Large { get; private set; }
+
+    /// <summary>True while the panel in the large place fills the screen.</summary>
+    public bool Maximized { get; private set; }
+
+    //true while the panel in the large place is a (H) panel, which can fill the screen
+    private bool LargeCanMaximize;
 
     public bool IsOpen(string id) => (Left == id) || (Right == id) || (Large == id);
 
@@ -44,14 +58,15 @@ internal sealed class HudPanelHost
         if (IsOpen(id))
             return;
 
-        if (size == HudPanelSize.Large)
+        if (size is HudPanelSize.Large or HudPanelSize.Help)
         {
-            (Left, Right, Large) = (null, null, id);
+            (Left, Right) = (null, null);
+            SetLarge(id, size);
 
             return;
         }
 
-        Large = null;
+        SetLarge(null, size);
 
         if (Right is null)
             Right = id;
@@ -83,7 +98,7 @@ internal sealed class HudPanelHost
             return;
 
         if (Large == from)
-            Large = to;
+            SetLarge(to, size);
         else if (Left == from)
             Left = to;
         else if (Right == from)
@@ -92,10 +107,24 @@ internal sealed class HudPanelHost
             Open(to, size);
     }
 
+    /// <summary>
+    ///     Changes the open (H) panel of <paramref name="id" /> to the full screen, or back. Returns true when it changed; a
+    ///     panel of another kind does not change.
+    /// </summary>
+    public bool ToggleMaximized(string id)
+    {
+        if ((Large != id) || !LargeCanMaximize)
+            return false;
+
+        Maximized = !Maximized;
+
+        return true;
+    }
+
     public void Close(string id)
     {
         if (Large == id)
-            Large = null;
+            SetLarge(null, HudPanelSize.Large);
         else if (Left == id)
             Left = null;
         else if (Right == id)
@@ -106,14 +135,23 @@ internal sealed class HudPanelHost
     public bool CloseAll()
     {
         var any = (Left ?? Right ?? Large) is not null;
-        (Left, Right, Large) = (null, null, null);
+        (Left, Right) = (null, null);
+        SetLarge(null, HudPanelSize.Large);
 
         return any;
     }
 
+    //a new panel in the large place, or none, starts at its size
+    private void SetLarge(string? id, HudPanelSize size)
+    {
+        Large = id;
+        LargeCanMaximize = (id is not null) && (size == HudPanelSize.Help);
+        Maximized = false;
+    }
+
     /// <summary>The place of the panel of <paramref name="id" />, or null when it is not open.</summary>
     public Rectangle? PlaceOf(string id)
-        => Large == id ? MainHudLayout.LargePanel
+        => Large == id ? Maximized ? MainHudLayout.Screen : MainHudLayout.LargePanel
             : Right == id ? MainHudLayout.CompactRight
             : Left == id ? MainHudLayout.CompactLeft : null;
 }

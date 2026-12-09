@@ -65,8 +65,8 @@ internal static class HudWindows
     public static readonly HudWindow Group = new("group", "Group");
     public static readonly HudWindow Screenshot = new("screenshot", "Screenshot", FixedKey: "F12");
 
-    //the Help window (BRIG-153, D44, D54); the world screen binds the button to the help popup of F1 until that card
-    public static readonly HudWindow Help = new("help", "Help");
+    //the Help window (BRIG-153, D44, D45, D54): the (H) panel of the help topics
+    public static readonly HudWindow Help = new("help", "Help", CommandId.World_ToggleHelp, Panel: HudPanelSize.Help);
 
     /// <summary>The row of D44 and D62, from the left.</summary>
     public static readonly HudWindow[] All =

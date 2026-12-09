@@ -77,6 +77,7 @@ internal sealed class HudWindowHost
         var panel = new HudPanel(window);
         panel.CloseRequested += closed => Close(closed.Window);
         panel.SwapSidesRequested += SwapSides;
+        panel.MaximizeRequested += maximized => ToggleMaximized(maximized.Window);
         PanelOf[window] = panel;
 
         //the link opens its window; its tooltip names that window, as a window button does
@@ -236,6 +237,18 @@ internal sealed class HudWindowHost
             PlacePanels();
     }
 
+    /// <summary>The maximize button of a (H) panel: the open panel changes to the full screen, or back (D45).</summary>
+    public void ToggleMaximized(HudWindow window)
+    {
+        Require(window, panel: true);
+
+        if (Host.ToggleMaximized(window.Id))
+            PlacePanels();
+    }
+
+    /// <summary>True while the panel of <paramref name="window" /> fills the screen.</summary>
+    public bool IsMaximized(HudWindow window) => Host.Maximized && (Host.Large == window.Id);
+
     /// <summary>Closes every panel. Returns true when a panel was open, so that Escape closes the panels first.</summary>
     public bool CloseAll()
     {
@@ -278,6 +291,8 @@ internal sealed class HudWindowHost
 
             if (place is { } bounds)
                 panel.SetBounds(bounds);
+
+            panel.ShowMaximized(IsMaximized(window));
 
             panel.Visible = place is not null;
 

@@ -194,6 +194,17 @@ public sealed partial class WorldScreen
             TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);
     }
 
+    //the help key (no default key): the Help window on the new HUD, or the hotkey help on a classic HUD
+    private void ToggleHelp()
+    {
+        if (WorldHud == MainHud)
+            MainHud.Windows.Toggle(HudWindows.Help);
+        else if (HotkeyHelp.Visible)
+            HotkeyHelp.Hide();
+        else
+            HotkeyHelp.Show();
+    }
+
     //y: the group window at its members tab, or Group Recruitment on the new HUD
     private void OpenGroupWindow()
     {
@@ -1181,6 +1192,15 @@ public sealed partial class WorldScreen
         if ((WorldHud == MainHud) && Keybinds.Matches(e, CommandId.World_FocusedChat))
         {
             MainHud.SetChatFocused(!MainHud.IsChatFocused);
+            e.Handled = true;
+
+            return;
+        }
+
+        //no default key — the Help window of the new hud, or the hotkey help of a classic hud (BRIG-153)
+        if (Keybinds.Matches(e, CommandId.World_ToggleHelp))
+        {
+            ToggleHelp();
             e.Handled = true;
 
             return;

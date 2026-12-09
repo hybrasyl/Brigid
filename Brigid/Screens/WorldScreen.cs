@@ -267,6 +267,7 @@ public sealed partial class WorldScreen : IScreen
     private CommunityWindowControl CommunityWindow = null!;
     private EventsWindowControl EventsWindow = null!;
     private MapWindowControl MapWindow = null!;
+    private HelpWindowControl HelpWindow = null!;
 
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
@@ -781,6 +782,10 @@ public sealed partial class WorldScreen : IScreen
         mutate();
         Keybinds.Save();
         OptionsModal.RefreshKeybinds();
+
+        //an open Help window shows its topic again, so the keys topic shows the new key
+        if (MainHud.Windows.PanelFor(HudWindows.Help).Visible)
+            HelpWindow.ShowAgain();
     }
 
     /// <inheritdoc />

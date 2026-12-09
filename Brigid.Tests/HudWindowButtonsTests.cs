@@ -333,18 +333,18 @@ public class HudWindowButtonsTests : IDisposable
         Assert.NotNull(panel.FindChild<UILabel>("not_built"));
     }
 
-    //Help is a window that the world screen binds (the help popup until BRIG-153), not a panel
+    //Help is the (H) panel of BRIG-153: its button opens the panel and shows selected while it is open
     [Fact]
-    public void HelpIsABoundWindow()
+    public void TheHelpButtonOpensTheHelpPanel()
     {
         var hud = NewHud();
-        var open = false;
-        hud.Windows.BindWindow(HudWindows.Help, () => open = !open, () => open);
+        var help = Button(hud, "help");
 
-        Click(Button(hud, "help"));
+        Click(help);
 
-        Assert.True(open);
-        Assert.Null(HudWindows.Help.Panel);
+        Assert.True(hud.Windows.PanelFor(HudWindows.Help).Visible);
+        Assert.True(help.IsSelected);
+        Assert.Throws<ArgumentException>(() => hud.Windows.BindWindow(HudWindows.Help, () => { }));
     }
 
     [Fact]

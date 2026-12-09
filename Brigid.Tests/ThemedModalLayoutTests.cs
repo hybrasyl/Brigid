@@ -61,6 +61,17 @@ public sealed class ThemedModalLayoutTests : IDisposable
         Assert.Equal(new Rectangle(HudPanel.PADDING, HudPanel.PADDING + 16, 310 - 2 * HudPanel.PADDING, 339 - 2 * HudPanel.PADDING - 16), panel.ContentBounds);
     }
 
+    //BRIG-153: the Help panel keeps the same content at the full screen
+    [Fact]
+    public void TheHelpPanelKeepsItsContentUnderAWideThemedFrameAtTheFullScreen()
+    {
+        using var panel = new HudPanel(HudWindows.Help);
+        panel.SetBounds(MainHudLayout.Screen);
+
+        Assert.True(panel.IsThemed);
+        Assert.Equal(new Rectangle(HudPanel.PADDING, HudPanel.PADDING + 16, 640 - 2 * HudPanel.PADDING, 480 - 2 * HudPanel.PADDING - 16), panel.ContentBounds);
+    }
+
     [Theory]
     [MemberData(nameof(Modals))]
     public void TheContentLiesInsideTheThemedFrame(string modal)

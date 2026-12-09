@@ -88,6 +88,9 @@ internal static class MainHudLayout
     public static readonly Rectangle RightEdge = new(World.Right, World.Top, EDGE, World.Height);
     public static readonly Rectangle BottomArea = new(0, World.Bottom, SCREEN_WIDTH, SCREEN_HEIGHT - World.Bottom);
 
+    /// <summary>The full screen: the place of a maximized (H) panel (BRIG-153, D45).</summary>
+    public static readonly Rectangle Screen = new(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
     /// <summary>A large panel: the world area less the inset.</summary>
     public static readonly Rectangle LargePanel = new(
         World.X + PANEL_INSET,
@@ -1071,6 +1074,25 @@ internal static class MainHudLayout
         return [new Rectangle(0, 0, legend.X - MAP_GAP, height), legend];
     }
 
+    //the Help window (BRIG-153, D45): the search box with its clear button, the topic list under it, and the topic at the
+    //right, from the wireframe
+    public const int HELP_TOPICS_WIDTH = 120;
+    public const int HELP_SEARCH_HEIGHT = 18;
+    public const int HELP_ROW = 16;
+    private const int HELP_GAP = 4;
+    private const int HELP_CLEAR_GAP = 2;
+
+    /// <summary>The parts of the Help window in its content; the topic takes the width and the height that the panel gives.</summary>
+    public static HelpLayout HelpIn(int width, int height)
+    {
+        var clear = new Rectangle(HELP_TOPICS_WIDTH - HELP_SEARCH_HEIGHT, 0, HELP_SEARCH_HEIGHT, HELP_SEARCH_HEIGHT);
+        var search = new Rectangle(0, 0, clear.X - HELP_CLEAR_GAP, HELP_SEARCH_HEIGHT);
+        var list = new Rectangle(0, HELP_SEARCH_HEIGHT + HELP_GAP, HELP_TOPICS_WIDTH, Math.Max(0, height - HELP_SEARCH_HEIGHT - HELP_GAP));
+        var topic = new Rectangle(HELP_TOPICS_WIDTH + HELP_GAP, 0, Math.Max(0, width - HELP_TOPICS_WIDTH - HELP_GAP), height);
+
+        return new HelpLayout(search, clear, list, topic);
+    }
+
     /// <summary>Tracked and the quests by category of the Quest Log (D59): Tracked has its least height while it is empty.</summary>
     public static IReadOnlyList<Rectangle> QuestLogIn(int width, int height)
     {
@@ -1360,3 +1382,6 @@ internal sealed record ChatBoxLayout(
     Rectangle Log,
     int LineArea,
     IReadOnlyList<Rectangle> Buttons);
+
+/// <summary>The parts of the Help window in its content (<see cref="MainHudLayout.HelpIn" />).</summary>
+internal sealed record HelpLayout(Rectangle Search, Rectangle Clear, Rectangle Topics, Rectangle Topic);
