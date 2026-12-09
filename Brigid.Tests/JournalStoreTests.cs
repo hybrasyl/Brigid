@@ -229,4 +229,15 @@ public sealed class JournalStoreTests : IDisposable
 
         Assert.Equal(Path.Combine(Root, JournalStore.FOLDER), settings.JournalsPath);
     }
+
+    //a long name is cut at MAX_NAME_LENGTH, but not between the two halves of a surrogate pair
+    [Fact]
+    public void ALongNameIsNotCutInsideASurrogatePair()
+    {
+        var name = new string('a', JournalStore.MAX_NAME_LENGTH - 1) + "\U0001F600" + "b";
+
+        Assert.Equal(new string('a', JournalStore.MAX_NAME_LENGTH - 1), JournalStore.CutName(name));
+        Assert.Equal(new string('a', JournalStore.MAX_NAME_LENGTH), JournalStore.CutName(new string('a', 40)));
+        Assert.Equal("short", JournalStore.CutName("short"));
+    }
 }

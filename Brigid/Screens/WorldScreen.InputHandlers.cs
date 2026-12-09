@@ -164,7 +164,7 @@ public sealed partial class WorldScreen
         else
         {
             WorldHud.BulletinButton?.IsSelected = true;
-            OpenMail();
+            RequestBoardList();
         }
     }
 
@@ -1137,7 +1137,7 @@ public sealed partial class WorldScreen
             if (WorldHud == MainHud)
                 OpenMailOn(MailOpenTarget.FirstBoard);
             else
-                Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+                RequestBoardList();
 
             e.Handled = true;
 

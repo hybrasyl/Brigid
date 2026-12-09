@@ -758,7 +758,7 @@ public sealed partial class WorldScreen
     {
         var boards = WorldState.Board.AvailableBoards;
 
-        if (boards is null or { Count: 0 })
+        if (!BoardReplies.Take(BoardView) || boards is null)
             return;
 
         if (BoardView.ShowBoardIndex(boards.Select(b => (b.BoardId, b.Name)).ToList()))
@@ -774,6 +774,9 @@ public sealed partial class WorldScreen
         //the player out of a post, or open a view that the player closed. Each other list is a new open (a box or a board
         //that the player selected, the refresh after a send, or a board that the server sent with no request) and takes
         //the view.
+        if (!BoardReplies.Take(BoardView))
+            return;
+
         var view = BoardView;
 
         if (view.IsPagingFor(board.BoardId))
@@ -803,7 +806,7 @@ public sealed partial class WorldScreen
     {
         var post = WorldState.Board.CurrentPost;
 
-        if (post is not { } p)
+        if (!BoardReplies.Take(BoardView) || post is not { } p)
             return;
 
         var board = WorldState.Board;

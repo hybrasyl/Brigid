@@ -624,4 +624,58 @@ public sealed class MailWindowTests : IDisposable
         Assert.Same(list, window.FindChild<UIElement>("boxes"));
         Assert.Equal(height + 100, list.Height);
     }
+
+    //a server with no boards sends an empty board list; the window still goes to the Inbox
+    [Fact]
+    public void AnEmptyBoardListStillOpensTheInbox()
+    {
+        var (hud, window) = NewWindow();
+
+        Click(hud.FindChild<IconButton>("mail")!);
+        Assert.True(window.ShowBoardIndex([]));
+
+        Assert.Equal(["list", "board 0"], Sent);
+    }
+
+    //before the first list of the open, no box is known: < > and + name no box, so they are disabled
+    [Fact]
+    public void TheListToolsWaitForTheFirstList()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+
+        Assert.False(Tool(window, "previous").Enabled);
+        Assert.False(Tool(window, "next").Enabled);
+        Assert.False(Tool(window, "new").Enabled);
+
+        window.ShowBoardIndex(Boards);
+        window.ShowPostList(0, "Mail", [], isMail: true, allowHighlight: false);
+
+        Assert.True(Tool(window, "previous").Enabled);
+        Assert.True(Tool(window, "next").Enabled);
+        Assert.True(Tool(window, "new").Enabled);
+    }
+
+    //a post that the server sends with no list still has > and +
+    [Fact]
+    public void APostWithNoListHasItsTools()
+    {
+        var (_, window) = NewWindow();
+
+        window.ShowPost(0, isMail: true, Post(3));
+
+        Assert.True(Tool(window, "next").Enabled);
+        Assert.True(Tool(window, "new").Enabled);
+    }
+
+    //the boards modal of a classic HUD stays closed with no boards, so the host opens no board session
+    [Fact]
+    public void TheBoardsModalShowsNoEmptyBoardList()
+    {
+        var modal = new BoardsModalControl();
+        Owned.Add(modal);
+
+        Assert.False(modal.ShowBoardIndex([]));
+        Assert.False(modal.Visible);
+    }
 }

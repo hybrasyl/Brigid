@@ -472,18 +472,20 @@ public sealed partial class WorldScreen
     {
         view.BoardSelected += boardId =>
         {
+            BoardReplies.Asked(view);
             Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
         };
 
-        view.PostSelected += postId => Game.Connection.SendBoardInteraction(
-            BoardRequestType.ViewPost,
-            view.BoardId,
-            postId,
-            controls: BoardControls.RequestPost);
+        view.PostSelected += postId =>
+        {
+            BoardReplies.Asked(view);
+            Game.Connection.SendBoardInteraction(BoardRequestType.ViewPost, view.BoardId, postId, controls: BoardControls.RequestPost);
+        };
 
         view.StepRequested += (currentPostId, forward) =>
         {
             var target = BoardText.StepTarget(currentPostId, forward);
+            BoardReplies.Asked(view);
 
             Game.Connection.SendBoardInteraction(
                 BoardRequestType.ViewPost,
@@ -511,8 +513,11 @@ public sealed partial class WorldScreen
             Game.Connection.SendBoardInteraction(BoardRequestType.Highlight, view.BoardId, postId);
         };
 
-        view.LoadMoreRequested += lastPostId
-            => Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, view.BoardId, startPostId: lastPostId);
+        view.LoadMoreRequested += lastPostId =>
+        {
+            BoardReplies.Asked(view);
+            Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, view.BoardId, startPostId: lastPostId);
+        };
 
         view.SubmitRequested += (recipient, subject, body) =>
         {
@@ -526,6 +531,7 @@ public sealed partial class WorldScreen
                 message: body);
 
             //re-request the post list — compose stays visible until the server responds
+            BoardReplies.Asked(view);
             Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
         };
     }
@@ -602,7 +608,7 @@ public sealed partial class WorldScreen
             hud.BulletinButton.Clicked += () =>
             {
                 hud.BulletinButton!.IsSelected = true;
-                Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+                RequestBoardList();
             };
         }
 
@@ -642,7 +648,7 @@ public sealed partial class WorldScreen
             hud.MailButton.Clicked += () =>
             {
                 hud.MailButton!.IsSelected = true;
-                OpenMail();
+                RequestBoardList();
             };
         }
 
@@ -1132,8 +1138,13 @@ public sealed partial class WorldScreen
     //status book indicator stay in step
     private void ToggleGroupOpen() => WorldState.UserOptions.Toggle(GROUP_OPEN_OPTION);
 
-    //the board list, where the mail is; from the mail button of each hud
-    private void OpenMail() => Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+    //the board list, where the mail is, for the board view of the hud that shows: the mail button of each hud, the
+    //bulletin button and F7 of a classic hud, and the Mail window
+    private void RequestBoardList()
+    {
+        BoardReplies.Asked(BoardView);
+        Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+    }
 
     //the Mail window (BRIG-155) in place of the boards modal on the new HUD. It asks for the board list for its boxes; the
     //server's board or post opens it. Its close ends the board session, as the close of the modal does
@@ -1141,7 +1152,7 @@ public sealed partial class WorldScreen
     {
         MailWindow = new MailWindowControl(() => WorldState.PlayerName, () => IsGameMaster);
         WireBoardView(MailWindow);
-        MailWindow.BoardListRequested += OpenMail;
+        MailWindow.BoardListRequested += RequestBoardList;
         MailWindow.OpenRequested += () => windows.Open(HudWindows.Mail);
         windows.BindPanel(HudWindows.Mail, MailWindow, MailWindow.Opened, CloseMailWindow);
         WireDiaryWindow(windows);
@@ -1470,7 +1481,7 @@ public sealed partial class WorldScreen
         WorldHud.Inventory.ForceHoverExit();
 
         //each hud has its own view of the boards, so a switch ends the board session (BRIG-155). The Mail window closes
-        //also with no session, while it waits for the board list, so the reply does not go to the other view
+        //also with no session, and a reply to its request is dropped (BoardReplyRoute)
         if (WorldState.Board.IsSessionOpen)
             WorldState.Board.CloseSession();
 

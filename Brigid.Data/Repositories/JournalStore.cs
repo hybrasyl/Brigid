@@ -257,7 +257,7 @@ public sealed class JournalStore
     //a safe folder name for a journal that no other journal uses; keep is the journal that is renamed
     private string FreeName(string name, string? keep)
     {
-        var stem = FileNames.ToSafeName(name.Length > MAX_NAME_LENGTH ? name[..MAX_NAME_LENGTH] : name);
+        var stem = FileNames.ToSafeName(CutName(name));
         var used = Journals().Where(j => !string.Equals(j, keep, StringComparison.Ordinal)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var folder = stem;
 
@@ -265,6 +265,17 @@ public sealed class JournalStore
             folder = $"{stem} {n}";
 
         return folder;
+    }
+
+    //the name cut to MAX_NAME_LENGTH, not between the two halves of a surrogate pair
+    internal static string CutName(string name)
+    {
+        if (name.Length <= MAX_NAME_LENGTH)
+            return name;
+
+        var length = char.IsHighSurrogate(name[MAX_NAME_LENGTH - 1]) ? MAX_NAME_LENGTH - 1 : MAX_NAME_LENGTH;
+
+        return name[..length];
     }
 
     private string? JournalPath(string journal) => LocalPlayerSettingsRepository.CombineBareName(Root, journal);

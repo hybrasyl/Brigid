@@ -232,6 +232,10 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
     /// <summary>Shows the board index (the reply to a board-list request). The modal always shows it.</summary>
     public bool ShowBoardIndex(List<(ushort BoardId, string Name)> boards)
     {
+        //with no boards the modal stays closed
+        if (boards.Count == 0)
+            return false;
+
         IsMail = false;
         IndexBoards = boards;
         IndexPane.SetBoards(boards);

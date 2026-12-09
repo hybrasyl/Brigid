@@ -735,4 +735,54 @@ public sealed class DiaryWindowTests : IDisposable
         Assert.Equal(new Rectangle(pane.X + pane.Width, pane.Y, ScrollBarControl.DEFAULT_WIDTH, pane.Height), bar.Bounds);
         Assert.True(bar.MaxValue > 0);
     }
+
+    //another character while the edit cannot be saved: the edit stays in the old journals with its error line, and the
+    //new journals come when the edit ends
+    [Fact]
+    public void AnotherCharacterWaitsForAnEditThatCouldNotBeSaved()
+    {
+        var (_, window, note) = EditFirstNote("# Typed");
+        MakeSaveFail("Trip", note);
+        Directory.CreateDirectory(Path.Combine(OtherRoot, "Other"));
+        Directory.CreateDirectory(Path.Combine(OtherRoot, "Second"));
+
+        window.UseJournals(OtherRoot);
+        window.Update(new GameTime());
+
+        Assert.True(window.ShowsEdit);
+        Assert.Equal("Trip", window.Journal);
+        Assert.Equal("# Typed", window.EditField.Text);
+        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
+
+        Click(window, "cancel");
+        window.Update(new GameTime());
+
+        Assert.True(window.ShowsList);
+        Assert.Equal(["Other", "Second"], window.JournalsShown);
+
+        //the wait ended: the next update does not start the window again
+        var picked = window.Journal == "Other" ? "Second" : "Other";
+        window.BindRowsNow();
+        Click(window.JournalRows.Single(row => row.TextShown == picked));
+        window.Update(new GameTime());
+
+        Assert.Equal(picked, window.Journal);
+    }
+
+    //the player came back to the character of the edit before it ended: the other journals do not come
+    [Fact]
+    public void TheSameCharacterAgainEndsTheWait()
+    {
+        var (_, window, note) = EditFirstNote("# Typed");
+        MakeSaveFail("Trip", note);
+        Directory.CreateDirectory(Path.Combine(OtherRoot, "Other"));
+
+        window.UseJournals(OtherRoot);
+        window.UseJournals(Root);
+        Click(window, "cancel");
+        window.Update(new GameTime());
+
+        Assert.Contains("Trip", window.JournalsShown);
+        Assert.DoesNotContain("Other", window.JournalsShown);
+    }
 }

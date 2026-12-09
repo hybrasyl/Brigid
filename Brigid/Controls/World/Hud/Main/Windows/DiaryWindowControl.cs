@@ -82,6 +82,9 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private DiaryLayout Layout = MainHudLayout.DiaryIn(0, 0);
 
     private JournalStore? Store;
+
+    //the store of another character, which waits while an edit that could not be saved shows (UseStore)
+    private JournalStore? PendingStore;
     private IReadOnlyList<string> Journals = [];
     private IReadOnlyList<JournalNote> Notes = [];
     private DiaryView View = DiaryView.List;
@@ -219,14 +222,27 @@ internal sealed class DiaryWindowControl : HudWindowContent
     /// </summary>
     public void UseJournals(string root)
     {
-        if (!string.Equals(Store?.Root, root, StringComparison.Ordinal))
+        if (string.Equals(Store?.Root, root, StringComparison.Ordinal))
+            PendingStore = null;
+        else if (!string.Equals(PendingStore?.Root, root, StringComparison.Ordinal))
             UseStore(new JournalStore(root));
     }
 
-    /// <summary>Uses <paramref name="store" />: an open edit saves in the old store, and the window starts again.</summary>
+    /// <summary>
+    ///     Uses <paramref name="store" />: an open edit saves in the old store, and the window starts again. When the save
+    ///     fails, the edit stays in the old store with its error line, and the window uses the new store when the edit ends
+    ///     (a save or X), so the typed text is not lost.
+    /// </summary>
     internal void UseStore(JournalStore store)
     {
-        LeaveEdit();
+        if (!LeaveEdit())
+        {
+            PendingStore = store;
+
+            return;
+        }
+
+        PendingStore = null;
         CancelNaming();
         WithdrawQuestion();
 
@@ -706,6 +722,8 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
         if (EditPane.Visible)
             NoteEdit.Sync();
+        else if (PendingStore is { } store)
+            UseStore(store);
     }
 
     protected override void LayOut(int width, int height)

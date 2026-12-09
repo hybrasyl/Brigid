@@ -370,11 +370,15 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         {
             case MailView.List:
             {
+                //before the first list of the open, no box is known, so no action can name one
+                var listed = Active is not null;
                 var selected = ListPane.SelectedPost;
                 PrevButton.TooltipLines = ButtonTooltip.Text("Previous page");
                 NextButton.TooltipLines = ButtonTooltip.Text("Next page");
                 PlaceTools(PrevButton, NextButton, AllowHighlight ? HighlightButton : null, DeleteButton, ReplyButton, NewButton);
-                PrevButton.SetEnabled(true);
+                PrevButton.SetEnabled(listed);
+                NextButton.SetEnabled(listed);
+                NewButton.SetEnabled(listed);
                 HighlightButton.SetEnabled(selected is not null);
                 DeleteButton.SetEnabled(selected is { } post && CanDelete(post.Author));
                 ReplyButton.SetEnabled(selected is not null);
@@ -387,6 +391,8 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
                 NextButton.TooltipLines = ButtonTooltip.Text("Next post");
                 PlaceTools(UpButton, PrevButton, NextButton, DeleteButton, ReplyButton, NewButton);
                 PrevButton.SetEnabled(ReadPane.EnablePrev);
+                NextButton.SetEnabled(true);
+                NewButton.SetEnabled(true);
                 DeleteButton.SetEnabled(CanDelete(ReadPane.CurrentAuthor));
                 ReplyButton.SetEnabled(true);
 

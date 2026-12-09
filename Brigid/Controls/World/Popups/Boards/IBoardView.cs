@@ -21,8 +21,8 @@ internal interface IBoardView
     bool IsListing(ushort boardId);
 
     /// <summary>
-    ///     Shows the boards of the board list. Returns false when the view does not show them (the player closed it before the
-    ///     reply), so the host does not open the board session.
+    ///     Shows the boards of the board list, which can be empty. Returns false when the view does not show them (the player
+    ///     closed it before the reply, or the boards modal got no boards), so the host does not open the board session.
     /// </summary>
     bool ShowBoardIndex(List<(ushort BoardId, string Name)> boards);
 
