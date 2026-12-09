@@ -138,7 +138,7 @@ public sealed class InspectAndReputationTests : IDisposable
         Assert.Same(window.Profile, asked);
     }
 
-    //the legend and group buttons are in the title row of the panel, at the left of the swap button and X
+    //the legend button, then the group button, are at the left end of the title row of the panel; the title stays clear
     [Fact]
     public void TheLegendAndGroupButtonsAreInTheTitleRow()
     {
@@ -152,13 +152,16 @@ public sealed class InspectAndReputationTests : IDisposable
         Assert.Same(panel, group.Parent);
         Assert.Equal(swap.Y, legend.Y);
         Assert.Equal(swap.Y, group.Y);
-        Assert.True(group.X < legend.X);
-        Assert.True(legend.X < swap.X);
+        Assert.Equal(HudPanel.PADDING, legend.X);
+        Assert.Equal(legend.X + legend.Width + HudPanel.BUTTON_GAP, group.X);
+        var title = panel.FindChild<UILabel>("title")!;
+        Assert.True(title.X >= group.X + group.Width);
+        Assert.Equal(panel.Width - title.X - title.Width, title.X);
         Assert.Null(window.FindChild<Brigid.Controls.Generic.TextButton>("legend"));
     }
 
-    //the group button shows G while the player's group is open, and a click asks to join; it shows a disabled X while the
-    //group is closed, and a click sends nothing
+    //the group button asks to join while the player's group is open; while it is closed the G is dim, a click sends
+    //nothing, and the button still takes the hover, so its tooltip says why
     [Fact]
     public void TheGroupButtonShowsTheGroupStateAndAsksToJoin()
     {
@@ -174,7 +177,7 @@ public sealed class InspectAndReputationTests : IDisposable
 
         window.Show(Profile());
         Assert.Equal("G", group.Text);
-        Assert.True(group.Enabled);
+        Assert.False(group.Dimmed);
         Assert.Equal("Ask to join the group", group.TooltipLines!()[0].Text);
 
         group.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
@@ -182,8 +185,9 @@ public sealed class InspectAndReputationTests : IDisposable
         Assert.Equal(["Ana"], asked);
 
         window.Show(Profile() with { Name = "Bran", GroupOpen = false });
-        Assert.Equal("X", group.Text);
-        Assert.False(group.Enabled);
+        Assert.Equal("G", group.Text);
+        Assert.True(group.Enabled);
+        Assert.True(group.Dimmed);
         Assert.Equal("Group closed", group.TooltipLines!()[0].Text);
 
         group.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
@@ -191,7 +195,7 @@ public sealed class InspectAndReputationTests : IDisposable
         Assert.Equal(["Ana"], asked);
 
         window.Show(Profile() with { Name = "Cass" });
-        Assert.True(group.Enabled);
+        Assert.False(group.Dimmed);
     }
 
     //the Legend window shows another player's visible marks until it closes, then the player's own again

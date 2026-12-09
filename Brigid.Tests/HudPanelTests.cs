@@ -10,8 +10,8 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     BRIG-186: a window can add buttons to the title row of its panel. A button goes at the left of the buttons already
-///     at the right end (X, the swap button of a compact panel, then the buttons added before it), and the title stays
-///     centred on the panel and clear of every button.
+///     at the right end (X, the swap button of a compact panel, then the buttons added before it), or at the right of the
+///     buttons at the left end, and the title stays centred on the panel and clear of every button.
 /// </summary>
 [Collection("FontEngine")]
 public class HudPanelTests : IDisposable
@@ -136,5 +136,46 @@ public class HudPanelTests : IDisposable
             data.Add(window.Id);
 
         return data;
+    }
+
+    //a button at the left end goes at the right of the buttons there: the first at the padding, a later one after a gap,
+    //and after the title link of a panel that has one; the title stays centred and clear of the wider end
+    [Fact]
+    public void AButtonAtTheLeftGoesAtTheRightOfTheLeftButtons()
+    {
+        var panel = NewPanel(HudWindows.Mastery);
+        var first = panel.AddTitleButton("first", ThemeRoles.IconPanelLegend, ButtonTooltip.Text("first"), atLeft: true);
+        var second = panel.AddTitleTextButton("second", "G", ButtonTooltip.Text("second"), atLeft: true);
+        var third = panel.AddTitleButton("third", ThemeRoles.IconPanelLegend, ButtonTooltip.Text("third"), atLeft: true);
+        var title = Child(panel, "title");
+
+        Assert.Equal(HudPanel.PADDING, first.X);
+        Assert.Equal(first.X + first.Width + HudPanel.BUTTON_GAP, second.X);
+        Assert.Equal(second.X + second.Width + HudPanel.BUTTON_GAP, third.X);
+        Assert.Equal(first.Y, third.Y);
+        Assert.True(title.X >= third.X + third.Width, "the title reaches the left buttons");
+        Assert.Equal(panel.Width - title.X - title.Width, title.X);
+
+        var linked = NewPanel(HudWindows.Details);
+        var afterLink = linked.AddTitleButton("after", ThemeRoles.IconPanelLegend, ButtonTooltip.Text("after"), atLeft: true);
+        Assert.Equal(linked.LinkButton!.X + linked.LinkButton.Width + HudPanel.BUTTON_GAP, afterLink.X);
+    }
+
+    //a dimmed button shows its text in the disabled colour and stays enabled, so it still takes the hover and its tooltip
+    [Fact]
+    public void ADimmedButtonShowsTheDisabledTextAndStaysEnabled()
+    {
+        var button = new TextButton("G", 16, 16);
+        Owned.Add(button);
+        var label = button.Children.OfType<UILabel>().Single();
+
+        button.SetDimmed(true);
+
+        Assert.True(button.Enabled);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextDisabled), label.DrawnForegroundColor);
+
+        button.SetDimmed(false);
+
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), label.DrawnForegroundColor);
     }
 }

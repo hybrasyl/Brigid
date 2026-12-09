@@ -16,8 +16,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     (<c>OtherProfileTabControl</c>), which the classic HUDs keep. At the left the slots and the figure of the Equipment
 ///     window, read-only (<see cref="EquipmentSlotControl.ReadOnly" />); at the right the portrait, the fields of the
 ///     Details window (Name, Class, Species, Guild, Rank, Nation, Title) and the profile text. The title row of the panel has
-///     the legend button, which opens the player's legend, and the group button (<see cref="AddTitleButtons" />): G while
-///     the player's group is open, which asks to join the group, and a disabled X while it is closed, which sends nothing. The host sets the panel title to the player's name.
+///     the legend button, which opens the player's legend, and the group button G, which asks to join the player's group
+///     while it is open; while it is closed the G is dim, a click sends nothing, and the tooltip says "Group closed"
+///     (<see cref="AddTitleButtons" />). The host sets the panel title to the player's name.
 /// </summary>
 internal sealed class InspectWindowControl : HudWindowContent
 {
@@ -74,28 +75,25 @@ internal sealed class InspectWindowControl : HudWindowContent
     internal TextButton? GroupButton { get; private set; }
 
     /// <summary>
-    ///     Adds the legend button and, at its left, the group button to the title row of <paramref name="panel" />, beside
-    ///     the swap button.
+    ///     Adds the legend button and, at its right, the group button to the left end of the title row of
+    ///     <paramref name="panel" />.
     /// </summary>
     public void AddTitleButtons(HudPanel panel)
     {
-        LegendButton = panel.AddTitleButton("legend", ThemeRoles.IconPanelLegend, ButtonTooltip.Text("Legend"));
+        LegendButton = panel.AddTitleButton("legend", ThemeRoles.IconPanelLegend, ButtonTooltip.Text("Legend"), atLeft: true);
         LegendButton.Clicked += () =>
         {
             if (Profile is { } profile)
                 LegendRequested?.Invoke(profile);
         };
 
-        GroupButton = panel.AddTitleTextButton("group", GroupLetter, ButtonTooltip.Text(() => Profile?.GroupOpen == false ? "Group closed" : "Ask to join the group"));
+        GroupButton = panel.AddTitleTextButton("group", "G", ButtonTooltip.Text(() => Profile?.GroupOpen == false ? "Group closed" : "Ask to join the group"), atLeft: true);
         GroupButton.Clicked += () =>
         {
-            if (Profile is { Name.Length: > 0 } profile)
+            if (Profile is { GroupOpen: true, Name.Length: > 0 } profile)
                 GroupRequested?.Invoke(profile.Name);
         };
     }
-
-    //G while the player's group is open (and before the first profile), X while it is closed
-    private string GroupLetter => Profile?.GroupOpen == false ? "X" : "G";
 
     /// <summary>The profile that shows, or null before the first.</summary>
     public InspectProfile? Profile { get; private set; }
@@ -126,8 +124,7 @@ internal sealed class InspectWindowControl : HudWindowContent
 
         ProfilePortrait.Show(Portrait, profile.Portrait);
         ProfileText.Text = profile.ProfileText;
-        GroupButton?.SetText(GroupLetter);
-        GroupButton?.SetEnabled(profile.GroupOpen);
+        GroupButton?.SetDimmed(!profile.GroupOpen);
     }
 
     /// <summary>Shows the player's figure; the window owns it. Null when the aisling is not on the screen.</summary>

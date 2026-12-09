@@ -108,6 +108,19 @@ public sealed class TextButton : ButtonBase
     /// <summary>The text of the button.</summary>
     public string Text => Label.Text;
 
+    /// <summary>
+    ///     Shows the text in the disabled text colour while the button stays enabled: a disabled button gets no hover, so
+    ///     it shows no tooltip, and a dimmed button keeps its tooltip to say why a click does nothing.
+    /// </summary>
+    public void SetDimmed(bool dimmed)
+    {
+        Dimmed = dimmed;
+        RefreshVisual();
+    }
+
+    /// <summary>True while the text shows in the disabled text colour (<see cref="SetDimmed" />).</summary>
+    public bool Dimmed { get; private set; }
+
     /// <summary>Tints the label (null restores the default white / disabled-grey behavior).</summary>
     public void SetTextColor(Color? color)
     {
@@ -118,7 +131,7 @@ public sealed class TextButton : ButtonBase
     private void RefreshVisual()
     {
         BackgroundColor = Enabled ? Pressed ? PressFill : Hovered ? HoverFill : IdleFill : IdleFill;
-        if (!Enabled)
+        if (!Enabled || Dimmed)
             Label.SetForegroundRole(ThemeRoles.TextDisabled);
         else if (TextColorOverride is { } overrideColor)
             Label.ForegroundColor = overrideColor;
