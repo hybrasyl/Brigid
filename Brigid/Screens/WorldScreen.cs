@@ -264,6 +264,10 @@ public sealed partial class WorldScreen : IScreen
     private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
     private CommunityWindowControl CommunityWindow = null!;
+    private EventsWindowControl EventsWindow = null!;
+
+    //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
+    private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
     private InspectWindowControl InspectWindow = null!;
     private LegendWindowControl LegendWindow = null!;
     private GroupRecruitmentWindowControl GroupRecruitment = null!;

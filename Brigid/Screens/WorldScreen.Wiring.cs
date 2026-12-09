@@ -1013,6 +1013,7 @@ public sealed partial class WorldScreen
         windows.BindPanel(HudWindows.Mastery, PlaceholderWindowControl.Mastery());
         windows.BindPanel(HudWindows.Achievements, PlaceholderWindowControl.Achievements());
         windows.BindPanel(HudWindows.Quests, PlaceholderWindowControl.QuestLog());
+        WireEventsWindow(windows);
 
         //Group Recruitment and the unit frames (BRIG-200); the classic HUDs keep the group window
         GroupRecruitment = new GroupRecruitmentWindowControl(WorldState.Group);
@@ -1040,7 +1041,7 @@ public sealed partial class WorldScreen
         CommunityWindow = new CommunityWindowControl(
             WorldState.WorldList,
             MainHud.Tooltip,
-            WorldListRules.IsHybrasyl(Game.Connection.ServerName),
+            OnHybrasyl,
             () => WorldState.PlayerName,
             WorldState.Social);
         CommunityWindow.FriendsRequested += OpenFriendsModal;
@@ -1068,6 +1069,26 @@ public sealed partial class WorldScreen
             ]);
         windows.BindWindow(HudWindows.Screenshot, Game.RequestScreenshot);
         windows.BindWindow(HudWindows.Help, ToggleHotkeyHelp, () => HotkeyHelp.Visible);
+    }
+
+    //the Events window (BRIG-211). A retail server has no quest log, so the Quests button opens Events, which asks for the
+    //self profile when it opens, as Details does, so that the states follow the marks now. A Hybrasyl server has a quest
+    //log, and Events is its world and seasonal events, so the Quest Log and Events link to each other in one place
+    private void WireEventsWindow(HudWindowHost windows)
+    {
+        EventsWindow = new EventsWindowControl(WorldState.Events, listsEntries: !OnHybrasyl);
+        EventsWindow.RowClicked += row => EventMetadataDetails.ShowEntry(row.Entry, row.State, WorldHud.ViewportBounds);
+
+        if (OnHybrasyl)
+        {
+            windows.BindPanel(HudWindows.Events, EventsWindow);
+            windows.LinkPanels(HudWindows.Quests, "Quests", HudWindows.Events, "Events");
+
+            return;
+        }
+
+        windows.BindPanel(HudWindows.Events, EventsWindow, Game.Connection.RequestSelfProfile);
+        windows.OpenInstead(HudWindows.Quests, HudWindows.Events);
     }
 
     //the Help button of the new HUD opens the help popup of the classic HUDs until the Help window (BRIG-153)

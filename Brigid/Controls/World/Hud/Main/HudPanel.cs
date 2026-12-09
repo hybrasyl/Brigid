@@ -134,10 +134,18 @@ internal sealed class HudPanel : FramePanel
     public IconButton AddTitleButton(string name, string role, Func<IReadOnlyList<TooltipLine>> tooltip, bool atLeft = false)
         => PlaceTitleButton(new IconButton(role, NextTitleButton(atLeft)) { Name = name }, tooltip, atLeft);
 
-    /// <summary>A letter button in the title row, at the place that <see cref="AddTitleButton" /> gives (the G of the Inspect window).</summary>
-    public TextButton AddTitleTextButton(string name, string text, Func<IReadOnlyList<TooltipLine>> tooltip, bool atLeft = false)
+    /// <summary>
+    ///     A text button in the title row, at the place that <see cref="AddTitleButton" /> gives: a letter (the G of the
+    ///     Inspect window), or a word in a button of <paramref name="width" /> (the Events button of the Quest Log).
+    /// </summary>
+    public TextButton AddTitleTextButton(
+        string name,
+        string text,
+        Func<IReadOnlyList<TooltipLine>> tooltip,
+        bool atLeft = false,
+        int width = TITLE_BUTTON_SIZE)
     {
-        var place = NextTitleButton(atLeft);
+        var place = NextTitleButton(atLeft, width);
         var button = new TextButton(text, place.Width, place.Height)
         {
             Name = name,
@@ -150,11 +158,11 @@ internal sealed class HudPanel : FramePanel
 
     //the place of the next title button: at the left of the buttons at the right end of the title row, or at the right of
     //the buttons at its left end
-    private Rectangle NextTitleButton(bool atLeft)
+    private Rectangle NextTitleButton(bool atLeft, int width = TITLE_BUTTON_SIZE)
         => new(
-            atLeft ? LeftButtonsRight + (LeftButtonsRight > PADDING ? BUTTON_GAP : 0) : RightButtonsLeft - BUTTON_GAP - TITLE_BUTTON_SIZE,
+            atLeft ? LeftButtonsRight + (LeftButtonsRight > PADDING ? BUTTON_GAP : 0) : RightButtonsLeft - BUTTON_GAP - width,
             PADDING + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2,
-            TITLE_BUTTON_SIZE,
+            width,
             TITLE_BUTTON_SIZE);
 
     private T PlaceTitleButton<T>(T button, Func<IReadOnlyList<TooltipLine>> tooltip, bool atLeft) where T : ButtonBase

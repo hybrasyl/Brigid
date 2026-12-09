@@ -48,7 +48,7 @@ public sealed partial class WorldScreen
             DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
             LoadSocialLists();
             LoadPlayerMacros();
-            MainHud.ConvertsExperiencePastCap = ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+            MainHud.ConvertsExperiencePastCap = OnHybrasyl;
             LoadPlayerExperience();
             LoadPersonalViewPins();
             LoadHotbar();
@@ -1026,8 +1026,9 @@ public sealed partial class WorldScreen
         else
             StatusBook.ClearSkills();
 
-        //event metadata (quests from sevent files)
+        //event metadata (quests from sevent files); the Events window of the new hud reads them from state (BRIG-211)
         var eventMetadata = DataContext.MetaFiles.GetEventMetadata();
+        WorldState.Events.SetMetadata(eventMetadata, args.Legend.Select(mark => mark.Prefix), (BaseClass)args.Class, false);
 
         if (eventMetadata.Count > 0)
         {

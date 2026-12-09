@@ -261,6 +261,14 @@ public static class ThemeRoles
     /// <summary>The marks of the Reputation window's rows, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] ReputationIcons = [IconReputationChampion, IconReputationLocked];
 
+    //the state of a row of the Events window of the new HUD (BRIG-211), in place of the frames of leicon.epf
+    public const string IconEventCompleted = "icon.event.completed";
+    public const string IconEventAvailable = "icon.event.available";
+    public const string IconEventUnavailable = "icon.event.unavailable";
+
+    /// <summary>The state icons of the Events window's rows, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] EventIcons = [IconEventCompleted, IconEventAvailable, IconEventUnavailable];
+
     /// <summary>The icons of the top bar of the new HUD, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudIcons =
     [

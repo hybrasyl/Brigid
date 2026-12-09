@@ -27,6 +27,12 @@ internal sealed class HudWindowHost
     private readonly Dictionary<HudWindow, WindowBinding> Bindings = [];
     private readonly Dictionary<HudWindow, PanelBinding> PanelBindings = [];
 
+    //a button that opens another panel window in place of its own (the Quests button opens Events on retail)
+    private readonly Dictionary<HudWindow, HudWindow> Instead = [];
+
+    //a panel window that its button's window links to in one place (Events, from the Quest Log on Hybrasyl)
+    private readonly Dictionary<HudWindow, HudWindow> LinkedFrom = [];
+
     //a window that the world screen owns: its click, how its button knows that it is open, its right click, its tooltip
     private sealed record WindowBinding(Action Toggle, Func<bool>? IsOpen, Action? RightClick, Func<IEnumerable<TooltipLine>>? Lines);
 
@@ -143,10 +149,64 @@ internal sealed class HudWindowHost
         PanelBindings[window] = new PanelBinding(opened, closed);
     }
 
+    /// <summary>
+    ///     Makes the button of <paramref name="window" /> open <paramref name="target" /> in its place: the click, the
+    ///     selected look and the tooltip name follow <paramref name="target" />. The Quests button opens the Events window on
+    ///     a server with no quest log (BRIG-211). Only the button and its key follow it; <see cref="Open" /> and
+    ///     <see cref="Close" /> take the window that they are given.
+    /// </summary>
+    public void OpenInstead(HudWindow window, HudWindow target)
+    {
+        Require(window, panel: true);
+        Require(target, panel: true);
+        Instead[window] = target;
+        RefreshSelection();
+    }
+
+    //the window that a button or a key of window opens
+    private HudWindow TargetOf(HudWindow window) => Instead.GetValueOrDefault(window, window);
+
+    /// <summary>
+    ///     Links the panel of <paramref name="window" /> (it has a button) and the panel of <paramref name="linked" /> (it has
+    ///     none) in one place: a title button of each, with the text of the other, puts the other in its place. The button of
+    ///     <paramref name="window" /> shows selected while either is open, and closes either. The buttons are
+    ///     <see cref="MainHudLayout.TITLE_LINK_WIDTH" /> wide. The Quest Log and Events on a Hybrasyl server (BRIG-211).
+    /// </summary>
+    public void LinkPanels(HudWindow window, string windowText, HudWindow linked, string linkedText)
+    {
+        Require(window, panel: true);
+        Require(linked, panel: true);
+
+        if (!Buttons.ContainsKey(window) || Buttons.ContainsKey(linked) || (window.Panel != linked.Panel))
+            throw new ArgumentException($"{linked.Id} must be a panel with no button, of the size of {window.Id}", nameof(linked));
+
+        LinkedFrom[window] = linked;
+        AddSwitchButton(window, linked, linkedText);
+        AddSwitchButton(linked, window, windowText);
+    }
+
+    private void AddSwitchButton(HudWindow from, HudWindow to, string text)
+        => PanelOf[from].AddTitleTextButton(to.Id, text, () => Lines(to), width: MainHudLayout.TITLE_LINK_WIDTH).Clicked += () => Switch(from, to);
+
+    /// <summary>Puts the panel of <paramref name="to" /> in the place of the panel of <paramref name="from" />.</summary>
+    public void Switch(HudWindow from, HudWindow to)
+    {
+        Require(from, panel: true);
+        Require(to, panel: true);
+        Host.Replace(from.Id, to.Id, to.Panel!.Value);
+        PlacePanels();
+    }
+
     /// <summary>A click on the button of <paramref name="window" />, or its key: opens or closes the window.</summary>
     public void Toggle(HudWindow window)
     {
-        if (window.Panel is { } size)
+        window = TargetOf(window);
+
+        if (LinkedFrom.TryGetValue(window, out var linked) && Host.IsOpen(linked.Id))
+        {
+            Host.Close(linked.Id);
+            PlacePanels();
+        } else if (window.Panel is { } size)
         {
             Host.Toggle(window.Id, size);
             PlacePanels();
@@ -193,10 +253,13 @@ internal sealed class HudWindowHost
     /// </summary>
     public void RefreshSelection()
     {
-        foreach (var (window, button) in Buttons)
+        foreach (var (owner, button) in Buttons)
+        {
+            var window = TargetOf(owner);
             button.IsSelected = window.Panel is not null
-                ? Host.IsOpen(window.Id)
+                ? Host.IsOpen(window.Id) || (LinkedFrom.TryGetValue(window, out var linked) && Host.IsOpen(linked.Id))
                 : Bindings.TryGetValue(window, out var binding) && (binding.IsOpen?.Invoke() ?? false);
+        }
     }
 
     private void RightClick(HudWindow window)
@@ -228,7 +291,7 @@ internal sealed class HudWindowHost
     //the name, the lines of the binding, and the key as the keybinds resolve it now
     private IReadOnlyList<TooltipLine> Lines(HudWindow window)
     {
-        List<TooltipLine> lines = [TooltipLine.Themed(window.TooltipName, ThemeRoles.Text)];
+        List<TooltipLine> lines = [TooltipLine.Themed(TargetOf(window).TooltipName, ThemeRoles.Text)];
 
         if (Bindings.TryGetValue(window, out var binding) && binding.Lines is { } extra)
             lines.AddRange(extra());

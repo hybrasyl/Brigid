@@ -1024,6 +1024,9 @@ internal static class MainHudLayout
     /// <summary>Effect slot <paramref name="index" />, in the bar.</summary>
     public static Rectangle EffectSlotAt(int index) => new(EffectPad + index * EFFECT_PITCH, EffectPad, EFFECT_SLOT, EFFECT_SLOT);
 
+    /// <summary>The width of a title button that names a linked window (the Events and Quests buttons, BRIG-211), from the wireframe.</summary>
+    public const int TITLE_LINK_WIDTH = 42;
+
     //the placeholder windows (BRIG-152, D58 to D60), in their content, from the wireframes: the boxes of the layout with no
     //data yet. A box can have a header row
     public const int PLACEHOLDER_HEADER = 18;

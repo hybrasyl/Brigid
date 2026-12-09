@@ -91,8 +91,11 @@ internal static class HudWindows
     //the Group button, Y and the + of the unit frames open it
     public static readonly HudWindow GroupRecruitment = new("group_recruitment", "Group Recruitment", Panel: HudPanelSize.Compact);
 
+    //the Events window (BRIG-211, D63): the Quest Log links to it, and on a retail server the Quests button opens it
+    public static readonly HudWindow Events = new("events", "Events", Panel: HudPanelSize.Compact);
+
     /// <summary>The panel windows that have no button in the row; another window or a server reply opens them.</summary>
-    public static readonly HudWindow[] Unlisted = [Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment];
+    public static readonly HudWindow[] Unlisted = [Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment, Events];
 
     /// <summary>The windows that show an NPC's list in place of the dialogue (<see cref="NpcWindowSwitch" />).</summary>
     public static readonly HudWindow[] NpcWindows = [Merchant, Vault, NpcList];

@@ -73,6 +73,25 @@ internal sealed class HudPanelHost
         return true;
     }
 
+    /// <summary>
+    ///     Puts the panel of <paramref name="to" /> in the place of the open panel of <paramref name="from" />, which closes;
+    ///     when <paramref name="from" /> is not open, opens <paramref name="to" />. The two panels are of one size.
+    /// </summary>
+    public void Replace(string from, string to, HudPanelSize size)
+    {
+        if (IsOpen(to))
+            return;
+
+        if (Large == from)
+            Large = to;
+        else if (Left == from)
+            Left = to;
+        else if (Right == from)
+            Right = to;
+        else
+            Open(to, size);
+    }
+
     public void Close(string id)
     {
         if (Large == id)
