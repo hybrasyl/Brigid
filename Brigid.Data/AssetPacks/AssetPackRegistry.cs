@@ -333,6 +333,26 @@ public static class AssetPackRegistry
         => TryFirstImage("town_maps", mapId, static (TownMapPack pack, short key, out SKImage? img) => pack.TryGetTownMapImage(key, out img), out image);
 
     /// <summary>
+    ///     The town map image of <paramref name="mapId" />, from the first <c>town_maps</c> pack that gives one, with the
+    ///     projection that the same pack declares for it, or null (BRIG-202). A bad entry passes to the next pack.
+    /// </summary>
+    public static bool TryGetTownMap(short mapId, out SKImage? image, out TownMapProjection? projection)
+    {
+        foreach (var pack in TownMapPacks)
+            if (pack.TryGetTownMapImage(mapId, out image) && (image is not null))
+            {
+                projection = pack.ProjectionFor(mapId);
+
+                return true;
+            }
+
+        image = null;
+        projection = null;
+
+        return false;
+    }
+
+    /// <summary>
     ///     The first <c>ambient_sounds</c> pack that has a bed for <paramref name="ambientId" />, or null. That pack owns
     ///     the bed: it gives the sound and the loop flag, so the two never come from different packs. An entry of that
     ///     pack that does not decode gives no bed, as an ambient bed has no legacy fallback.

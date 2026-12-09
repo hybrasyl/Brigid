@@ -60,7 +60,7 @@ internal static class HudWindows
 
     //the Reputation window (BRIG-196, D62): the standing with each faction and culture
     public static readonly HudWindow Reputation = new("reputation", "Reputation", Panel: HudPanelSize.Compact);
-    public static readonly HudWindow Map = new("map", "Map", CommandId.World_TownMap);
+    public static readonly HudWindow Map = new("map", "Map", CommandId.World_TownMap, Panel: HudPanelSize.Large);
     //Group's key opens the group window, which is the right click, so its binding names the key
     public static readonly HudWindow Group = new("group", "Group");
     public static readonly HudWindow Screenshot = new("screenshot", "Screenshot", FixedKey: "F12");

@@ -183,10 +183,12 @@ public sealed partial class WorldScreen
         }
     }
 
-    //t: the town map
+    //t: the town map, or the Map window on the new HUD
     private void ToggleTownMap()
     {
-        if (TownMapControl.Visible)
+        if (WorldHud == MainHud)
+            MainHud.Windows.Toggle(HudWindows.Map);
+        else if (TownMapControl.Visible)
             TownMapControl.Hide();
         else if (WorldState.GetPlayerEntity() is { } player)
             TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);

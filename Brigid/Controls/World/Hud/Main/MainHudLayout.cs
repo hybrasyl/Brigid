@@ -1055,6 +1055,22 @@ internal static class MainHudLayout
         return [categories, new Rectangle(categories.Right + ACHIEVEMENT_GAP, 0, width - categories.Right - ACHIEVEMENT_GAP, height)];
     }
 
+    //the Map window (BRIG-202, D53): the map area, and the legend at the right, from the wireframe; the legend's header
+    //is a box header of PLACEHOLDER_HEADER
+    public const int MAP_LEGEND_WIDTH = 158;
+    private const int MAP_GAP = 4;
+
+    //the space between the map area's border and the image
+    public const int MAP_IMAGE_INSET = 2;
+
+    /// <summary>The map area and the legend of the Map window.</summary>
+    public static IReadOnlyList<Rectangle> MapIn(int width, int height)
+    {
+        var legend = new Rectangle(width - MAP_LEGEND_WIDTH, 0, MAP_LEGEND_WIDTH, height);
+
+        return [new Rectangle(0, 0, legend.X - MAP_GAP, height), legend];
+    }
+
     /// <summary>Tracked and the quests by category of the Quest Log (D59): Tracked has its least height while it is empty.</summary>
     public static IReadOnlyList<Rectangle> QuestLogIn(int width, int height)
     {

@@ -52,6 +52,8 @@ public sealed partial class WorldScreen
             }
 
             UpdateHuds(HudOps.SetZoneName, args.Name);
+            CurrentMapName = args.Name;
+            MapWindow.SetMapName(args.Name);
 
             return;
         }
@@ -100,6 +102,8 @@ public sealed partial class WorldScreen
 
         UpdateHuds(HudOps.SetZoneName, args.Name);
         UpdateHuds(HudOps.ShowPersistentMessage, string.Empty);
+        CurrentMapName = args.Name;
+        RefreshMapWindow();
     }
 
     //a rain map gets the rain bed; any other weather nibble stops it. StartAmbient does nothing for the id that

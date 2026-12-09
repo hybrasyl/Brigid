@@ -1053,7 +1053,9 @@ public sealed partial class WorldScreen
         CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
         CommunityWindow.ShowStatus(WorldState.SocialStatus);
         windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened);
-        windows.BindWindow(HudWindows.Map, ToggleTownMap, () => TownMapControl.Visible);
+        //the Map window (BRIG-202) takes the place of the classic town map on the new HUD
+        MapWindow = new MapWindowControl(() => WorldState.GetPlayerEntity() is { } player ? (player.TileX, player.TileY) : null);
+        windows.BindPanel(HudWindows.Map, MapWindow, RefreshMapWindow, MapWindow.Release);
 
         windows.BindWindow(
             HudWindows.Group,
@@ -1089,6 +1091,15 @@ public sealed partial class WorldScreen
 
         windows.BindPanel(HudWindows.Events, EventsWindow, Game.Connection.RequestSelfProfile);
         windows.OpenInstead(HudWindows.Quests, HudWindows.Events);
+    }
+
+    //the town map of the current map in the Map window, while it is open; a map with no town map shows "No map"
+    private void RefreshMapWindow()
+    {
+        if (!MainHud.Windows.PanelFor(HudWindows.Map).Visible)
+            return;
+
+        MapWindow.ShowMap(TownMapImage.Load(CurrentMapId, MapFile?.Width ?? 0, MapFile?.Height ?? 0), CurrentMapName);
     }
 
     //the Help button of the new HUD opens the help popup of the classic HUDs until the Help window (BRIG-153)

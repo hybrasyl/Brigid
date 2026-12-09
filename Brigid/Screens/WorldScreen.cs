@@ -146,6 +146,7 @@ public sealed partial class WorldScreen : IScreen
     private ushort CurrentMapCheckSum;
     private MapFlags CurrentMapFlags;
     private short CurrentMapId;
+    private string CurrentMapName = string.Empty;
 
     private DarknessRenderer DarknessRenderer = null!;
     private WeatherRenderer WeatherRenderer = null!;
@@ -265,6 +266,7 @@ public sealed partial class WorldScreen : IScreen
     private WorldListControl WorldList = null!;
     private CommunityWindowControl CommunityWindow = null!;
     private EventsWindowControl EventsWindow = null!;
+    private MapWindowControl MapWindow = null!;
 
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
