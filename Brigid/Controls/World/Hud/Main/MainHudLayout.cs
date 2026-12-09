@@ -1023,6 +1023,42 @@ internal static class MainHudLayout
 
     /// <summary>Effect slot <paramref name="index" />, in the bar.</summary>
     public static Rectangle EffectSlotAt(int index) => new(EffectPad + index * EFFECT_PITCH, EffectPad, EFFECT_SLOT, EFFECT_SLOT);
+
+    //the placeholder windows (BRIG-152, D58 to D60), in their content, from the wireframes: the boxes of the layout with no
+    //data yet. A box can have a header row
+    public const int PLACEHOLDER_HEADER = 18;
+    private const int MASTERY_COLUMN = 120;
+    private const int MASTERY_GAP = 2;
+    private const int ACHIEVEMENT_CATEGORIES = 100;
+    private const int ACHIEVEMENT_GAP = 4;
+    private const int QUEST_TRACKED = 60;
+    private const int QUEST_GAP = 2;
+
+    /// <summary>The Path, Subpath and Mastery columns of the Mastery window (D60).</summary>
+    public static IReadOnlyList<Rectangle> MasteryIn(int width, int height)
+    {
+        var path = new Rectangle(0, 0, MASTERY_COLUMN, height);
+        var subpath = path with { X = path.Right + MASTERY_GAP };
+        var tiers = new Rectangle(subpath.Right + MASTERY_GAP, 0, width - subpath.Right - MASTERY_GAP, height);
+
+        return [path, subpath, tiers];
+    }
+
+    /// <summary>The categories and the achievements of the Achievements window (D58).</summary>
+    public static IReadOnlyList<Rectangle> AchievementsIn(int width, int height)
+    {
+        var categories = new Rectangle(0, 0, ACHIEVEMENT_CATEGORIES, height);
+
+        return [categories, new Rectangle(categories.Right + ACHIEVEMENT_GAP, 0, width - categories.Right - ACHIEVEMENT_GAP, height)];
+    }
+
+    /// <summary>Tracked and the quests by category of the Quest Log (D59): Tracked has its least height while it is empty.</summary>
+    public static IReadOnlyList<Rectangle> QuestLogIn(int width, int height)
+    {
+        var tracked = new Rectangle(0, 0, width, QUEST_TRACKED);
+
+        return [tracked, new Rectangle(0, tracked.Bottom + QUEST_GAP, width, height - tracked.Bottom - QUEST_GAP)];
+    }
 }
 
 /// <summary>The parts of the Abilities window in its content (<see cref="MainHudLayout.AbilitiesIn" />).</summary>

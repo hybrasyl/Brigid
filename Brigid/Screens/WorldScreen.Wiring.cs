@@ -1008,6 +1008,12 @@ public sealed partial class WorldScreen
         InspectWindow.AddTitleButtons(windows.PanelFor(HudWindows.Inspect));
         windows.BindPanel(HudWindows.Reputation, new ReputationWindowControl());
 
+        //the placeholder windows (BRIG-152): the layout of each wireframe, with no server data yet. Crafting keeps the
+        //panel's line that says the window is not built
+        windows.BindPanel(HudWindows.Mastery, PlaceholderWindowControl.Mastery());
+        windows.BindPanel(HudWindows.Achievements, PlaceholderWindowControl.Achievements());
+        windows.BindPanel(HudWindows.Quests, PlaceholderWindowControl.QuestLog());
+
         //Group Recruitment and the unit frames (BRIG-200); the classic HUDs keep the group window
         GroupRecruitment = new GroupRecruitmentWindowControl(WorldState.Group);
         GroupRecruitment.Submitted += SendGroupBox;
