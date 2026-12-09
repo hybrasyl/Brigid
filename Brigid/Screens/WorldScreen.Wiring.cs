@@ -944,8 +944,43 @@ public sealed partial class WorldScreen
         details.ProfileTextRequested += () => SelfProfileTextEditor.Show(WorldState.SelfProfile.ProfileText);
         windows.BindPanel(HudWindows.Details, details, Game.Connection.RequestSelfProfile, details.ClearPending);
 
-        //the book in the title row of Details opens Legend, which asks for the self profile too, so its marks are fresh
-        windows.BindPanel(HudWindows.Legend, new LegendWindowControl(WorldState.SelfProfile), Game.Connection.RequestSelfProfile);
+        //the book in the title row of Details opens Legend, which asks for the self profile too, so its marks are fresh.
+        //Legend shows another player's marks after Inspect's L, and then asks for nothing; its close shows the player's
+        //own again. Legend is a large panel, so it closes Inspect: its X opens Inspect again
+        LegendWindow = new LegendWindowControl(WorldState.SelfProfile);
+        var legendPanel = windows.PanelFor(HudWindows.Legend);
+        windows.BindPanel(
+            HudWindows.Legend,
+            LegendWindow,
+            () =>
+            {
+                if (!LegendWindow.ShowsOther)
+                    Game.Connection.RequestSelfProfile();
+            },
+            () =>
+            {
+                LegendReturnsToInspect = LegendWindow.ShowsOther;
+                LegendWindow.ShowOwn();
+                legendPanel.SetTitle(HudWindows.Legend.Name);
+            });
+
+        //the host closes the panel before this handler runs, so the close action above has set the flag
+        legendPanel.CloseRequested += _ =>
+        {
+            if (LegendReturnsToInspect)
+                windows.Open(HudWindows.Inspect);
+        };
+
+        //Inspect (BRIG-196): another player's profile, which a click on the aisling asks for; Reputation: the standings
+        InspectWindow = new InspectWindowControl();
+        InspectWindow.LegendRequested += profile =>
+        {
+            LegendWindow.ShowOther(profile.LegendMarks);
+            legendPanel.SetTitle($"Legend: {profile.Name}");
+            windows.Open(HudWindows.Legend);
+        };
+        windows.BindPanel(HudWindows.Inspect, InspectWindow);
+        windows.BindPanel(HudWindows.Reputation, new ReputationWindowControl());
 
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
         windows.BindWindow(HudWindows.Mail, ToggleBoards, IsAnyBoardPanelVisible);

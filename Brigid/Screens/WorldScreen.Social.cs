@@ -1,14 +1,18 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Social;
 using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Definitions;
+using Brigid.Models;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
+using DALib.Networking.Packets.Server;
 #endregion
 
 namespace Brigid.Screens;
@@ -196,6 +200,18 @@ public sealed partial class WorldScreen
     private void OpenIgnoreModal() => IgnoreModal.Open(WorldState.Social.Ignored);
 
     private void OpenFamilyModal() => FamilyWindow.Open(WorldState.Social.Family);
+
+    //another player's profile (0x34) in the Inspect window, titled with the name: the facts, the equipment, the portrait,
+    //the profile text, the legend for L, and the figure from the aisling's look on the map (none when it is not there)
+    private void ShowInspect(ProfilePacket args, List<LegendMarkEntry> marks)
+    {
+        var profile = InspectProfile.From(args, DataContext.MetaFiles.GetNationName(args.NationFlag), marks);
+
+        InspectWindow.Show(profile);
+        InspectWindow.SetModel(WorldState.GetEntity(args.Id)?.Appearance is { } appearance ? Game.AislingRenderer.RenderSouthIdle(in appearance) : null);
+        MainHud.Windows.PanelFor(HudWindows.Inspect).SetTitle(args.Name);
+        MainHud.Windows.Open(HudWindows.Inspect);
+    }
 
     //the player menu (BRIG-154), from a Ctrl+click on an aisling or a right click on a row of the Community window
     private void ShowPlayerMenu(PlayerMenuTarget target, int screenX, int screenY)

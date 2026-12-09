@@ -261,6 +261,11 @@ public sealed partial class WorldScreen : IScreen
     private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
     private CommunityWindowControl CommunityWindow = null!;
+    private InspectWindowControl InspectWindow = null!;
+    private LegendWindowControl LegendWindow = null!;
+
+    //true after the close of a Legend window that showed another player's marks: its X opens Inspect again
+    private bool LegendReturnsToInspect;
     private TownMapControl TownMapControl = null!;
     private ServerInfoControl ServerInfo = null!;
     private WorldMap WorldMap = null!;

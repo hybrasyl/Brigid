@@ -118,6 +118,7 @@ public static class ThemeRoles
     public const string IconWindowMenu = "icon.window.menu";
     public const string IconWindowMail = "icon.window.mail";
     public const string IconWindowCommunity = "icon.window.community";
+    public const string IconWindowReputation = "icon.window.reputation";
     public const string IconWindowMap = "icon.window.map";
     public const string IconWindowGroup = "icon.window.group";
     public const string IconWindowScreenshot = "icon.window.screenshot";
@@ -237,8 +238,16 @@ public static class ThemeRoles
     public static readonly string[] WindowIcons =
     [
         IconWindowAbilities, IconWindowInventory, IconWindowEquipment, IconWindowMastery, IconWindowQuests, IconWindowMenu,
-        IconWindowMail, IconWindowCommunity, IconWindowMap, IconWindowGroup, IconWindowScreenshot
+        IconWindowMail, IconWindowCommunity, IconWindowReputation, IconWindowMap, IconWindowGroup, IconWindowScreenshot
     ];
+
+    //the marks of a row of the Reputation window of the new HUD (BRIG-196): the one faction that the player champions, and
+    //a faction or culture that the player knows of and has not met
+    public const string IconReputationChampion = "icon.reputation.champion";
+    public const string IconReputationLocked = "icon.reputation.locked";
+
+    /// <summary>The marks of the Reputation window's rows, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] ReputationIcons = [IconReputationChampion, IconReputationLocked];
 
     /// <summary>The icons of the top bar of the new HUD, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudIcons =

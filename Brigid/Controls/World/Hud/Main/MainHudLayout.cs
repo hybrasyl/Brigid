@@ -572,6 +572,37 @@ internal static class MainHudLayout
         return new DetailsLayout(labels, values, portrait, profile, stats, activity, remaining, confirm);
     }
 
+    //the Inspect window (BRIG-196, the layer "(A/B) Inspect and Reputation"): the slots and the model of the Equipment
+    //window at the left, the L button in the free corner above the left column, and at the right the portrait, the field
+    //rows of Details (a label beside its value) and the profile text under them
+    public const int INSPECT_LABEL = 44;
+    public const int INSPECT_LEGEND_BUTTON = 16;
+    private const int INSPECT_GAP = 4;
+
+    /// <summary>The parts of the Inspect window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static InspectLayout InspectIn(int width, int height)
+    {
+        //the right column is the stats column of the Equipment window
+        var equipment = EquipmentIn(width, height);
+        var column = equipment.Stats;
+        var portrait = new Rectangle(column.Right - DETAILS_PORTRAIT, column.Y, DETAILS_PORTRAIT, DETAILS_PORTRAIT);
+        var fieldsTop = portrait.Bottom + INSPECT_GAP;
+        var labels = new Rectangle[DETAILS_FIELDS];
+        var values = new Rectangle[DETAILS_FIELDS];
+
+        for (var i = 0; i < DETAILS_FIELDS; i++)
+        {
+            labels[i] = new Rectangle(column.X, fieldsTop + i * DETAILS_ROW, INSPECT_LABEL, DETAILS_ROW);
+            values[i] = new Rectangle(column.X + INSPECT_LABEL, fieldsTop + i * DETAILS_ROW, column.Width - INSPECT_LABEL, DETAILS_ROW);
+        }
+
+        var profileTop = fieldsTop + DETAILS_FIELDS * DETAILS_ROW + INSPECT_GAP;
+        var profile = new Rectangle(column.X, profileTop, column.Width, column.Bottom - profileTop);
+        var legend = new Rectangle(0, 0, INSPECT_LEGEND_BUTTON, INSPECT_LEGEND_BUTTON);
+
+        return new InspectLayout(equipment.Slots, equipment.Model, legend, portrait, labels, values, profile);
+    }
+
     //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right
     public static readonly Rectangle ChatBox = new(10, World.Bottom - 124, 248, 118);
     private const int TOAST_HEIGHT = 28;
@@ -885,6 +916,18 @@ internal sealed record InventoryLayout(
 /// <param name="Model">The character model, between the columns.</param>
 /// <param name="Stats">Personal View, at the right.</param>
 internal sealed record EquipmentLayout(IReadOnlyList<Rectangle> Slots, Rectangle Model, Rectangle Stats);
+
+/// <summary>The parts of the Inspect window in its content (<see cref="MainHudLayout.InspectIn" />).</summary>
+/// <param name="Slots">The slot of each entry of <see cref="Windows.EquipmentSlots.All" />, as the Equipment window places them.</param>
+/// <param name="Legend">The L button, which opens the other player's legend.</param>
+internal sealed record InspectLayout(
+    IReadOnlyList<Rectangle> Slots,
+    Rectangle Model,
+    Rectangle Legend,
+    Rectangle Portrait,
+    IReadOnlyList<Rectangle> Labels,
+    IReadOnlyList<Rectangle> Values,
+    Rectangle ProfileText);
 
 /// <summary>The parts of the Details window in its content (<see cref="MainHudLayout.DetailsIn" />).</summary>
 /// <param name="Labels">The label of each field row: Name, Class, Species, Guild, Rank, Nation, Title.</param>

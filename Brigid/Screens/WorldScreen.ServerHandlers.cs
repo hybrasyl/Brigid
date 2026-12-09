@@ -85,7 +85,12 @@ public sealed partial class WorldScreen
                 MainHud.SetPlayerAppearance(Game.AislingRenderer, in appearance);
                 EquipmentWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
             } else
+            {
                 OtherProfile.RefreshPaperdoll(args.Id, Game.AislingRenderer, in appearance);
+
+                if (InspectWindow.Profile?.EntityId == args.Id)
+                    InspectWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
+            }
         } else if (args.Id == Game.Connection.AislingId)
         {
             MainHud.ClearPlayerAppearance();
@@ -1124,6 +1129,14 @@ public sealed partial class WorldScreen
                             m.Icon,
                             m.Prefix))
                         .ToList();
+
+        //the new hud shows another player in the Inspect window (BRIG-196); the classic huds keep the other-profile view
+        if (WorldHud == MainHud)
+        {
+            ShowInspect(args, marks);
+
+            return;
+        }
 
         OtherProfile.Show(args, marks, Game.AislingRenderer);
     }

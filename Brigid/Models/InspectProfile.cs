@@ -1,0 +1,48 @@
+#region
+using Chaos.DarkAges.Definitions;
+using DALib.Networking.Packets.Server;
+#endregion
+
+namespace Brigid.Models;
+
+/// <summary>An item that another player wears: the slot on the wire, the item sprite and its colour.</summary>
+public readonly record struct InspectItem(EquipmentSlot Slot, ushort Sprite, DisplayColor Color);
+
+/// <summary>
+///     Another player's profile as the server sends it (<c>0x34</c>), for the Inspect window of the new HUD (BRIG-196): the
+///     facts of the Details window, the equipment, the portrait, the profile text and the legend. Retail sends no species,
+///     so it is empty.
+/// </summary>
+public sealed record InspectProfile(
+    uint EntityId,
+    string Name,
+    string ClassName,
+    string Species,
+    string GuildName,
+    string GuildRank,
+    string NationName,
+    string Title,
+    byte[]? Portrait,
+    string ProfileText,
+    IReadOnlyList<InspectItem> Equipment,
+    IReadOnlyList<LegendMarkEntry> LegendMarks)
+{
+    /// <summary>
+    ///     The profile of a packet. The nation name comes from the metafiles and the marks from the world screen, which
+    ///     gives each mark its colour.
+    /// </summary>
+    public static InspectProfile From(ProfilePacket packet, string nationName, IReadOnlyList<LegendMarkEntry> marks)
+        => new(
+            packet.Id,
+            packet.Name,
+            packet.ClassName,
+            string.Empty,
+            packet.GuildName,
+            packet.GuildRank,
+            nationName,
+            packet.Title,
+            packet.Portrait,
+            packet.ProfileText,
+            packet.Equipment.Select(slot => new InspectItem((EquipmentSlot)(byte)slot.Slot, slot.Sprite, (DisplayColor)slot.Color)).ToList(),
+            marks);
+}

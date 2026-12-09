@@ -24,13 +24,11 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 /// </summary>
 internal sealed class DetailsWindowControl : HudWindowContent
 {
-    private static readonly string[] FieldNames = ["Name", "Class", "Species", "Guild", "Rank", "Nation", "Title"];
-
     private readonly SelfProfile Profile;
     private readonly PlayerAttributes Attributes;
     private readonly ActivityLog Activity;
-    private readonly UILabel[] FieldLabels = new UILabel[MainHudLayout.DETAILS_FIELDS];
-    private readonly UILabel[] FieldValues = new UILabel[MainHudLayout.DETAILS_FIELDS - 1];
+    private readonly UILabel[] FieldLabels;
+    private readonly UILabel[] FieldValues;
     private readonly UIImage Portrait;
     private readonly ProfileTextBox ProfileText;
     private readonly UILabel[] StatLabels = new UILabel[StatRaise.Stats.Length];
@@ -62,18 +60,9 @@ internal sealed class DetailsWindowControl : HudWindowContent
         Activity = activity;
         StatPoints = new StatRaise(clock);
 
-        for (var i = 0; i < FieldLabels.Length; i++)
-        {
-            FieldLabels[i] = HudText.Label($"{FieldNames[i].ToLowerInvariant()}_label", ThemeRoles.TextDisabled);
-            FieldLabels[i].Text = FieldNames[i];
-            AddChild(FieldLabels[i]);
-        }
-
-        for (var i = 0; i < FieldValues.Length; i++)
-        {
-            FieldValues[i] = HudText.Label(FieldNames[i].ToLowerInvariant(), ThemeRoles.Text);
-            AddChild(FieldValues[i]);
-        }
+        //the Title is a drop-down, so it has no value label
+        FieldLabels = ProfileFieldRows.AddLabels(this);
+        FieldValues = ProfileFieldRows.AddValues(this, ProfileFieldRows.Names.Length - 1);
 
         Portrait = new UIImage
         {

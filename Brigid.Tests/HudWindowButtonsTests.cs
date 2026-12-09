@@ -52,7 +52,7 @@ public class HudWindowButtonsTests : IDisposable
         var hud = NewHud();
 
         Assert.Equal(
-            ["abilities", "inventory", "equipment", "mastery", "quests", "menu", "mail", "community", "map", "group", "screenshot"],
+            ["abilities", "inventory", "equipment", "mastery", "quests", "menu", "mail", "community", "reputation", "map", "group", "screenshot"],
             Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         Assert.Equal(HudWindows.All.Select(window => window.Id), Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         UiAssert.NamedTree(Row(hud));
