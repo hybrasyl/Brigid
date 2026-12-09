@@ -31,8 +31,9 @@ namespace Brigid.Controls.World.Hud.Main;
 ///         it.
 ///     </para>
 ///     <para>
-///         The player moves the box by a drag on its tab row, also while it is hidden; the box stays in the world
-///         (<see cref="Moved" />, kept in <c>brigid.cfg</c>, BRIG-216). The max button beside the hide button asks for focused
+///         The player moves the box by a drag on its tab row, also while it is hidden; the box stays in the world and the bottom area
+///         (<see cref="Moved" />, kept in <c>brigid.cfg</c>, BRIG-216). A right click on the hide button or the max button puts
+///         the box back at its default place. The max button beside the hide button asks for focused
 ///         chat (<see cref="FocusRequested" />): <see cref="SetFocused" /> then puts the box in the bottom area of the HUD, with
 ///         the input a full-width line above it and the tabs in the bottom row (<see cref="MainHudLayout.FocusedChat" />). In
 ///         focused chat the box does not hide or move, and the tabs, the lines, the scroll position and the input stay.
@@ -52,6 +53,9 @@ public sealed class ChatBoxControl : UIPanel
     private readonly IconButton MaxButton;
     private readonly IconButton[] FocusedButtons;
     private readonly PlaceDrag Drag = new();
+
+    //the parts of the state that shows; LayOut sets it at each change of the state
+    private ChatBoxLayout Shown = null!;
     private readonly Chat Log;
     private readonly FontGenerationStamp TabLayout = new();
     private readonly List<(ChatTab Tab, SelectableTab Control)> Tabs = [];
@@ -63,7 +67,7 @@ public sealed class ChatBoxControl : UIPanel
     {
         Name = "chat_box";
         Log = log;
-        Place = PlaceInWorld(place ?? MainHudLayout.ChatBox.Location);
+        Place = PlaceInArea(place ?? MainHudLayout.ChatBox.Location);
         SetBounds(new Rectangle(Place, MainHudLayout.ChatBox.Size));
         BackgroundColor = DialogPalette.FrameFill * (FLAT_ALPHA / 255f);
         BorderColor = DialogPalette.FrameBorder;
@@ -88,17 +92,19 @@ public sealed class ChatBoxControl : UIPanel
         HideButton = new IconButton(ThemeRoles.IconChatHide, MainHudLayout.ChatHideButton)
         {
             Name = "hide_button",
-            TooltipLines = HudTooltip.WithKey(() => IsCollapsed ? "Show chat" : "Hide chat", CommandId.World_TabChat)
+            TooltipLines = WithResetLine(HudTooltip.WithKey(() => IsCollapsed ? "Show chat" : "Hide chat", CommandId.World_TabChat))
         };
         HideButton.Clicked += () => SetCollapsed(!IsCollapsed);
+        HideButton.RightClicked += ResetPlace;
         AddChild(HideButton);
 
         MaxButton = new IconButton(ThemeRoles.IconChatMaximize, MainHudLayout.ChatMaxButton)
         {
             Name = "max_button",
-            TooltipLines = HudTooltip.WithKey(() => "Focused chat", CommandId.World_FocusedChat)
+            TooltipLines = WithResetLine(HudTooltip.WithKey(() => "Focused chat", CommandId.World_FocusedChat))
         };
         MaxButton.Clicked += () => FocusRequested?.Invoke();
+        MaxButton.RightClicked += ResetPlace;
         AddChild(MaxButton);
 
         //the buttons at the right of the bottom row of focused chat: Emotes, Start Journal (disabled until the journals of
@@ -328,17 +334,39 @@ public sealed class ChatBoxControl : UIPanel
         LayOut();
     }
 
-    /// <summary>Moves the windowed box to <paramref name="place" /> on the screen, kept in the world.</summary>
+    /// <summary>Moves the windowed box to <paramref name="place" /> on the screen, kept in the world and the bottom area.</summary>
     public void MoveTo(Point place)
     {
-        Place = PlaceInWorld(place);
+        Place = PlaceInArea(place);
 
         if (!IsFocused)
             SetBounds(new Rectangle(Place, MainHudLayout.ChatBox.Size));
     }
 
-    /// <summary>The place of the windowed box at <paramref name="place" />, moved in so that the box is in the world.</summary>
-    internal static Point PlaceInWorld(Point place) => PlaceDrag.Clamp(place, MainHudLayout.ChatBox.Size, MainHudLayout.World);
+    /// <summary>
+    ///     The place of the windowed box at <paramref name="place" />, moved in so that the box is in
+    ///     <see cref="MainHudLayout.ChatBoxArea" />: the world and the bottom area under it.
+    /// </summary>
+    internal static Point PlaceInArea(Point place) => PlaceDrag.Clamp(place, MainHudLayout.ChatBox.Size, MainHudLayout.ChatBoxArea);
+
+    //the tooltip of the hide and max buttons: their text and key, then the line of the right click
+    private static Func<IReadOnlyList<TooltipLine>> WithResetLine(Func<IReadOnlyList<TooltipLine>> lines)
+        => () => [.. lines(), TooltipLine.Themed("Right click: reset place", ThemeRoles.TextDisabled)];
+
+    /// <summary>
+    ///     A right click on the hide button or the max button: the windowed box goes back to its default place, and
+    ///     <see cref="Moved" /> saves it. A drag that runs ends first.
+    /// </summary>
+    public void ResetPlace()
+    {
+        Drag.Cancel();
+
+        if (Place == MainHudLayout.ChatBox.Location)
+            return;
+
+        MoveTo(MainHudLayout.ChatBox.Location);
+        Moved?.Invoke(Place);
+    }
 
     /// <summary>Hides the box to its tab row, or shows it.</summary>
     public void SetCollapsed(bool collapsed)
@@ -376,7 +404,7 @@ public sealed class ChatBoxControl : UIPanel
     public override void Update(GameTime gameTime)
     {
         if (TabLayout.Changed)
-            LayOutTabs(Layout());
+            LayOutTabs(Shown);
 
         base.Update(gameTime);
     }
@@ -394,7 +422,7 @@ public sealed class ChatBoxControl : UIPanel
     //the frame of the state: the full box while it shows, the tab row alone while it is hidden, the frame of focused chat
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        var area = Layout().Frame;
+        var area = Shown.Frame;
         var shown = new Rectangle(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
 
         if (TryDrawThemePart(spriteBatch, ThemeRoles.HudChatBox, shown))
@@ -403,33 +431,27 @@ public sealed class ChatBoxControl : UIPanel
         base.DrawChrome(spriteBatch, shown);
     }
 
-    private ChatBoxLayout Layout() => MainHudLayout.ChatBoxIn(IsFocused, IsCollapsed, Input.IsFocused, Place);
-
     //the places of the state. The focused box covers the bottom area and passes the mouse through, so the window buttons in
     //its bottom row and the bar under it take their clicks; its lines, its tab row and its buttons take the mouse. The
     //player sees the selected tab while the lines show, so its mark goes
     private void LayOut()
     {
-        var layout = Layout();
+        var layout = MainHudLayout.ChatBoxIn(IsFocused, IsCollapsed, Input.IsFocused, Place);
+        Shown = layout;
         SetBounds(layout.Bounds);
         IsPassThrough = IsFocused || IsCollapsed;
         View.Visible = ShowsLines;
         Backdrop.SetBounds(layout.Row);
 
-        foreach (var (button, place) in (ReadOnlySpan<(IconButton, Rectangle?)>)[(HideButton, layout.Hide), (MaxButton, layout.Max)])
-        {
-            button.Visible = place is not null;
-
-            if (place is { } bounds)
-                button.SetBounds(bounds);
-        }
+        //the windowed box has the hide and max buttons, focused chat the buttons of its bottom row
+        HideButton.SetBounds(layout.Hide);
+        MaxButton.SetBounds(layout.Max);
+        HideButton.Visible = MaxButton.Visible = !IsFocused;
 
         for (var i = 0; i < FocusedButtons.Length; i++)
         {
-            FocusedButtons[i].Visible = i < layout.Buttons.Count;
-
-            if (i < layout.Buttons.Count)
-                FocusedButtons[i].SetBounds(layout.Buttons[i]);
+            FocusedButtons[i].SetBounds(layout.Buttons[i]);
+            FocusedButtons[i].Visible = IsFocused;
         }
 
         Input.Place(layout.Input);
@@ -523,6 +545,7 @@ public sealed class ChatBoxControl : UIPanel
     }
 
     //a press on the windowed box's tab row, not on a tab or a button, starts a drag of the box; the box stays in the world
+    //and the bottom area
     private void BeginDrag(int screenX, int screenY)
     {
         if (!IsFocused)

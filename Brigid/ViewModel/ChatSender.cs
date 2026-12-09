@@ -6,9 +6,6 @@ namespace Brigid.ViewModel;
 /// </summary>
 public static class ChatSender
 {
-    //an Aisling's name has at most 12 letters
-    private const int MAX_NAME = 12;
-
     /// <summary>
     ///     The sender of a say (<c>Name: text</c>) or a shout (<c>Name! text</c>), from the text: a shout reaches the whole
     ///     map, so it often comes from an aisling that is not on the screen, and an invisible aisling has no name.
@@ -31,14 +28,14 @@ public static class ChatSender
         return SenderBefore(message, end);
     }
 
-    //the text before end, when it is a name
+    //the text before end, when it is a name (SocialLists.IsName)
     private static string? SenderBefore(string message, int end)
     {
-        if (end is < 1 or > MAX_NAME)
+        if (end is < 1 or > SocialLists.MAX_NAME)
             return null;
 
         var name = message[..end];
 
-        return name.All(char.IsLetterOrDigit) ? name : null;
+        return SocialLists.IsName(name) ? name : null;
     }
 }

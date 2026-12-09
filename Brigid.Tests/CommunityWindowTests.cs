@@ -186,7 +186,23 @@ public sealed class CommunityWindowTests : IDisposable
 
         rows[0].SetPointerOn(false);
         rows[1].SetPointerOn(true);
-        Assert.False(Tooltip.Visible);
+        Assert.Empty(Tooltip.WrappedText);
+    }
+
+    //the list binds another entry to the row under a still pointer (a new list, a scroll): the tooltip follows the entry
+    [Fact]
+    public void TheTitleFollowsTheEntryOfTheRowUnderAStillPointer()
+    {
+        var window = NewWindow();
+        Source.Update([Entry("Ana", title: "Priestess of Glioca")], 1);
+        var row = Rows(window)[0];
+        row.SetPointerOn(true);
+
+        Source.Update([Entry("Bran", title: "Lord of Mileth")], 1);
+        Rows(window);
+        Tooltip.Update(new Microsoft.Xna.Framework.GameTime());
+
+        Assert.Equal(["Lord of Mileth"], Tooltip.WrappedText);
     }
 
     [Fact]
@@ -237,11 +253,13 @@ public sealed class CommunityWindowTests : IDisposable
         Source.Update([Entry("Ana", level: 20)], 1);
         UiClips.Lay(window);
 
+        using var dispatcher = new InputDispatcher();
         window.LowestLevel.IsFocused = true;
-        window.EndTypingOnPressOutside(window.LowestLevel.ScreenX + 2, window.LowestLevel.ScreenY + 2);
+        Assert.Same(window.LowestLevel, dispatcher.ExplicitFocus);
+        dispatcher.EndTypingOnPressOutside(window.LowestLevel.ScreenX + 2, window.LowestLevel.ScreenY + 2);
         Assert.True(window.LowestLevel.IsFocused);
 
-        window.EndTypingOnPressOutside(0, 300);
+        dispatcher.EndTypingOnPressOutside(0, 300);
         Assert.False(window.LowestLevel.IsFocused);
 
         window.LowestLevel.IsFocused = true;

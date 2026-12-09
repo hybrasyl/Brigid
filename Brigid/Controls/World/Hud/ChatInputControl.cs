@@ -255,6 +255,9 @@ public sealed class ChatInputControl : UIPanel
         FocusInternal(mode, prefix, color);
     }
 
+    /// <summary>Starts a whisper to <paramref name="name" />: the prompt <c>-&gt; Name: </c>, ready for the message.</summary>
+    public void FocusWhisperTo(string name) => Focus($"-> {name}: ", TextColors.Whisper);
+
     public void FocusWhisper()
     {
         WhisperHistoryIndex = 0;

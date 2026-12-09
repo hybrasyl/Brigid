@@ -617,4 +617,15 @@ public class ActivityLogWorldStateTests : IDisposable
         WorldState.Attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { Level = 40 } });
         Assert.Empty(WorldState.Activity.Entries);
     }
+
+    //BRIG-154: the social status is the player's, so the next character does not show the last one's
+    [Fact]
+    public void AResetForgetsTheSocialStatus()
+    {
+        WorldState.SocialStatus = Chaos.DarkAges.Definitions.SocialStatus.DayDreaming;
+
+        WorldState.ResetAll();
+
+        Assert.Equal(default, WorldState.SocialStatus);
+    }
 }

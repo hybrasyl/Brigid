@@ -15,8 +15,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     The Inspect window of the new HUD (BRIG-196, D47): another player, read-only, in place of the other-profile view
 ///     (<c>OtherProfileTabControl</c>), which the classic HUDs keep. At the left the slots and the figure of the Equipment
 ///     window, read-only (<see cref="EquipmentSlotControl.ReadOnly" />); at the right the portrait, the fields of the
-///     Details window (Name, Class, Species, Guild, Rank, Nation, Title) and the profile text. L opens the player's legend.
-///     The host sets the panel title to the player's name.
+///     Details window (Name, Class, Species, Guild, Rank, Nation, Title) and the profile text. The title row of the panel has
+///     the legend button, which opens the player's legend, and the group button (<see cref="AddTitleButtons" />): G while
+///     the player's group is open, which asks to join the group, and a disabled X while it is closed, which sends nothing. The host sets the panel title to the player's name.
 /// </summary>
 internal sealed class InspectWindowControl : HudWindowContent
 {
@@ -26,7 +27,6 @@ internal sealed class InspectWindowControl : HudWindowContent
     private readonly UILabel[] FieldValues;
     private readonly UIImage Portrait;
     private readonly ProfileTextBox ProfileText;
-    private readonly TextButton LegendButton;
     private InspectLayout? Layout;
 
     /// <param name="iconSource">The icon of an item sprite in a colour; null for the icons of <see cref="UiRenderer" />.</param>
@@ -59,22 +59,43 @@ internal sealed class InspectWindowControl : HudWindowContent
 
         ProfileText = new ProfileTextBox();
         AddChild(ProfileText);
+    }
 
-        LegendButton = new TextButton("L", MainHudLayout.INSPECT_LEGEND_BUTTON, MainHudLayout.INSPECT_LEGEND_BUTTON)
-        {
-            Name = "legend",
-            TooltipLines = ButtonTooltip.Text("Legend")
-        };
+    /// <summary>The legend button: the world screen opens the Legend window with the player's marks.</summary>
+    public event Action<InspectProfile>? LegendRequested;
+
+    /// <summary>The group button: the world screen asks to join the group of the player with this name.</summary>
+    public event Action<string>? GroupRequested;
+
+    /// <summary>The legend button in the title row, or null before <see cref="AddTitleButtons" />.</summary>
+    internal IconButton? LegendButton { get; private set; }
+
+    /// <summary>The group button in the title row, or null before <see cref="AddTitleButtons" />.</summary>
+    internal TextButton? GroupButton { get; private set; }
+
+    /// <summary>
+    ///     Adds the legend button and, at its left, the group button to the title row of <paramref name="panel" />, beside
+    ///     the swap button.
+    /// </summary>
+    public void AddTitleButtons(HudPanel panel)
+    {
+        LegendButton = panel.AddTitleButton("legend", ThemeRoles.IconPanelLegend, ButtonTooltip.Text("Legend"));
         LegendButton.Clicked += () =>
         {
             if (Profile is { } profile)
                 LegendRequested?.Invoke(profile);
         };
-        AddChild(LegendButton);
+
+        GroupButton = panel.AddTitleTextButton("group", GroupLetter, ButtonTooltip.Text(() => Profile?.GroupOpen == false ? "Group closed" : "Ask to join the group"));
+        GroupButton.Clicked += () =>
+        {
+            if (Profile is { Name.Length: > 0 } profile)
+                GroupRequested?.Invoke(profile.Name);
+        };
     }
 
-    /// <summary>L: the world screen opens the Legend window with the player's marks.</summary>
-    public event Action<InspectProfile>? LegendRequested;
+    //G while the player's group is open (and before the first profile), X while it is closed
+    private string GroupLetter => Profile?.GroupOpen == false ? "X" : "G";
 
     /// <summary>The profile that shows, or null before the first.</summary>
     public InspectProfile? Profile { get; private set; }
@@ -105,6 +126,8 @@ internal sealed class InspectWindowControl : HudWindowContent
 
         ProfilePortrait.Show(Portrait, profile.Portrait);
         ProfileText.Text = profile.ProfileText;
+        GroupButton?.SetText(GroupLetter);
+        GroupButton?.SetEnabled(profile.GroupOpen);
     }
 
     /// <summary>Shows the player's figure; the window owns it. Null when the aisling is not on the screen.</summary>
@@ -119,7 +142,6 @@ internal sealed class InspectWindowControl : HudWindowContent
             Slots[i].SetBounds(layout.Slots[i]);
 
         Model.SetBounds(layout.Model);
-        LegendButton.SetBounds(layout.Legend);
 
         for (var i = 0; i < FieldLabels.Length; i++)
         {

@@ -38,16 +38,10 @@ public sealed class InputSlotPane : UIPanel
     }
 
     /// <summary>
-    ///     A press at the screen point (<paramref name="screenX" />, <paramref name="screenY" />), before the dispatch: a press
-    ///     outside the focused field ends its typing, so the press goes to what is under it. A focused text box otherwise
-    ///     takes no press outside its pane (the Vault, Community and Group Recruitment windows of the new HUD).
+    ///     True for a pane whose focused field ends the typing on a press outside it (the windows of the new HUD): the
+    ///     dispatcher does it before the press, so the press goes to what is under it (<see cref="InputDispatcher.EndTypingOnPressOutside" />).
     /// </summary>
-    public void EndTypingOnPressOutside(int screenX, int screenY)
-    {
-        foreach (var box in Children.OfType<UITextBox>())
-            if (box.IsFocused && !box.ContainsPoint(screenX, screenY))
-                box.IsFocused = false;
-    }
+    public bool EndsTypingOnPressOutside { get; init; }
 
     public override void OnKeyDown(KeyDownEvent e)
     {

@@ -3,6 +3,7 @@ using Brigid.Controls.World.Popups.Social;
 using Brigid.Data.Models;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.ViewModel;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -113,9 +114,8 @@ public sealed class SocialModalTests : IDisposable
     {
         var editor = Own(new NoteEditorModal());
         string? saved = null;
-        var deleted = false;
 
-        editor.EditNote("old", Day, note => saved = note, () => deleted = true);
+        editor.EditNote("old", Day, note => saved = note);
         Assert.True(editor.DeleteShown);
         Assert.Equal("old", editor.Field.Text);
 
@@ -124,9 +124,9 @@ public sealed class SocialModalTests : IDisposable
         Assert.Equal("new note", saved);
         Assert.False(editor.Visible);
 
-        editor.EditNote("x", null, _ => { }, () => deleted = true);
+        editor.EditNote("x", null, note => saved = note);
         Click(editor.FindChild<Brigid.Controls.Generic.TextButton>("delete")!);
-        Assert.True(deleted);
+        Assert.Equal(string.Empty, saved);
 
         editor.AskName("Add a friend", string.Empty, name => saved = name);
         Assert.False(editor.DeleteShown);
@@ -141,17 +141,80 @@ public sealed class SocialModalTests : IDisposable
         add.Added += (relation, name) => added = (relation, name);
 
         add.Open();
+        Assert.Equal(FamilyRelation.Grandparent, add.Relation);
 
-        //the stepper goes round: back from the first relation is the last
-        Click(add.RelationPicker.FindChild<Brigid.Controls.Generic.TextButton>("previous")!);
-        Assert.Equal(FamilyRelation.Uncle, add.Relation);
+        //the drop-down lists the relations that the player adds; a click on an entry selects it
+        var picker = add.RelationPicker;
+        Assert.Equal(SocialLists.AddableRelations.Select(FamilyModal.RelationName), picker.Entries);
+        PickEntry(picker, Array.IndexOf(SocialLists.AddableRelations, FamilyRelation.Aunt));
+        Assert.Equal(FamilyRelation.Aunt, add.Relation);
 
-        while (add.Relation != FamilyRelation.Aunt)
-            Click(add.RelationPicker.FindChild<Brigid.Controls.Generic.TextButton>("previous")!);
         add.NameField.Text = " Orla ";
         add.OnKeyDown(new KeyDownEvent { Key = Microsoft.Xna.Framework.Input.Keys.Enter });
 
         Assert.Equal((FamilyRelation.Aunt, "Orla"), added);
+    }
+
+    //Name, then Relation, then OK and Cancel at the right of the last row; OK adds, Cancel closes with no add
+    [Fact]
+    public void FamilyAddHasTheNameTheRelationAndOkAndCancelAtTheRight()
+    {
+        var add = Own(new FamilyAddModal());
+        var adds = 0;
+        add.Added += (_, _) => adds++;
+        add.Open();
+
+        var ok = add.FindChild<Brigid.Controls.Generic.TextButton>("ok")!;
+        var cancel = add.FindChild<Brigid.Controls.Generic.TextButton>("cancel")!;
+        Assert.True(add.NameField.Parent!.Y < add.RelationPicker.Y);
+        Assert.True(add.RelationPicker.Y + add.RelationPicker.Height < ok.Y);
+        Assert.Equal(ok.Y, cancel.Y);
+        Assert.True(ok.X < cancel.X);
+        Assert.Equal(add.NameField.Parent!.X + add.NameField.Parent.Width, cancel.X + cancel.Width);
+
+        add.NameField.Text = "Orla";
+        Click(ok);
+        Assert.Equal(1, adds);
+        Assert.False(add.Visible);
+
+        add.Open();
+        add.NameField.Text = "Orla";
+        Click(cancel);
+        Assert.Equal(1, adds);
+        Assert.False(add.Visible);
+    }
+
+    //the open list is clipped to the modal, so the modal grows down to hold it, keeps its top, and goes back when it closes
+    [Fact]
+    public void FamilyAddGrowsToHoldTheOpenList()
+    {
+        var add = Own(new FamilyAddModal());
+        add.Open();
+        var (top, height) = (add.Y, add.Height);
+
+        add.RelationPicker.Open();
+
+        Assert.True(add.RelationPicker.Y + add.RelationPicker.Height <= add.Height);
+        Assert.True(add.Height > height);
+        Assert.Equal(top, add.Y);
+
+        add.RelationPicker.Close();
+        Assert.Equal(height, add.Height);
+
+        add.RelationPicker.Open();
+        add.Hide();
+        Assert.False(add.RelationPicker.IsOpen);
+        Assert.Equal(height, add.Height);
+    }
+
+    private static void PickEntry(Brigid.Controls.Generic.DropDown picker, int index)
+    {
+        Click(picker);
+        Assert.True(picker.IsOpen);
+
+        var y = picker.ScreenY + (index + 1) * (picker.Height / (picker.Entries.Count + 1)) + 1;
+        picker.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = picker.ScreenX + 1, ScreenY = y });
+        Assert.False(picker.IsOpen);
     }
 
     private static void Click(UIElement button)

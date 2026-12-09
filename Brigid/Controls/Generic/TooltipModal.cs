@@ -18,13 +18,9 @@ public abstract class TooltipModal : CenteredModalPanel, ITooltipHost
     private readonly TooltipFrame Tooltip = new(TOOLTIP_TEXT_WIDTH) { Name = "tooltip" };
     private UIElement? TooltipAnchor;
     private Func<IReadOnlyList<TooltipLine>>? TooltipSource;
-    private IReadOnlyList<TooltipLine> ShownLines = [];
 
     protected TooltipModal(string title, int width, int height, ModalFrame frame = ModalFrame.TitleRow)
         : base(title, width, height, frame) { }
-
-    /// <summary>True while a tooltip shows for an element. Internal for the tests.</summary>
-    internal bool ShowsTooltip => TooltipSource is not null;
 
     /// <summary>The lines of the tooltip that shows, or none. Internal for the tests.</summary>
     internal IReadOnlyList<TooltipLine> TooltipLinesShown => TooltipSource?.Invoke() ?? [];
@@ -54,12 +50,7 @@ public abstract class TooltipModal : CenteredModalPanel, ITooltipHost
             return;
 
         //the frame wraps its lines again only when they change
-        if (!lines.SequenceEqual(ShownLines))
-        {
-            ShownLines = lines;
-            Tooltip.SetLines(lines);
-        }
-
+        Tooltip.SetLines(lines);
         Tooltip.DrawAtCursor(spriteBatch, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 

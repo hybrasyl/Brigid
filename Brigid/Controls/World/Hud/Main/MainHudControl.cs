@@ -77,12 +77,6 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         EffectDivider = new DividerLine(MainHudLayout.EffectDivider) { Name = "effect_divider" };
         AddChild(EffectDivider);
 
-        //the chat box (BRIG-145); its max button shows focused chat, and its Windowed button the windowed box (BRIG-216)
-        ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
-        ChatBox.FocusRequested += () => SetChatFocused(true);
-        ChatBox.WindowedRequested += () => SetChatFocused(false);
-        AddChild(ChatBox);
-
         EffectBar = new HudEffectBar();
         AddChild(EffectBar);
 
@@ -123,6 +117,13 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         AddChild(Plate);
         Windows = new HudWindowHost();
         AddChild(Windows.Row);
+
+        //the chat box (BRIG-145); its max button shows focused chat, and its Windowed button the windowed box (BRIG-216).
+        //The player can move it over the bottom area, so it is over the parts of the bottom area and under the panels
+        ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
+        ChatBox.FocusRequested += () => SetChatFocused(true);
+        ChatBox.WindowedRequested += () => SetChatFocused(false);
+        AddChild(ChatBox);
 
         PersistentMessage = new PersistentMessageControl(ViewportBounds) { Name = "persistent_message" };
         AddChild(PersistentMessage);

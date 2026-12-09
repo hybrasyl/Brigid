@@ -4,6 +4,7 @@ using Brigid.Controls.Generic;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.ViewModel;
+using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #endregion
@@ -61,7 +62,7 @@ internal sealed class GroupFramesControl : UIPanel
         //the frames hide while the player has no mates, and a hidden control gets no update, so they follow the group's
         //events (on the game thread, from the packet handlers) and not the update
         Group.Changed += Refresh;
-        Group.HealthChanged += Refresh;
+        Group.HealthChanged += ShowHealth;
         Refresh();
     }
 
@@ -79,8 +80,6 @@ internal sealed class GroupFramesControl : UIPanel
 
     internal IEnumerable<GroupMateFrame> FramesShown => Frames.Where(frame => frame.Visible);
 
-    internal GroupFramesLayout? Layout { get; private set; }
-
     internal TextButton Fold => FoldButton;
 
     internal TextButton Recruit => AddButton;
@@ -88,7 +87,7 @@ internal sealed class GroupFramesControl : UIPanel
     public override void Dispose()
     {
         Group.Changed -= Refresh;
-        Group.HealthChanged -= Refresh;
+        Group.HealthChanged -= ShowHealth;
 
         base.Dispose();
     }
@@ -100,13 +99,20 @@ internal sealed class GroupFramesControl : UIPanel
         FoldChanged?.Invoke(folded);
     }
 
+    //a health bar changes the bar of one mate, or of every mate (null), with no new layout: health bars come often in a fight
+    private void ShowHealth(string? name)
+    {
+        foreach (var frame in Frames)
+            if (frame is { Visible: true, MateShown: { } mate } && ((name is null) || mate.EqualsI(name)))
+                frame.Show(mate, Group.HealthOf(mate));
+    }
+
     private void Refresh()
     {
         var mates = Group.Mates();
         Visible = mates.Count > 0;
 
         var layout = MainHudLayout.GroupFramesIn(mates.Count, Folded);
-        Layout = layout;
         SetBounds(layout.Box);
 
         //the last cell of a full grid stands for the mates that have no cell

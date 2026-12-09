@@ -70,6 +70,27 @@ public sealed class LinesThroughTempTests : IDisposable
         Assert.Null(settings.LoadExperience());
     }
 
+    //BRIG-154: only a read that finds no Family.cfg takes the legacy family, which is then saved over it; a Family.cfg that
+    //cannot be read is not missing, so its family is not replaced
+    [Fact]
+    public void OnlyAFamilyFileThatIsNotThereIsMissing()
+    {
+        var settings = new LocalPlayerSettingsRepository();
+        settings.UseFolderForTests(Folder);
+
+        Assert.Empty(settings.LoadFamily(out var missing)!);
+        Assert.True(missing);
+
+        File.WriteAllLines(settings.FamilyPath, ["Parent|Mae"]);
+        Assert.Single(settings.LoadFamily(out missing)!);
+        Assert.False(missing);
+
+        File.Delete(settings.FamilyPath);
+        Directory.CreateDirectory(settings.FamilyPath);
+        Assert.Null(settings.LoadFamily(out missing));
+        Assert.False(missing);
+    }
+
     [Fact]
     public void AFileInAFolderThatIsAbsentLoadsAsNoLines()
         => Assert.Empty(Assert.IsType<string[]>(LocalPlayerSettingsRepository.ReadLinesOrNull(Path.Combine(Folder, "gone", "Hotbar.cfg"), "LoadHotbar")));

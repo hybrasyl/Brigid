@@ -735,8 +735,9 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(ChatTabMenu);
         Root.AddChild(ChatTabEditor);
 
-        //a press outside a context menu or a details popup closes it: the dispatcher's rule (BRIG-141, BRIG-193)
-        foreach (var popup in (UIPanel[])[PlayerMenuPopup, EmoteMenu, DoorContext, ChatTabMenu, AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
+        //a press outside a details popup closes it, as a press outside a menu closes the menu: the dispatcher's rule
+        //(BRIG-141, BRIG-193)
+        foreach (var popup in (UIPanel[])[AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
             popup.DismissesOnPressOutside = true;
 
         CreateSocialModals();

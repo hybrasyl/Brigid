@@ -1634,8 +1634,21 @@ public sealed partial class WorldScreen
     /// </summary>
     private void OnRootDragDrop(DragDropEvent e)
     {
+        //the verdict is for this drop only, so each way out resets it
         RootDropOverWorld = IsWorldDrop(e.DropTarget, Root, WorldHud.ViewportBounds, e.ScreenX, e.ScreenY);
 
+        try
+        {
+            e.Handled = HandleRootDrop(e);
+        } finally
+        {
+            RootDropOverWorld = false;
+        }
+    }
+
+    //the drop of a payload that the root handles; false for a payload that it does not
+    private bool HandleRootDrop(DragDropEvent e)
+    {
         switch (RootDropOf(e.Payload))
         {
             //a spell from the Abilities window, dropped on an aisling or a creature, is cast at it, as retail does
@@ -1665,14 +1678,10 @@ public sealed partial class WorldScreen
                 break;
 
             default:
-                RootDropOverWorld = false;
-
-                return;
+                return false;
         }
 
-        //the verdict is for this drop only
-        RootDropOverWorld = false;
-        e.Handled = true;
+        return true;
     }
 
     /// <summary>What a drop that reaches the root does with its payload.</summary>

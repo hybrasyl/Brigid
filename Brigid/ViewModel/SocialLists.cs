@@ -72,7 +72,8 @@ public sealed class SocialLists
 
     public IReadOnlySet<string> FriendNames => FriendSet;
 
-    public IReadOnlySet<string> IgnoredNames => IgnoredSet;
+    /// <summary>True while the player ignores an Aisling: the chat checks its senders only then.</summary>
+    public bool HasIgnored => IgnoredSet.Count > 0;
 
     /// <summary>The family names that colour a name, the spouse with them.</summary>
     public IReadOnlySet<string> FamilyNames => FamilySet;
@@ -83,7 +84,10 @@ public sealed class SocialLists
     ///     True for an Aisling's name: 1 to 12 letters or digits. The files keep a name in a field of a line, so a name that
     ///     is not one is refused.
     /// </summary>
-    public static bool IsName(string name) => (name.Length is >= 1 and <= 12) && name.All(char.IsLetterOrDigit);
+    public static bool IsName(string name) => (name.Length is >= 1 and <= MAX_NAME) && name.All(char.IsLetterOrDigit);
+
+    /// <summary>The most letters of an Aisling's name.</summary>
+    public const int MAX_NAME = 12;
 
     /// <summary>True for an ignored Aisling, whose lines do not show; false for no name (a line with no sender).</summary>
     public bool IsIgnored(string? name) => name is not null && IgnoredSet.Contains(name);

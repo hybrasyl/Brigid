@@ -438,7 +438,7 @@ public sealed class VaultFilterFocusTests : IDisposable
         var y = row.ScreenY + 4;
         Assert.True(Dispatcher.IsMouseBlocked(x, y));
 
-        Window.EndTypingOnPressOutside(x, y);
+        Dispatcher.EndTypingOnPressOutside(x, y);
 
         Assert.False(Window.Filter.IsFocused);
         Assert.False(Dispatcher.IsMouseBlocked(x, y));
@@ -449,7 +449,7 @@ public sealed class VaultFilterFocusTests : IDisposable
     {
         Window.Filter.IsFocused = true;
 
-        Window.EndTypingOnPressOutside(Window.Filter.ScreenX + 2, Window.Filter.ScreenY + 2);
+        Dispatcher.EndTypingOnPressOutside(Window.Filter.ScreenX + 2, Window.Filter.ScreenY + 2);
 
         Assert.True(Window.Filter.IsFocused);
     }

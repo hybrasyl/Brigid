@@ -322,6 +322,10 @@ public sealed class WorldListControl : FramePanel
 
     public void Close()
     {
+        //a list that the window asked for and that comes after the close does not open it (on the new HUD, the list of the
+        //Community window)
+        ListExpected = false;
+
         if (!Visible)
             return;
 

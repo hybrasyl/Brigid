@@ -63,8 +63,6 @@ internal sealed class SocialListModal : TooltipModal
     /// <summary>- on a row: the player removes the name.</summary>
     public event Action<SocialEntry>? RemoveRequested;
 
-    public IReadOnlyList<SocialEntry> Entries { get; private set; } = [];
-
     internal IEnumerable<SocialListRow> Rows => List.Children.OfType<SocialListRow>();
 
     internal string EmptyShown => EmptyText.Visible ? EmptyText.Text : string.Empty;
@@ -81,7 +79,6 @@ internal sealed class SocialListModal : TooltipModal
     /// <summary>The list changed: the rows show it, at the same scroll.</summary>
     public void SetEntries(IReadOnlyList<SocialEntry> entries)
     {
-        Entries = entries;
         List.SetItems(entries, false);
         EmptyText.Text = EmptyLine;
         EmptyText.Visible = entries.Count == 0;
@@ -102,7 +99,7 @@ internal sealed class SocialListModal : TooltipModal
     /// <summary>The lines of a note: the note, and its date in the disabled text role.</summary>
     internal static IReadOnlyList<TooltipLine> NoteLines(SocialEntry entry)
         => entry.NoteDate is { } date
-            ? [TooltipLine.Themed(entry.Note, ThemeRoles.Text), TooltipLine.Themed(date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ThemeRoles.TextDisabled)]
+            ? [TooltipLine.Themed(entry.Note, ThemeRoles.Text), TooltipLine.Themed(date.ToString(SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture), ThemeRoles.TextDisabled)]
             : [TooltipLine.Themed(entry.Note, ThemeRoles.Text)];
 }
 

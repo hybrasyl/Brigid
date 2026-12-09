@@ -3,6 +3,7 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Definitions;
+using Brigid.Models;
 using Brigid.Rendering;
 using Brigid.ViewModel;
 using Chaos.Extensions.Common;
@@ -19,7 +20,7 @@ namespace Brigid.Controls.World.Popups;
 /// </summary>
 public sealed class GroupTab : UIPanel
 {
-    public const int MAX_MEMBERS = 13;
+    public const int MAX_MEMBERS = GroupBoxRules.MAX_MEMBERS;
     private const int ROW_H = 17;
     private const int KICK_W = 44;
     private const int LEADER_W = 64;

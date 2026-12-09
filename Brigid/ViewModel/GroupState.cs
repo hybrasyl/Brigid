@@ -21,7 +21,15 @@ public sealed class GroupState
     public bool IsLeaderName(string name) => (LeaderName is not null) && name.EqualsI(LeaderName);
 
     /// <summary>True when <paramref name="name" /> is a member of the group.</summary>
-    public bool IsMember(string name) => Members.Any(member => member.EqualsI(name));
+    public bool IsMember(string name)
+    {
+        //a health bar of each aisling asks, so the check makes no allocation
+        foreach (var member in Members)
+            if (member.EqualsI(name))
+                return true;
+
+        return false;
+    }
 
     /// <summary>The members, the leader first (the List tab of Group Recruitment, BRIG-200). Each call makes a new list.</summary>
     public List<string> MembersLeaderFirst() => Members.OrderByDescending(IsLeaderName).ToList();
@@ -54,7 +62,7 @@ public sealed class GroupState
             return;
 
         Health[name] = percent;
-        HealthChanged?.Invoke();
+        HealthChanged?.Invoke(name);
     }
 
     /// <summary>Forgets the health of <paramref name="name" />, whose aisling left the screen; null forgets all (a map change).</summary>
@@ -66,11 +74,11 @@ public sealed class GroupState
             Health.Clear();
 
         if (removed)
-            HealthChanged?.Invoke();
+            HealthChanged?.Invoke(name);
     }
 
-    /// <summary>The health of a mate changed.</summary>
-    public event Action? HealthChanged;
+    /// <summary>The health of a mate changed: its name, or null when the health of every mate changed.</summary>
+    public event Action<string?>? HealthChanged;
 
     /// <summary>
     ///     True when the local player has published a group recruitment box that has
@@ -117,9 +125,14 @@ public sealed class GroupState
     /// </summary>
     public void Clear()
     {
+        Health.Clear();
+
+        //each self profile of a player with no group clears it, so a clear of no group changes nothing
+        if ((Members.Count == 0) && (LeaderName is null))
+            return;
+
         Members = [];
         LeaderName = null;
-        Health.Clear();
         Changed?.Invoke();
     }
 
@@ -160,6 +173,10 @@ public sealed class GroupState
                 members.Add(trimmed);
         }
 
+        //each self profile sends the group again, so the same group changes nothing
+        var same = members.SequenceEqual(Members, StringComparer.OrdinalIgnoreCase) && string.Equals(leader, LeaderName, StringComparison.OrdinalIgnoreCase);
+        var hadGroupBox = HasActiveGroupBox;
+
         Members = members;
         LeaderName = leader;
 
@@ -172,6 +189,7 @@ public sealed class GroupState
         if ((members.Count >= 2) && !IsLeader)
             HasActiveGroupBox = false;
 
-        Changed?.Invoke();
+        if (!same || (HasActiveGroupBox != hadGroupBox))
+            Changed?.Invoke();
     }
 }

@@ -58,9 +58,6 @@ public class TooltipFrame : FramePanel
     private readonly FontGenerationStamp Fitted = new();
     private IReadOnlyList<TooltipLine> Lines = [];
 
-    //the text of the one line that DrawLineAtCursor set, so an unchanged text does not wrap again
-    private string? LineShown;
-
     /// <param name="maxTextWidth">The largest width of a line of text; a longer line wraps.</param>
     public TooltipFrame(int maxTextWidth)
     {
@@ -75,10 +72,18 @@ public class TooltipFrame : FramePanel
     /// <summary>The wrapped lines, in the order they draw. Internal for the tests.</summary>
     internal IEnumerable<string> WrappedText => Wrapped.Select(line => line.Text);
 
-    /// <summary>Sets the lines, and fits the frame to them.</summary>
+    /// <summary>True while the frame holds a line.</summary>
+    protected bool HasLines => Lines.Count > 0;
+
+    /// <summary>
+    ///     Sets the lines, and fits the frame to them. The same lines again change nothing, so a host can give its lines at
+    ///     each frame and the frame wraps them only when they change.
+    /// </summary>
     public void SetLines(IReadOnlyList<TooltipLine> lines)
     {
-        LineShown = null;
+        if (ReferenceEquals(lines, Lines) || lines.SequenceEqual(Lines))
+            return;
+
         Lines = lines;
         Fit();
     }
@@ -96,16 +101,11 @@ public class TooltipFrame : FramePanel
 
     /// <summary>
     ///     Draws one line of <paramref name="text" /> in the <see cref="ThemeRoles.Text" /> role at the cursor, as
-    ///     <see cref="DrawAtCursor" /> does. The lines change only when the text changes.
+    ///     <see cref="DrawAtCursor" /> does.
     /// </summary>
     public void DrawLineAtCursor(SpriteBatch spriteBatch, string text, int mouseX, int mouseY)
     {
-        if (text != LineShown)
-        {
-            SetLines([TooltipLine.Themed(text, ThemeRoles.Text)]);
-            LineShown = text;
-        }
-
+        SetLines([TooltipLine.Themed(text, ThemeRoles.Text)]);
         DrawAtCursor(spriteBatch, mouseX, mouseY);
     }
 

@@ -40,7 +40,8 @@ public sealed class EmoteMenu : PopupMenu
         if (Anchor is not { } anchor)
             return;
 
+        //the menu is a child of the root, so its place is a screen place
         Show(anchor.ScreenX, anchor.ScreenY, title, entries);
-        Y = Math.Max(0, anchor.ScreenY - (Parent?.ScreenY ?? 0) - Height);
+        (X, Y) = TooltipPlacement.Above(anchor.ScreenBounds, Width, Height, 0);
     }
 }

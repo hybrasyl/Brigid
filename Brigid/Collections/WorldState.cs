@@ -347,6 +347,9 @@ public static class WorldState
         SpellBook.Clear();
         Hotbar.Reset();
         Social.Clear();
+
+        //the status is the player's: the next character starts at the default status, as the server has it
+        SocialStatus = default;
         Equipment.Clear();
         Attributes.Clear();
         SelfProfile.Clear();

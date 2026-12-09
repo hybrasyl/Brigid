@@ -36,4 +36,17 @@ public sealed class WorldListControlTests : IDisposable
         WorldState.WorldList.Update([Ana], 1);
         Assert.False(window.Visible);
     }
+
+    //a close before the list comes (a change to the new HUD) clears the request, so a later list does not open the window
+    [Fact]
+    public void ACloseBeforeTheListComesClearsTheRequest()
+    {
+        using var window = new WorldListControl("Dark Ages");
+
+        window.ExpectList();
+        window.Close();
+        WorldState.WorldList.Update([Ana], 1);
+
+        Assert.False(window.Visible);
+    }
 }

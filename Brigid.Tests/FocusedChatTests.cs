@@ -116,8 +116,6 @@ public sealed class FocusedChatTests : IDisposable
         Assert.Equal(MainHudLayout.ChatHideButton with { Y = hidden.Row.Y + MainHudLayout.CHAT_ROW_PAD }, hidden.Hide);
 
         Assert.Equal(MainHudLayout.FocusedChat, focused.Bounds);
-        Assert.Null(focused.Hide);
-        Assert.Null(focused.Max);
         Assert.Equal(new Rectangle(0, 0, 640, 14), focused.Input);
         Assert.Equal(new Rectangle(4, 20, 632, 132), focused.Frame);
         Assert.Equal(focused.Log.Height, focused.LineArea);
@@ -153,7 +151,48 @@ public sealed class FocusedChatTests : IDisposable
         Assert.Equal([expected], moves);
 
         DragRow(box, new Point(-2000, 2000));
-        Assert.Equal(new Point(MainHudLayout.World.X, MainHudLayout.World.Bottom - MainHudLayout.ChatBox.Height), box.Place);
+        Assert.Equal(new Point(MainHudLayout.World.X, ChaosGame.VIRTUAL_HEIGHT - MainHudLayout.ChatBox.Height), box.Place);
+    }
+
+    //the box goes over the bottom area too, and draws over its parts (the hotbar and the meters), under the panels
+    [Fact]
+    public void TheBoxMovesOverTheBottomAreaAndDrawsOverIt()
+    {
+        var box = NewBox();
+
+        DragRow(box, new Point(0, 100));
+
+        Assert.Equal(MainHudLayout.ChatBox.Location + new Point(0, 100), box.Place);
+        Assert.True(box.Place.Y + MainHudLayout.ChatBox.Height > MainHudLayout.World.Bottom);
+
+        var hud = NewHud();
+        var children = hud.Children.ToList();
+        Assert.True(children.IndexOf(hud.ChatBox) > children.IndexOf(hud.HotbarStrip));
+        Assert.True(children.IndexOf(hud.ChatBox) < children.IndexOf(hud.Windows.Panels.First()));
+    }
+
+    //a right click on the hide button or the max button puts the box back at its default place and saves it; at the
+    //default place it saves nothing
+    [Theory]
+    [InlineData("hide_button")]
+    [InlineData("max_button")]
+    public void ARightClickOnHideOrMaxResetsThePlace(string button)
+    {
+        var box = NewBox(new Point(200, 300));
+        var moves = new List<Point>();
+        box.Moved += moves.Add;
+
+        var control = box.FindChild<Brigid.Controls.Generic.IconButton>(button)!;
+        Assert.Equal("Right click: reset place", control.TooltipLines!()[^1].Text);
+
+        RightClick(control);
+
+        Assert.Equal(MainHudLayout.ChatBox.Location, box.Place);
+        Assert.Equal(MainHudLayout.ChatBox.Location, new Point(box.X, box.Y));
+        Assert.Equal([MainHudLayout.ChatBox.Location], moves);
+
+        RightClick(box.FindChild<Brigid.Controls.Generic.IconButton>(button)!);
+        Assert.Single(moves);
     }
 
     //a drag that the dispatcher stops (the box hides mid-drag) keeps the place that it reached, and saves it
@@ -200,13 +239,14 @@ public sealed class FocusedChatTests : IDisposable
         Assert.Equal(MainHudLayout.ChatCollapsedRow.Y, box.TabRow.Y);
     }
 
-    //the place that the player left the box at comes back, kept in the world; no place is the default place
+    //the place that the player left the box at comes back, kept in the world and the bottom area; no place is the default place
     [Fact]
     public void TheBoxOpensAtItsPlaceInTheWorld()
     {
         Assert.Equal(MainHudLayout.ChatBox.Location, NewBox().Place);
         Assert.Equal(new Point(200, 60), NewBox(new Point(200, 60)).Place);
         Assert.Equal(new Point(MainHudLayout.World.Right - MainHudLayout.ChatBox.Width, MainHudLayout.World.Y), NewBox(new Point(5000, -5000)).Place);
+        Assert.Equal(new Point(MainHudLayout.World.X, ChaosGame.VIRTUAL_HEIGHT - MainHudLayout.ChatBox.Height), NewBox(new Point(-5000, 5000)).Place);
     }
 
     //--- focused chat ---
@@ -419,5 +459,11 @@ public sealed class FocusedChatTests : IDisposable
     {
         button.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
         button.OnClick(new ClickEvent { Button = MouseButton.Left });
+    }
+
+    private static void RightClick(Brigid.Controls.Generic.ButtonBase button)
+    {
+        button.OnMouseDown(new MouseDownEvent { Button = MouseButton.Right });
+        button.OnClick(new ClickEvent { Button = MouseButton.Right });
     }
 }

@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
+using Brigid.Extensions;
 using Brigid.Data.Repositories;
 using Brigid.Definitions;
 using Brigid.Models;
@@ -110,7 +111,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
         //the level fields end the typing on Enter or Escape, on a press outside them, and when the window closes, so a
         //focused field does not hold the keys or the mouse (the filter of the Vault window does the same)
-        LevelPane = new InputSlotPane { Name = "level_pane", EndsTypingOnEnterOrEscape = true };
+        LevelPane = new InputSlotPane { Name = "level_pane", EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true };
         SocialPage.AddChild(LevelPane);
         LowestBox = LevelBox("lowest_level");
         Dash = HudText.Label("dash", ThemeRoles.Text, HorizontalAlignment.Center);
@@ -176,9 +177,6 @@ internal sealed class CommunityWindowControl : HudWindowContent
     public void ShowStatus(SocialStatus status) => StatusBox.SetSelected((int)status);
 
 
-    /// <summary>A press outside the focused level field ends the typing (<see cref="InputSlotPane.EndTypingOnPressOutside" />).</summary>
-    public void EndTypingOnPressOutside(int screenX, int screenY) => LevelPane.EndTypingOnPressOutside(screenX, screenY);
-
     /// <summary>The level fields give up the keys: the window closed.</summary>
     public void EndTyping() => LevelPane.EndTyping();
 
@@ -221,9 +219,9 @@ internal sealed class CommunityWindowControl : HudWindowContent
         Place(ClassBox, layout.ClassFilter);
         var levels = Rectangle.Union(layout.LowestLevel, layout.HighestLevel);
         LevelPane.SetBounds(levels);
-        LowestBox.SetBounds(layout.LowestLevel with { X = layout.LowestLevel.X - levels.X, Y = 0 });
-        Dash.SetBounds(layout.Dash with { X = layout.Dash.X - levels.X, Y = 0 });
-        HighestBox.SetBounds(layout.HighestLevel with { X = layout.HighestLevel.X - levels.X, Y = 0 });
+        LowestBox.SetBounds(layout.LowestLevel.RelativeTo(levels.Location));
+        Dash.SetBounds(layout.Dash.RelativeTo(levels.Location));
+        HighestBox.SetBounds(layout.HighestLevel.RelativeTo(levels.Location));
         ClearButton.SetBounds(layout.Clear);
         ApplyButton.SetBounds(layout.Apply);
 
@@ -265,19 +263,15 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
     private UITextBox LevelBox(string name)
     {
-        var box = new UITextBox
-        {
-            Name = name,
-            MaxLength = 3,
-            DigitsOnly = true,
-            FocusedBackgroundColor = DialogPalette.InputFocus
-        };
-
-        box.SetForegroundRole(ThemeRoles.InputText);
+        var box = HudText.Field(name, 3, digitsOnly: true);
         LevelPane.AddChild(box);
 
         return box;
     }
+
+    /// <summary>The tooltip of a row: the title of its entry, or none. Internal for the tests.</summary>
+    internal static IReadOnlyList<TooltipLine> TitleLines(CommunityRow row)
+        => row.Entry is { Title: { Length: > 0 } title } ? [TooltipLine.Themed(title, ThemeRoles.Text)] : [];
 
     private static int? LevelOf(UITextBox box) => int.TryParse(box.Text, out var level) ? level : null;
 
@@ -319,14 +313,11 @@ internal sealed class CommunityWindowControl : HudWindowContent
         row.Bind(entry, WorldListRules.DetailText(entry, Hybrasyl), WorldListRules.KindOf(entry, Social.FamilyNames, Social.FriendNames), WorldListRules.NameColor(entry, Social.FamilyNames, Social.FriendNames));
     }
 
-    //the row's title shows in the HUD's tooltip; a click on the row whispers or opens the player menu
+    //the row's title shows in the HUD's tooltip, read at each update: the list binds another entry to a row under a still
+    //pointer when it scrolls or a new list comes; a click on the row whispers or opens the player menu
     private CommunityRow WatchRow(CommunityRow row)
     {
-        row.PointerEntered += _ =>
-        {
-            if (row.Entry is { Title: { Length: > 0 } title })
-                Tooltip.ShowAtPointer(row, () => [TooltipLine.Themed(title, ThemeRoles.Text)]);
-        };
+        row.PointerEntered += _ => Tooltip.ShowAtPointer(row, () => TitleLines(row));
         row.PointerLeft += Tooltip.HideFor;
         row.WhisperRequested += name => WhisperRequested?.Invoke(name);
         row.MenuRequested += (name, x, y) =>

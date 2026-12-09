@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
@@ -75,16 +74,6 @@ public class MovableInventoryTests : IDisposable
     }
 
     private static T Child<T>(UIPanel panel, string name) where T : UIElement => (T)panel.Children.Single(child => child.Name == name);
-
-    //the clip rectangles that a draw computes, which a hit test reads; the tests draw nothing
-    private static void ComputeClips(UIElement element)
-    {
-        typeof(UIElement).GetMethod("UpdateClipRect", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(element, null);
-
-        if (element is UIPanel panel)
-            foreach (var child in panel.Children)
-                ComputeClips(child);
-    }
 
     private static void Press(UIElement target, int x, int y) => target.OnMouseDown(new MouseDownEvent { ScreenX = x, ScreenY = y, Button = MouseButton.Left });
 
@@ -172,7 +161,7 @@ public class MovableInventoryTests : IDisposable
         var screen = NewScreen();
         var (window, content) = NewOpenWindow(screen);
         var titleY = window.ScreenY + HudFloatingWindow.PADDING + 8;
-        ComputeClips(screen);
+        UiClips.Lay(screen);
 
         Assert.True(content.IsPassThrough);
         Assert.Same(window, InputDispatcher.HitTest(screen, window.ScreenX + window.Width / 2, titleY));

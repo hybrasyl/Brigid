@@ -49,7 +49,7 @@ public static class GroupBoxRules
     /// </summary>
     public static string? ErrorOf(int? lowest, int? highest, int wanted)
     {
-        if (lowest is not (>= 1 and <= 99) || highest is not (>= 1 and <= 99) || (lowest > highest))
+        if (lowest is not (>= LOWEST_LEVEL and <= HIGHEST_LEVEL) || highest is not (>= LOWEST_LEVEL and <= HIGHEST_LEVEL) || (lowest > highest))
             return LEVEL_ERROR;
 
         return wanted > MAX_MEMBERS ? SizeError : null;

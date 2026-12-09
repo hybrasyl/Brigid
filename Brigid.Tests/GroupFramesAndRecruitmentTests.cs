@@ -185,7 +185,7 @@ public sealed class GroupFramesAndRecruitmentTests : IDisposable
         Assert.Equal((byte)100, WorldState.Group.HealthOf("Sabrael"));
         Assert.Equal(1, changes);
 
-        void Count() => changes++;
+        void Count(string? _) => changes++;
     }
 
     //the server tells the other members of a join or a leave only by a text, which the new HUD takes as a refresh

@@ -88,7 +88,8 @@ public sealed partial class WorldScreen
             {
                 OtherProfile.RefreshPaperdoll(args.Id, Game.AislingRenderer, in appearance);
 
-                if (InspectWindow.Profile?.EntityId == args.Id)
+                //the figure of the Inspect window, while it shows that aisling; a new profile renders it again at the open
+                if ((InspectWindow.Profile?.EntityId == args.Id) && MainHud.Windows.PanelFor(HudWindows.Inspect).Visible)
                     InspectWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
             }
         } else if (args.Id == Game.Connection.AislingId)
@@ -269,7 +270,7 @@ public sealed partial class WorldScreen
 
         //an ignored Aisling's say or shout does not show, in the chat or over the aisling (BRIG-154). The sender is the
         //aisling's name, else the name in the text: a shout from off the screen, an invisible aisling
-        if (!isNpc)
+        if (!isNpc && WorldState.Social.HasIgnored)
         {
             var sender = entity?.Name is { Length: > 0 } name ? name : ChatSender.OfPublic(args.Message, messageType == PublicMessageType.Shout);
 
@@ -348,7 +349,7 @@ public sealed partial class WorldScreen
         if (ServerChannelOf(type, args.Message) is { } channel)
         {
             //an ignored Aisling's whisper does not show (BRIG-154); a retail server also blocks it on the ignore packet
-            if ((channel == ChatChannel.Whisper) && WorldState.Social.IsIgnored(ChatSender.OfWhisper(args.Message)))
+            if ((channel == ChatChannel.Whisper) && WorldState.Social.HasIgnored && WorldState.Social.IsIgnored(ChatSender.OfWhisper(args.Message)))
                 return;
 
             var color = ServerMessageColor(channel);
@@ -357,7 +358,7 @@ public sealed partial class WorldScreen
             //the server tells the other members of a join or a leave only by a text, so the new HUD asks for the self
             //profile, and its unit frames follow the group (BRIG-200)
             if ((channel == ChatChannel.System) && (WorldHud == MainHud) && GroupState.IsGroupNotice(args.Message))
-                Game.Connection.RequestSelfProfile();
+                RefreshGroup();
 
             //the pane draws an active message in its own default colour
             //the new hud hides the pane; its tabs hold these messages
@@ -976,6 +977,8 @@ public sealed partial class WorldScreen
 
     private void HandleSelfProfile(SelfProfilePacket args)
     {
+        GroupRefreshPending = false;
+
         //DALib's self-profile carries no master-quest flag; default off.
         WorldState.IsMaster = false;
 

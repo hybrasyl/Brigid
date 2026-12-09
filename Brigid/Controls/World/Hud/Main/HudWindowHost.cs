@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Extensions;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -102,7 +103,7 @@ internal sealed class HudWindowHost
         var row = focused ? MainHudLayout.FocusedWindowButtons : MainHudLayout.WindowButtons;
         var bounds = focused ? MainHudLayout.FocusedWindowButtonAt(index) : MainHudLayout.WindowButtonAt(index, HudWindows.All.Length);
 
-        return bounds with { X = bounds.X - row.X, Y = bounds.Y - row.Y };
+        return bounds.RelativeTo(row.Location);
     }
 
     /// <summary>The panels of the windows that open in the HUD, hidden until they open.</summary>

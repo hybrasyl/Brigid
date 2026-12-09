@@ -127,13 +127,32 @@ internal sealed class HudPanel : FramePanel
     ///     (<paramref name="tooltip" />), because an icon alone does not say what it does.
     /// </summary>
     public IconButton AddTitleButton(string name, string role, Func<IReadOnlyList<TooltipLine>> tooltip)
+        => PlaceTitleButton(new IconButton(role, NextTitleButton()) { Name = name }, tooltip);
+
+    /// <summary>
+    ///     Adds a letter button to the title row, at the same place as <see cref="AddTitleButton" />: for a button whose
+    ///     letter shows a state (the group button of the Inspect window: G when the group is open, X when it is closed).
+    /// </summary>
+    public TextButton AddTitleTextButton(string name, string text, Func<IReadOnlyList<TooltipLine>> tooltip)
     {
-        var button = new IconButton(role, new Rectangle(RightButtonsLeft - BUTTON_GAP - TITLE_BUTTON_SIZE, PADDING + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
+        var place = NextTitleButton();
+        var button = new TextButton(text, place.Width, place.Height)
         {
             Name = name,
-            TooltipLines = tooltip
+            X = place.X,
+            Y = place.Y
         };
 
+        return PlaceTitleButton(button, tooltip);
+    }
+
+    //the place of the next title button: at the left of the buttons at the right end of the title row
+    private Rectangle NextTitleButton()
+        => new(RightButtonsLeft - BUTTON_GAP - TITLE_BUTTON_SIZE, PADDING + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE);
+
+    private T PlaceTitleButton<T>(T button, Func<IReadOnlyList<TooltipLine>> tooltip) where T : ButtonBase
+    {
+        button.TooltipLines = tooltip;
         AddChild(button);
         RightButtonsLeft = button.X;
         LayOutTitle();

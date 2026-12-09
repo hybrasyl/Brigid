@@ -19,8 +19,6 @@ internal sealed class HudTooltip : TooltipFrame
     private UIElement? Anchor;
     private Placement Place;
     private Func<IReadOnlyList<TooltipLine>>? Source;
-    //the lines that the frame holds; null after a new show, so its first lines always go in
-    private IReadOnlyList<TooltipLine>? Shown;
 
     public HudTooltip()
         : base(MainHudLayout.TOOLTIP_TEXT_WIDTH)
@@ -56,7 +54,7 @@ internal sealed class HudTooltip : TooltipFrame
     //no lines draw no frame: a source can have nothing to say for a while (an activity line that fits its width)
     public override void Draw(Microsoft.Xna.Framework.Graphics.SpriteBatch spriteBatch)
     {
-        if (!HoldDraw && Shown is { Count: > 0 })
+        if (!HoldDraw && HasLines)
             base.Draw(spriteBatch);
     }
 
@@ -78,21 +76,14 @@ internal sealed class HudTooltip : TooltipFrame
     private void Show(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines, Placement place)
     {
         (Anchor, Source, Place) = (anchor, lines, place);
-        Shown = null;
         Refresh();
         Visible = true;
     }
 
-    //a change of the lines fits the frame again; the place follows the frame and the anchor
+    //a change of the lines fits the frame again (SetLines); the place follows the frame and the anchor
     private void Refresh()
     {
-        var lines = Source!();
-
-        if ((Shown is null) || !lines.SequenceEqual(Shown))
-        {
-            Shown = lines;
-            SetLines(lines);
-        }
+        SetLines(Source!());
 
         var anchor = Anchor!.ScreenBounds;
 

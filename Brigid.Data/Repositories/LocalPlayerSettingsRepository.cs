@@ -299,13 +299,20 @@ public sealed class LocalPlayerSettingsRepository
 
     //the lines of a file: none when the file is absent, and null when it cannot be read (the failure is logged).
     //File.Exists is also false when the check fails, so the read decides what is absent
-    internal static string[]? ReadLinesOrNull(string path, string what)
+    internal static string[]? ReadLinesOrNull(string path, string what) => ReadLinesOrNull(path, what, out _);
+
+    //as above; missing is true only when the read found no file
+    private static string[]? ReadLinesOrNull(string path, string what, out bool missing)
     {
+        missing = false;
+
         try
         {
             return File.ReadAllLines(path);
         } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
+            missing = true;
+
             return [];
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -404,13 +411,12 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     Loads the family from Family.cfg (BRIG-154): <c>relation|name</c> lines. Null is a read that failed, so the caller
-    ///     does not write over the file. A missing file (<see cref="HasFamilyFile" /> false) is empty: the caller then takes
-    ///     the ten fields of the legacy Familylist.cfg once.
+    ///     does not write over the file. <paramref name="missing" /> is true only when the read found no file (before the
+    ///     first save): the caller then takes the ten fields of the legacy Familylist.cfg once. A check that fails is not a
+    ///     missing file, so a file that could not be read is never replaced by the legacy family.
     /// </summary>
-    public List<FamilyMember>? LoadFamily() => ReadLinesOrNull(FamilyPath, "LoadFamily") is { } lines ? ParseFamily(lines) : null;
-
-    /// <summary>True when Family.cfg is there; false before the first save, when the legacy family moves over.</summary>
-    public bool HasFamilyFile => File.Exists(FamilyPath);
+    public List<FamilyMember>? LoadFamily(out bool missing)
+        => ReadLinesOrNull(FamilyPath, "LoadFamily", out missing) is { } lines ? ParseFamily(lines) : null;
 
     /// <summary>Saves the family to Family.cfg: the parents and the added members; the spouse comes from the server.</summary>
     public bool SaveFamily(IEnumerable<FamilyMember> members) => WriteLinesThroughTemp(FamilyPath, FormatFamily(members), "SaveFamily");
@@ -431,7 +437,7 @@ public sealed class LocalPlayerSettingsRepository
             if (name.Length == 0)
                 continue;
 
-            DateOnly? date = (parts.Length > 1) && DateOnly.TryParseExact(parts[1], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)
+            DateOnly? date = (parts.Length > 1) && DateOnly.TryParseExact(parts[1], SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)
                 ? parsed
                 : null;
 
@@ -443,7 +449,7 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>Formats entries as <c>name|date|note</c> lines; <see cref="ParseEntries" /> reads them back.</summary>
     internal static string[] FormatEntries(IEnumerable<SocialEntry> entries)
-        => entries.Select(entry => $"{entry.Name}{FIELD}{entry.NoteDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}{FIELD}{entry.Note.ReplaceLineEndings(" ")}").ToArray();
+        => entries.Select(entry => $"{entry.Name}{FIELD}{entry.NoteDate?.ToString(SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture)}{FIELD}{entry.Note.ReplaceLineEndings(" ")}").ToArray();
 
     /// <summary>Reads <c>relation|name</c> lines; a line with a relation that is not known, or no name, is skipped.</summary>
     internal static List<FamilyMember> ParseFamily(IEnumerable<string> lines)

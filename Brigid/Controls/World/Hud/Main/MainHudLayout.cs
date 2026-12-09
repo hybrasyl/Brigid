@@ -1,4 +1,5 @@
 #region
+using Brigid.Extensions;
 using Brigid.Models;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
@@ -575,10 +576,9 @@ internal static class MainHudLayout
     }
 
     //the Inspect window (BRIG-196, the layer "(A/B) Inspect and Reputation"): the slots and the model of the Equipment
-    //window at the left, the L button in the free corner above the left column, and at the right the portrait, the field
-    //rows of Details (a label beside its value) and the profile text under them
+    //window at the left, and at the right the portrait, the field rows of Details (a label beside its value) and the
+    //profile text under them; the legend and group buttons are in the title row of the panel
     public const int INSPECT_LABEL = 44;
-    public const int INSPECT_LEGEND_BUTTON = 16;
     private const int INSPECT_GAP = 4;
 
     /// <summary>The parts of the Inspect window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
@@ -600,9 +600,7 @@ internal static class MainHudLayout
 
         var profileTop = fieldsTop + DETAILS_FIELDS * DETAILS_ROW + INSPECT_GAP;
         var profile = new Rectangle(column.X, profileTop, column.Width, column.Bottom - profileTop);
-        var legend = new Rectangle(0, 0, INSPECT_LEGEND_BUTTON, INSPECT_LEGEND_BUTTON);
-
-        return new InspectLayout(equipment.Slots, equipment.Model, legend, portrait, labels, values, profile);
+        return new InspectLayout(equipment.Slots, equipment.Model, portrait, labels, values, profile);
     }
 
     //the group unit frames (BRIG-200, the layers "(G) Group (1-4 Group mates)" and "(G) Group (5-9 Group mates)") at the
@@ -748,6 +746,9 @@ internal static class MainHudLayout
 
     //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right
     public static readonly Rectangle ChatBox = new(10, World.Bottom - 124, 248, 118);
+
+    /// <summary>The area that the player can move the windowed chat box in: the world and the bottom area under it.</summary>
+    public static readonly Rectangle ChatBoxArea = new(World.X, World.Y, World.Width, SCREEN_HEIGHT - World.Y);
     private const int TOAST_HEIGHT = 28;
     public static readonly Rectangle Toast = new(450, World.Bottom - TOAST_HEIGHT, 186, TOAST_HEIGHT);
 
@@ -865,32 +866,19 @@ internal static class MainHudLayout
     /// <summary>The toasts in focused chat: they rise from the bottom right of the focused world.</summary>
     public static readonly Rectangle FocusedToastStack = ToastStack with { Y = ToastStack.Y - (World.Bottom - FocusedWorld.Bottom) };
 
+    //focused chat depends on no state, so its layout is made once
+    private static readonly ChatBoxLayout FocusedChatBox = MakeFocusedChatBox();
+
     /// <summary>
     ///     The parts of the chat box (BRIG-145, BRIG-216) in each of its states: focused chat, or the windowed box at
     ///     <paramref name="place" />, shown or hidden, with the input focused or not. The bounds are on the screen; the other
-    ///     parts are in the coordinates of the box.
+    ///     parts are in the coordinates of the box. The windowed box shows the hide and max buttons, and focused chat the
+    ///     buttons of its bottom row; each layout places both, and the box shows the ones of its state.
     /// </summary>
     public static ChatBoxLayout ChatBoxIn(bool focused, bool collapsed, bool inputFocused, Point place)
     {
         if (focused)
-        {
-            var origin = FocusedChat.Location;
-            Rectangle InBox(Rectangle rect) => rect with { X = rect.X - origin.X, Y = rect.Y - origin.Y };
-            var log = InBox(FocusedChatLog);
-
-            return new ChatBoxLayout(
-                FocusedChat,
-                InBox(FocusedChatFrame),
-                InBox(FocusedChatRow),
-                FOCUSED_TABS_LEFT,
-                FocusedButtonAt(0).X - CHAT_TAB_GAP - FOCUSED_TABS_LEFT,
-                null,
-                null,
-                InBox(FocusedChatInput),
-                log,
-                log.Height,
-                Enumerable.Range(0, FOCUSED_BUTTONS).Select(index => InBox(FocusedButtonAt(index))).ToArray());
-        }
+            return FocusedChatBox;
 
         //the tab row is at the top while the box shows and at the bottom while it is hidden; the hidden box opens its input
         //over the row, and the lines go to the bottom of the box, and above the input while it has the focus
@@ -910,7 +898,26 @@ internal static class MainHudLayout
             input,
             ChatLog,
             bottom - ChatLog.Y,
-            []);
+            FocusedChatBox.Buttons);
+    }
+
+    private static ChatBoxLayout MakeFocusedChatBox()
+    {
+        var origin = FocusedChat.Location;
+        var log = FocusedChatLog.RelativeTo(origin);
+
+        return new ChatBoxLayout(
+            FocusedChat,
+            FocusedChatFrame.RelativeTo(origin),
+            FocusedChatRow.RelativeTo(origin),
+            FOCUSED_TABS_LEFT,
+            FocusedButtonAt(0).X - CHAT_TAB_GAP - FOCUSED_TABS_LEFT,
+            ChatHideButton,
+            ChatMaxButton,
+            FocusedChatInput.RelativeTo(origin),
+            log,
+            log.Height,
+            Enumerable.Range(0, FOCUSED_BUTTONS).Select(index => FocusedButtonAt(index).RelativeTo(origin)).ToArray());
     }
 
     /// <summary>
@@ -1183,11 +1190,9 @@ internal sealed record EquipmentLayout(IReadOnlyList<Rectangle> Slots, Rectangle
 
 /// <summary>The parts of the Inspect window in its content (<see cref="MainHudLayout.InspectIn" />).</summary>
 /// <param name="Slots">The slot of each entry of <see cref="Windows.EquipmentSlots.All" />, as the Equipment window places them.</param>
-/// <param name="Legend">The L button, which opens the other player's legend.</param>
 internal sealed record InspectLayout(
     IReadOnlyList<Rectangle> Slots,
     Rectangle Model,
-    Rectangle Legend,
     Rectangle Portrait,
     IReadOnlyList<Rectangle> Labels,
     IReadOnlyList<Rectangle> Values,
@@ -1282,20 +1287,20 @@ internal sealed record GroupRecruitmentLayout(
 /// <param name="Row">The tab row, which takes the mouse between the tabs and moves the windowed box.</param>
 /// <param name="TabsLeft">The left of the first tab.</param>
 /// <param name="TabRowWidth">The width of the tabs and the + button.</param>
-/// <param name="Hide">The hide button, or null in focused chat.</param>
-/// <param name="Max">The max button, or null in focused chat.</param>
+/// <param name="Hide">The hide button of the windowed box.</param>
+/// <param name="Max">The max button of the windowed box.</param>
 /// <param name="Input">The chat input.</param>
 /// <param name="Log">The lines and their scroll bar.</param>
 /// <param name="LineArea">The height of the lines, from the top of <paramref name="Log" />.</param>
-/// <param name="Buttons">The Emotes, Start Journal and Windowed buttons of focused chat; none for the windowed box.</param>
+/// <param name="Buttons">The Emotes, Start Journal and Windowed buttons of focused chat.</param>
 internal sealed record ChatBoxLayout(
     Rectangle Bounds,
     Rectangle Frame,
     Rectangle Row,
     int TabsLeft,
     int TabRowWidth,
-    Rectangle? Hide,
-    Rectangle? Max,
+    Rectangle Hide,
+    Rectangle Max,
     Rectangle Input,
     Rectangle Log,
     int LineArea,

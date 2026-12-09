@@ -39,25 +39,23 @@ public sealed partial class WorldScreen
 
     private ScreenPlayerMenuActions? MenuActions;
 
+    //the modals of the lists, which the viewport places
+    private CenteredModalPanel[] SocialModals = [];
+
+    //true while a self profile that RefreshGroup asked for has not come back
+    private bool GroupRefreshPending;
+
     //the modals of the lists, above the HUD and the other popups (ZIndex 3), and the save of each list that changes
     private void CreateSocialModals()
     {
         FriendsModal = new SocialListModal("friends_modal", "Friends", "No friends yet.") { ZIndex = 3 };
         FriendsModal.AddRequested += () => NoteEditor.AskName("Add a friend", string.Empty, name => WorldState.Social.AddFriend(name));
-        FriendsModal.NoteRequested += entry => NoteEditor.EditNote(
-            entry.Note,
-            entry.NoteDate,
-            note => WorldState.Social.SetFriendNote(entry.Name, note),
-            () => WorldState.Social.SetFriendNote(entry.Name, string.Empty));
+        FriendsModal.NoteRequested += entry => NoteEditor.EditNote(entry.Note, entry.NoteDate, note => WorldState.Social.SetFriendNote(entry.Name, note));
         FriendsModal.RemoveRequested += entry => WorldState.Social.RemoveFriend(entry.Name);
 
         IgnoreModal = new SocialListModal("ignore_modal", "Ignored Aislings", "No ignored Aislings.") { ZIndex = 3 };
         IgnoreModal.AddRequested += () => NoteEditor.AskName("Ignore an Aisling", string.Empty, IgnoreAisling);
-        IgnoreModal.NoteRequested += entry => NoteEditor.EditNote(
-            entry.Note,
-            entry.NoteDate,
-            note => WorldState.Social.SetIgnoredNote(entry.Name, note),
-            () => WorldState.Social.SetIgnoredNote(entry.Name, string.Empty));
+        IgnoreModal.NoteRequested += entry => NoteEditor.EditNote(entry.Note, entry.NoteDate, note => WorldState.Social.SetIgnoredNote(entry.Name, note));
         IgnoreModal.RemoveRequested += entry => UnignoreAisling(entry.Name);
 
         FamilyWindow = new FamilyModal { ZIndex = 3 };
@@ -71,7 +69,9 @@ public sealed partial class WorldScreen
         //the note editor is over the modal that opened it
         NoteEditor = new NoteEditorModal { ZIndex = 4 };
 
-        foreach (var modal in (CenteredModalPanel[])[FriendsModal, IgnoreModal, FamilyWindow, FamilyAdd, NoteEditor])
+        SocialModals = [FriendsModal, IgnoreModal, FamilyWindow, FamilyAdd, NoteEditor];
+
+        foreach (var modal in SocialModals)
         {
             modal.SetViewportBounds(WorldHud.ViewportBounds);
             Root!.AddChild(modal);
@@ -91,32 +91,36 @@ public sealed partial class WorldScreen
         var settings = DataContext.LocalPlayerSettings;
         SocialSaveBlocked.Clear();
 
+        //a file that could not be read (null) is not saved in this session, so its list does not replace the file
         var notes = settings.LoadFriendNotes();
-        BlockIfUnread(SocialList.Friends, notes);
         WorldState.Social.SetFriends(settings.LoadFriendList(), notes ?? []);
 
+        if (notes is null)
+            SocialSaveBlocked.Add(SocialList.Friends);
+
         var ignored = settings.LoadIgnored();
-        BlockIfUnread(SocialList.Ignored, ignored);
         WorldState.Social.SetIgnored(ignored ?? []);
 
-        var hasFamily = settings.HasFamilyFile;
-        var family = hasFamily ? settings.LoadFamily() : null;
+        if (ignored is null)
+            SocialSaveBlocked.Add(SocialList.Ignored);
 
-        if (hasFamily)
-            BlockIfUnread(SocialList.Family, family);
+        var family = settings.LoadFamily(out var fromLegacy);
 
-        WorldState.Social.SetFamily(hasFamily ? family ?? [] : SocialLists.FromLegacy(settings.LoadFamilyList()));
+        if (fromLegacy)
+            WorldState.Social.SetFamily(SocialLists.FromLegacy(settings.LoadFamilyList()));
+        else
+        {
+            WorldState.Social.SetFamily(family ?? []);
+
+            if (family is null)
+                SocialSaveBlocked.Add(SocialList.Family);
+        }
+
         SocialLoaded = true;
 
         //a family that came from the legacy file goes to Family.cfg at once
-        if (!hasFamily)
+        if (fromLegacy)
             SaveSocialList(SocialList.Family);
-    }
-
-    private void BlockIfUnread(SocialList list, object? read)
-    {
-        if (read is null)
-            SocialSaveBlocked.Add(list);
     }
 
     //a list changed: its file, the classic view that reads it, and the modal that shows it
@@ -184,15 +188,23 @@ public sealed partial class WorldScreen
     }
 
     //the client hides an ignored Aisling's lines; the ignore packet also asks a retail server to block the whispers
+    //a retail server keeps its own ignore list, which can differ from the file (a name ignored before this client), so the
+    //packet goes also when the file did not change, as the classic F9 prompt always sent it
     private void IgnoreAisling(string name)
     {
-        if (WorldState.Social.AddIgnored(name))
-            Game.Connection.SendAddIgnore(name.Trim());
+        name = name.Trim();
+        WorldState.Social.AddIgnored(name);
+
+        if (name.Length > 0)
+            Game.Connection.SendAddIgnore(name);
     }
 
     private void UnignoreAisling(string name)
     {
-        if (WorldState.Social.RemoveIgnored(name))
+        name = name.Trim();
+        WorldState.Social.RemoveIgnored(name);
+
+        if (name.Length > 0)
             Game.Connection.SendRemoveIgnore(name);
     }
 
@@ -284,7 +296,7 @@ public sealed partial class WorldScreen
             return;
         }
 
-        Game.Connection.RequestSelfProfile();
+        RefreshGroup();
 
         if (WorldState.Group.HasActiveGroupBox)
         {
@@ -295,6 +307,17 @@ public sealed partial class WorldScreen
 
         GroupRecruitment.ShowNew();
         windows.Open(HudWindows.GroupRecruitment);
+    }
+
+    //the members may be stale (Group Recruitment opens, its List tab shows, the server tells of a join or a leave): one
+    //self profile refreshes them. A request that waits for its reply makes no second request
+    private void RefreshGroup()
+    {
+        if (GroupRefreshPending)
+            return;
+
+        GroupRefreshPending = true;
+        Game.Connection.RequestSelfProfile();
     }
 
     //a group box from the server (0x63) on the new HUD: the player's own in Group Recruitment, another player's read-only
@@ -329,7 +352,7 @@ public sealed partial class WorldScreen
 
         public void GroupRequest(string name) => screen.Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
 
-        public void Whisper(string name) => screen.WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
+        public void Whisper(string name) => screen.WorldHud.ChatInput.FocusWhisperTo(name);
 
         public void AddFriend(string name) => WorldState.Social.AddFriend(name);
 

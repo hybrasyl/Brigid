@@ -157,41 +157,67 @@ internal sealed class FamilyRow : UIPanel
 }
 
 /// <summary>
-///     Family Add (BRIG-154): the relation (a stepper over the relations that the player adds: an open drop-down would
-///     reach out of the small modal), the player's name, and Add and Cancel. No server takes a family invite yet, so Add adds the member to the player's list; an invite is a later,
-///     optional improvement (Sabrael, 2026-12-08).
+///     Family Add (BRIG-154): the player's name, the relation in a drop-down of the relations that the player adds, and OK
+///     and Cancel at the right of the last row. The open list of the drop-down is clipped to the modal, so the modal grows
+///     down to hold the open list, and keeps its top. No server takes a family invite yet, so OK adds the member to the
+///     player's list; an invite is a later, optional improvement (Sabrael, 2026-12-08).
 /// </summary>
 internal sealed class FamilyAddModal : TooltipModal
 {
     public const int WIDTH = 210;
     private const int ROW = 20;
     private const int GAP = 4;
+    private const int LABEL_W = 56;
     private const int ACTION_W = 48;
 
-    private readonly Stepper RelationBox;
+    private readonly UILabel NameLabel;
+    private readonly UILabel RelationLabel;
     private readonly InputSlotPane FieldPane;
-    private int RelationIndex;
+    private readonly DropDown RelationBox;
+    private readonly TextButton OkButton;
+    private readonly TextButton CancelButton;
+
+    //the height of the modal while the list is closed
+    private int ClosedHeight;
 
     public FamilyAddModal()
         : base("Add Family", WIDTH, 0)
     {
         Name = "family_add";
         IsModal = true;
-        SetContentHeight(2 * ROW + GAP);
+        SetContentHeight(3 * ROW + 2 * GAP);
 
-        AddBottomBarButton("Cancel", ACTION_W, Hide, "cancel");
-        AddBottomBarButton("Add", ACTION_W, Add, "add");
+        NameLabel = HudText.Label("name_label", ThemeRoles.Text);
+        NameLabel.Text = "Name";
+        AddChild(NameLabel);
 
-        RelationBox = new Stepper(WIDTH, ROW) { Name = "relation" };
-        RelationBox.Previous += () => ShowRelation(RelationIndex - 1);
-        RelationBox.Next += () => ShowRelation(RelationIndex + 1);
-        AddChild(RelationBox);
-
-        NameField = new UITextBox { Name = "name", Height = ROW, MaxLength = 12 };
-        NameField.SetForegroundRole(ThemeRoles.InputText);
+        NameField = HudText.Field("name", SocialLists.MAX_NAME);
+        NameField.Height = ROW;
         FieldPane = new InputSlotPane { Name = "field" };
         FieldPane.AddChild(NameField);
         AddChild(FieldPane);
+
+        RelationLabel = HudText.Label("relation_label", ThemeRoles.Text);
+        RelationLabel.Text = "Relation";
+        AddChild(RelationLabel);
+
+        OkButton = new TextButton("OK", ACTION_W, ROW) { Name = "ok" };
+        OkButton.Clicked += Add;
+        AddChild(OkButton);
+
+        CancelButton = new TextButton("Cancel", ACTION_W, ROW) { Name = "cancel" };
+        CancelButton.Clicked += Hide;
+        AddChild(CancelButton);
+
+        //the open list covers OK and Cancel, so the drop-down is above them
+        RelationBox = new DropDown(SocialLists.AddableRelations.Select(FamilyModal.RelationName).ToArray(), WIDTH, ROW)
+        {
+            Name = "relation",
+            ZIndex = 1
+        };
+        RelationBox.OpenChanged += FitOpenList;
+        AddChild(RelationBox);
+
         LayoutContent();
     }
 
@@ -199,17 +225,17 @@ internal sealed class FamilyAddModal : TooltipModal
     internal UITextBox NameField { get; }
 
     /// <summary>The relation that shows. Internal for the tests.</summary>
-    internal FamilyRelation Relation => SocialLists.AddableRelations[RelationIndex];
+    internal FamilyRelation Relation => SocialLists.AddableRelations[RelationBox.SelectedIndex];
 
-    internal Stepper RelationPicker => RelationBox;
+    internal DropDown RelationPicker => RelationBox;
 
-    /// <summary>Add: the relation and the name.</summary>
+    /// <summary>OK: the relation and the name.</summary>
     public event Action<FamilyRelation, string>? Added;
 
     /// <summary>Opens the modal with an empty name and the first relation.</summary>
     public void Open()
     {
-        ShowRelation(0);
+        RelationBox.SetSelected(0);
         NameField.Text = string.Empty;
         ShowOrRaise();
         NameField.IsFocused = true;
@@ -217,7 +243,7 @@ internal sealed class FamilyAddModal : TooltipModal
 
     public override void OnKeyDown(KeyDownEvent e)
     {
-        if (e.Key == Microsoft.Xna.Framework.Input.Keys.Enter)
+        if ((e.Key == Microsoft.Xna.Framework.Input.Keys.Enter) && !e.Alt)
         {
             Add();
             e.Handled = true;
@@ -231,9 +257,30 @@ internal sealed class FamilyAddModal : TooltipModal
     protected override void LayoutContent()
     {
         var content = ContentBounds;
-        RelationBox.SetBounds(new Rectangle(content.X, content.Y, content.Width, ROW));
-        FieldPane.SetBounds(new Rectangle(content.X, content.Y + ROW + GAP, content.Width, ROW));
-        NameField.SetBounds(new Rectangle(0, 0, content.Width, ROW));
+        var fieldWidth = content.Width - LABEL_W;
+        NameLabel.SetBounds(new Rectangle(content.X, content.Y, LABEL_W, ROW));
+        FieldPane.SetBounds(new Rectangle(content.X + LABEL_W, content.Y, fieldWidth, ROW));
+        NameField.SetBounds(new Rectangle(0, 0, fieldWidth, ROW));
+
+        var relationY = content.Y + ROW + GAP;
+        RelationLabel.SetBounds(new Rectangle(content.X, relationY, LABEL_W, ROW));
+        RelationBox.SetBounds(new Rectangle(content.X + LABEL_W, relationY, fieldWidth, RelationBox.Height));
+
+        var actionsY = relationY + ROW + GAP;
+        CancelButton.SetBounds(new Rectangle(content.Right - ACTION_W, actionsY, ACTION_W, ROW));
+        OkButton.SetBounds(new Rectangle(CancelButton.X - GAP - ACTION_W, actionsY, ACTION_W, ROW));
+    }
+
+    //the list is clipped to the modal, and the mouse that leaves it closes it, so the modal grows down at once to hold the
+    //open list: a modal that grows in Update misses a click on the list in the frame that opened it
+    private void FitOpenList()
+    {
+        if (RelationBox.IsOpen)
+        {
+            ClosedHeight = Height;
+            Height = Math.Max(Height, RelationBox.Y + RelationBox.Height + Inset);
+        } else if (ClosedHeight > 0)
+            Height = ClosedHeight;
     }
 
     private void Add()
@@ -245,13 +292,5 @@ internal sealed class FamilyAddModal : TooltipModal
 
         Hide();
         Added?.Invoke(Relation, name);
-    }
-
-    //the stepper goes round the relations at both ends
-    private void ShowRelation(int index)
-    {
-        var count = SocialLists.AddableRelations.Length;
-        RelationIndex = ((index % count) + count) % count;
-        RelationBox.SetValue(FamilyModal.RelationName(Relation));
     }
 }

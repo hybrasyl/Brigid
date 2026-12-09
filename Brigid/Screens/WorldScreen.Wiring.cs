@@ -598,7 +598,7 @@ public sealed partial class WorldScreen
             WorldList.OnClose += () => hud.UsersButton.IsSelected = false;
         }
 
-        WorldList.OnWhisperRequested += name => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
+        WorldList.OnWhisperRequested += name => WorldHud.ChatInput.FocusWhisperTo(name);
 
         if (hud.BulletinButton is not null)
         {
@@ -1003,7 +1003,9 @@ public sealed partial class WorldScreen
             legendPanel.SetTitle($"Legend: {profile.Name}");
             windows.Open(HudWindows.Legend);
         };
+        InspectWindow.GroupRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
         windows.BindPanel(HudWindows.Inspect, InspectWindow);
+        InspectWindow.AddTitleButtons(windows.PanelFor(HudWindows.Inspect));
         windows.BindPanel(HudWindows.Reputation, new ReputationWindowControl());
 
         //Group Recruitment and the unit frames (BRIG-200); the classic HUDs keep the group window
@@ -1012,9 +1014,9 @@ public sealed partial class WorldScreen
         GroupRecruitment.RemoveRequested += RemoveGroupBox;
         GroupRecruitment.JoinRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.RequestToJoin, name);
         GroupRecruitment.KickRequested += KickGroupMember;
-        GroupRecruitment.ListShown += Game.Connection.RequestSelfProfile;
+        GroupRecruitment.ListShown += RefreshGroup;
         GroupRecruitment.CloseRequested += () => windows.Close(HudWindows.GroupRecruitment);
-        windows.BindPanel(HudWindows.GroupRecruitment, GroupRecruitment, closed: GroupRecruitment.EndTyping);
+        windows.BindPanel(HudWindows.GroupRecruitment, GroupRecruitment);
 
         var frames = MainHud.GroupFrames;
         frames.FoldChanged += folded =>
@@ -1040,10 +1042,10 @@ public sealed partial class WorldScreen
         CommunityWindow.IgnoreRequested += OpenIgnoreModal;
         CommunityWindow.ListRequested += Game.Connection.RequestWorldList;
         CommunityWindow.StatusChanged += SetSocialStatus;
-        CommunityWindow.WhisperRequested += name => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
+        CommunityWindow.WhisperRequested += name => WorldHud.ChatInput.FocusWhisperTo(name);
         CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
         CommunityWindow.ShowStatus(WorldState.SocialStatus);
-        windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened, CommunityWindow.EndTyping);
+        windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened);
         windows.BindWindow(HudWindows.Map, ToggleTownMap, () => TownMapControl.Visible);
 
         windows.BindWindow(
@@ -1353,8 +1355,6 @@ public sealed partial class WorldScreen
 
             //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
             NpcWindows.CloseAll();
-            CommunityWindow.EndTyping();
-            GroupRecruitment.EndTyping();
 
             foreach (var toast in MainHud.Toasts.TakeAll())
                 ToastToChat(toast);
@@ -1413,7 +1413,7 @@ public sealed partial class WorldScreen
         PauseMenu.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
 
-        foreach (var modal in (CenteredModalPanel[])[FriendsModal, IgnoreModal, FamilyWindow, FamilyAdd, NoteEditor])
+        foreach (var modal in SocialModals)
             modal.SetViewportBounds(viewport);
         MarkdownNotice.SetViewportBounds(viewport);
         TextPopup.SetViewportBounds(viewport);

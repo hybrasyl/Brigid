@@ -19,7 +19,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     inventory dropped on the window deposits it (<see cref="DepositRequested" />). The title row has W, D and I from the
 ///     right (<see cref="AddTitleButtons" />): I changes the view, and D and W ask for the gold deposit and withdraw, each
 ///     greyed out while the NPC does not offer it. The filter ends the typing on Enter, on Escape, and on a press outside it
-///     (<see cref="EndTypingOnPressOutside" />), so a focused filter does not hold the mouse. No packet sends the gold in the
+///     (<see cref="InputSlotPane.EndsTypingOnPressOutside" />), so a focused filter does not hold the mouse. No packet sends the gold in the
 ///     vault (HS-1737), so the gold line is empty until one does.
 /// </summary>
 internal sealed class VaultWindowControl : HudWindowContent
@@ -55,7 +55,8 @@ internal sealed class VaultWindowControl : HudWindowContent
         FilterPane = new InputSlotPane
         {
             Name = "filter_pane",
-            EndsTypingOnEnterOrEscape = true
+            EndsTypingOnEnterOrEscape = true,
+            EndsTypingOnPressOutside = true
         };
         FilterPane.AddChild(FilterBox);
         AddChild(FilterPane);
@@ -158,9 +159,6 @@ internal sealed class VaultWindowControl : HudWindowContent
         FilterBox.Text = string.Empty;
         ApplyFilter();
     }
-
-    /// <summary>A press outside the focused filter ends the typing (<see cref="InputSlotPane.EndTypingOnPressOutside" />).</summary>
-    public void EndTypingOnPressOutside(int screenX, int screenY) => FilterPane.EndTypingOnPressOutside(screenX, screenY);
 
     /// <summary>The filter gives up the keys: the window closed.</summary>
     public void EndTyping() => FilterPane.EndTyping();

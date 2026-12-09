@@ -125,6 +125,7 @@ public sealed partial class WorldScreen
         NpcWindows.CloseAll();
         Pathfinding.Clear();
         WorldState.Group.ClearHealth();
+        GroupRefreshPending = false;
         GroupHighlightedIds.Clear();
         Game.AislingRenderer.ClearGroupTintCache();
         Game.CreatureRenderer.ClearTintCaches();

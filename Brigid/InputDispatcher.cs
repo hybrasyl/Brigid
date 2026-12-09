@@ -493,6 +493,9 @@ public sealed class InputDispatcher : IDisposable
             {
                 case BufferedInputKind.MouseButton:
                 {
+                    if (evt.IsPress)
+                        EndTypingOnPressOutside(evt.X, evt.Y);
+
                     if (evt.IsPress && DismissPopupsOutside(evt.X, evt.Y, evt.Button))
                         break;
 
@@ -572,6 +575,18 @@ public sealed class InputDispatcher : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>
+    ///     A press at (<paramref name="x" />, <paramref name="y" />) outside the focused text box of a pane that ends the typing
+    ///     on such a press (<see cref="InputSlotPane.EndsTypingOnPressOutside" />: the fields of the windows of the new HUD)
+    ///     ends the typing first, so the press goes to what is under it; a focused text box otherwise takes no press outside
+    ///     its panel (<see cref="IsMouseBlocked" />). Internal for the tests.
+    /// </summary>
+    internal void EndTypingOnPressOutside(int x, int y)
+    {
+        if (ExplicitFocusElement is UITextBox { Parent: InputSlotPane { EndsTypingOnPressOutside: true } } box && !box.ContainsPoint(x, y))
+            box.IsFocused = false;
     }
 
     /// <summary>

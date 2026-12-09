@@ -30,13 +30,16 @@ public sealed class InspectAndReputationTests : IDisposable
     private static readonly LegendMarkEntry Mark = new("Defeated the Great Dragon", Color.White);
 
     private static InspectProfile Profile(params InspectItem[] items)
-        => new(7, "Ana", "Priest", "", "Order of Light", "Member", "Mileth", "Healer", null, "I heal.", items, [Mark]);
+        => new(7, "Ana", "Priest", "", "Order of Light", "Member", "Mileth", "Healer", null, "I heal.", items, [Mark], true);
 
+    //the window in its panel, as the world screen binds it, with the legend and group buttons in the title row
     private InspectWindowControl NewInspect()
     {
+        var panel = new HudPanel(HudWindows.Inspect);
         var window = new InspectWindowControl(FakeIcon);
-        window.SetBounds(new Rectangle(0, 0, 298, 311));
-        Owned.Add(window);
+        panel.SetContent(window);
+        window.AddTitleButtons(panel);
+        Owned.Add(panel);
 
         return window;
     }
@@ -85,6 +88,7 @@ public sealed class InspectAndReputationTests : IDisposable
             GuildRank = "Member",
             Title = "Healer",
             ProfileText = "I heal.",
+            GroupOpen = true,
             Equipment = [new DALib.Networking.Packets.Server.ProfileEquipmentSlot { Slot = (DALib.Enums.EquipmentSlot)(byte)EquipmentSlot.Weapon, Sprite = 12, Color = (byte)DisplayColor.Black }]
         };
 
@@ -95,6 +99,7 @@ public sealed class InspectAndReputationTests : IDisposable
             (profile.EntityId, profile.Name, profile.ClassName, profile.Species, profile.GuildName, profile.GuildRank, profile.NationName, profile.Title, profile.ProfileText));
         Assert.Equal([new InspectItem(EquipmentSlot.Weapon, 12, DisplayColor.Black)], profile.Equipment);
         Assert.Equal([Mark], profile.LegendMarks);
+        Assert.True(profile.GroupOpen);
     }
 
     //another player's item does not drag, take a drop or come off on a double click
@@ -126,11 +131,67 @@ public sealed class InspectAndReputationTests : IDisposable
         window.LegendRequested += profile => asked = profile;
         window.Show(Profile());
 
-        var legend = window.FindChild<Brigid.Controls.Generic.TextButton>("legend")!;
+        var legend = window.LegendButton!;
         legend.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
         legend.OnClick(new ClickEvent { Button = MouseButton.Left });
 
         Assert.Same(window.Profile, asked);
+    }
+
+    //the legend and group buttons are in the title row of the panel, at the left of the swap button and X
+    [Fact]
+    public void TheLegendAndGroupButtonsAreInTheTitleRow()
+    {
+        var window = NewInspect();
+        var panel = (HudPanel)window.Parent!;
+        var swap = panel.FindChild<Brigid.Controls.Generic.IconButton>("swap_sides")!;
+        var legend = window.LegendButton!;
+        var group = window.GroupButton!;
+
+        Assert.Same(panel, legend.Parent);
+        Assert.Same(panel, group.Parent);
+        Assert.Equal(swap.Y, legend.Y);
+        Assert.Equal(swap.Y, group.Y);
+        Assert.True(group.X < legend.X);
+        Assert.True(legend.X < swap.X);
+        Assert.Null(window.FindChild<Brigid.Controls.Generic.TextButton>("legend"));
+    }
+
+    //the group button shows G while the player's group is open, and a click asks to join; it shows a disabled X while the
+    //group is closed, and a click sends nothing
+    [Fact]
+    public void TheGroupButtonShowsTheGroupStateAndAsksToJoin()
+    {
+        var window = NewInspect();
+        var asked = new List<string>();
+        window.GroupRequested += asked.Add;
+        var group = window.GroupButton!;
+
+        Assert.Equal("G", group.Text);
+        group.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
+        group.OnClick(new ClickEvent { Button = MouseButton.Left });
+        Assert.Empty(asked);
+
+        window.Show(Profile());
+        Assert.Equal("G", group.Text);
+        Assert.True(group.Enabled);
+        Assert.Equal("Ask to join the group", group.TooltipLines!()[0].Text);
+
+        group.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
+        group.OnClick(new ClickEvent { Button = MouseButton.Left });
+        Assert.Equal(["Ana"], asked);
+
+        window.Show(Profile() with { Name = "Bran", GroupOpen = false });
+        Assert.Equal("X", group.Text);
+        Assert.False(group.Enabled);
+        Assert.Equal("Group closed", group.TooltipLines!()[0].Text);
+
+        group.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
+        group.OnClick(new ClickEvent { Button = MouseButton.Left });
+        Assert.Equal(["Ana"], asked);
+
+        window.Show(Profile() with { Name = "Cass" });
+        Assert.True(group.Enabled);
     }
 
     //the Legend window shows another player's visible marks until it closes, then the player's own again

@@ -62,6 +62,9 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
     private bool MembersDirty = true;
     private (int Current, int Wanted)? ShownCounts;
 
+    //the members in the group of the server's group box, or null for a new box
+    private int? CurrentTotal;
+
     public GroupRecruitmentWindowControl(GroupState group)
     {
         Name = "group_recruitment_window";
@@ -69,7 +72,7 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
 
         //the text fields end the typing on Enter or Escape, on a press outside them and when the window closes, so a focused
         //field does not hold the keys (the Community and Vault windows do the same)
-        Fields = new InputSlotPane { Name = "fields", IsPassThrough = true, EndsTypingOnEnterOrEscape = true };
+        Fields = new InputSlotPane { Name = "fields", IsPassThrough = true, EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true };
         AddChild(Fields);
 
         NameCaption = Caption("name_caption", "Name");
@@ -251,9 +254,6 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
     /// <summary>The fields give up the keys: the window closed.</summary>
     public void EndTyping() => Fields.EndTyping();
 
-    /// <summary>A press outside the focused field ends the typing (<see cref="InputSlotPane.EndTypingOnPressOutside" />).</summary>
-    public void EndTypingOnPressOutside(int screenX, int screenY) => Fields.EndTypingOnPressOutside(screenX, screenY);
-
     public override void Update(GameTime gameTime)
     {
         ShowCounts();
@@ -399,8 +399,9 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
         RemoveButton.Visible = mode == GroupRecruitMode.OwnerEdit;
         StatusText.Text = string.Empty;
 
-        //the counts in the group come only from the server's group box
-        var current = CurrentCounts();
+        //the counts in the group come only from the server's group box (ShowNew clears it)
+        var current = Info is { } info ? GroupBoxRules.Current(info) : null;
+        CurrentTotal = current?.Sum(count => count);
 
         for (var i = 0; i < Rows; i++)
             CurrentTexts[i].Text = current?[i].ToString() ?? string.Empty;
@@ -410,14 +411,16 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
         ShowCounts();
     }
 
-    //a new group box has no server's box (ShowNew clears it)
-    private byte[]? CurrentCounts() => Info is { } info ? GroupBoxRules.Current(info) : null;
-
-    //Size and Total follow the counts as the player types them; the labels change only with the counts
+    //Size and Total follow the counts as the player types them, so they are read at each update; the labels change only
+    //with the counts
     private void ShowCounts()
     {
-        var wanted = WantedBoxes.Sum(box => CountOf(box) ?? 0);
-        var current = CurrentCounts()?.Sum(count => count) ?? Math.Max(1, Group.Members.Count);
+        var wanted = 0;
+
+        foreach (var box in WantedBoxes)
+            wanted += CountOf(box) ?? 0;
+
+        var current = CurrentTotal ?? Math.Max(1, Group.Members.Count);
 
         if (ShownCounts == (current, wanted))
             return;
@@ -476,16 +479,8 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
 
     private UITextBox Field(string name, int maxLength, bool digits = false)
     {
-        var box = new UITextBox
-        {
-            Name = name,
-            MaxLength = maxLength,
-            DigitsOnly = digits,
-            IsTabStop = true,
-            FocusedBackgroundColor = DialogPalette.InputFocus
-        };
-
-        box.SetForegroundRole(ThemeRoles.InputText);
+        var box = HudText.Field(name, maxLength, digits);
+        box.IsTabStop = true;
         Fields.AddChild(box);
 
         return box;

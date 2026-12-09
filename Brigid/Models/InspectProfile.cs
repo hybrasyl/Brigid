@@ -10,8 +10,8 @@ public readonly record struct InspectItem(EquipmentSlot Slot, ushort Sprite, Dis
 
 /// <summary>
 ///     Another player's profile as the server sends it (<c>0x34</c>), for the Inspect window of the new HUD (BRIG-196): the
-///     facts of the Details window, the equipment, the portrait, the profile text and the legend. Retail sends no species,
-///     so it is empty.
+///     facts of the Details window, the equipment, the portrait, the profile text, the legend, and whether the player's
+///     group is open. Retail sends no species, so it is empty, and no item names, so the slots have no name.
 /// </summary>
 public sealed record InspectProfile(
     uint EntityId,
@@ -25,7 +25,8 @@ public sealed record InspectProfile(
     byte[]? Portrait,
     string ProfileText,
     IReadOnlyList<InspectItem> Equipment,
-    IReadOnlyList<LegendMarkEntry> LegendMarks)
+    IReadOnlyList<LegendMarkEntry> LegendMarks,
+    bool GroupOpen)
 {
     /// <summary>
     ///     The profile of a packet. The nation name comes from the metafiles and the marks from the world screen, which
@@ -44,5 +45,6 @@ public sealed record InspectProfile(
             packet.Portrait,
             packet.ProfileText,
             packet.Equipment.Select(slot => new InspectItem((EquipmentSlot)(byte)slot.Slot, slot.Sprite, (DisplayColor)slot.Color)).ToList(),
-            marks);
+            marks,
+            packet.GroupOpen);
 }

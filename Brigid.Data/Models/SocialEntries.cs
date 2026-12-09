@@ -1,7 +1,11 @@
 namespace Brigid.Data.Models;
 
 /// <summary>A friend or an ignored Aisling, with the player's note and the day that the note was written.</summary>
-public sealed record SocialEntry(string Name, string Note = "", DateOnly? NoteDate = null);
+public sealed record SocialEntry(string Name, string Note = "", DateOnly? NoteDate = null)
+{
+    /// <summary>The form of the day of a note, in the file and on the screen (the invariant culture).</summary>
+    public const string DATE_FORMAT = "yyyy-MM-dd";
+}
 
 /// <summary>
 ///     A relation of the Family modal (BRIG-154). The spouse comes from the marriage function and the fae bond from the fae
