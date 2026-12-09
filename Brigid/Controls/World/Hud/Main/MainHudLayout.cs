@@ -1118,6 +1118,26 @@ internal static class MainHudLayout
     public static Rectangle MailToolAt(Rectangle toolbar, int index)
         => new(toolbar.X + index * (MAIL_TOOL + MAIL_TOOL_GAP), toolbar.Y, MAIL_TOOL, MAIL_TOOL);
 
+    /// <summary>Tool button <paramref name="index" /> of the toolbar, from the right.</summary>
+    public static Rectangle MailToolFromRight(Rectangle toolbar, int index)
+        => new(toolbar.Right - MAIL_TOOL - index * (MAIL_TOOL + MAIL_TOOL_GAP), toolbar.Y, MAIL_TOOL, MAIL_TOOL);
+
+    //the Diary window (BRIG-155, BRIG-183): at the left, the "Journals" header, the row of the journal tools (+ and R at
+    //the left, D at the right; the name field takes their place while the player names a journal) and the journals. At the
+    //right, the toolbar over the note list, the note or its edit, as in the Mail window. A note row has the date and the title
+    public const int DIARY_DATE_WIDTH = 82;
+
+    /// <summary>The parts of the Diary window in its content.</summary>
+    public static DiaryLayout DiaryIn(int width, int height)
+    {
+        var mail = MailIn(width, height);
+        var header = new Rectangle(0, 0, MAIL_BOXES_WIDTH, MAIL_TOOL);
+        var tools = header with { Y = header.Bottom + MAIL_GAP };
+        var journals = new Rectangle(0, tools.Bottom + MAIL_GAP, MAIL_BOXES_WIDTH, Math.Max(0, height - tools.Bottom - MAIL_GAP));
+
+        return new DiaryLayout(header, tools, journals, mail.Toolbar, mail.Body);
+    }
+
     /// <summary>The Send button, at the right end of the toolbar.</summary>
     public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, toolbar.Y, MAIL_SEND_WIDTH, MAIL_TOOL);
 
@@ -1425,6 +1445,9 @@ internal sealed record ChatBoxLayout(
 
 /// <summary>The parts of the Mail window in its content (<see cref="MainHudLayout.MailIn" />).</summary>
 internal sealed record MailLayout(Rectangle Boxes, Rectangle Toolbar, Rectangle Body);
+
+/// <summary>The parts of the Diary window in its content (<see cref="MainHudLayout.DiaryIn" />).</summary>
+internal sealed record DiaryLayout(Rectangle Header, Rectangle Tools, Rectangle Journals, Rectangle Toolbar, Rectangle Body);
 
 /// <summary>The parts of the Help window in its content (<see cref="MainHudLayout.HelpIn" />).</summary>
 internal sealed record HelpLayout(Rectangle Search, Rectangle Clear, Rectangle Topics, Rectangle Topic);

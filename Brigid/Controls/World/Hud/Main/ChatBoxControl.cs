@@ -107,16 +107,16 @@ public sealed class ChatBoxControl : UIPanel
         MaxButton.RightClicked += ResetPlace;
         AddChild(MaxButton);
 
-        //the buttons at the right of the bottom row of focused chat: Emotes, Start Journal (disabled until the journals of
-        //BRIG-155 and BRIG-183) and Windowed
+        //the buttons at the right of the bottom row of focused chat: Emotes, Start Journal (a new note in the Diary window,
+        //BRIG-155) and Windowed
         FocusedButtons =
         [
             FocusedButton("emotes", ThemeRoles.IconChatEmotes, ButtonTooltip.Text("Emotes")),
-            FocusedButton("start_journal", ThemeRoles.IconChatJournal, ButtonTooltip.Text("Journals come with Mail and Boards")),
+            FocusedButton("start_journal", ThemeRoles.IconChatJournal, ButtonTooltip.Text("Start a journal note")),
             FocusedButton("windowed", ThemeRoles.IconChatWindowed, HudTooltip.WithKey(() => "Windowed chat", CommandId.World_FocusedChat))
         ];
         FocusedButtons[0].Clicked += () => EmotesRequested?.Invoke(FocusedButtons[0]);
-        FocusedButtons[1].Enabled = false;
+        FocusedButtons[1].Clicked += () => JournalRequested?.Invoke();
         FocusedButtons[2].Clicked += () => WindowedRequested?.Invoke();
 
         View = new ChatLogView(log, MainHudLayout.ChatLog, MainHudLayout.FocusedChatLog.Height);
@@ -210,6 +210,9 @@ public sealed class ChatBoxControl : UIPanel
 
     /// <summary>The Emotes button of focused chat: the world screen opens the emote menu over the button.</summary>
     public event Action<UIElement>? EmotesRequested;
+
+    /// <summary>The Start Journal button of focused chat: the world screen opens the Diary window on a new note.</summary>
+    public event Action? JournalRequested;
 
     /// <summary>A drag moved the windowed box to a new place on the screen; the world screen saves it.</summary>
     public event Action<Point>? Moved;

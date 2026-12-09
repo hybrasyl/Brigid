@@ -56,6 +56,9 @@ internal static class HudWindows
     public static readonly HudWindow Menu = new("menu", "Menu", CommandId.World_TogglePauseMenu);
     //the Mail window (BRIG-155): the mail and the boards, in place of the boards modal of the classic HUDs
     public static readonly HudWindow Mail = new("mail", "Mail", CommandId.World_ToggleBoard, Panel: HudPanelSize.Large);
+    //the Diary window (BRIG-155, BRIG-183): the journals of the character; its title button and the Mail window's put
+    //each in the place of the other, and Start Journal in focused chat opens it
+    public static readonly HudWindow Diary = new("diary", "Diary", Panel: HudPanelSize.Large);
     //the Community window (BRIG-154): the Social tab in place of the Aisling list of the classic HUDs
     public static readonly HudWindow Community = new("community", "Community", CommandId.World_ToggleWorldList, Panel: HudPanelSize.Compact);
 
@@ -96,7 +99,7 @@ internal static class HudWindows
     public static readonly HudWindow Events = new("events", "Events", Panel: HudPanelSize.Compact);
 
     /// <summary>The panel windows that have no button in the row; another window or a server reply opens them.</summary>
-    public static readonly HudWindow[] Unlisted = [Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment, Events];
+    public static readonly HudWindow[] Unlisted = [Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment, Events, Diary];
 
     /// <summary>The windows that show an NPC's list in place of the dialogue (<see cref="NpcWindowSwitch" />).</summary>
     public static readonly HudWindow[] NpcWindows = [Merchant, Vault, NpcList];

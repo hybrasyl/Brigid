@@ -1141,6 +1141,58 @@ public sealed partial class WorldScreen
         MailWindow.BoardListRequested += OpenMail;
         MailWindow.OpenRequested += () => windows.Open(HudWindows.Mail);
         windows.BindPanel(HudWindows.Mail, MailWindow, MailWindow.Opened, CloseMailWindow);
+        WireDiaryWindow(windows);
+    }
+
+    //the Diary window (BRIG-155, BRIG-183): its title button and the Mail window's put each in the place of the other.
+    //Start Journal in focused chat opens it on a new note. A delete asks first; the question closes with the window
+    private void WireDiaryWindow(HudWindowHost windows)
+    {
+        DiaryWindow = new DiaryWindowControl();
+        windows.BindPanel(HudWindows.Diary, DiaryWindow, DiaryWindow.Opened, CloseDiaryWindow);
+        windows.LinkPanels(HudWindows.Mail, "Mail", HudWindows.Diary, "Diary");
+
+        DiaryWindow.DeleteAsked += (question, delete) =>
+        {
+            PendingDiaryAction = delete;
+            DiaryConfirm.Show(question);
+        };
+
+        DiaryWindow.DeleteWithdrawn += () =>
+        {
+            PendingDiaryAction = null;
+            DiaryConfirm.Hide();
+        };
+
+        DiaryConfirm.OnOk += () =>
+        {
+            var delete = PendingDiaryAction;
+            PendingDiaryAction = null;
+            DiaryConfirm.Hide();
+            delete?.Invoke();
+        };
+
+        DiaryConfirm.OnCancel += () =>
+        {
+            PendingDiaryAction = null;
+            DiaryConfirm.Hide();
+        };
+
+        MainHud.ChatBox.JournalRequested += StartJournal;
+    }
+
+    private void CloseDiaryWindow()
+    {
+        DiaryWindow.Closed();
+        PendingDiaryAction = null;
+        DiaryConfirm.Hide();
+    }
+
+    //Start Journal: the Diary opens, then shows a new note
+    private void StartJournal()
+    {
+        MainHud.Windows.Open(HudWindows.Diary);
+        DiaryWindow.StartJournal();
     }
 
     private void CloseMailWindow()
@@ -1420,6 +1472,7 @@ public sealed partial class WorldScreen
             WorldState.Board.CloseSession();
 
         MainHud.Windows.Close(HudWindows.Mail);
+        MainHud.Windows.Close(HudWindows.Diary);
 
         //the panels and the movable inventory of the new hud stay open while it is hidden, so they end their hover and the
         //lists close here. A hidden hud does not update, so its toasts would wait: they go to the System tab, as a toast

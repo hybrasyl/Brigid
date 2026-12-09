@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Rendering;
 #endregion
 
@@ -27,6 +28,24 @@ internal static class HudText
         label.SetForegroundRole(role);
 
         return label;
+    }
+
+    /// <summary>
+    ///     A tool button of a window toolbar of the new HUD (the Mail and Diary windows): <see cref="MainHudLayout.MAIL_TOOL" />
+    ///     square, with its tooltip, added to <paramref name="parent" />. The caller places it.
+    /// </summary>
+    public static TextButton Tool(UIPanel parent, string name, string text, string tooltip, Action clicked)
+    {
+        var tool = new TextButton(text, MainHudLayout.MAIL_TOOL, MainHudLayout.MAIL_TOOL)
+        {
+            Name = name,
+            TooltipLines = ButtonTooltip.Text(tooltip)
+        };
+
+        tool.Clicked += () => clicked();
+        parent.AddChild(tool);
+
+        return tool;
     }
 
     /// <summary>

@@ -269,6 +269,9 @@ public sealed partial class WorldScreen : IScreen
     private MapWindowControl MapWindow = null!;
     private HelpWindowControl HelpWindow = null!;
     private MailWindowControl MailWindow = null!;
+    private DiaryWindowControl DiaryWindow = null!;
+    private OkPopupMessageControl DiaryConfirm = null!;
+    private Action? PendingDiaryAction;
 
     //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
     private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
@@ -518,6 +521,11 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 11,
             Name = "DeleteConfirm"
         };
+        DiaryConfirm = new OkPopupMessageControl("Delete", showCancel: true)
+        {
+            ZIndex = 11,
+            Name = "DiaryConfirm"
+        };
         BoardResponsePopup = new OkPopupMessageControl("Boards")
         {
             ZIndex = 11,
@@ -725,6 +733,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(ItemAmount);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
+        Root.AddChild(DiaryConfirm);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);
@@ -915,6 +924,9 @@ public sealed partial class WorldScreen : IScreen
 
         if (HotbarUnsaved)
             SaveHotbar();
+
+        //an open edit of a journal note saves, as at a close of the Diary window
+        DiaryWindow.SaveEdit();
 
         WorldState.Hotbar.Changed -= SaveHotbar;
         WorldState.Social.Changed -= OnSocialChanged;

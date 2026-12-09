@@ -93,6 +93,21 @@ public sealed class MailWindowTests : IDisposable
         Assert.Equal(["list", "board 0"], Sent);
     }
 
+    //before the first board comes, no box is selected: the Outbox, with no board id, is not the box of no board
+    [Fact]
+    public void NoBoxIsSelectedBeforeABoardComes()
+    {
+        var (hud, window) = NewWindow();
+
+        Click(hud.FindChild<IconButton>("mail")!);
+        window.ShowBoardIndex(Boards);
+        window.BindRowsNow();
+
+        Assert.Null(window.SelectedBoardId);
+        Assert.Equal(["Inbox", "Outbox", "Temuair", "Trade"], window.BoxRows.OrderBy(row => row.Y).Select(row => row.TextShown));
+        Assert.DoesNotContain(window.BoxRows, row => row.IsSelected);
+    }
+
     [Fact]
     public void FirstBoardOpensTheFirstBoardOfTheList()
     {

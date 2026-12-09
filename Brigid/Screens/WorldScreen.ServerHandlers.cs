@@ -55,6 +55,7 @@ public sealed partial class WorldScreen
             LoadHotbar();
             WorldState.ReloadChants();
             LoadOwnProfile(args.Name);
+            DiaryWindow.UseJournals(DataContext.LocalPlayerSettings.JournalsPath);
 
             //the class — and so the SClass ability metadata behind the castable popup's Details tab — is only
             //revealed by a self-profile reply. Ask for one unsolicited (SelfProfileRequested stays false, so the

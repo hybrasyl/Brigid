@@ -94,6 +94,23 @@ public sealed class ThemedModalLayoutTests : IDisposable
             Assert.True(child.X >= 0 && child.Y >= 0 && child.X + child.Width <= window.Width && child.Y + child.Height <= window.Height, $"{child.Name} lies outside the window");
     }
 
+    //BRIG-155: the Diary window has the size of a large panel's content under a wide theme, and its parts lie in it
+    [Fact]
+    public void TheDiaryWindowKeepsItsSizeUnderAWideThemedFrame()
+    {
+        using var panel = new HudPanel(HudWindows.Diary);
+        var window = new Brigid.Controls.World.Hud.Main.Windows.DiaryWindowControl();
+        panel.SetContent(window);
+
+        Assert.True(panel.IsThemed);
+        Assert.Equal(new Rectangle(HudPanel.PADDING, HudPanel.PADDING + 16, 624 - 2 * HudPanel.PADDING, 339 - 2 * HudPanel.PADDING - 16), panel.ContentBounds);
+        Assert.Equal(panel.ContentBounds, window.Bounds);
+        Assert.True(window.NoteRows!.VisibleRows > 0);
+
+        foreach (var child in window.Children.Where(child => child.Visible))
+            Assert.True(child.X >= 0 && child.Y >= 0 && child.X + child.Width <= window.Width && child.Y + child.Height <= window.Height, $"{child.Name} lies outside the window");
+    }
+
     [Theory]
     [MemberData(nameof(Modals))]
     public void TheContentLiesInsideTheThemedFrame(string modal)

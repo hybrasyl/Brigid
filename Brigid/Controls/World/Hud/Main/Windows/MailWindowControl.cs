@@ -79,7 +79,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     private readonly TextButton SendButton;
     private readonly UILabel FormTitle;
 
-    private VirtualizedListView<MailBox, MailBoxRow>? BoxList;
+    private VirtualizedListView<MailBox, HudTextRow<MailBox>>? BoxList;
     private List<MailBox> Boxes = [Inbox, Outbox];
     private MailLayout Layout = MainHudLayout.MailIn(0, 0);
 
@@ -122,16 +122,16 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         ComposePane = new PostComposePane(Rectangle.Empty, hudWindow: true) { Name = "form" };
         AddChild(ComposePane);
 
-        UpButton = AddTool("up", "U", "Back to the list", GoUp);
-        PrevButton = AddTool("previous", "<", "Previous", () => Step(forward: false));
-        NextButton = AddTool("next", ">", "Next", () => Step(forward: true));
-        HighlightButton = AddTool("highlight", "H", "Highlight the post", RaiseHighlight);
-        DeleteButton = AddTool("delete", "D", "Delete", RaiseDelete);
-        ReplyButton = AddTool("reply", "R", "Reply", Reply);
-        NewButton = AddTool("new", "+", "New", () => ShowForm(null));
-        CancelButton = AddTool("cancel", "X", "Cancel", CancelForm);
-        OriginalButton = AddTool("original", "^", "Hide the original", ToggleOriginal);
-        SendButton = AddTool("send", "Send", "Send", Submit);
+        UpButton = HudText.Tool(this, "up", "U", "Back to the list", GoUp);
+        PrevButton = HudText.Tool(this, "previous", "<", "Previous", () => Step(forward: false));
+        NextButton = HudText.Tool(this, "next", ">", "Next", () => Step(forward: true));
+        HighlightButton = HudText.Tool(this, "highlight", "H", "Highlight the post", RaiseHighlight);
+        DeleteButton = HudText.Tool(this, "delete", "D", "Delete", RaiseDelete);
+        ReplyButton = HudText.Tool(this, "reply", "R", "Reply", Reply);
+        NewButton = HudText.Tool(this, "new", "+", "New", () => ShowForm(null));
+        CancelButton = HudText.Tool(this, "cancel", "X", "Cancel", CancelForm);
+        OriginalButton = HudText.Tool(this, "original", "^", "Hide the original", ToggleOriginal);
+        SendButton = HudText.Tool(this, "send", "Send", "Send", Submit);
 
         FormTitle = HudText.Label("form_title", ThemeRoles.TextTitle);
         AddChild(FormTitle);
@@ -168,7 +168,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     /// <summary>The tool buttons that show now, from the left.</summary>
     internal IEnumerable<TextButton> ToolsShown => Tools.Where(tool => tool.Visible).OrderBy(tool => tool.X);
 
-    internal IEnumerable<MailBoxRow> BoxRows => BoxList?.Children.OfType<MailBoxRow>().Where(row => row.Visible) ?? [];
+    internal IEnumerable<HudTextRow<MailBox>> BoxRows => BoxList?.Children.OfType<HudTextRow<MailBox>>().Where(row => row.Visible) ?? [];
 
     /// <summary>Binds the box rows now, as the next draw does.</summary>
     internal void BindRowsNow() => BoxList?.BindRowsNow();
@@ -536,20 +536,6 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     // ── layout ──
 
-    private TextButton AddTool(string name, string text, string tooltip, Action clicked)
-    {
-        var tool = new TextButton(text, MainHudLayout.MAIL_TOOL, MainHudLayout.MAIL_TOOL)
-        {
-            Name = name,
-            TooltipLines = ButtonTooltip.Text(tooltip)
-        };
-
-        tool.Clicked += () => clicked();
-        AddChild(tool);
-
-        return tool;
-    }
-
     protected override void LayOut(int width, int height)
     {
         Layout = MainHudLayout.MailIn(width, height);
@@ -566,11 +552,11 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         if (BoxList is not null)
             RemoveChild(BoxList.Name);
 
-        BoxList = new VirtualizedListView<MailBox, MailBoxRow>(
+        BoxList = new VirtualizedListView<MailBox, HudTextRow<MailBox>>(
             Layout.Boxes,
             MainHudLayout.MAIL_ROW,
             NewBoxRow,
-            (row, slot) => row.Bind(slot.Kind == VirtualRowKind.Item ? slot.Item : null, slot.Kind == VirtualRowKind.Item && (slot.Item.BoardId == Active)))
+            BindBoxRow)
         {
             Name = "boxes"
         };
@@ -590,15 +576,23 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         ComposePane.SetBounds(form);
     }
 
-    private MailBoxRow NewBoxRow(int width, int index)
+    //the box of the list or the post that shows is selected (the Outbox, with no board id, never is); the Outbox is
+    //dimmed: no server fills it
+    private void BindBoxRow(HudTextRow<MailBox> row, VirtualRow<MailBox> slot)
     {
-        var row = new MailBoxRow(width, MainHudLayout.MAIL_ROW) { Name = $"box_{index}" };
+        var box = slot.Kind == VirtualRowKind.Item ? slot.Item : null;
+        row.Bind(box, box?.Name ?? string.Empty, Active is { } active && (box?.BoardId == active), box is { BoardId: null });
+    }
+
+    private HudTextRow<MailBox> NewBoxRow(int width, int index)
+    {
+        var row = new HudTextRow<MailBox>(width, MainHudLayout.MAIL_ROW) { Name = $"box_{index}" };
         row.Clicked += SelectBox;
 
         //the Outbox says why it does nothing; the other boxes have no tooltip
         row.PointerEntered += _ =>
         {
-            if (row.Box is { BoardId: null })
+            if (row.Item is { BoardId: null })
                 ITooltipHost.Above(row)?.ShowTooltip(row, ButtonTooltip.Text(OUTBOX_TOOLTIP));
         };
         row.PointerLeft += _ => ITooltipHost.Above(row)?.HideTooltip(row);
@@ -611,77 +605,5 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     {
         if (box.BoardId is { } boardId)
             RequestBoard(boardId);
-    }
-}
-
-/// <summary>
-///     A box row of the Mail window: its name, with the selected fill while its list or post shows and the row hover colour
-///     under the pointer. The Outbox shows in the disabled colour, with no hover. A click raises <see cref="Clicked" />.
-/// </summary>
-internal sealed class MailBoxRow : UIPanel
-{
-    private const int PAD = 4;
-
-    private readonly UILabel Text;
-    private bool Hovered;
-
-    public MailBoxRow(int width, int height)
-    {
-        Width = width;
-        Height = height;
-        Visible = false;
-
-        Text = HudText.Label("text", ThemeRoles.Text);
-        Text.SetBounds(new Rectangle(PAD, 0, Math.Max(0, width - 2 * PAD), height));
-        AddChild(Text);
-    }
-
-    /// <summary>The box that the row shows, or null.</summary>
-    public MailBox? Box { get; private set; }
-
-    /// <summary>True while the list or a post of the box shows.</summary>
-    public bool IsSelected { get; private set; }
-
-    /// <summary>True for the Outbox, which no server fills yet.</summary>
-    public bool IsDimmed => Box is { BoardId: null };
-
-    internal string TextShown => Text.Text;
-
-    public event Action<MailBox>? Clicked;
-
-    protected internal override Color? DrawnBackgroundColor
-        => IsSelected ? ThemeColor(ThemeRoles.RowSelected)
-            : Hovered && !IsDimmed ? ThemeColor(ThemeRoles.RowHover) : null;
-
-    /// <summary>Shows a box, or hides the row for null.</summary>
-    public void Bind(MailBox? box, bool selected)
-    {
-        Box = box;
-        Visible = box is not null;
-        IsSelected = selected;
-
-        if (box is null)
-            return;
-
-        Text.Text = box.Name;
-        Text.SetForegroundRole(IsDimmed ? ThemeRoles.TextDisabled : selected ? ThemeRoles.TextSelected : ThemeRoles.Text);
-    }
-
-    public override void OnMouseEnter() => Hovered = true;
-
-    public override void OnMouseLeave() => Hovered = false;
-
-    public override void ResetInteractionState()
-    {
-        Hovered = false;
-        base.ResetInteractionState();
-    }
-
-    public override void OnClick(ClickEvent e)
-    {
-        if ((e.Button == MouseButton.Left) && Box is { } box)
-            Clicked?.Invoke(box);
-
-        e.Handled = true;
     }
 }
