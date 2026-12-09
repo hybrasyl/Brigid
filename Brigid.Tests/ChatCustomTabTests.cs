@@ -139,7 +139,7 @@ public sealed class ChatCustomTabTests : IDisposable
         //six tabs fit the row, down to the minimum width, clear of the hide button
         var tabs = Box.TabControls.ToList();
         Assert.All(tabs, tab => Assert.True(tab.Width >= MainHudLayout.CHAT_TAB_MIN, tab.Name));
-        Assert.True(tabs[^1].X + tabs[^1].Width <= MainHudLayout.ChatHideButton.Left);
+        Assert.True(tabs[^1].X + tabs[^1].Width <= MainHudLayout.ChatMaxButton.Left);
         UiAssert.NamedTree(Box);
     }
 
@@ -280,7 +280,7 @@ public sealed class ChatCustomTabTests : IDisposable
         Assert.True(plus.Visible);
         Assert.Equal(last.X + last.Width + MainHudLayout.CHAT_TAB_GAP, plus.X);
         Assert.Equal(last.Y, plus.Y);
-        Assert.True(plus.X + plus.Width <= MainHudLayout.ChatHideButton.Left);
+        Assert.True(plus.X + plus.Width <= MainHudLayout.ChatMaxButton.Left);
     }
 
     //a tab with no menu lets a right click go on to its parent, as before

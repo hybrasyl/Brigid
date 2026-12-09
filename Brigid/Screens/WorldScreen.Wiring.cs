@@ -770,6 +770,30 @@ public sealed partial class WorldScreen
 
         //the player plate opens and closes the Details window (BRIG-151)
         MainHud.PlateClicked += () => MainHud.Windows.Toggle(HudWindows.Details);
+
+        //the windowed chat box and focused chat (BRIG-216) come back as the player left them, before the saves are wired.
+        //Focused chat makes the world shorter, so the camera and the popups go to the new viewport; the menus of the chat
+        //box close, because their buttons move
+        if (ClientSettings.ChatBoxPlace is { } chatPlace)
+            MainHud.ChatBox.MoveTo(new Point(chatPlace.X, chatPlace.Y));
+
+        MainHud.SetChatFocused(ClientSettings.ChatFocused);
+        MainHud.ChatFocusChanged += focused =>
+        {
+            ClientSettings.ChatFocused = focused;
+            ClientSettings.Save();
+            EmoteMenu.Hide();
+            ChatTabMenu.Hide();
+
+            if (WorldHud == MainHud)
+                PlaceForViewport();
+        };
+        MainHud.ChatBox.Moved += place =>
+        {
+            ClientSettings.ChatBoxPlace = (place.X, place.Y);
+            ClientSettings.Save();
+        };
+        MainHud.ChatBox.EmotesRequested += anchor => EmoteMenu.ShowGroups(anchor, PlayEmote);
         WireChatInput(MainHud.ChatInput);
 
         //the chat box opens as the player left it
@@ -1347,11 +1371,6 @@ public sealed partial class WorldScreen
         ((UIPanel)WorldHud).Visible = true;
         WorldHud.ShowTab(activeTab);
 
-        var viewport = WorldHud.ViewportBounds;
-        Camera.Resize(viewport.Width, viewport.Height);
-        UpdateCameraOffset(viewport);
-        SystemMessagePane.SetViewportBounds(viewport);
-
         //the new hud shows these messages in its chat tabs (BRIG-127 D10); the hidden pane does not fade, so it empties
         SystemMessagePane.Visible = WorldHud != MainHud;
 
@@ -1363,6 +1382,7 @@ public sealed partial class WorldScreen
         {
             ChatTabMenu.Hide();
             ChatTabEditor.Hide();
+            EmoteMenu.Hide();
         } else
         {
             //the new hud has the Community window in place of the classic Aisling list; a Community window that stayed
@@ -1372,6 +1392,23 @@ public sealed partial class WorldScreen
             if (MainHud.Windows.PanelFor(HudWindows.Community).Visible)
                 CommunityWindow.Opened();
         }
+
+        //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others
+        TradeWindows.HudChanged();
+
+        PlaceForViewport();
+    }
+
+    /// <summary>
+    ///     Moves the camera and each popup that is placed in the world area to the viewport of the HUD: at a change of the
+    ///     HUD, and when focused chat of the new HUD starts or ends (BRIG-216), which makes the world shorter.
+    /// </summary>
+    private void PlaceForViewport()
+    {
+        var viewport = WorldHud.ViewportBounds;
+        Camera.Resize(viewport.Width, viewport.Height);
+        UpdateCameraOffset(viewport);
+        SystemMessagePane.SetViewportBounds(viewport);
 
         PauseMenu.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
@@ -1383,10 +1420,6 @@ public sealed partial class WorldScreen
         Notepad.SetViewportBounds(viewport);
         SelfProfileTextEditor.SetViewportBounds(viewport);
         Exchange.SetViewportBounds(viewport);
-
-        //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others
-        TradeWindows.HudChanged();
-
         DialogueWindow.SetViewportBounds(viewport);
         MoveNpcDialogue();
 

@@ -123,6 +123,9 @@ public sealed partial class WorldScreen : IScreen
     private uint NpcMenuSourceId;
     private EquipmentWindowControl EquipmentWindow = null!;
     private PlayerMenu PlayerMenuPopup = null!;
+
+    //the Emotes menu of focused chat (BRIG-216)
+    private EmoteMenu EmoteMenu = null!;
     private DoorContextMenu DoorContext = null!;
     private ChatTabMenu ChatTabMenu = null!;
     private ChatTabEditorControl ChatTabEditor = null!;
@@ -658,6 +661,11 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 3
         };
 
+        EmoteMenu = new EmoteMenu
+        {
+            ZIndex = 3
+        };
+
         DoorContext = new DoorContextMenu
         {
             ZIndex = 3
@@ -722,12 +730,13 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(WorldMap);
         Root.AddChild(SocialStatusPicker);
         Root.AddChild(PlayerMenuPopup);
+        Root.AddChild(EmoteMenu);
         Root.AddChild(DoorContext);
         Root.AddChild(ChatTabMenu);
         Root.AddChild(ChatTabEditor);
 
         //a press outside a context menu or a details popup closes it: the dispatcher's rule (BRIG-141, BRIG-193)
-        foreach (var popup in (UIPanel[])[PlayerMenuPopup, DoorContext, ChatTabMenu, AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
+        foreach (var popup in (UIPanel[])[PlayerMenuPopup, EmoteMenu, DoorContext, ChatTabMenu, AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
             popup.DismissesOnPressOutside = true;
 
         CreateSocialModals();

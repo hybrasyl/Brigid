@@ -404,66 +404,26 @@ public sealed partial class WorldScreen
         (CommandId.World_TabTools, null, HudTab.Tools)
     ];
 
-    //the number row but =, which has no emote
-    private static readonly Keys[] EmoteKeys = Keybinds.NumberRowKeys.Take(Keybinds.NumberRowKeys.Length - 1).ToArray();
-
-    //ctrl+key emotes: 9-17 then 21-22 (skips 18-20 which don't exist in bodyanimation)
-    private static readonly BodyAnimation[] CtrlEmotes =
-    [
-        BodyAnimation.Smile,
-        BodyAnimation.Cry,
-        BodyAnimation.Frown,
-        BodyAnimation.Wink,
-        BodyAnimation.Surprise,
-        BodyAnimation.Tongue,
-        BodyAnimation.Pleasant,
-        BodyAnimation.Snore,
-        BodyAnimation.Mouth,
-        BodyAnimation.BlowKiss,
-        BodyAnimation.Wave
-    ];
-
-    //base BodyAnimation value for Ctrl+Alt+<key> emotes (e.g. key 0 -> bodyanim 23)
-    private const int CTRL_ALT_EMOTE_BASE = 23;
-
-    //base BodyAnimation value for Alt+<key> emotes (e.g. key 0 -> bodyanim 34)
-    private const int ALT_EMOTE_BASE = 34;
-
     private bool HandleEmoteHotkey(KeyDownEvent e)
     {
-        if (e is { Ctrl: false, Alt: false })
-            return false;
-
-        var keyIndex = Array.IndexOf(EmoteKeys, e.Key);
-
-        if (keyIndex < 0)
+        if (EmoteKeys.Of(e.Key, e.Ctrl, e.Alt) is not { } emote)
             return false;
 
         //past this point the keystroke is unambiguously an emote attempt — consume it
         //regardless of whether the emote actually fires, so it doesn't fall through to
         //HandleSlotHotkey and trigger an item/skill slot use as an unintended fallback.
         e.Handled = true;
-
-        var player = WorldState.GetPlayerEntity();
-
-        //gate emote initiation on the same condition as movement: face emotes lock
-        //the body while playing, so it shouldn't be possible to start one mid-walk
-        //or while another emote/body anim is already running.
-        if (player is null || !player.IsAtRest)
-            return true;
-
-        BodyAnimation bodyAnimation;
-
-        if (e is { Ctrl: true, Alt: false })
-            bodyAnimation = CtrlEmotes[keyIndex];
-        else if (e is { Ctrl: true, Alt: true })
-            bodyAnimation = (BodyAnimation)(CTRL_ALT_EMOTE_BASE + keyIndex);
-        else
-            bodyAnimation = (BodyAnimation)(ALT_EMOTE_BASE + keyIndex);
-
-        Game.Connection.SendEmote(bodyAnimation);
+        PlayEmote(emote);
 
         return true;
+    }
+
+    //an emote key, or a pick in the Emotes menu of focused chat (BRIG-216). Face emotes lock the body while they play, so
+    //an emote starts only while the player is at rest, as a step does: not mid-walk or while another animation runs
+    private void PlayEmote(BodyAnimation emote)
+    {
+        if (WorldState.GetPlayerEntity() is { IsAtRest: true })
+            Game.Connection.SendEmote(emote);
     }
 
     /// <summary>True for the first press of a slot key; false for a repeat of the OS while the player holds the key.</summary>
@@ -1210,6 +1170,15 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
         {
             ToggleMainHud();
+            e.Handled = true;
+
+            return;
+        }
+
+        //no default key — focused chat of the new hud and back (BRIG-216)
+        if ((WorldHud == MainHud) && Keybinds.Matches(e, CommandId.World_FocusedChat))
+        {
+            MainHud.SetChatFocused(!MainHud.IsChatFocused);
             e.Handled = true;
 
             return;

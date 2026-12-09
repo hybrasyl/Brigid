@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Microsoft.Xna.Framework;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main;
@@ -39,8 +40,7 @@ internal sealed class HudWindowHost
         for (var i = 0; i < HudWindows.All.Length; i++)
         {
             var window = HudWindows.All[i];
-            var bounds = MainHudLayout.WindowButtonAt(i, HudWindows.All.Length);
-            var button = new IconButton(window.IconRole, bounds with { X = bounds.X - Row.X, Y = bounds.Y - Row.Y }) { Name = window.Id };
+            var button = new IconButton(window.IconRole, ButtonBounds(i, focused: false)) { Name = window.Id };
 
             button.Clicked += () => Toggle(window);
             button.RightClicked += () => RightClick(window);
@@ -83,6 +83,27 @@ internal sealed class HudWindowHost
 
     /// <summary>The row of window buttons.</summary>
     public UIPanel Row { get; }
+
+    /// <summary>
+    ///     Puts the row in the bottom row of focused chat, 16 × 16 buttons from the left, or back in the bottom area
+    ///     (BRIG-216).
+    /// </summary>
+    public void SetFocusedRow(bool focused)
+    {
+        Row.SetBounds(focused ? MainHudLayout.FocusedWindowButtons : MainHudLayout.WindowButtons);
+
+        for (var i = 0; i < HudWindows.All.Length; i++)
+            Buttons[HudWindows.All[i]].SetBounds(ButtonBounds(i, focused));
+    }
+
+    //a button in the coordinates of the row
+    private static Rectangle ButtonBounds(int index, bool focused)
+    {
+        var row = focused ? MainHudLayout.FocusedWindowButtons : MainHudLayout.WindowButtons;
+        var bounds = focused ? MainHudLayout.FocusedWindowButtonAt(index) : MainHudLayout.WindowButtonAt(index, HudWindows.All.Length);
+
+        return bounds with { X = bounds.X - row.X, Y = bounds.Y - row.Y };
+    }
 
     /// <summary>The panels of the windows that open in the HUD, hidden until they open.</summary>
     public IEnumerable<HudPanel> Panels => PanelOf.Values;

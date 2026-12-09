@@ -39,7 +39,6 @@ public sealed class ChatInputControl : UIPanel
 
     private static readonly Color FocusedBackground = new(0, 0, 0, 160);
 
-    private readonly int FullWidth;
     private readonly int MessageMaxLength;
     private readonly List<string> MessageHistory = [];
     private readonly UILabel PrefixLabel;
@@ -80,7 +79,6 @@ public sealed class ChatInputControl : UIPanel
         Y = rect.Y;
         Width = rect.Width;
         Height = rect.Height;
-        FullWidth = rect.Width;
         MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : 255;
 
         PrefixLabel = new UILabel
@@ -133,13 +131,32 @@ public sealed class ChatInputControl : UIPanel
 
     //--- layout ---
 
+    /// <summary>
+    ///     Moves the input to <paramref name="rect" /> in its parent: the chat input of focused chat is a full-width line
+    ///     (BRIG-216). The prompt and the text stay.
+    /// </summary>
+    public void Place(Rectangle rect)
+    {
+        X = rect.X;
+        Y = rect.Y;
+
+        if ((Width == rect.Width) && (Height == rect.Height))
+            return;
+
+        Width = rect.Width;
+        Height = rect.Height;
+        PrefixLabel.Height = rect.Height;
+        TextBox.Height = rect.Height;
+        UpdateLayout(PrefixLabel.Visible ? PrefixLabel.Text : string.Empty, PrefixLabel.ForegroundColor);
+    }
+
     private void UpdateLayout(string prefix, Color color)
     {
         if (prefix.Length == 0)
         {
             PrefixLabel.Visible = false;
             TextBox.X = 0;
-            TextBox.Width = FullWidth;
+            TextBox.Width = Width;
 
             return;
         }
@@ -151,7 +168,7 @@ public sealed class ChatInputControl : UIPanel
 
         //a prompt wider than the input keeps MIN_TEXT_WIDTH for the text box: the label tightens its letters, and its
         //clip trims the rest
-        var prefixWidth = Math.Min(measured, Math.Max(0, FullWidth - MIN_TEXT_WIDTH));
+        var prefixWidth = Math.Min(measured, Math.Max(0, Width - MIN_TEXT_WIDTH));
         PrefixLabel.ShrinkToFit = measured > prefixWidth;
         PrefixLabel.Text = prefix;
         PrefixLabel.ForegroundColor = color;
@@ -159,7 +176,7 @@ public sealed class ChatInputControl : UIPanel
         PrefixLabel.Visible = true;
 
         TextBox.X = prefixWidth;
-        TextBox.Width = FullWidth - prefixWidth;
+        TextBox.Width = Width - prefixWidth;
     }
 
     //the input takes the style of the lines above it, so the two draw at one size. The display owns the size, and the

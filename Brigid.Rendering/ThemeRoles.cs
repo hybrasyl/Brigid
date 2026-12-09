@@ -109,6 +109,13 @@ public static class ThemeRoles
     public const string IconChatShow = "icon.chat.show";
     public const string IconChatAdd = "icon.chat.add";
 
+    //focused chat (BRIG-216): the max button of the windowed box, and the Emotes, Start Journal and Windowed buttons of
+    //the focused bottom row
+    public const string IconChatMaximize = "icon.chat.maximize";
+    public const string IconChatEmotes = "icon.chat.emotes";
+    public const string IconChatJournal = "icon.chat.journal";
+    public const string IconChatWindowed = "icon.chat.windowed";
+
     //the icons of the window buttons of the new HUD (BRIG-144)
     public const string IconWindowAbilities = "icon.window.abilities";
     public const string IconWindowInventory = "icon.window.inventory";
@@ -257,7 +264,7 @@ public static class ThemeRoles
     ];
 
     /// <summary>The icons of the chat box of the new HUD, which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd];
+    public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd, IconChatMaximize, IconChatEmotes, IconChatJournal, IconChatWindowed];
 
     /// <summary>The icons of the Inventory window of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] InventoryIcons = [IconInventoryGoldBag];

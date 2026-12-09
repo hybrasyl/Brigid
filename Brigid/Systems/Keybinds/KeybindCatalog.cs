@@ -70,6 +70,7 @@ public static class KeybindCatalog
         new(CommandId.World_KeybindMenu, "Keybinds", KeybindSection.Panels),
         new(CommandId.World_SwapHudLayout, "Swap HUD Layout", KeybindSection.Panels),
         new(CommandId.World_ToggleMainHud, "New HUD", KeybindSection.Panels),
+        new(CommandId.World_FocusedChat, "Focused Chat", KeybindSection.Panels),
 
         new(CommandId.World_TabInventory, "Inventory", KeybindSection.HudTabs),
         new(CommandId.World_TabInventoryExpand, "Inventory (Expand)", KeybindSection.HudTabs),
@@ -167,6 +168,7 @@ public static class KeybindCatalog
     /// <summary>A readable name for a physical key. Falls back to the enum name for anything unmapped.</summary>
     public static string KeyName(Keys key) => key switch
     {
+        Keys.None                 => "—",
         >= Keys.D0 and <= Keys.D9 => ((char)('0' + (key - Keys.D0))).ToString(),
         Keys.OemMinus             => "-",
         Keys.OemPlus              => "=",

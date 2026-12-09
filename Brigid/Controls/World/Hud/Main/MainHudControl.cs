@@ -30,6 +30,11 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     private readonly IWorldHud Classic;
     private readonly PersistentMessageControl PersistentMessage;
     private readonly HudTopBar TopBar;
+    private readonly HudBarPanel BottomBar;
+    private readonly HudBarPanel LeftEdge;
+    private readonly HudBarPanel RightEdge;
+    private readonly DividerLine Divider;
+    private readonly DividerLine EffectDivider;
     /// <summary>The one tooltip of the HUD.</summary>
     internal HudTooltip Tooltip { get; }
 
@@ -61,13 +66,21 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         TopBar.ServerClicked += () => ServerBoxClicked?.Invoke();
         TopBar.MailClicked += () => MailClicked?.Invoke();
         AddChild(TopBar);
-        AddChild(new HudBarPanel(ThemeRoles.HudBottomBar, MainHudLayout.BottomArea) { Name = "bottom_bar" });
-        AddChild(new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.LeftEdge) { Name = "left_edge" });
-        AddChild(new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.RightEdge) { Name = "right_edge" });
-        AddChild(new DividerLine(MainHudLayout.Divider) { Name = "divider" });
-        AddChild(new DividerLine(MainHudLayout.EffectDivider) { Name = "effect_divider" });
+        BottomBar = new HudBarPanel(ThemeRoles.HudBottomBar, MainHudLayout.BottomArea) { Name = "bottom_bar" };
+        AddChild(BottomBar);
+        LeftEdge = new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.LeftEdge) { Name = "left_edge" };
+        AddChild(LeftEdge);
+        RightEdge = new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.RightEdge) { Name = "right_edge" };
+        AddChild(RightEdge);
+        Divider = new DividerLine(MainHudLayout.Divider) { Name = "divider" };
+        AddChild(Divider);
+        EffectDivider = new DividerLine(MainHudLayout.EffectDivider) { Name = "effect_divider" };
+        AddChild(EffectDivider);
 
+        //the chat box (BRIG-145); its max button shows focused chat, and its Windowed button the windowed box (BRIG-216)
         ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
+        ChatBox.FocusRequested += () => SetChatFocused(true);
+        ChatBox.WindowedRequested += () => SetChatFocused(false);
         AddChild(ChatBox);
 
         EffectBar = new HudEffectBar();
@@ -150,6 +163,36 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     /// <summary>A click on the player plate: the world screen opens and closes the Details window (D34, BRIG-151).</summary>
     public event Action? PlateClicked;
+
+    /// <summary>
+    ///     True while the HUD shows focused chat (BRIG-216): the chat box takes the bottom area, the world ends above its
+    ///     input, and the bars, the hotbar, the effect bar, the player plate and the experience bar hide. Their keys still
+    ///     work. The panels keep their places and draw over the chat.
+    /// </summary>
+    public bool IsChatFocused => ChatBox.IsFocused;
+
+    /// <summary>Focused chat started or ended: the world screen saves it and places the camera and its popups again.</summary>
+    public event Action<bool>? ChatFocusChanged;
+
+    /// <summary>Shows focused chat, or the windowed chat box over the world (BRIG-216).</summary>
+    public void SetChatFocused(bool focused)
+    {
+        var changed = IsChatFocused != focused;
+        ChatBox.SetFocused(focused);
+
+        foreach (var part in (UIElement[])[EffectBar, HotbarStrip, HealthBar, ManaBar, ExperienceBar, Plate, Divider, EffectDivider])
+            part.Visible = !focused;
+
+        BottomBar.SetBounds(focused ? MainHudLayout.FocusedChat : MainHudLayout.BottomArea);
+        LeftEdge.SetBounds(focused ? MainHudLayout.FocusedLeftEdge : MainHudLayout.LeftEdge);
+        RightEdge.SetBounds(focused ? MainHudLayout.FocusedRightEdge : MainHudLayout.RightEdge);
+        Windows.SetFocusedRow(focused);
+        Toasts.SetBounds(focused ? MainHudLayout.FocusedToastStack : MainHudLayout.ToastStack);
+        Tooltip.Hide();
+
+        if (changed)
+            ChatFocusChanged?.Invoke(focused);
+    }
 
     /// <summary>The player plate of the bottom area (BRIG-148).</summary>
     internal HudPlayerPlate Plate { get; }
@@ -326,7 +369,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         meter.Value = HudFormat.Meter(current, max);
     }
 
-    public Rectangle ViewportBounds => MainHudLayout.World;
+    public Rectangle ViewportBounds => IsChatFocused ? MainHudLayout.FocusedWorld : MainHudLayout.World;
 
     /// <summary>The masks of the cooldown swipe at the size of an ability icon: the hotbar and the Abilities window share them.</summary>
     internal ClockWedgeCache AbilityWedges { get; } = new(MainHudLayout.ABILITY_ICON);
@@ -393,7 +436,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
             if (shift)
                 ChatBox.ShowSystem();
             else
-                ChatBox.SetCollapsed(!ChatBox.IsCollapsed);
+                ChatBox.ToggleHidden();
 
             return;
         }

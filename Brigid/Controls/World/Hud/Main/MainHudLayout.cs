@@ -786,11 +786,132 @@ internal static class MainHudLayout
     public static readonly Rectangle ChatShownRow = new(0, 0, ChatBox.Width, CHAT_ROW_HEIGHT);
     public static readonly Rectangle ChatCollapsedRow = new(0, ChatBox.Height - CHAT_ROW_HEIGHT, ChatBox.Width, CHAT_ROW_HEIGHT);
     public static readonly Rectangle ChatHideButton = new(ChatBox.Width - CHAT_ROW_PAD - 15, CHAT_ROW_PAD, 15, CHAT_TAB_HEIGHT);
+
+    /// <summary>The max button, at the left of the hide button: it shows focused chat (BRIG-216).</summary>
+    public static readonly Rectangle ChatMaxButton = ChatHideButton with { X = ChatHideButton.X - CHAT_TAB_GAP - ChatHideButton.Width };
     public static readonly Rectangle ChatLog = new(CHAT_ROW_PAD, CHAT_ROW_HEIGHT, ChatBox.Width - 2 * CHAT_ROW_PAD, ChatBox.Height - CHAT_ROW_HEIGHT - CHAT_ROW_PAD);
     public static readonly Rectangle ChatInput = new(CHAT_ROW_PAD, ChatBox.Height - CHAT_ROW_PAD - 15, ChatBox.Width - 2 * CHAT_ROW_PAD, 15);
 
-    /// <summary>The width of the tabs of the chat box: from the left of the row to the hide button.</summary>
-    public static int ChatTabRowWidth => ChatHideButton.Left - CHAT_TAB_GAP - CHAT_ROW_PAD;
+    /// <summary>The width of the tabs of the chat box: from the left of the row to the max button.</summary>
+    public static int ChatTabRowWidth => ChatMaxButton.Left - CHAT_TAB_GAP - CHAT_ROW_PAD;
+
+    //focused chat (BRIG-216, the layer "(X) Focused Chat"): the chat takes the bottom area. The world ends above a
+    //full-width chat input; under the input the bottom area holds the frame of the chat box, and the bottom row holds the
+    //window buttons at the left, the chat tabs and + from FOCUSED_TABS_LEFT, and the Emotes, Start Journal and Windowed
+    //buttons at the right. Each part of the bottom row ends FOCUSED_MARGIN above the bottom of the screen, and the row keeps
+    //FOCUSED_MARGIN from each side. The panels keep their places and draw over the chat. These rectangles are on the
+    //screen; ChatBoxIn gives the parts of the box in the coordinates of the box
+    private const int FOCUSED_MARGIN = 2;
+    private const int FOCUSED_INPUT_TOP = 306;
+    private const int FOCUSED_INPUT_HEIGHT = 14;
+    private const int FOCUSED_FRAME_GAP = 6;
+    private const int FOCUSED_FRAME_HEIGHT = 132;
+    private const int FOCUSED_TABS_LEFT = 330;
+    private const int FOCUSED_WINDOW_BUTTON = 16;
+    private const int FOCUSED_WINDOW_PITCH = 18;
+    private const int FOCUSED_BUTTON_WIDTH = 18;
+    private const int FOCUSED_BUTTON_HEIGHT = 12;
+    private const int FOCUSED_BUTTON_PITCH = 20;
+    private const int FOCUSED_BUTTONS = 3;
+    private const int FOCUSED_BOTTOM = SCREEN_HEIGHT - FOCUSED_MARGIN;
+
+    /// <summary>The world in focused chat: the camera's viewport, down to the chat input.</summary>
+    public static readonly Rectangle FocusedWorld = World with { Height = FOCUSED_INPUT_TOP - World.Top };
+
+    /// <summary>The chat box in focused chat, and the bar under it: from the chat input to the bottom of the screen.</summary>
+    public static readonly Rectangle FocusedChat = new(0, FOCUSED_INPUT_TOP, SCREEN_WIDTH, SCREEN_HEIGHT - FOCUSED_INPUT_TOP);
+
+    /// <summary>The edge at the left of the focused world.</summary>
+    public static readonly Rectangle FocusedLeftEdge = LeftEdge with { Height = FocusedWorld.Height };
+
+    /// <summary>The edge at the right of the focused world.</summary>
+    public static readonly Rectangle FocusedRightEdge = RightEdge with { Height = FocusedWorld.Height };
+
+    /// <summary>The chat input of focused chat: a full-width line under the world.</summary>
+    public static readonly Rectangle FocusedChatInput = new(0, FOCUSED_INPUT_TOP, SCREEN_WIDTH, FOCUSED_INPUT_HEIGHT);
+
+    /// <summary>The frame of the focused chat box, between the input and the bottom row.</summary>
+    public static readonly Rectangle FocusedChatFrame = new(EDGE, FocusedChatInput.Bottom + FOCUSED_FRAME_GAP, World.Width, FOCUSED_FRAME_HEIGHT);
+
+    /// <summary>The lines of the focused chat box, in its frame.</summary>
+    public static readonly Rectangle FocusedChatLog = new(
+        FocusedChatFrame.X + CHAT_ROW_PAD,
+        FocusedChatFrame.Y + CHAT_ROW_PAD,
+        FocusedChatFrame.Width - 2 * CHAT_ROW_PAD,
+        FocusedChatFrame.Height - 2 * CHAT_ROW_PAD);
+
+    /// <summary>The window buttons in focused chat: the row at the left of the bottom row.</summary>
+    public static readonly Rectangle FocusedWindowButtons = new(0, FOCUSED_BOTTOM - FOCUSED_WINDOW_BUTTON, FOCUSED_TABS_LEFT, FOCUSED_WINDOW_BUTTON);
+
+    /// <summary>Window button <paramref name="index" /> in focused chat: 16 × 16 at an 18 px pitch from the left.</summary>
+    public static Rectangle FocusedWindowButtonAt(int index)
+        => new(FOCUSED_MARGIN + index * FOCUSED_WINDOW_PITCH, FocusedWindowButtons.Y, FOCUSED_WINDOW_BUTTON, FOCUSED_WINDOW_BUTTON);
+
+    /// <summary>Button <paramref name="index" /> at the right of the focused bottom row: 0 Emotes, 1 Start Journal, 2 Windowed.</summary>
+    public static Rectangle FocusedButtonAt(int index)
+        => new(
+            SCREEN_WIDTH - FOCUSED_MARGIN - FOCUSED_BUTTON_WIDTH - (FOCUSED_BUTTONS - 1 - index) * FOCUSED_BUTTON_PITCH,
+            FOCUSED_BOTTOM - FOCUSED_BUTTON_HEIGHT,
+            FOCUSED_BUTTON_WIDTH,
+            FOCUSED_BUTTON_HEIGHT);
+
+    /// <summary>The tab row of the focused chat box, in the bottom row: from the tabs to the Emotes button.</summary>
+    public static readonly Rectangle FocusedChatRow = new(
+        FOCUSED_TABS_LEFT - CHAT_ROW_PAD,
+        FOCUSED_BOTTOM - CHAT_TAB_HEIGHT - CHAT_ROW_PAD,
+        FocusedButtonAt(0).X - (FOCUSED_TABS_LEFT - CHAT_ROW_PAD),
+        CHAT_ROW_HEIGHT);
+
+    /// <summary>The toasts in focused chat: they rise from the bottom right of the focused world.</summary>
+    public static readonly Rectangle FocusedToastStack = ToastStack with { Y = ToastStack.Y - (World.Bottom - FocusedWorld.Bottom) };
+
+    /// <summary>
+    ///     The parts of the chat box (BRIG-145, BRIG-216) in each of its states: focused chat, or the windowed box at
+    ///     <paramref name="place" />, shown or hidden, with the input focused or not. The bounds are on the screen; the other
+    ///     parts are in the coordinates of the box.
+    /// </summary>
+    public static ChatBoxLayout ChatBoxIn(bool focused, bool collapsed, bool inputFocused, Point place)
+    {
+        if (focused)
+        {
+            var origin = FocusedChat.Location;
+            Rectangle InBox(Rectangle rect) => rect with { X = rect.X - origin.X, Y = rect.Y - origin.Y };
+            var log = InBox(FocusedChatLog);
+
+            return new ChatBoxLayout(
+                FocusedChat,
+                InBox(FocusedChatFrame),
+                InBox(FocusedChatRow),
+                FOCUSED_TABS_LEFT,
+                FocusedButtonAt(0).X - CHAT_TAB_GAP - FOCUSED_TABS_LEFT,
+                null,
+                null,
+                InBox(FocusedChatInput),
+                log,
+                log.Height,
+                Enumerable.Range(0, FOCUSED_BUTTONS).Select(index => InBox(FocusedButtonAt(index))).ToArray());
+        }
+
+        //the tab row is at the top while the box shows and at the bottom while it is hidden; the hidden box opens its input
+        //over the row, and the lines go to the bottom of the box, and above the input while it has the focus
+        var row = collapsed ? ChatCollapsedRow : ChatShownRow;
+        var input = collapsed ? ChatInput with { Y = row.Y - ChatInput.Height - 2 } : ChatInput;
+        var bottom = !collapsed && inputFocused ? ChatInput.Y - 2 : ChatLog.Bottom;
+        var buttonY = row.Y + CHAT_ROW_PAD;
+
+        return new ChatBoxLayout(
+            new Rectangle(place, ChatBox.Size),
+            collapsed ? ChatCollapsedRow : new Rectangle(Point.Zero, ChatBox.Size),
+            row,
+            CHAT_ROW_PAD,
+            ChatTabRowWidth,
+            ChatHideButton with { Y = buttonY },
+            ChatMaxButton with { Y = buttonY },
+            input,
+            ChatLog,
+            bottom - ChatLog.Y,
+            []);
+    }
 
     /// <summary>
     ///     The widths of a row of tabs: each tab's preferred width while the row fits <paramref name="available" />; else
@@ -1151,3 +1272,31 @@ internal sealed record GroupRecruitmentLayout(
     Rectangle Remove,
     Rectangle Ok,
     Rectangle Cancel);
+
+/// <summary>
+///     The parts of the chat box in one of its states (<see cref="MainHudLayout.ChatBoxIn" />): the bounds on the screen, and
+///     the other parts in the coordinates of the box.
+/// </summary>
+/// <param name="Bounds">The box on the screen.</param>
+/// <param name="Frame">The part of the box that draws the frame: the box, the tab row of a hidden box, or the frame of focused chat.</param>
+/// <param name="Row">The tab row, which takes the mouse between the tabs and moves the windowed box.</param>
+/// <param name="TabsLeft">The left of the first tab.</param>
+/// <param name="TabRowWidth">The width of the tabs and the + button.</param>
+/// <param name="Hide">The hide button, or null in focused chat.</param>
+/// <param name="Max">The max button, or null in focused chat.</param>
+/// <param name="Input">The chat input.</param>
+/// <param name="Log">The lines and their scroll bar.</param>
+/// <param name="LineArea">The height of the lines, from the top of <paramref name="Log" />.</param>
+/// <param name="Buttons">The Emotes, Start Journal and Windowed buttons of focused chat; none for the windowed box.</param>
+internal sealed record ChatBoxLayout(
+    Rectangle Bounds,
+    Rectangle Frame,
+    Rectangle Row,
+    int TabsLeft,
+    int TabRowWidth,
+    Rectangle? Hide,
+    Rectangle? Max,
+    Rectangle Input,
+    Rectangle Log,
+    int LineArea,
+    IReadOnlyList<Rectangle> Buttons);

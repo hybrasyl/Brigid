@@ -110,6 +110,9 @@ public enum CommandId
     /// <summary>Shift+/ — change to the new HUD and back, while it is built (BRIG-144).</summary>
     World_ToggleMainHud,
 
+    /// <summary>No default key — focused chat of the new HUD and back (BRIG-216); the max and Windowed buttons work without it.</summary>
+    World_FocusedChat,
+
     /// <summary>` — unequip weapon and shield.</summary>
     World_UnequipWeaponShield,
 

@@ -555,7 +555,8 @@ public sealed class KeybindsTests
 
         //every default chord (primary and secondary) must resolve back to its own command. If two same-context
         //commands shared a chord, one would shadow the other and this fails — guards the B3 catalog expansion.
-        foreach (var (id, def) in Keybinds.Defaults)
+        //an unbound default (focused chat, BRIG-216) has no chord to resolve
+        foreach (var (id, def) in Keybinds.Defaults.Where(entry => entry.Value.Binding.Primary.Key != Keys.None))
         {
             Assert.Equal(id, Keybinds.Resolve(WinEventFor(def.Binding.Primary), def.Context));
 
@@ -571,7 +572,7 @@ public sealed class KeybindsTests
         //every effective-default chord must still resolve back to its own command, and none must collide.
         WithMacDefaults(() =>
         {
-            foreach (var (id, def) in Keybinds.Defaults)
+            foreach (var (id, def) in Keybinds.Defaults.Where(entry => entry.Value.Binding.Primary.Key != Keys.None))
             {
                 var binding = Keybinds.EffectiveDefault(id);
                 Assert.Equal(id, Keybinds.Resolve(MacEventFor(binding.Primary), def.Context));

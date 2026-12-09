@@ -61,7 +61,7 @@ public sealed class ChatBoxControlTests : IDisposable
         for (var i = 1; i < tabs.Count; i++)
             Assert.Equal(tabs[i - 1].X + tabs[i - 1].Width + MainHudLayout.CHAT_TAB_GAP, tabs[i].X);
 
-        Assert.True(tabs[^1].X + tabs[^1].Width <= MainHudLayout.ChatHideButton.Left);
+        Assert.True(tabs[^1].X + tabs[^1].Width <= MainHudLayout.ChatMaxButton.Left);
     }
 
     [Fact]

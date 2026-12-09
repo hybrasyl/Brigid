@@ -14,6 +14,8 @@ public sealed class ChatBoxSettingsTests : IDisposable
     private readonly string SavedTab = ClientSettings.SelectedChatTab;
     private readonly bool SavedHidden = ClientSettings.ChatBoxHidden;
     private readonly IReadOnlyList<ChatTab> SavedTabs = ClientSettings.ChatTabs;
+    private readonly bool SavedFocused = ClientSettings.ChatFocused;
+    private readonly (int X, int Y)? SavedPlace = ClientSettings.ChatBoxPlace;
 
     public ChatBoxSettingsTests() => Directory.CreateDirectory(Root);
 
@@ -22,7 +24,45 @@ public sealed class ChatBoxSettingsTests : IDisposable
         ClientSettings.SelectedChatTab = SavedTab;
         ClientSettings.ChatBoxHidden = SavedHidden;
         ClientSettings.ChatTabs = SavedTabs;
+        ClientSettings.ChatFocused = SavedFocused;
+        ClientSettings.ChatBoxPlace = SavedPlace;
         Directory.Delete(Root, true);
+    }
+
+    //BRIG-216: focused chat and the place of the windowed box come back; no place writes no line, and a bad place is skipped
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FocusedChatAndThePlaceOfTheBoxComeBackFromTheFile(bool focused)
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.ChatFocused = focused;
+        ClientSettings.ChatBoxPlace = (120, 64);
+        ClientSettings.Save(path);
+
+        ClientSettings.ChatFocused = !focused;
+        ClientSettings.ChatBoxPlace = null;
+        ClientSettings.Read(path);
+
+        Assert.Equal(focused, ClientSettings.ChatFocused);
+        Assert.Equal((120, 64), ClientSettings.ChatBoxPlace);
+    }
+
+    [Fact]
+    public void NoPlaceOfTheBoxWritesNoLineAndABadPlaceIsSkipped()
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.ChatBoxPlace = null;
+        ClientSettings.Save(path);
+
+        Assert.DoesNotContain(File.ReadAllLines(path), line => line.StartsWith("ChatBoxPlace", StringComparison.Ordinal));
+
+        File.AppendAllLines(path, ["ChatBoxPlace: left,top"]);
+        ClientSettings.ChatBoxPlace = (7, 9);
+        ClientSettings.Read(path);
+
+        //the bad line changes nothing
+        Assert.Equal((7, 9), ClientSettings.ChatBoxPlace);
     }
 
     [Theory]
