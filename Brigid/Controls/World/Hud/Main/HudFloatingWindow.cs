@@ -26,9 +26,7 @@ internal sealed class HudFloatingWindow : FramePanel
     private const int BUTTON_GAP = TitleRowSizes.GAP;
 
     private readonly UILabel Title;
-    private Point GrabOffset;
-    private Point DragStart;
-    private bool Dragging;
+    private readonly PlaceDrag Drag = new();
     private readonly bool Moves;
 
     /// <param name="name">The name of the window.</param>
@@ -51,7 +49,7 @@ internal sealed class HudFloatingWindow : FramePanel
 
         if (!fixedPlace)
         {
-            var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close", X = PADDING, Y = buttonY };
+            var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close", X = PADDING, Y = buttonY, TooltipLines = ButtonTooltip.Text("Close") };
             close.Clicked += () => CloseRequested?.Invoke();
             AddChild(close);
         }
@@ -62,7 +60,8 @@ internal sealed class HudFloatingWindow : FramePanel
                 ThemeRoles.IconPanelDock,
                 new Rectangle(PADDING + TITLE_BUTTON_SIZE + BUTTON_GAP, buttonY, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
             {
-                Name = "dock"
+                Name = "dock",
+                TooltipLines = ButtonTooltip.Text("Dock")
             };
 
             DockButton.Clicked += () => DockRequested?.Invoke();
@@ -99,7 +98,7 @@ internal sealed class HudFloatingWindow : FramePanel
     public UIElement? Content { get; private set; }
 
     /// <summary>True while the player drags the window.</summary>
-    internal bool IsDragging => Dragging;
+    internal bool IsDragging => Drag.IsDragging;
 
     /// <summary>X: the owner hides the window.</summary>
     public event Action? CloseRequested;
@@ -126,8 +125,7 @@ internal sealed class HudFloatingWindow : FramePanel
     ///     The place of a window of <paramref name="size" /> at <paramref name="position" />, moved in so that it is inside
     ///     <paramref name="area" />. A window larger than the area goes to its top left.
     /// </summary>
-    public static Point Clamp(Point position, Point size, Point area)
-        => new(Math.Clamp(position.X, 0, Math.Max(0, area.X - size.X)), Math.Clamp(position.Y, 0, Math.Max(0, area.Y - size.Y)));
+    public static Point Clamp(Point position, Point size, Point area) => PlaceDrag.Clamp(position, size, new Rectangle(Point.Zero, area));
 
     /// <summary>Moves the window to <paramref name="position" /> in its parent, kept inside the parent.</summary>
     public void MoveTo(Point position)
@@ -149,37 +147,26 @@ internal sealed class HudFloatingWindow : FramePanel
         if ((localY < PADDING) || (localY >= PADDING + TITLE_HEIGHT))
             return;
 
-        Dragging = true;
-        DragStart = new Point(X, Y);
-        GrabOffset = new Point(e.ScreenX - ScreenX, e.ScreenY - ScreenY);
+        Drag.Begin(this, e.ScreenX, e.ScreenY);
         e.Handled = true;
     }
 
     public override void OnMouseMove(MouseMoveEvent e)
     {
-        if (!Dragging)
-            return;
-
-        var parentX = Parent?.ScreenX ?? 0;
-        var parentY = Parent?.ScreenY ?? 0;
-        MoveTo(new Point(e.ScreenX - GrabOffset.X - parentX, e.ScreenY - GrabOffset.Y - parentY));
+        if (Drag.PlaceAt(this, e.ScreenX, e.ScreenY) is { } place)
+            MoveTo(place);
     }
 
+    //a click on the title row that did not move the window saves nothing
     public override void OnMouseUp(MouseUpEvent e)
     {
-        if (!Dragging)
-            return;
-
-        Dragging = false;
-
-        //a click on the title row that did not move the window saves nothing
-        if (new Point(X, Y) != DragStart)
-            Moved?.Invoke(new Point(X, Y));
+        if (Drag.End(this) is { } place)
+            Moved?.Invoke(place);
     }
 
     public override void ResetInteractionState()
     {
-        Dragging = false;
+        Drag.Cancel();
         base.ResetInteractionState();
     }
 

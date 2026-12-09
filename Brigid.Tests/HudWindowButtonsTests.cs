@@ -52,7 +52,7 @@ public class HudWindowButtonsTests : IDisposable
         var hud = NewHud();
 
         Assert.Equal(
-            ["abilities", "inventory", "equipment", "mastery", "quests", "menu", "mail", "community", "map", "group", "screenshot"],
+            ["abilities", "inventory", "equipment", "mastery", "quests", "menu", "mail", "community", "reputation", "map", "group", "screenshot"],
             Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         Assert.Equal(HudWindows.All.Select(window => window.Id), Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         UiAssert.NamedTree(Row(hud));
@@ -135,12 +135,15 @@ public class HudWindowButtonsTests : IDisposable
         var hud = NewHud();
         var middleOfRight = MainHudLayout.CompactRight.Center;
 
-        Assert.False(hud.IsOverPanel(middleOfRight.X, middleOfRight.Y));
+        UiClips.Lay(hud);
+        Assert.Null(InputDispatcher.HitTest(hud, middleOfRight.X, middleOfRight.Y));
 
         Click(Button(hud, "inventory"));
 
-        Assert.True(hud.IsOverPanel(middleOfRight.X, middleOfRight.Y));
-        Assert.False(hud.IsOverPanel(MainHudLayout.CompactLeft.Center.X, MainHudLayout.CompactLeft.Center.Y));
+        //a drop or a click there hits the panel, so it is not a drop on the world
+        UiClips.Lay(hud);
+        Assert.NotNull(InputDispatcher.HitTest(hud, middleOfRight.X, middleOfRight.Y));
+        Assert.Null(InputDispatcher.HitTest(hud, MainHudLayout.CompactLeft.Center.X, MainHudLayout.CompactLeft.Center.Y));
     }
 
     [Fact]

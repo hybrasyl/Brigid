@@ -2,6 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Brigid.Collections;
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
@@ -12,6 +13,7 @@ using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Data;
 using Brigid.Data.Models;
+using Brigid.Data.Repositories;
 using Brigid.Extensions;
 using Brigid.Models;
 using Brigid.Rendering.Utility;
@@ -19,6 +21,7 @@ using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
+using Chaos.Extensions.Common;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -36,17 +39,12 @@ public sealed partial class WorldScreen
     private void HandleInventorySlotClicked(byte slot)
     {
         Game.Connection.UseItem(slot);
-        InventoryTooltipShown = false;
         ItemTooltip.Hide();
     }
 
     private void HandleInventoryHoverEnter(PanelSlot slot) => ShowItemTooltip(slot.SlotName, slot.CurrentDurability, slot.MaxDurability);
 
-    private void HandleInventoryHoverExit()
-    {
-        InventoryTooltipShown = false;
-        ItemTooltip.Hide();
-    }
+    private void HandleInventoryHoverExit() => ItemTooltip.Hide();
 
     //Q or the coin button of the Inventory window: the list at the centre of the Inventory panel. The server sends no
     //currencies and no item tags today, so each list is empty (BRIG-150)
@@ -61,75 +59,80 @@ public sealed partial class WorldScreen
             InventoryLists.Open(kind, [], MovableInventory.ScreenBounds);
     }
 
-    //the item under the pointer in the Inventory window of the new hud, or none
-    private void ShowInventoryWindowTooltip(byte? slot)
-    {
-        if (slot is not { } number)
-        {
-            HandleInventoryHoverExit();
+    //the item under the pointer in an Inventory window of the new hud, or none. The lines are read at each update, so a
+    //count or a durability that changes under the pointer stays current
+    private void ShowInventoryWindowTooltip(InventoryWindowControl window, byte? slot)
+        => ShowWindowTooltip(
+            window,
+            slot is { } number
+                ? () =>
+                {
+                    var item = WorldState.Inventory.GetSlot(number);
 
-            return;
-        }
-
-        var item = WorldState.Inventory.GetSlot(number);
-        ShowItemTooltip(item.NameWithCount, item.CurrentDurability, item.MaxDurability);
-    }
+                    return ItemTooltipControl.LinesOf(item.NameWithCount ?? string.Empty, item.CurrentDurability, item.MaxDurability);
+                }
+                : null,
+            playerItem: true);
 
     //the slot under the pointer in the Equipment window of the new hud: its item, or the name of an empty slot (BRIG-151)
-    private void ShowEquipmentWindowTooltip(EquipmentSlotSpec? slot)
+    private void ShowEquipmentWindowTooltip(EquipmentWindowControl window, EquipmentSlotSpec? slot)
+        => ShowWindowTooltip(
+            window,
+            slot is null
+                ? null
+                : () => slot.Wire is { } wire && WorldState.Equipment.GetSlot(wire) is { } item
+                    ? ItemTooltipControl.LinesOf(item.Name ?? string.Empty, item.CurrentDurability, item.MaxDurability)
+                    : ItemTooltipControl.LinesOf(slot.Wire is null ? $"{slot.Name} (not in use yet)" : slot.Name, 0, 0),
+            playerItem: true);
+
+    //the item under the pointer in a window of the new hud shows its lines in the HUD's tooltip, at the pointer; null
+    //lines hide the tooltip of that window. The dispatcher's leave ends the hover when the window hides, moves or is
+    //covered, so no close clears it by hand. A blocking panel hides it (HideBlockedItemTooltips): for an item of the
+    //player (the inventory, the equipment) the panels of ItemTooltipBlocked, for an item of an NPC or a trade a modal,
+    //because those windows show beside the dialogue
+    private void ShowWindowTooltip(UIElement window, Func<IReadOnlyList<TooltipLine>>? lines, bool playerItem = false)
     {
-        if (slot is null)
+        if (lines is null)
         {
-            HandleInventoryHoverExit();
+            MainHud.Tooltip.HideFor(window);
+
+            if (WindowTooltipOf?.Window == window)
+                WindowTooltipOf = null;
 
             return;
         }
 
-        if (slot.Wire is { } wire && WorldState.Equipment.GetSlot(wire) is { } item)
-            ShowItemTooltip(item.Name, item.CurrentDurability, item.MaxDurability);
-        else
-            ShowItemTooltip(slot.Wire is null ? $"{slot.Name} (not in use yet)" : slot.Name, 0, 0);
+        WindowTooltipOf = (window, playerItem);
+
+        if (!WindowTooltipBlocked(playerItem))
+            MainHud.Tooltip.ShowAtPointer(window, lines);
     }
 
-    //the item tooltip at the pointer, for a hover on an item of either inventory; none while a blocking panel shows
+    private bool WindowTooltipBlocked(bool playerItem) => playerItem ? ItemTooltipBlocked : InputDispatcher.Instance?.TopModal is not null;
+
+    //an item tooltip hides when a panel that blocks it opens away from the item: the world does not enforce modals, so the
+    //item gets no leave. It shows again at the next enter, as on retail
+    private void HideBlockedItemTooltips()
+    {
+        if (ItemTooltip.Visible && ItemTooltipBlocked)
+            ItemTooltip.Hide();
+
+        if (WindowTooltipOf is { } shown && WindowTooltipBlocked(shown.PlayerItem))
+        {
+            MainHud.Tooltip.HideFor(shown.Window);
+            WindowTooltipOf = null;
+        }
+    }
+
+    //the item tooltip of the classic inventory at the pointer; none while a blocking panel shows
     private void ShowItemTooltip(string? name, int currentDurability, int maxDurability)
     {
-        if (ItemTooltipBlocked)
-            return;
-
-        InventoryTooltipShown = true;
-        ItemTooltip.Show(name ?? string.Empty, currentDurability, maxDurability, InputBuffer.MouseX, InputBuffer.MouseY);
+        if (!ItemTooltipBlocked)
+            ItemTooltip.Show(name ?? string.Empty, currentDurability, maxDurability, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
     //a panel that hides the item tooltip: the other profile, the npc session or the Dialogue window, or a modal
     private bool ItemTooltipBlocked => OtherProfile.Visible || NpcSession.Visible || DialogueWindow.Visible || InputDispatcher.Instance?.TopModal is not null;
-
-    /// <summary>
-    ///     Returns true if the point is over any visible popup window, preventing drops from passing through.
-    /// </summary>
-    private bool IsOverVisiblePopup(int screenX, int screenY)
-    {
-        if (Root is null)
-            return false;
-
-        //the new hud is pass-through, so its open panels are not in the loop below
-        if ((WorldHud == MainHud) && MainHud.IsOverPanel(screenX, screenY))
-            return true;
-
-        foreach (var child in Root.Children)
-        {
-            if (child is not UIPanel { Visible: true, IsPassThrough: false } panel)
-                continue;
-
-            if ((panel == SmallHud) || (panel == LargeHud))
-                continue;
-
-            if (panel.ContainsPoint(screenX, screenY))
-                return true;
-        }
-
-        return false;
-    }
 
     //q: the menu. The key and the menu button of the new hud call it
     private void TogglePauseMenu()
@@ -158,9 +161,16 @@ public sealed partial class WorldScreen
         }
     }
 
-    //e: the aisling list
+    //e: the aisling list; on the new hud the Community window
     private void ToggleWorldList()
     {
+        if (WorldHud == MainHud)
+        {
+            MainHud.Windows.Toggle(HudWindows.Community);
+
+            return;
+        }
+
         ForceCloseOtherTogglePanels(Keys.E);
 
         if (WorldList.Visible)
@@ -168,6 +178,7 @@ public sealed partial class WorldScreen
         else
         {
             WorldHud.UsersButton?.IsSelected = true;
+            WorldList.ExpectList();
             Game.Connection.RequestWorldList();
         }
     }
@@ -181,9 +192,16 @@ public sealed partial class WorldScreen
             TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);
     }
 
-    //y: the group window, at its members tab
+    //y: the group window at its members tab, or Group Recruitment on the new HUD
     private void OpenGroupWindow()
     {
+        if (WorldHud == MainHud)
+        {
+            ToggleGroupRecruitment();
+
+            return;
+        }
+
         Game.Connection.RequestSelfProfile();
         GroupPanel.ShowMembers();
     }
@@ -207,14 +225,8 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //block drops that land on any visible popup window
-        if (IsOverVisiblePopup(mouseX, mouseY))
-            return;
-
-        var viewport = WorldHud.ViewportBounds;
-
-        //only drop if released within the world viewport
-        if (!IsInViewport(viewport, mouseX, mouseY))
+        //only a drop on the world: one on a window, a popup or a HUD bar is not a drop on the ground under it
+        if (!RootDropOverWorld)
             return;
 
         if (MapFile is null)
@@ -230,7 +242,7 @@ public sealed partial class WorldScreen
         //gold bag (slot 0) — show the gold amount popup
         if (slot == 0)
         {
-            GoldDrop.SetViewportBounds(viewport);
+            GoldDrop.SetViewportBounds(WorldHud.ViewportBounds);
             GoldDrop.ShowForTarget(droppedOnEntity ? entity!.Id : null, tileX, tileY);
             WorldHud.SetDescription($"Gold( {WorldState.Inventory.Gold} )");
 
@@ -337,10 +349,17 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     True when a drop at (<paramref name="x" />, <paramref name="y" />) is in the world viewport. A drop on a HUD bar
-    ///     (the hotbar, the bottom bar of the new HUD) is not in the world, also when an entity's hit box reaches under it.
+    ///     True when a drop that reached the root landed on the world: the dispatcher hit no element under it (or the root),
+    ///     and it is in the world viewport. A drop on a window, a popup, a HUD bar or a gap of the hotbar hits that element.
+    ///     The classic HUDs draw their bar art themselves and pass the mouse through, so a drop on the art between their
+    ///     buttons hits nothing; the viewport keeps it off the tile behind the bar, also when an entity's hit box reaches
+    ///     under it.
     /// </summary>
-    internal static bool IsInViewport(Rectangle viewport, int x, int y) => viewport.Contains(x, y);
+    internal static bool IsWorldDrop(UIElement? dropTarget, UIElement? root, Rectangle viewport, int x, int y)
+        => ((dropTarget is null) || (dropTarget == root)) && viewport.Contains(x, y);
+
+    //the drop that the root handles now is on the world; the classic panels' drops reach the handlers through the root too
+    private bool RootDropOverWorld;
 
     /// <summary>True for an entity that a dropped spell is cast at: an aisling or a creature, not a ground item.</summary>
     internal static bool IsSpellDropTarget(ClientEntityType? type) => type is ClientEntityType.Aisling or ClientEntityType.Creature;
@@ -348,7 +367,7 @@ public sealed partial class WorldScreen
     private void HandleSpellSlotDropped(byte slot, int mouseX, int mouseY)
     {
         //a spell dropped on a HUD bar or in a gap of the hotbar is not cast at an entity behind the bar
-        if (IsOverVisiblePopup(mouseX, mouseY) || !IsInViewport(WorldHud.ViewportBounds, mouseX, mouseY))
+        if (!RootDropOverWorld)
             return;
 
         var entity = GetEntityAtScreen(mouseX, mouseY);
@@ -385,66 +404,26 @@ public sealed partial class WorldScreen
         (CommandId.World_TabTools, null, HudTab.Tools)
     ];
 
-    //the number row but =, which has no emote
-    private static readonly Keys[] EmoteKeys = Keybinds.NumberRowKeys.Take(Keybinds.NumberRowKeys.Length - 1).ToArray();
-
-    //ctrl+key emotes: 9-17 then 21-22 (skips 18-20 which don't exist in bodyanimation)
-    private static readonly BodyAnimation[] CtrlEmotes =
-    [
-        BodyAnimation.Smile,
-        BodyAnimation.Cry,
-        BodyAnimation.Frown,
-        BodyAnimation.Wink,
-        BodyAnimation.Surprise,
-        BodyAnimation.Tongue,
-        BodyAnimation.Pleasant,
-        BodyAnimation.Snore,
-        BodyAnimation.Mouth,
-        BodyAnimation.BlowKiss,
-        BodyAnimation.Wave
-    ];
-
-    //base BodyAnimation value for Ctrl+Alt+<key> emotes (e.g. key 0 -> bodyanim 23)
-    private const int CTRL_ALT_EMOTE_BASE = 23;
-
-    //base BodyAnimation value for Alt+<key> emotes (e.g. key 0 -> bodyanim 34)
-    private const int ALT_EMOTE_BASE = 34;
-
     private bool HandleEmoteHotkey(KeyDownEvent e)
     {
-        if (e is { Ctrl: false, Alt: false })
-            return false;
-
-        var keyIndex = Array.IndexOf(EmoteKeys, e.Key);
-
-        if (keyIndex < 0)
+        if (EmoteKeys.Of(e.Key, e.Ctrl, e.Alt) is not { } emote)
             return false;
 
         //past this point the keystroke is unambiguously an emote attempt — consume it
         //regardless of whether the emote actually fires, so it doesn't fall through to
         //HandleSlotHotkey and trigger an item/skill slot use as an unintended fallback.
         e.Handled = true;
-
-        var player = WorldState.GetPlayerEntity();
-
-        //gate emote initiation on the same condition as movement: face emotes lock
-        //the body while playing, so it shouldn't be possible to start one mid-walk
-        //or while another emote/body anim is already running.
-        if (player is null || !player.IsAtRest)
-            return true;
-
-        BodyAnimation bodyAnimation;
-
-        if (e is { Ctrl: true, Alt: false })
-            bodyAnimation = CtrlEmotes[keyIndex];
-        else if (e is { Ctrl: true, Alt: true })
-            bodyAnimation = (BodyAnimation)(CTRL_ALT_EMOTE_BASE + keyIndex);
-        else
-            bodyAnimation = (BodyAnimation)(ALT_EMOTE_BASE + keyIndex);
-
-        Game.Connection.SendEmote(bodyAnimation);
+        PlayEmote(emote);
 
         return true;
+    }
+
+    //an emote key, or a pick in the Emotes menu of focused chat (BRIG-216). Face emotes lock the body while they play, so
+    //an emote starts only while the player is at rest, as a step does: not mid-walk or while another animation runs
+    private void PlayEmote(BodyAnimation emote)
+    {
+        if (WorldState.GetPlayerEntity() is { IsAtRest: true })
+            Game.Connection.SendEmote(emote);
     }
 
     /// <summary>True for the first press of a slot key; false for a repeat of the OS while the player holds the key.</summary>
@@ -697,39 +676,6 @@ public sealed partial class WorldScreen
     }
 
     //--- cache / persistence helpers ---
-
-    private void LoadPlayerFamilyList()
-    {
-        var family = DataContext.LocalPlayerSettings.LoadFamilyList();
-        StatusBook.SetFamilyMembers(family);
-        WorldList.SetFamilyNames(family);
-    }
-
-    private void SavePlayerFamilyList()
-    {
-        var family = StatusBook.GetFamilyMembers();
-
-        if (family is not null)
-        {
-            DataContext.LocalPlayerSettings.SaveFamilyList(family);
-            WorldList.SetFamilyNames(family);
-        }
-    }
-
-    private void LoadPlayerFriendList()
-    {
-        var names = DataContext.LocalPlayerSettings.LoadFriendList();
-
-        OptionsModal.SetFriends(names);
-        WorldList.SetFriendNames(names);
-    }
-
-    private void SavePlayerFriendList()
-    {
-        var names = OptionsModal.GetFriendNames();
-        DataContext.LocalPlayerSettings.SaveFriendList(names);
-        WorldList.SetFriendNames(names);
-    }
 
     private void LoadPlayerMacros()
     {
@@ -1183,10 +1129,12 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //f9 — ignore list management (toggle)
+        //f9 — ignore list management (toggle); on the new hud the Ignore modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_IgnoreList))
         {
-            if (WorldHud.ChatInput.Mode != ChatMode.None)
+            if (WorldHud == MainHud)
+                OpenIgnoreModal();
+            else if (WorldHud.ChatInput.Mode != ChatMode.None)
                 WorldHud.ChatInput.Unfocus();
             else
                 WorldHud.ChatInput.FocusIgnore();
@@ -1196,10 +1144,14 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //f10 — friends list
+        //f10 — friends list; on the new hud the Friends modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_FriendsList))
         {
-            OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
+            if (WorldHud == MainHud)
+                OpenFriendsModal();
+            else
+                OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
+
             e.Handled = true;
 
             return;
@@ -1218,6 +1170,15 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
         {
             ToggleMainHud();
+            e.Handled = true;
+
+            return;
+        }
+
+        //no default key — focused chat of the new hud and back (BRIG-216)
+        if ((WorldHud == MainHud) && Keybinds.Matches(e, CommandId.World_FocusedChat))
+        {
+            MainHud.SetChatFocused(!MainHud.IsChatFocused);
             e.Handled = true;
 
             return;
@@ -1660,9 +1621,6 @@ public sealed partial class WorldScreen
     /// </summary>
     private void OnRootDragMove(DragMoveEvent e)
     {
-        if (e.Payload is IDragIconPayload)
-            DragIconPosition = new Point(e.ScreenX, e.ScreenY);
-
         var dragging = GetDraggingPanel();
 
         dragging?.UpdateDragPosition(e.ScreenX, e.ScreenY);
@@ -1675,6 +1633,21 @@ public sealed partial class WorldScreen
     ///     into the world viewport or onto a non-slot UI element — fire OnSlotDroppedOutside.
     /// </summary>
     private void OnRootDragDrop(DragDropEvent e)
+    {
+        //the verdict is for this drop only, so each way out resets it
+        RootDropOverWorld = IsWorldDrop(e.DropTarget, Root, WorldHud.ViewportBounds, e.ScreenX, e.ScreenY);
+
+        try
+        {
+            e.Handled = HandleRootDrop(e);
+        } finally
+        {
+            RootDropOverWorld = false;
+        }
+    }
+
+    //the drop of a payload that the root handles; false for a payload that it does not
+    private bool HandleRootDrop(DragDropEvent e)
     {
         switch (RootDropOf(e.Payload))
         {
@@ -1705,10 +1678,10 @@ public sealed partial class WorldScreen
                 break;
 
             default:
-                return;
+                return false;
         }
 
-        e.Handled = true;
+        return true;
     }
 
     /// <summary>What a drop that reaches the root does with its payload.</summary>
@@ -1899,18 +1872,19 @@ public sealed partial class WorldScreen
             return;
 
         if ((entity.Type == ClientEntityType.Aisling) && (entity.Id != Game.Connection.AislingId))
-        {
-            var name = entity.Name;
-            var id = entity.Id;
+            ShowPlayerMenu(PlayerTarget(entity.Name, entity.Id), mouseX, mouseY);
+    }
 
-            AislingContext.Show(
-                mouseX,
-                mouseY,
-                name,
-                () => Game.Connection.ClickEntity(id),
-                () => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name),
-                () => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper));
-        }
+    //the player's social status, from the classic picker or the Community window: the server, the status book, both huds
+    //and both pickers show it
+    private void SetSocialStatus(SocialStatus status)
+    {
+        Game.Connection.SendSocialStatus(status);
+        WorldState.SocialStatus = status;
+        SocialStatusPicker.SetCurrent(status);
+        CommunityWindow.ShowStatus(status);
+        StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
+        UpdateHuds(HudOps.SetEmoteStatus, status);
     }
 
     private void HandleWorldRightClick(int mouseX, int mouseY)

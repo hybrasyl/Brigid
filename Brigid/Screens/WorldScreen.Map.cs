@@ -124,6 +124,8 @@ public sealed partial class WorldScreen
         //the NPC windows belong to the NPC of the last map: they close, and its menu state ends with them
         NpcWindows.CloseAll();
         Pathfinding.Clear();
+        WorldState.Group.ClearHealth();
+        GroupRefreshPending = false;
         GroupHighlightedIds.Clear();
         Game.AislingRenderer.ClearGroupTintCache();
         Game.CreatureRenderer.ClearTintCaches();

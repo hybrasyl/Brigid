@@ -1,4 +1,7 @@
 #region
+using Brigid.Extensions;
+using Brigid.Models;
+using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -16,6 +19,9 @@ internal static class MainHudLayout
 
     private const int SCREEN_WIDTH = ChaosGame.VIRTUAL_WIDTH;
     private const int SCREEN_HEIGHT = ChaosGame.VIRTUAL_HEIGHT;
+
+    /// <summary>The middle of the screen: a button tooltip shows under a button above it, and over a button under it.</summary>
+    public const int SCREEN_MIDDLE = SCREEN_HEIGHT / 2;
     private const int TOP_BAR_HEIGHT = 24;
     private const int EDGE = 4;
     private const int WORLD_HEIGHT = 347;
@@ -257,6 +263,46 @@ internal static class MainHudLayout
     public const int NPC_LIST_ROW = 32;
     public const int NPC_LIST_PITCH = 38;
     private const int NPC_LIST_COLUMN_GAP = 4;
+
+    //the Community window (BRIG-154), from the layer "(A/B) Quest Log and Social": the tabs, the row of the Friends, Family
+    //and Ignore buttons, the status drop-down, the filter row, and the world list down to the bottom
+    public const int COMMUNITY_TAB_WIDTH = 96;
+    public const int COMMUNITY_TAB_HEIGHT = 20;
+    public const int COMMUNITY_GAP = 4;
+    public const int COMMUNITY_BUTTON_WIDTH = 74;
+    public const int COMMUNITY_ROW = 16;
+    public const int COMMUNITY_FILTER_ROW = 18;
+    public const int COMMUNITY_STATUS_WIDTH = 144;
+    public const int COMMUNITY_CLASS_WIDTH = 120;
+    public const int COMMUNITY_LEVEL_WIDTH = 30;
+    public const int COMMUNITY_DASH_WIDTH = 14;
+    public const int COMMUNITY_CLEAR_WIDTH = 24;
+    public const int COMMUNITY_LIST_ROW = 14;
+
+    /// <summary>The parts of the Community window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static CommunityLayout CommunityIn(int width, int height)
+    {
+        var tabs = new Rectangle(0, 0, 3 * COMMUNITY_TAB_WIDTH + 2 * COMMUNITY_GAP, COMMUNITY_TAB_HEIGHT);
+        var page = new Rectangle(0, tabs.Bottom + COMMUNITY_GAP, width, height - tabs.Bottom - COMMUNITY_GAP);
+
+        var buttonsY = page.Y;
+        Rectangle Button(int index) => new(index * (COMMUNITY_BUTTON_WIDTH + COMMUNITY_GAP), buttonsY, COMMUNITY_BUTTON_WIDTH, COMMUNITY_ROW);
+
+        var status = new Rectangle(0, buttonsY + COMMUNITY_ROW + COMMUNITY_GAP, COMMUNITY_STATUS_WIDTH, COMMUNITY_ROW);
+
+        var filterY = status.Bottom + COMMUNITY_GAP;
+        var classFilter = new Rectangle(0, filterY, COMMUNITY_CLASS_WIDTH, COMMUNITY_FILTER_ROW);
+        var lowest = new Rectangle(classFilter.Right + 2 * COMMUNITY_GAP, filterY, COMMUNITY_LEVEL_WIDTH, COMMUNITY_FILTER_ROW);
+        var dash = new Rectangle(lowest.Right, filterY, COMMUNITY_DASH_WIDTH, COMMUNITY_FILTER_ROW);
+        var highest = new Rectangle(dash.Right, filterY, COMMUNITY_LEVEL_WIDTH, COMMUNITY_FILTER_ROW);
+        var clear = new Rectangle(highest.Right + 2 * COMMUNITY_GAP, filterY, COMMUNITY_CLEAR_WIDTH, COMMUNITY_FILTER_ROW);
+        var apply = new Rectangle(clear.Right + COMMUNITY_GAP, filterY, width - clear.Right - COMMUNITY_GAP, COMMUNITY_FILTER_ROW);
+
+        var listTop = filterY + COMMUNITY_FILTER_ROW + COMMUNITY_GAP;
+        var list = new Rectangle(0, listTop, width, height - listTop);
+
+        return new CommunityLayout(tabs, page, [Button(0), Button(1), Button(2)], status, classFilter, lowest, dash, highest, clear, apply, list);
+    }
 
     /// <summary>The parts of the NPC list window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
     public static NpcListLayout NpcListIn(int width, int height)
@@ -529,8 +575,180 @@ internal static class MainHudLayout
         return new DetailsLayout(labels, values, portrait, profile, stats, activity, remaining, confirm);
     }
 
+    //the Inspect window (BRIG-196, the layer "(A/B) Inspect and Reputation"): the slots and the model of the Equipment
+    //window at the left, and at the right the portrait, the field rows of Details (a label beside its value) and the
+    //profile text under them; the legend and group buttons are in the title row of the panel
+    public const int INSPECT_LABEL = 44;
+    private const int INSPECT_GAP = 4;
+
+    /// <summary>The parts of the Inspect window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static InspectLayout InspectIn(int width, int height)
+    {
+        //the right column is the stats column of the Equipment window
+        var equipment = EquipmentIn(width, height);
+        var column = equipment.Stats;
+        var portrait = new Rectangle(column.Right - DETAILS_PORTRAIT, column.Y, DETAILS_PORTRAIT, DETAILS_PORTRAIT);
+        var fieldsTop = portrait.Bottom + INSPECT_GAP;
+        var labels = new Rectangle[DETAILS_FIELDS];
+        var values = new Rectangle[DETAILS_FIELDS];
+
+        for (var i = 0; i < DETAILS_FIELDS; i++)
+        {
+            labels[i] = new Rectangle(column.X, fieldsTop + i * DETAILS_ROW, INSPECT_LABEL, DETAILS_ROW);
+            values[i] = new Rectangle(column.X + INSPECT_LABEL, fieldsTop + i * DETAILS_ROW, column.Width - INSPECT_LABEL, DETAILS_ROW);
+        }
+
+        var profileTop = fieldsTop + DETAILS_FIELDS * DETAILS_ROW + INSPECT_GAP;
+        var profile = new Rectangle(column.X, profileTop, column.Width, column.Bottom - profileTop);
+        return new InspectLayout(equipment.Slots, equipment.Model, portrait, labels, values, profile);
+    }
+
+    //the group unit frames (BRIG-200, the layers "(G) Group (1-4 Group mates)" and "(G) Group (5-9 Group mates)") at the
+    //top left of the world, under the panels: a frame for each of 1 to 4 mates, or a grid of 3 × 3 small frames for 5 or
+    //more, each with the name and the health bar, and under them the row of the fold button at the left and + at the
+    //right. A folded box has the row only. The frames are on the 12 px text grid, so they are larger than the frames of
+    //the wireframe. Retail sends no mana of a mate, so a frame has no mana bar until a server sends it
+    public const int GROUP_FULL_FRAMES = 4;
+    public const int GROUP_GRID_COLUMNS = 3;
+    public const int GROUP_GRID_CELLS = 9;
+    public const int GROUP_FOLD_WIDTH = 18;
+    public const int GROUP_ADD_WIDTH = 14;
+    public const int GROUP_BUTTON_HEIGHT = 12;
+    private const int GROUP_PAD = 2;
+    private const int GROUP_GAP = 2;
+    private const int GROUP_LINE = TextRenderer.CHAR_HEIGHT;
+    private const int GROUP_FRAME_HEIGHT = 2 * GROUP_LINE + 2;
+    private const int GROUP_FRAME_WIDTH = 110;
+    private const int GROUP_CELL_WIDTH = 50;
+
+    /// <summary>The top left of the group unit frames: the top left of the world.</summary>
+    public static readonly Point GroupFramesAt = World.Location;
+
+    /// <summary>
+    ///     The parts of the group unit frames for <paramref name="mates" /> mates: full frames for 1 to 4, the grid for 5 or
+    ///     more (its last cell shows "+N" past 9), and the row only when folded.
+    /// </summary>
+    public static GroupFramesLayout GroupFramesIn(int mates, bool folded)
+    {
+        var grid = mates > GROUP_FULL_FRAMES;
+        var cells = folded ? 0 : Math.Min(mates, grid ? GROUP_GRID_CELLS : GROUP_FULL_FRAMES);
+        var frameWidth = grid ? GROUP_CELL_WIDTH : GROUP_FRAME_WIDTH;
+        var columns = grid ? GROUP_GRID_COLUMNS : 1;
+        var width = 2 * GROUP_PAD + columns * frameWidth + (columns - 1) * GROUP_GAP;
+
+        var frames = new Rectangle[cells];
+
+        for (var i = 0; i < cells; i++)
+            frames[i] = new Rectangle(
+                GROUP_PAD + i % columns * (frameWidth + GROUP_GAP),
+                GROUP_PAD + i / columns * (GROUP_FRAME_HEIGHT + GROUP_GAP),
+                frameWidth,
+                GROUP_FRAME_HEIGHT);
+
+        var rowY = cells == 0 ? GROUP_PAD : frames[^1].Bottom + GROUP_GAP;
+        var fold = new Rectangle(GROUP_PAD, rowY, GROUP_FOLD_WIDTH, GROUP_BUTTON_HEIGHT);
+        var add = new Rectangle(width - GROUP_PAD - GROUP_ADD_WIDTH, rowY, GROUP_ADD_WIDTH, GROUP_BUTTON_HEIGHT);
+
+        return new GroupFramesLayout(new Rectangle(GroupFramesAt, new Point(width, fold.Bottom + GROUP_PAD)), frames, fold, add, grid);
+    }
+
+    /// <summary>The name line of a frame of <paramref name="width" />, relative to the frame.</summary>
+    public static Rectangle GroupFrameName(int width) => new(GROUP_PAD, 0, width - 2 * GROUP_PAD, GROUP_LINE);
+
+    /// <summary>The health bar of a frame of <paramref name="width" />, relative to the frame.</summary>
+    public static Rectangle GroupFrameHealth(int width) => new(GROUP_PAD, GROUP_LINE + 1, width - 2 * GROUP_PAD, GROUP_LINE);
+
+    //the Group Recruitment window (BRIG-200, the layers "(A/B) Group Recruitment (Role)" and "(List)"): the fields at
+    //the top (Name; Size and Level on one row; the note), the Recruit and List tabs, the page of the tab, and the buttons
+    //at the bottom (Remove at the left, Ok and Cancel at the right). The Recruit page has a row for each class of the
+    //retail group box; the wireframe's sixth row comes with the roles
+    public const int RECRUIT_FIELD = 16;
+    public const int RECRUIT_ROW = 20;
+    public const int RECRUIT_OPTION = 170;
+    public const int RECRUIT_BUTTON_WIDTH = 52;
+    public const int RECRUIT_REMOVE_WIDTH = 60;
+    public const int RECRUIT_BUTTON_HEIGHT = 20;
+    public const int RECRUIT_TAB_WIDTH = COMMUNITY_TAB_WIDTH;
+    public const int RECRUIT_TAB_HEIGHT = COMMUNITY_TAB_HEIGHT;
+    public const int RECRUIT_GAP = COMMUNITY_GAP;
+    private const int RECRUIT_LABEL = 40;
+    private const int RECRUIT_COUNT = 24;
+    private const int RECRUIT_SLASH = 12;
+    private const int RECRUIT_OPTION_GAP = 6;
+    private const int RECRUIT_NOTE = 3 * TextRenderer.CHAR_HEIGHT + 4;
+    private const int RECRUIT_STATUS = 2 * TextRenderer.CHAR_HEIGHT + 4;
+
+    /// <summary>The parts of the Group Recruitment window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static GroupRecruitmentLayout GroupRecruitmentIn(int width, int height)
+    {
+        var name = new Rectangle(RECRUIT_LABEL, 0, width - RECRUIT_LABEL, RECRUIT_FIELD);
+        var sizeY = RECRUIT_ROW;
+        var size = new Rectangle(RECRUIT_LABEL, sizeY, 2 * RECRUIT_COUNT + RECRUIT_SLASH, RECRUIT_FIELD);
+        var levelHighest = new Rectangle(width - RECRUIT_COUNT, sizeY, RECRUIT_COUNT, RECRUIT_FIELD);
+        var levelDash = new Rectangle(levelHighest.X - RECRUIT_SLASH, sizeY, RECRUIT_SLASH, RECRUIT_FIELD);
+        var levelLowest = new Rectangle(levelDash.X - RECRUIT_COUNT, sizeY, RECRUIT_COUNT, RECRUIT_FIELD);
+        var noteY = 2 * RECRUIT_ROW;
+        var note = new Rectangle(0, noteY + RECRUIT_FIELD, width, RECRUIT_NOTE);
+        var tabs = new Rectangle(0, note.Bottom + RECRUIT_GAP, 2 * RECRUIT_TAB_WIDTH + RECRUIT_GAP, RECRUIT_TAB_HEIGHT);
+        var buttonY = height - RECRUIT_BUTTON_HEIGHT;
+        var pageY = tabs.Bottom + RECRUIT_GAP;
+        var page = new Rectangle(0, pageY, width, buttonY - RECRUIT_GAP - pageY);
+
+        var rows = GroupBoxRules.Classes.Length;
+        var options = new Rectangle[rows];
+        var wanted = new Rectangle[rows];
+        var slashes = new Rectangle[rows];
+        var current = new Rectangle[rows];
+
+        for (var i = 0; i < rows; i++)
+        {
+            var y = page.Y + i * RECRUIT_ROW;
+            options[i] = new Rectangle(0, y, RECRUIT_OPTION, RECRUIT_FIELD);
+            wanted[i] = new Rectangle(RECRUIT_OPTION + RECRUIT_OPTION_GAP, y, RECRUIT_COUNT, RECRUIT_FIELD);
+            slashes[i] = new Rectangle(wanted[i].Right, y, RECRUIT_SLASH, RECRUIT_FIELD);
+            current[i] = new Rectangle(slashes[i].Right, y, RECRUIT_COUNT, RECRUIT_FIELD);
+        }
+
+        //the status line under the rows at the left, and Total in the columns of the counts
+        var statusY = page.Y + rows * RECRUIT_ROW + RECRUIT_GAP;
+        var status = new Rectangle(0, statusY, RECRUIT_OPTION, RECRUIT_STATUS);
+        var total = new Rectangle(wanted[0].X, statusY, current[0].Right - wanted[0].X, RECRUIT_FIELD);
+        var totalLabel = new Rectangle(total.X - RECRUIT_LABEL - RECRUIT_GAP, statusY, RECRUIT_LABEL, RECRUIT_FIELD);
+
+        var cancel = new Rectangle(width - RECRUIT_BUTTON_WIDTH, buttonY, RECRUIT_BUTTON_WIDTH, RECRUIT_BUTTON_HEIGHT);
+        var ok = new Rectangle(cancel.X - RECRUIT_GAP - RECRUIT_BUTTON_WIDTH, buttonY, RECRUIT_BUTTON_WIDTH, RECRUIT_BUTTON_HEIGHT);
+        var remove = new Rectangle(0, buttonY, RECRUIT_REMOVE_WIDTH, RECRUIT_BUTTON_HEIGHT);
+
+        return new GroupRecruitmentLayout(
+            new Rectangle(0, 0, RECRUIT_LABEL, RECRUIT_FIELD),
+            name,
+            new Rectangle(0, sizeY, RECRUIT_LABEL, RECRUIT_FIELD),
+            size,
+            new Rectangle(levelLowest.X - RECRUIT_LABEL, sizeY, RECRUIT_LABEL, RECRUIT_FIELD),
+            levelLowest,
+            levelDash,
+            levelHighest,
+            new Rectangle(0, noteY, RECRUIT_LABEL, RECRUIT_FIELD),
+            note,
+            tabs,
+            page,
+            options,
+            wanted,
+            slashes,
+            current,
+            status,
+            totalLabel,
+            total,
+            remove,
+            ok,
+            cancel);
+    }
+
     //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right
     public static readonly Rectangle ChatBox = new(10, World.Bottom - 124, 248, 118);
+
+    /// <summary>The area that the player can move the windowed chat box in: the world and the bottom area under it.</summary>
+    public static readonly Rectangle ChatBoxArea = new(World.X, World.Y, World.Width, SCREEN_HEIGHT - World.Y);
     private const int TOAST_HEIGHT = 28;
     public static readonly Rectangle Toast = new(450, World.Bottom - TOAST_HEIGHT, 186, TOAST_HEIGHT);
 
@@ -569,11 +787,138 @@ internal static class MainHudLayout
     public static readonly Rectangle ChatShownRow = new(0, 0, ChatBox.Width, CHAT_ROW_HEIGHT);
     public static readonly Rectangle ChatCollapsedRow = new(0, ChatBox.Height - CHAT_ROW_HEIGHT, ChatBox.Width, CHAT_ROW_HEIGHT);
     public static readonly Rectangle ChatHideButton = new(ChatBox.Width - CHAT_ROW_PAD - 15, CHAT_ROW_PAD, 15, CHAT_TAB_HEIGHT);
+
+    /// <summary>The max button, at the left of the hide button: it shows focused chat (BRIG-216).</summary>
+    public static readonly Rectangle ChatMaxButton = ChatHideButton with { X = ChatHideButton.X - CHAT_TAB_GAP - ChatHideButton.Width };
     public static readonly Rectangle ChatLog = new(CHAT_ROW_PAD, CHAT_ROW_HEIGHT, ChatBox.Width - 2 * CHAT_ROW_PAD, ChatBox.Height - CHAT_ROW_HEIGHT - CHAT_ROW_PAD);
     public static readonly Rectangle ChatInput = new(CHAT_ROW_PAD, ChatBox.Height - CHAT_ROW_PAD - 15, ChatBox.Width - 2 * CHAT_ROW_PAD, 15);
 
-    /// <summary>The width of the tabs of the chat box: from the left of the row to the hide button.</summary>
-    public static int ChatTabRowWidth => ChatHideButton.Left - CHAT_TAB_GAP - CHAT_ROW_PAD;
+    /// <summary>The width of the tabs of the chat box: from the left of the row to the max button.</summary>
+    public static int ChatTabRowWidth => ChatMaxButton.Left - CHAT_TAB_GAP - CHAT_ROW_PAD;
+
+    //focused chat (BRIG-216, the layer "(X) Focused Chat"): the chat takes the bottom area. The world ends above a
+    //full-width chat input; under the input the bottom area holds the frame of the chat box, and the bottom row holds the
+    //window buttons at the left, the chat tabs and + from FOCUSED_TABS_LEFT, and the Emotes, Start Journal and Windowed
+    //buttons at the right. Each part of the bottom row ends FOCUSED_MARGIN above the bottom of the screen, and the row keeps
+    //FOCUSED_MARGIN from each side. The panels keep their places and draw over the chat. These rectangles are on the
+    //screen; ChatBoxIn gives the parts of the box in the coordinates of the box
+    private const int FOCUSED_MARGIN = 2;
+    private const int FOCUSED_INPUT_TOP = 306;
+    private const int FOCUSED_INPUT_HEIGHT = 14;
+    private const int FOCUSED_FRAME_GAP = 6;
+    private const int FOCUSED_FRAME_HEIGHT = 132;
+    private const int FOCUSED_TABS_LEFT = 330;
+    private const int FOCUSED_WINDOW_BUTTON = 16;
+    private const int FOCUSED_WINDOW_PITCH = 18;
+    private const int FOCUSED_BUTTON_WIDTH = 18;
+    private const int FOCUSED_BUTTON_HEIGHT = 12;
+    private const int FOCUSED_BUTTON_PITCH = 20;
+    private const int FOCUSED_BUTTONS = 3;
+    private const int FOCUSED_BOTTOM = SCREEN_HEIGHT - FOCUSED_MARGIN;
+
+    /// <summary>The world in focused chat: the camera's viewport, down to the chat input.</summary>
+    public static readonly Rectangle FocusedWorld = World with { Height = FOCUSED_INPUT_TOP - World.Top };
+
+    /// <summary>The chat box in focused chat, and the bar under it: from the chat input to the bottom of the screen.</summary>
+    public static readonly Rectangle FocusedChat = new(0, FOCUSED_INPUT_TOP, SCREEN_WIDTH, SCREEN_HEIGHT - FOCUSED_INPUT_TOP);
+
+    /// <summary>The edge at the left of the focused world.</summary>
+    public static readonly Rectangle FocusedLeftEdge = LeftEdge with { Height = FocusedWorld.Height };
+
+    /// <summary>The edge at the right of the focused world.</summary>
+    public static readonly Rectangle FocusedRightEdge = RightEdge with { Height = FocusedWorld.Height };
+
+    /// <summary>The chat input of focused chat: a full-width line under the world.</summary>
+    public static readonly Rectangle FocusedChatInput = new(0, FOCUSED_INPUT_TOP, SCREEN_WIDTH, FOCUSED_INPUT_HEIGHT);
+
+    /// <summary>The frame of the focused chat box, between the input and the bottom row.</summary>
+    public static readonly Rectangle FocusedChatFrame = new(EDGE, FocusedChatInput.Bottom + FOCUSED_FRAME_GAP, World.Width, FOCUSED_FRAME_HEIGHT);
+
+    /// <summary>The lines of the focused chat box, in its frame.</summary>
+    public static readonly Rectangle FocusedChatLog = new(
+        FocusedChatFrame.X + CHAT_ROW_PAD,
+        FocusedChatFrame.Y + CHAT_ROW_PAD,
+        FocusedChatFrame.Width - 2 * CHAT_ROW_PAD,
+        FocusedChatFrame.Height - 2 * CHAT_ROW_PAD);
+
+    /// <summary>The window buttons in focused chat: the row at the left of the bottom row.</summary>
+    public static readonly Rectangle FocusedWindowButtons = new(0, FOCUSED_BOTTOM - FOCUSED_WINDOW_BUTTON, FOCUSED_TABS_LEFT, FOCUSED_WINDOW_BUTTON);
+
+    /// <summary>Window button <paramref name="index" /> in focused chat: 16 × 16 at an 18 px pitch from the left.</summary>
+    public static Rectangle FocusedWindowButtonAt(int index)
+        => new(FOCUSED_MARGIN + index * FOCUSED_WINDOW_PITCH, FocusedWindowButtons.Y, FOCUSED_WINDOW_BUTTON, FOCUSED_WINDOW_BUTTON);
+
+    /// <summary>Button <paramref name="index" /> at the right of the focused bottom row: 0 Emotes, 1 Start Journal, 2 Windowed.</summary>
+    public static Rectangle FocusedButtonAt(int index)
+        => new(
+            SCREEN_WIDTH - FOCUSED_MARGIN - FOCUSED_BUTTON_WIDTH - (FOCUSED_BUTTONS - 1 - index) * FOCUSED_BUTTON_PITCH,
+            FOCUSED_BOTTOM - FOCUSED_BUTTON_HEIGHT,
+            FOCUSED_BUTTON_WIDTH,
+            FOCUSED_BUTTON_HEIGHT);
+
+    /// <summary>The tab row of the focused chat box, in the bottom row: from the tabs to the Emotes button.</summary>
+    public static readonly Rectangle FocusedChatRow = new(
+        FOCUSED_TABS_LEFT - CHAT_ROW_PAD,
+        FOCUSED_BOTTOM - CHAT_TAB_HEIGHT - CHAT_ROW_PAD,
+        FocusedButtonAt(0).X - (FOCUSED_TABS_LEFT - CHAT_ROW_PAD),
+        CHAT_ROW_HEIGHT);
+
+    /// <summary>The toasts in focused chat: they rise from the bottom right of the focused world.</summary>
+    public static readonly Rectangle FocusedToastStack = ToastStack with { Y = ToastStack.Y - (World.Bottom - FocusedWorld.Bottom) };
+
+    //focused chat depends on no state, so its layout is made once
+    private static readonly ChatBoxLayout FocusedChatBox = MakeFocusedChatBox();
+
+    /// <summary>
+    ///     The parts of the chat box (BRIG-145, BRIG-216) in each of its states: focused chat, or the windowed box at
+    ///     <paramref name="place" />, shown or hidden, with the input focused or not. The bounds are on the screen; the other
+    ///     parts are in the coordinates of the box. The windowed box shows the hide and max buttons, and focused chat the
+    ///     buttons of its bottom row; each layout places both, and the box shows the ones of its state.
+    /// </summary>
+    public static ChatBoxLayout ChatBoxIn(bool focused, bool collapsed, bool inputFocused, Point place)
+    {
+        if (focused)
+            return FocusedChatBox;
+
+        //the tab row is at the top while the box shows and at the bottom while it is hidden; the hidden box opens its input
+        //over the row, and the lines go to the bottom of the box, and above the input while it has the focus
+        var row = collapsed ? ChatCollapsedRow : ChatShownRow;
+        var input = collapsed ? ChatInput with { Y = row.Y - ChatInput.Height - 2 } : ChatInput;
+        var bottom = !collapsed && inputFocused ? ChatInput.Y - 2 : ChatLog.Bottom;
+        var buttonY = row.Y + CHAT_ROW_PAD;
+
+        return new ChatBoxLayout(
+            new Rectangle(place, ChatBox.Size),
+            collapsed ? ChatCollapsedRow : new Rectangle(Point.Zero, ChatBox.Size),
+            row,
+            CHAT_ROW_PAD,
+            ChatTabRowWidth,
+            ChatHideButton with { Y = buttonY },
+            ChatMaxButton with { Y = buttonY },
+            input,
+            ChatLog,
+            bottom - ChatLog.Y,
+            FocusedChatBox.Buttons);
+    }
+
+    private static ChatBoxLayout MakeFocusedChatBox()
+    {
+        var origin = FocusedChat.Location;
+        var log = FocusedChatLog.RelativeTo(origin);
+
+        return new ChatBoxLayout(
+            FocusedChat,
+            FocusedChatFrame.RelativeTo(origin),
+            FocusedChatRow.RelativeTo(origin),
+            FOCUSED_TABS_LEFT,
+            FocusedButtonAt(0).X - CHAT_TAB_GAP - FOCUSED_TABS_LEFT,
+            ChatHideButton,
+            ChatMaxButton,
+            FocusedChatInput.RelativeTo(origin),
+            log,
+            log.Height,
+            Enumerable.Range(0, FOCUSED_BUTTONS).Select(index => FocusedButtonAt(index).RelativeTo(origin)).ToArray());
+    }
 
     /// <summary>
     ///     The widths of a row of tabs: each tab's preferred width while the row fits <paramref name="available" />; else
@@ -750,6 +1095,24 @@ internal sealed record StockBrowserParts(
     public Rectangle IconSlotAt(int index) => MainHudLayout.GridSlot(ItemList.Location, IconColumns, ICON_PITCH, index);
 }
 
+/// <summary>The parts of the Community window in its content (<see cref="MainHudLayout.CommunityIn" />).</summary>
+/// <param name="Tabs">The Social, Guild and Conquest tabs.</param>
+/// <param name="Page">The area under the tabs, where the Guild and Conquest texts show.</param>
+/// <param name="Buttons">Friends, Family and Ignore.</param>
+/// <param name="List">The world list with its scroll bar.</param>
+internal sealed record CommunityLayout(
+    Rectangle Tabs,
+    Rectangle Page,
+    Rectangle[] Buttons,
+    Rectangle Status,
+    Rectangle ClassFilter,
+    Rectangle LowestLevel,
+    Rectangle Dash,
+    Rectangle HighestLevel,
+    Rectangle Clear,
+    Rectangle Apply,
+    Rectangle List);
+
 /// <summary>The parts of the NPC list window in its content (<see cref="MainHudLayout.NpcListIn" />).</summary>
 internal sealed record NpcListLayout(
     Rectangle Tabs,
@@ -825,6 +1188,16 @@ internal sealed record InventoryLayout(
 /// <param name="Stats">Personal View, at the right.</param>
 internal sealed record EquipmentLayout(IReadOnlyList<Rectangle> Slots, Rectangle Model, Rectangle Stats);
 
+/// <summary>The parts of the Inspect window in its content (<see cref="MainHudLayout.InspectIn" />).</summary>
+/// <param name="Slots">The slot of each entry of <see cref="Windows.EquipmentSlots.All" />, as the Equipment window places them.</param>
+internal sealed record InspectLayout(
+    IReadOnlyList<Rectangle> Slots,
+    Rectangle Model,
+    Rectangle Portrait,
+    IReadOnlyList<Rectangle> Labels,
+    IReadOnlyList<Rectangle> Values,
+    Rectangle ProfileText);
+
 /// <summary>The parts of the Details window in its content (<see cref="MainHudLayout.DetailsIn" />).</summary>
 /// <param name="Labels">The label of each field row: Name, Class, Species, Guild, Rank, Nation, Title.</param>
 /// <param name="Values">The value of each field row.</param>
@@ -868,3 +1241,67 @@ internal sealed record DetailsLayout(
 
     private int RowY(int index) => Stats.Y + PAD + index * MainHudLayout.DETAILS_STAT_PITCH;
 }
+
+/// <summary>
+///     The parts of the group unit frames (<see cref="MainHudLayout.GroupFramesIn" />): the box on the screen, and the frames
+///     and the buttons relative to the box.
+/// </summary>
+/// <param name="Box">The box on the screen at <see cref="MainHudLayout.GroupFramesAt" />, around the frames and the row.</param>
+/// <param name="Frames">The frame of each mate that shows, in the order of the mates.</param>
+/// <param name="Fold">The fold button at the left of the row.</param>
+/// <param name="Add">The + button at the right of the row.</param>
+/// <param name="Grid">True for the small frames of the grid, which have no mana bar.</param>
+internal sealed record GroupFramesLayout(Rectangle Box, IReadOnlyList<Rectangle> Frames, Rectangle Fold, Rectangle Add, bool Grid);
+
+/// <summary>The parts of the Group Recruitment window in its content (<see cref="MainHudLayout.GroupRecruitmentIn" />).</summary>
+internal sealed record GroupRecruitmentLayout(
+    Rectangle NameLabel,
+    Rectangle Name,
+    Rectangle SizeLabel,
+    Rectangle Size,
+    Rectangle LevelLabel,
+    Rectangle LevelLowest,
+    Rectangle LevelDash,
+    Rectangle LevelHighest,
+    Rectangle NoteLabel,
+    Rectangle Note,
+    Rectangle Tabs,
+    Rectangle Page,
+    IReadOnlyList<Rectangle> Options,
+    IReadOnlyList<Rectangle> Wanted,
+    IReadOnlyList<Rectangle> Slashes,
+    IReadOnlyList<Rectangle> Current,
+    Rectangle Status,
+    Rectangle TotalLabel,
+    Rectangle Total,
+    Rectangle Remove,
+    Rectangle Ok,
+    Rectangle Cancel);
+
+/// <summary>
+///     The parts of the chat box in one of its states (<see cref="MainHudLayout.ChatBoxIn" />): the bounds on the screen, and
+///     the other parts in the coordinates of the box.
+/// </summary>
+/// <param name="Bounds">The box on the screen.</param>
+/// <param name="Frame">The part of the box that draws the frame: the box, the tab row of a hidden box, or the frame of focused chat.</param>
+/// <param name="Row">The tab row, which takes the mouse between the tabs and moves the windowed box.</param>
+/// <param name="TabsLeft">The left of the first tab.</param>
+/// <param name="TabRowWidth">The width of the tabs and the + button.</param>
+/// <param name="Hide">The hide button of the windowed box.</param>
+/// <param name="Max">The max button of the windowed box.</param>
+/// <param name="Input">The chat input.</param>
+/// <param name="Log">The lines and their scroll bar.</param>
+/// <param name="LineArea">The height of the lines, from the top of <paramref name="Log" />.</param>
+/// <param name="Buttons">The Emotes, Start Journal and Windowed buttons of focused chat.</param>
+internal sealed record ChatBoxLayout(
+    Rectangle Bounds,
+    Rectangle Frame,
+    Rectangle Row,
+    int TabsLeft,
+    int TabRowWidth,
+    Rectangle Hide,
+    Rectangle Max,
+    Rectangle Input,
+    Rectangle Log,
+    int LineArea,
+    IReadOnlyList<Rectangle> Buttons);

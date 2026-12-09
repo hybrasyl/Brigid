@@ -72,11 +72,41 @@ public class TooltipFrame : FramePanel
     /// <summary>The wrapped lines, in the order they draw. Internal for the tests.</summary>
     internal IEnumerable<string> WrappedText => Wrapped.Select(line => line.Text);
 
-    /// <summary>Sets the lines, and fits the frame to them.</summary>
+    /// <summary>True while the frame holds a line.</summary>
+    protected bool HasLines => Lines.Count > 0;
+
+    /// <summary>
+    ///     Sets the lines, and fits the frame to them. The same lines again change nothing, so a host can give its lines at
+    ///     each frame and the frame wraps them only when they change.
+    /// </summary>
     public void SetLines(IReadOnlyList<TooltipLine> lines)
     {
+        if (ReferenceEquals(lines, Lines) || lines.SequenceEqual(Lines))
+            return;
+
         Lines = lines;
         Fit();
+    }
+
+    /// <summary>
+    ///     Draws the tooltip at the cursor, for a host that draws a tooltip with no parent at the end of its own draw (see the
+    ///     class summary). The coordinates are screen coordinates.
+    /// </summary>
+    public void DrawAtCursor(SpriteBatch spriteBatch, int mouseX, int mouseY)
+    {
+        PlaceAtCursor(mouseX, mouseY);
+        Visible = true;
+        Draw(spriteBatch);
+    }
+
+    /// <summary>
+    ///     Draws one line of <paramref name="text" /> in the <see cref="ThemeRoles.Text" /> role at the cursor, as
+    ///     <see cref="DrawAtCursor" /> does.
+    /// </summary>
+    public void DrawLineAtCursor(SpriteBatch spriteBatch, string text, int mouseX, int mouseY)
+    {
+        SetLines([TooltipLine.Themed(text, ThemeRoles.Text)]);
+        DrawAtCursor(spriteBatch, mouseX, mouseY);
     }
 
     /// <summary>

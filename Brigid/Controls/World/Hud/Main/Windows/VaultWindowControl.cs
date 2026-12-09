@@ -19,7 +19,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     inventory dropped on the window deposits it (<see cref="DepositRequested" />). The title row has W, D and I from the
 ///     right (<see cref="AddTitleButtons" />): I changes the view, and D and W ask for the gold deposit and withdraw, each
 ///     greyed out while the NPC does not offer it. The filter ends the typing on Enter, on Escape, and on a press outside it
-///     (<see cref="EndFilterOnPressOutside" />), so a focused filter does not hold the mouse. No packet sends the gold in the
+///     (<see cref="InputSlotPane.EndsTypingOnPressOutside" />), so a focused filter does not hold the mouse. No packet sends the gold in the
 ///     vault (HS-1737), so the gold line is empty until one does.
 /// </summary>
 internal sealed class VaultWindowControl : HudWindowContent
@@ -55,7 +55,8 @@ internal sealed class VaultWindowControl : HudWindowContent
         FilterPane = new InputSlotPane
         {
             Name = "filter_pane",
-            EndsTypingOnEnterOrEscape = true
+            EndsTypingOnEnterOrEscape = true,
+            EndsTypingOnPressOutside = true
         };
         FilterPane.AddChild(FilterBox);
         AddChild(FilterPane);
@@ -109,9 +110,9 @@ internal sealed class VaultWindowControl : HudWindowContent
     /// </summary>
     public void AddTitleButtons(HudPanel panel)
     {
-        WithdrawButton = panel.AddTitleButton("withdraw_gold", ThemeRoles.IconPanelWithdrawGold);
-        DepositButton = panel.AddTitleButton("deposit_gold", ThemeRoles.IconPanelDepositGold);
-        ViewButton = panel.AddTitleButton("view", ThemeRoles.IconPanelViewIcons);
+        WithdrawButton = panel.AddTitleButton("withdraw_gold", ThemeRoles.IconPanelWithdrawGold, ButtonTooltip.Text("Withdraw gold"));
+        DepositButton = panel.AddTitleButton("deposit_gold", ThemeRoles.IconPanelDepositGold, ButtonTooltip.Text("Deposit gold"));
+        ViewButton = panel.AddTitleButton("view", ThemeRoles.IconPanelViewIcons, ButtonTooltip.Text(() => IconView ? "List view" : "Icon view"));
 
         ViewButton.Clicked += () =>
         {
@@ -159,25 +160,8 @@ internal sealed class VaultWindowControl : HudWindowContent
         ApplyFilter();
     }
 
-    /// <summary>
-    ///     A press at the screen point (<paramref name="screenX" />, <paramref name="screenY" />), before the dispatch: a press
-    ///     outside the focused filter ends the typing, so the press goes to what is under it. A focused text box otherwise
-    ///     takes no press outside its pane.
-    /// </summary>
-    public void EndFilterOnPressOutside(int screenX, int screenY)
-    {
-        if (FilterBox.IsFocused && !FilterBox.ContainsPoint(screenX, screenY))
-            FilterBox.IsFocused = false;
-    }
-
-    /// <summary>The pointer is no longer on an item, and the filter gives up the keys: the window closed.</summary>
-    public void ClearHover()
-    {
-        Browser.ClearHover();
-
-        if (FilterBox.IsFocused)
-            FilterBox.IsFocused = false;
-    }
+    /// <summary>The filter gives up the keys: the window closed.</summary>
+    public void EndTyping() => FilterPane.EndTyping();
 
     //an item of the inventory dropped on the window, on its background or on an item, deposits it
     public override void OnDragDrop(DragDropEvent e)

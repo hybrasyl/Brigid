@@ -13,7 +13,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     built yet; that card puts its content in the panel. A compact panel has a swap button beside the X, and a window with
 ///     a <see cref="HudWindow.TitleLink" /> has a button at the left end of the title row that opens that window (the host
 ///     binds it). A window can add buttons to the title row with <see cref="AddTitleButton" />; they go at the left of the
-///     swap button, and the title stays centred clear of them. The panel and its content have one size with or without a
+///     swap button, or at the left end of the row, and the title stays centred clear of them. The panel and its content have one size with or without a
 ///     theme: the theme fits the frame, and the frame does not fit the theme (Sabrael, 2026-11-18). The border of the
 ///     frame art of a theme must fit in <see cref="PADDING" />; a wider border lies over the content.
 /// </summary>
@@ -31,6 +31,9 @@ internal sealed class HudPanel : FramePanel
 
     //the left edge of the buttons at the right end of the title row; the next title button goes at its left
     private int RightButtonsLeft;
+
+    //the right edge of the buttons at the left end of the title row; the next button at the left end goes at its right
+    private int LeftButtonsRight = PADDING;
 
     public HudPanel(HudWindow window)
     {
@@ -57,6 +60,7 @@ internal sealed class HudPanel : FramePanel
         var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE)
         {
             Name = "close",
+            TooltipLines = ButtonTooltip.Text("Close"),
             X = Width - inset - TITLE_BUTTON_SIZE,
             Y = inset + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2
         };
@@ -70,15 +74,14 @@ internal sealed class HudPanel : FramePanel
         {
             var swap = new IconButton(ThemeRoles.IconPanelSwapSides, new Rectangle(close.X - BUTTON_GAP - TITLE_BUTTON_SIZE, close.Y, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
             {
-                Name = "swap_sides"
+                Name = "swap_sides",
+                TooltipLines = ButtonTooltip.Text("Swap sides")
             };
 
             swap.Clicked += () => SwapSidesRequested?.Invoke();
             AddChild(swap);
             RightButtonsLeft = swap.X;
         }
-
-        LayOutTitle();
 
         //the left end of the title row is clear as the right end is, so a link fits there and the title stays centred
         if (window.TitleLink is { } link)
@@ -89,7 +92,10 @@ internal sealed class HudPanel : FramePanel
             };
 
             AddChild(LinkButton);
+            LeftButtonsRight = LinkButton.X + LinkButton.Width;
         }
+
+        LayOutTitle();
 
         ContentBounds = new Rectangle(inset, inset + TITLE_HEIGHT, Width - 2 * inset, Height - 2 * inset - TITLE_HEIGHT);
 
@@ -119,29 +125,58 @@ internal sealed class HudPanel : FramePanel
     public void SetTitle(string text) => Title.Text = text;
 
     /// <summary>
-    ///     Adds a button with the icon <paramref name="role" /> to the title row, at the left of the buttons already at the
-    ///     right end (X, then the swap button of a compact panel, then the buttons added before). The title moves in to
-    ///     stay centred and clear of the buttons. The window binds the button.
+    ///     Adds a button with the icon <paramref name="role" /> to the title row: at the left of the buttons already at the
+    ///     right end (X, then the swap button of a compact panel, then the buttons added before), or with
+    ///     <paramref name="atLeft" /> at the right of the buttons already at the left end (the title link, then the buttons
+    ///     added before). The title moves in to stay centred and clear of the buttons. The window binds the button. Each
+    ///     title button has a tooltip (<paramref name="tooltip" />), because an icon alone does not say what it does.
     /// </summary>
-    public IconButton AddTitleButton(string name, string role)
+    public IconButton AddTitleButton(string name, string role, Func<IReadOnlyList<TooltipLine>> tooltip, bool atLeft = false)
+        => PlaceTitleButton(new IconButton(role, NextTitleButton(atLeft)) { Name = name }, tooltip, atLeft);
+
+    /// <summary>A letter button in the title row, at the place that <see cref="AddTitleButton" /> gives (the G of the Inspect window).</summary>
+    public TextButton AddTitleTextButton(string name, string text, Func<IReadOnlyList<TooltipLine>> tooltip, bool atLeft = false)
     {
-        var button = new IconButton(role, new Rectangle(RightButtonsLeft - BUTTON_GAP - TITLE_BUTTON_SIZE, PADDING + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE))
+        var place = NextTitleButton(atLeft);
+        var button = new TextButton(text, place.Width, place.Height)
         {
-            Name = name
+            Name = name,
+            X = place.X,
+            Y = place.Y
         };
 
+        return PlaceTitleButton(button, tooltip, atLeft);
+    }
+
+    //the place of the next title button: at the left of the buttons at the right end of the title row, or at the right of
+    //the buttons at its left end
+    private Rectangle NextTitleButton(bool atLeft)
+        => new(
+            atLeft ? LeftButtonsRight + (LeftButtonsRight > PADDING ? BUTTON_GAP : 0) : RightButtonsLeft - BUTTON_GAP - TITLE_BUTTON_SIZE,
+            PADDING + (TITLE_HEIGHT - TITLE_BUTTON_SIZE) / 2,
+            TITLE_BUTTON_SIZE,
+            TITLE_BUTTON_SIZE);
+
+    private T PlaceTitleButton<T>(T button, Func<IReadOnlyList<TooltipLine>> tooltip, bool atLeft) where T : ButtonBase
+    {
+        button.TooltipLines = tooltip;
         AddChild(button);
-        RightButtonsLeft = button.X;
+
+        if (atLeft)
+            LeftButtonsRight = button.X + button.Width;
+        else
+            RightButtonsLeft = button.X;
+
         LayOutTitle();
 
         return button;
     }
 
     //the title is centred on the panel, as in the wireframe, with the same clear space at both ends: the place of the
-    //buttons at the right end, and two buttons at least
+    //buttons at the wider end, and two buttons at least
     private void LayOutTitle()
     {
-        var clear = Math.Max(TITLE_CLEAR, Width - PADDING - RightButtonsLeft);
+        var clear = Math.Max(TITLE_CLEAR, Math.Max(Width - PADDING - RightButtonsLeft, LeftButtonsRight - PADDING));
         Title.SetBounds(new Rectangle(PADDING + clear, PADDING, Math.Max(0, Width - 2 * (PADDING + clear)), TITLE_HEIGHT));
     }
 

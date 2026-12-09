@@ -24,10 +24,20 @@ public class UIPanel : UIElement
     ///     has an effect only while the panel is on the control stack. The topmost visible modal there is
     ///     <see cref="InputDispatcher.TopModal" />. Keys go to the top of the stack after the explicit focus, for example the
     ///     chat input. A mouse event outside the modal is consumed only where a screen sets
-    ///     <see cref="InputDispatcher.EnforceModals" />; the lobby does, the world does not. <c>WorldScreen</c> reads the top
-    ///     modal to hide the item tooltip.
+    ///     <see cref="InputDispatcher.EnforceModals" />; the lobby does, the world does not.
     /// </summary>
     public bool IsModal { get; set; }
+
+    /// <summary>
+    ///     True for a popup that a press outside it closes, as a context menu or a details popup does. While it is visible on
+    ///     the control stack, the dispatcher closes it before a press outside it: a left press closes the top such popup and
+    ///     goes no further; a right press closes each one and goes on, so it still walks to the tile, as on retail. A press in
+    ///     such a popup closes none under it.
+    /// </summary>
+    public bool DismissesOnPressOutside { get; set; }
+
+    /// <summary>Closes the panel for a press outside it; by default it hides.</summary>
+    protected internal virtual void DismissForPressOutside() => Visible = false;
 
     /// <summary>
     ///     When true, this panel participates in the InputDispatcher control stack. PrefabPanel.Show/Hide

@@ -49,6 +49,15 @@ public static class WorldState
     public static bool IsMaster { get; set; }
 
     /// <summary>
+    ///     The player's social status, which the player picks (the classic picker, the Community window) and the server does
+    ///     not send back; both pickers and the status book show it.
+    /// </summary>
+    public static Chaos.DarkAges.Definitions.SocialStatus SocialStatus { get; set; }
+
+    /// <summary>The player's friends, ignored Aislings and family (BRIG-154), from the character's files.</summary>
+    public static SocialLists Social { get; } = new();
+
+    /// <summary>
     ///     Active spell/effect animations currently playing in the world.
     /// </summary>
     public static List<Animation> ActiveEffects { get; } = [];
@@ -337,6 +346,10 @@ public static class WorldState
         SkillBook.Clear();
         SpellBook.Clear();
         Hotbar.Reset();
+        Social.Clear();
+
+        //the status is the player's: the next character starts at the default status, as the server has it
+        SocialStatus = default;
         Equipment.Clear();
         Attributes.Clear();
         SelfProfile.Clear();

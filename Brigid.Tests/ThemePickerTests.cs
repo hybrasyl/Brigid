@@ -111,7 +111,7 @@ public sealed class ThemePickerTests : IDisposable
         Assert.Equal(ROW_H * (Entries.Length + 1), picker.Height);
 
         //a draw updates the clip rects from the root down; the hit test reads them
-        LayClips(pane);
+        UiClips.Lay(pane);
 
         //a point on the last list row reaches the drop-down
         var lastRowY = picker.Choice.ScreenY + ROW_H * Entries.Length + ROW_H / 2;
@@ -120,18 +120,6 @@ public sealed class ThemePickerTests : IDisposable
         picker.Choice.Close();
 
         Assert.Equal(ROW_H, picker.Height);
-    }
-
-    private static readonly System.Reflection.MethodInfo UpdateClipRect =
-        typeof(UIElement).GetMethod("UpdateClipRect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-
-    private static void LayClips(UIElement element)
-    {
-        UpdateClipRect.Invoke(element, null);
-
-        if (element is UIPanel panel)
-            foreach (var child in panel.Children)
-                LayClips(child);
     }
 
     [Fact]

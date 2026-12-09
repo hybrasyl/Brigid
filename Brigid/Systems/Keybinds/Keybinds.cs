@@ -95,6 +95,8 @@ public static class Keybinds
         [CommandId.World_FriendsList]         = new(new KeyChord(Keys.F10), KeybindContext.WorldHud),
         [CommandId.World_SwapHudLayout]       = new(new KeyChord(Keys.OemQuestion), KeybindContext.WorldHud),
         [CommandId.World_ToggleMainHud]       = new(new KeyChord(Keys.OemQuestion, ChordMods.Shift), KeybindContext.WorldHud),
+        //no default key, so it takes no key from a player's bindings (BRIG-216)
+        [CommandId.World_FocusedChat]         = new(new KeyChord(Keys.None), KeybindContext.WorldHud),
         [CommandId.World_UnequipWeaponShield] = new(new KeyChord(Keys.OemTilde), KeybindContext.WorldHud),
         [CommandId.World_GroupHighlight]      = new(new KeyChord(Keys.J), KeybindContext.WorldHud),
         [CommandId.World_PickupItem]          = new(new KeyChord(Keys.B), KeybindContext.WorldHud, repeats: true),
@@ -226,8 +228,9 @@ public static class Keybinds
         return ChordHeld(binding.Primary) || (binding.Secondary is { } secondary && ChordHeld(secondary));
     }
 
+    //an unbound chord (no key) matches no event
     private static bool ChordMatches(KeyChord chord, KeyEvent e) =>
-        e.Key == chord.Key && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
+        (chord.Key != Keys.None) && (e.Key == chord.Key) && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
 
     private static bool ChordHeld(KeyChord chord)
     {
@@ -348,6 +351,7 @@ public static class Keybinds
     /// </summary>
     public static IReadOnlyList<CommandId> FindConflicts(CommandId excluding, KeyChord candidate, KeybindContext context)
     {
+        //an unbound chord (no key, the default of focused chat, BRIG-216) conflicts with none: no chord matches its probe
         var probe = EventForChord(candidate);
         var conflicts = new List<CommandId>();
 

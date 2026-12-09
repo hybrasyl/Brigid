@@ -3,6 +3,7 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Definitions;
+using Brigid.Models;
 using Brigid.Rendering;
 using Brigid.ViewModel;
 using Chaos.Extensions.Common;
@@ -19,7 +20,7 @@ namespace Brigid.Controls.World.Popups;
 /// </summary>
 public sealed class GroupTab : UIPanel
 {
-    public const int MAX_MEMBERS = 13;
+    public const int MAX_MEMBERS = GroupBoxRules.MAX_MEMBERS;
     private const int ROW_H = 17;
     private const int KICK_W = 44;
     private const int LEADER_W = 64;
@@ -105,7 +106,6 @@ public sealed class GroupTab : UIPanel
 
         var members = WorldState.Group.Members;
         var leaderName = WorldState.Group.LeaderName;
-        var isLeader = WorldState.Group.IsLeader;
 
         for (var i = 0; i < MAX_MEMBERS; i++)
         {
@@ -122,7 +122,7 @@ public sealed class GroupTab : UIPanel
             row.LeaderLabel.Visible = isMemberLeader;
 
             //only the leader kicks, and not themself
-            row.KickButton.Visible = isLeader && !name.EqualsI(WorldState.PlayerName);
+            row.KickButton.Visible = WorldState.Group.CanKick(name);
         }
 
         EmptyLabel.Visible = members.Count == 0;

@@ -19,7 +19,11 @@ public sealed class LocalPlayerSettingsRepository
     private const string LEVEL_KEY = "Level";
     private const string ABILITY_KEY = "Ability";
     private const string FAMILY_LIST_FILE = "Familylist.cfg";
+    private const string FAMILY_FILE = "Family.cfg";
     private const string FRIEND_LIST_FILE = "Friendlist.cfg";
+    private const string FRIEND_NOTES_FILE = "FriendNotes.cfg";
+    private const string IGNORE_FILE = "Ignore.cfg";
+    private const char FIELD = '|';
     private const string HOTBAR_FILE = "Hotbar.cfg";
     private const string MACRO_FILE = "Macro.cfg";
     private const string PERSONAL_VIEW_FILE = "PersonalView.cfg";
@@ -34,6 +38,9 @@ public sealed class LocalPlayerSettingsRepository
     public string ExperiencePath => Path.Combine(ServerDirectory, EXPERIENCE_FILE);
     public string FamilyListPath => Path.Combine(PlayerDirectory, FAMILY_LIST_FILE);
     public string FriendListPath => Path.Combine(PlayerDirectory, FRIEND_LIST_FILE);
+    public string FriendNotesPath => Path.Combine(PlayerDirectory, FRIEND_NOTES_FILE);
+    public string IgnorePath => Path.Combine(PlayerDirectory, IGNORE_FILE);
+    public string FamilyPath => Path.Combine(PlayerDirectory, FAMILY_FILE);
     public string HotbarPath => Path.Combine(ServerDirectory, HOTBAR_FILE);
 
     // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
@@ -292,13 +299,20 @@ public sealed class LocalPlayerSettingsRepository
 
     //the lines of a file: none when the file is absent, and null when it cannot be read (the failure is logged).
     //File.Exists is also false when the check fails, so the read decides what is absent
-    internal static string[]? ReadLinesOrNull(string path, string what)
+    internal static string[]? ReadLinesOrNull(string path, string what) => ReadLinesOrNull(path, what, out _);
+
+    //as above; missing is true only when the read found no file
+    private static string[]? ReadLinesOrNull(string path, string what, out bool missing)
     {
+        missing = false;
+
         try
         {
             return File.ReadAllLines(path);
         } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
+            missing = true;
+
             return [];
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -374,6 +388,88 @@ public sealed class LocalPlayerSettingsRepository
 
         return family;
     }
+
+    /// <summary>
+    ///     Loads the notes of the friends from FriendNotes.cfg (BRIG-154): <c>name|date|note</c> lines. Friendlist.cfg keeps the
+    ///     names, which the Options tab of the classic HUDs also reads. A missing file has no notes; null is a read that
+    ///     failed, so the caller does not write over the file.
+    /// </summary>
+    public List<SocialEntry>? LoadFriendNotes() => ReadLinesOrNull(FriendNotesPath, "LoadFriendNotes") is { } lines ? ParseEntries(lines) : null;
+
+    /// <summary>Saves the notes of the friends that have one to FriendNotes.cfg.</summary>
+    public bool SaveFriendNotes(IEnumerable<SocialEntry> friends)
+        => WriteLinesThroughTemp(FriendNotesPath, FormatEntries(friends.Where(friend => friend.Note.Length > 0)), "SaveFriendNotes");
+
+    /// <summary>
+    ///     Loads the ignored Aislings from Ignore.cfg (BRIG-154): <c>name|date|note</c> lines. A missing file has none; null
+    ///     is a read that failed, so the caller does not write over the file.
+    /// </summary>
+    public List<SocialEntry>? LoadIgnored() => ReadLinesOrNull(IgnorePath, "LoadIgnored") is { } lines ? ParseEntries(lines) : null;
+
+    /// <summary>Saves the ignored Aislings to Ignore.cfg.</summary>
+    public bool SaveIgnored(IEnumerable<SocialEntry> ignored) => WriteLinesThroughTemp(IgnorePath, FormatEntries(ignored), "SaveIgnored");
+
+    /// <summary>
+    ///     Loads the family from Family.cfg (BRIG-154): <c>relation|name</c> lines. Null is a read that failed, so the caller
+    ///     does not write over the file. <paramref name="missing" /> is true only when the read found no file (before the
+    ///     first save): the caller then takes the ten fields of the legacy Familylist.cfg once. A check that fails is not a
+    ///     missing file, so a file that could not be read is never replaced by the legacy family.
+    /// </summary>
+    public List<FamilyMember>? LoadFamily(out bool missing)
+        => ReadLinesOrNull(FamilyPath, "LoadFamily", out missing) is { } lines ? ParseFamily(lines) : null;
+
+    /// <summary>Saves the family to Family.cfg: the parents and the added members; the spouse comes from the server.</summary>
+    public bool SaveFamily(IEnumerable<FamilyMember> members) => WriteLinesThroughTemp(FamilyPath, FormatFamily(members), "SaveFamily");
+
+    /// <summary>
+    ///     Reads <c>name|date|note</c> lines. The date is <c>yyyy-MM-dd</c> or empty; the note is the rest of the line, so it
+    ///     can hold the field separator. A line with no name is skipped.
+    /// </summary>
+    internal static List<SocialEntry> ParseEntries(IEnumerable<string> lines)
+    {
+        List<SocialEntry> entries = [];
+
+        foreach (var line in lines)
+        {
+            var parts = line.Split(FIELD, 3);
+            var name = parts[0].Trim();
+
+            if (name.Length == 0)
+                continue;
+
+            DateOnly? date = (parts.Length > 1) && DateOnly.TryParseExact(parts[1], SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)
+                ? parsed
+                : null;
+
+            entries.Add(new SocialEntry(name, parts.Length > 2 ? parts[2] : string.Empty, date));
+        }
+
+        return entries;
+    }
+
+    /// <summary>Formats entries as <c>name|date|note</c> lines; <see cref="ParseEntries" /> reads them back.</summary>
+    internal static string[] FormatEntries(IEnumerable<SocialEntry> entries)
+        => entries.Select(entry => $"{entry.Name}{FIELD}{entry.NoteDate?.ToString(SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture)}{FIELD}{entry.Note.ReplaceLineEndings(" ")}").ToArray();
+
+    /// <summary>Reads <c>relation|name</c> lines; a line with a relation that is not known, or no name, is skipped.</summary>
+    internal static List<FamilyMember> ParseFamily(IEnumerable<string> lines)
+    {
+        List<FamilyMember> members = [];
+
+        foreach (var line in lines)
+        {
+            var parts = line.Split(FIELD, 2);
+
+            if ((parts.Length == 2) && Enum.TryParse<FamilyRelation>(parts[0], true, out var relation) && (parts[1].Trim().Length > 0))
+                members.Add(new FamilyMember(relation, parts[1].Trim()));
+        }
+
+        return members;
+    }
+
+    /// <summary>Formats members as <c>relation|name</c> lines; <see cref="ParseFamily" /> reads them back. An empty name is skipped.</summary>
+    internal static string[] FormatFamily(IEnumerable<FamilyMember> members)
+        => members.Where(member => member.Name.Length > 0).Select(member => $"{member.Relation}{FIELD}{member.Name}").ToArray();
 
     /// <summary>
     ///     Loads friend names from Friendlist.cfg. Returns the first 20 non-empty lines.

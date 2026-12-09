@@ -42,7 +42,7 @@ public class NpcWindowSwitchTests
     public NpcWindowSwitchTests()
     {
         FontEngine.Initialize(0);
-        Windows = new HudWindowHost(new HudTooltip());
+        Windows = new HudWindowHost();
         Switch = new NpcWindowSwitch(
             Windows,
             new MerchantFlow(() => Now),

@@ -74,10 +74,13 @@ public sealed class ScreenManager : IDisposable
     /// </summary>
     public void Switch(IScreen screen)
     {
+        //the dispatcher's clear ends the hover and a drag with their handlers, which reach into the old screen, so it runs
+        //while that screen still has its controls
+        Game.Dispatcher.Clear();
+
         while (Screens.Count > 0)
             RemoveTop();
 
-        Game.Dispatcher.Clear();
         Push(screen);
     }
 

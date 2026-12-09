@@ -591,13 +591,14 @@ public sealed partial class WorldScreen
                 }
 
                 hud.UsersButton!.IsSelected = true;
+                WorldList.ExpectList();
                 Game.Connection.RequestWorldList();
             };
 
             WorldList.OnClose += () => hud.UsersButton.IsSelected = false;
         }
 
-        WorldList.OnWhisperRequested += name => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper);
+        WorldList.OnWhisperRequested += name => WorldHud.ChatInput.FocusWhisperTo(name);
 
         if (hud.BulletinButton is not null)
         {
@@ -732,8 +733,9 @@ public sealed partial class WorldScreen
         input.MessageSent += msg => Game.Connection.SendPublicMessage(msg);
         input.ShoutSent += msg => Game.Connection.SendShout(msg);
         input.WhisperSent += (target, msg) => Game.Connection.SendWhisper(target, msg);
-        input.IgnoreAdded += name => Game.Connection.SendAddIgnore(name);
-        input.IgnoreRemoved += name => Game.Connection.SendRemoveIgnore(name);
+        //the classic F9 prompt changes the same list as the Ignore modal, so the client hides the name too (BRIG-154)
+        input.IgnoreAdded += IgnoreAisling;
+        input.IgnoreRemoved += UnignoreAisling;
         input.IgnoreListRequested += () => Game.Connection.SendIgnoreRequest();
     }
 
@@ -768,6 +770,30 @@ public sealed partial class WorldScreen
 
         //the player plate opens and closes the Details window (BRIG-151)
         MainHud.PlateClicked += () => MainHud.Windows.Toggle(HudWindows.Details);
+
+        //the windowed chat box and focused chat (BRIG-216) come back as the player left them, before the saves are wired.
+        //Focused chat makes the world shorter, so the camera and the popups go to the new viewport; the menus of the chat
+        //box close, because their buttons move
+        if (ClientSettings.ChatBoxPlace is { } chatPlace)
+            MainHud.ChatBox.MoveTo(new Point(chatPlace.X, chatPlace.Y));
+
+        MainHud.SetChatFocused(ClientSettings.ChatFocused);
+        MainHud.ChatFocusChanged += focused =>
+        {
+            ClientSettings.ChatFocused = focused;
+            ClientSettings.Save();
+            EmoteMenu.Hide();
+            ChatTabMenu.Hide();
+
+            if (WorldHud == MainHud)
+                PlaceForViewport();
+        };
+        MainHud.ChatBox.Moved += place =>
+        {
+            ClientSettings.ChatBoxPlace = (place.X, place.Y);
+            ClientSettings.Save();
+        };
+        MainHud.ChatBox.EmotesRequested += anchor => EmoteMenu.ShowGroups(anchor, PlayEmote);
         WireChatInput(MainHud.ChatInput);
 
         //the chat box opens as the player left it
@@ -822,11 +848,7 @@ public sealed partial class WorldScreen
                 SelectHiddenInventory();
                 InventorySwitch.Close();
             },
-            () =>
-            {
-                inventory.ClearHover();
-                InventoryLists.Hide();
-            });
+            InventoryLists.Hide);
 
         //the movable inventory window (BRIG-186): the same content in its window form, above the panels
         var movable = new InventoryWindowControl(
@@ -855,14 +877,10 @@ public sealed partial class WorldScreen
             ClientSettings.Save();
         };
         InventorySwitch.WindowShown += SelectHiddenInventory;
-        InventorySwitch.WindowHidden += () =>
-        {
-            movable.ClearHover();
-            InventoryLists.Hide();
-        };
+        InventorySwitch.WindowHidden += InventoryLists.Hide;
         MovableInventory.CloseRequested += () => InventorySwitch.Close();
         MovableInventory.DockRequested += InventorySwitch.Dock;
-        windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat).Clicked += InventorySwitch.Float;
+        windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("Float")).Clicked += InventorySwitch.Float;
         InventorySwitch.Restore();
 
         //the Trade window (BRIG-199): it opens with an exchange and closes with it (OpenTradeWindow, CloseTradeWindow)
@@ -871,7 +889,7 @@ public sealed partial class WorldScreen
         TradeContent.CancelRequested += SendExchangeCancel;
         TradeContent.GoldRequested += OpenExchangeGold;
         TradeContent.ItemOffered += OfferToExchange;
-        TradeContent.HoverChanged += name => ShowItemTooltip(name is null ? null : [TooltipLine.Themed(name, ThemeRoles.Text)]);
+        TradeContent.HoverChanged += name => ShowWindowTooltip(TradeContent, name is null ? null : () => [TooltipLine.Themed(name, ThemeRoles.Text)]);
 
         TradeWindow = HudFloatingWindow.Fixed("trade_window", "Trade", MainHudLayout.TradeSize);
         TradeWindow.SetContent(TradeContent);
@@ -903,9 +921,8 @@ public sealed partial class WorldScreen
         MerchantWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
         MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.PickName(MerchantListKind.Buy, name)));
         MerchantWindow.SellRequested += slot => OfferInventorySlot(MerchantListKind.Sell, slot);
-        MerchantWindow.HoverChanged += ShowStockTooltip;
+        MerchantWindow.HoverChanged += entry => ShowStockTooltip(MerchantWindow, entry);
         windows.BindPanel(HudWindows.Merchant, MerchantWindow, closed: () => CloseNpcWindow(HudWindows.Merchant));
-        Root!.AddChild(StockTooltip);
 
         //the Vault window: withdraws, deposits and the gold; the view is kept in the settings
         //D and W wait while the Gold modal asks the amount of the last one
@@ -913,7 +930,7 @@ public sealed partial class WorldScreen
         VaultWindow.WithdrawRequested += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
         VaultWindow.DepositRequested += slot => OfferInventorySlot(MerchantListKind.Deposit, slot);
         VaultWindow.GoldRequested += option => SendNpcMenuStep(NpcMenus.RequestOption(option));
-        VaultWindow.HoverChanged += ShowStockTooltip;
+        VaultWindow.HoverChanged += entry => ShowStockTooltip(VaultWindow, entry);
         VaultWindow.ViewChanged += iconView =>
         {
             ClientSettings.VaultIconView = iconView;
@@ -924,7 +941,7 @@ public sealed partial class WorldScreen
         //each NPC window has the up arrow beside its swap button and X: back to the NPC's main menu. It comes first, so the
         //Vault's buttons go at its left
         foreach (var npcWindow in HudWindows.NpcWindows)
-            windows.PanelFor(npcWindow).AddTitleButton("main_menu", ThemeRoles.IconPanelMainMenu).Clicked += () => ReturnToNpcMainMenu(npcWindow);
+            windows.PanelFor(npcWindow).AddTitleButton("main_menu", ThemeRoles.IconPanelMainMenu, ButtonTooltip.Text("Main menu")).Clicked += () => ReturnToNpcMainMenu(npcWindow);
 
         VaultWindow.AddTitleButtons(windows.PanelFor(HudWindows.Vault));
 
@@ -940,23 +957,95 @@ public sealed partial class WorldScreen
         EquipmentWindow = equipment;
         equipment.UnequipRequested += Game.Connection.Unequip;
         equipment.EquipRequested += slot => Game.Connection.UseItem(slot);
-        equipment.HoverChanged += ShowEquipmentWindowTooltip;
+        equipment.HoverChanged += slot => ShowEquipmentWindowTooltip(equipment, slot);
         equipment.PinsChanged += SavePersonalViewPins;
-        windows.BindPanel(HudWindows.Equipment, equipment, closed: equipment.ClearHover);
+        windows.BindPanel(HudWindows.Equipment, equipment);
 
         //the Details window asks for the self profile when it opens, so its facts and the legend are fresh; the reply
         //does not open the status book
-        var details = new DetailsWindowControl(WorldState.SelfProfile, WorldState.Attributes, WorldState.Activity);
+        var details = new DetailsWindowControl(WorldState.SelfProfile, WorldState.Attributes, WorldState.Activity, MainHud.Tooltip);
         details.RaiseRequested += Game.Connection.RaiseStat;
         details.ProfileTextRequested += () => SelfProfileTextEditor.Show(WorldState.SelfProfile.ProfileText);
         windows.BindPanel(HudWindows.Details, details, Game.Connection.RequestSelfProfile, details.ClearPending);
 
-        //the book in the title row of Details opens Legend, which asks for the self profile too, so its marks are fresh
-        windows.BindPanel(HudWindows.Legend, new LegendWindowControl(WorldState.SelfProfile), Game.Connection.RequestSelfProfile);
+        //the book in the title row of Details opens Legend, which asks for the self profile too, so its marks are fresh.
+        //Legend shows another player's marks after Inspect's L, and then asks for nothing; its close shows the player's
+        //own again. Legend is a large panel, so it closes Inspect: its X opens Inspect again
+        LegendWindow = new LegendWindowControl(WorldState.SelfProfile);
+        var legendPanel = windows.PanelFor(HudWindows.Legend);
+        windows.BindPanel(
+            HudWindows.Legend,
+            LegendWindow,
+            () =>
+            {
+                if (!LegendWindow.ShowsOther)
+                    Game.Connection.RequestSelfProfile();
+            },
+            () =>
+            {
+                LegendReturnsToInspect = LegendWindow.ShowsOther;
+                LegendWindow.ShowOwn();
+                legendPanel.SetTitle(HudWindows.Legend.Name);
+            });
+
+        //the host closes the panel before this handler runs, so the close action above has set the flag
+        legendPanel.CloseRequested += _ =>
+        {
+            if (LegendReturnsToInspect)
+                windows.Open(HudWindows.Inspect);
+        };
+
+        //Inspect (BRIG-196): another player's profile, which a click on the aisling asks for; Reputation: the standings
+        InspectWindow = new InspectWindowControl();
+        InspectWindow.LegendRequested += profile =>
+        {
+            LegendWindow.ShowOther(profile.LegendMarks);
+            legendPanel.SetTitle($"Legend: {profile.Name}");
+            windows.Open(HudWindows.Legend);
+        };
+        InspectWindow.GroupRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        windows.BindPanel(HudWindows.Inspect, InspectWindow);
+        InspectWindow.AddTitleButtons(windows.PanelFor(HudWindows.Inspect));
+        windows.BindPanel(HudWindows.Reputation, new ReputationWindowControl());
+
+        //Group Recruitment and the unit frames (BRIG-200); the classic HUDs keep the group window
+        GroupRecruitment = new GroupRecruitmentWindowControl(WorldState.Group);
+        GroupRecruitment.Submitted += SendGroupBox;
+        GroupRecruitment.RemoveRequested += RemoveGroupBox;
+        GroupRecruitment.JoinRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.RequestToJoin, name);
+        GroupRecruitment.KickRequested += KickGroupMember;
+        GroupRecruitment.ListShown += RefreshGroup;
+        GroupRecruitment.CloseRequested += () => windows.Close(HudWindows.GroupRecruitment);
+        windows.BindPanel(HudWindows.GroupRecruitment, GroupRecruitment);
+
+        var frames = MainHud.GroupFrames;
+        frames.FoldChanged += folded =>
+        {
+            ClientSettings.GroupFramesFolded = folded;
+            ClientSettings.Save();
+        };
+        frames.RecruitmentRequested += ToggleGroupRecruitment;
+        frames.MenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
 
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
         windows.BindWindow(HudWindows.Mail, ToggleBoards, IsAnyBoardPanelVisible);
-        windows.BindWindow(HudWindows.Community, ToggleWorldList, () => WorldList.Visible);
+        //the Community window (BRIG-154): the Social tab asks for the list when it shows; Friends, Family and Ignore open
+        //their modals
+        CommunityWindow = new CommunityWindowControl(
+            WorldState.WorldList,
+            MainHud.Tooltip,
+            WorldListRules.IsHybrasyl(Game.Connection.ServerName),
+            () => WorldState.PlayerName,
+            WorldState.Social);
+        CommunityWindow.FriendsRequested += OpenFriendsModal;
+        CommunityWindow.FamilyRequested += OpenFamilyModal;
+        CommunityWindow.IgnoreRequested += OpenIgnoreModal;
+        CommunityWindow.ListRequested += Game.Connection.RequestWorldList;
+        CommunityWindow.StatusChanged += SetSocialStatus;
+        CommunityWindow.WhisperRequested += name => WorldHud.ChatInput.FocusWhisperTo(name);
+        CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
+        CommunityWindow.ShowStatus(WorldState.SocialStatus);
+        windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened);
         windows.BindWindow(HudWindows.Map, ToggleTownMap, () => TownMapControl.Visible);
 
         windows.BindWindow(
@@ -968,7 +1057,7 @@ public sealed partial class WorldScreen
             [
                 TooltipLine.Themed(WorldState.UserOptions[GROUP_OPEN_OPTION] ? "Group: open" : "Group: closed", ThemeRoles.Text),
                 TooltipLine.Themed(
-                    $"Right click or {KeybindCatalog.Format(Keybinds.Effective(CommandId.World_GroupPanel))}: the group window",
+                    $"Right click or {KeybindCatalog.Format(Keybinds.Effective(CommandId.World_GroupPanel))}: Group Recruitment",
                     ThemeRoles.TextDisabled)
             ]);
         windows.BindWindow(HudWindows.Screenshot, Game.RequestScreenshot);
@@ -1058,7 +1147,7 @@ public sealed partial class WorldScreen
         window.UseRequested += UseOrOfferInventorySlot;
         window.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
         window.CompactRequested += CompactInventory;
-        window.HoverChanged += ShowInventoryWindowTooltip;
+        window.HoverChanged += slot => ShowInventoryWindowTooltip(window, slot);
         window.ListRequested += OpenInventoryList;
         window.UnequipRequested += Game.Connection.Unequip;
         window.StockDropped += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
@@ -1146,40 +1235,15 @@ public sealed partial class WorldScreen
     }
 
     //the stock row under the pointer in the Merchant or Vault window shows its tooltip
-    private void ShowStockTooltip(MerchantStockEntry? entry) => ShowItemTooltip(entry is null ? null : MerchantStock.TooltipLines(entry));
-
-    //the item under the pointer in an NPC window or the Trade window shows its lines at the pointer; null lines, or a
-    //modal that shows, hide the tooltip
-    private void ShowItemTooltip(IReadOnlyList<TooltipLine>? lines)
-    {
-        if ((lines is null) || (InputDispatcher.Instance?.TopModal is not null))
-        {
-            StockTooltip.Visible = false;
-
-            return;
-        }
-
-        StockTooltip.SetLines(lines);
-        StockTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        StockTooltip.Visible = true;
-    }
-
-    //the pointer is no longer on an item of the NPC windows and the Trade window: one of them closed, or the hud changed
-    private void ClearItemHovers()
-    {
-        MerchantWindow.ClearHover();
-        VaultWindow.ClearHover();
-        NpcListWindow.ClearHover();
-        TradeContent.ClearHover();
-        StockTooltip.Visible = false;
-    }
+    private void ShowStockTooltip(UIElement window, MerchantStockEntry? entry)
+        => ShowWindowTooltip(window, entry is null ? null : () => MerchantStock.TooltipLines(entry));
 
     //the Merchant or Vault window closed (its X, a map change, a hud switch): retail closes a merchant list on the client
     //with no packet, so the window sends nothing. The switch ends its list, and the menu state when nothing of the NPC
     //shows
     private void CloseNpcWindow(HudWindow window)
     {
-        ClearItemHovers();
+        VaultWindow.EndTyping();
         NpcWindows.OnWindowClosed(window);
     }
 
@@ -1287,10 +1351,6 @@ public sealed partial class WorldScreen
         //does on a classic hud
         if (WorldHud == MainHud)
         {
-            InventoryWindow.ClearHover();
-            MovableInventoryContent.ClearHover();
-            EquipmentWindow.ClearHover();
-            ClearItemHovers();
             InventoryLists.Hide();
 
             //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
@@ -1311,11 +1371,6 @@ public sealed partial class WorldScreen
         ((UIPanel)WorldHud).Visible = true;
         WorldHud.ShowTab(activeTab);
 
-        var viewport = WorldHud.ViewportBounds;
-        Camera.Resize(viewport.Width, viewport.Height);
-        UpdateCameraOffset(viewport);
-        SystemMessagePane.SetViewportBounds(viewport);
-
         //the new hud shows these messages in its chat tabs (BRIG-127 D10); the hidden pane does not fade, so it empties
         SystemMessagePane.Visible = WorldHud != MainHud;
 
@@ -1327,19 +1382,44 @@ public sealed partial class WorldScreen
         {
             ChatTabMenu.Hide();
             ChatTabEditor.Hide();
+            EmoteMenu.Hide();
+        } else
+        {
+            //the new hud has the Community window in place of the classic Aisling list; a Community window that stayed
+            //open asks for the list again
+            WorldList.Close();
+
+            if (MainHud.Windows.PanelFor(HudWindows.Community).Visible)
+                CommunityWindow.Opened();
         }
+
+        //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others
+        TradeWindows.HudChanged();
+
+        PlaceForViewport();
+    }
+
+    /// <summary>
+    ///     Moves the camera and each popup that is placed in the world area to the viewport of the HUD: at a change of the
+    ///     HUD, and when focused chat of the new HUD starts or ends (BRIG-216), which makes the world shorter.
+    /// </summary>
+    private void PlaceForViewport()
+    {
+        var viewport = WorldHud.ViewportBounds;
+        Camera.Resize(viewport.Width, viewport.Height);
+        UpdateCameraOffset(viewport);
+        SystemMessagePane.SetViewportBounds(viewport);
 
         PauseMenu.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
+
+        foreach (var modal in SocialModals)
+            modal.SetViewportBounds(viewport);
         MarkdownNotice.SetViewportBounds(viewport);
         TextPopup.SetViewportBounds(viewport);
         Notepad.SetViewportBounds(viewport);
         SelfProfileTextEditor.SetViewportBounds(viewport);
         Exchange.SetViewportBounds(viewport);
-
-        //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others
-        TradeWindows.HudChanged();
-
         DialogueWindow.SetViewportBounds(viewport);
         MoveNpcDialogue();
 

@@ -174,7 +174,8 @@ public sealed class PrimitiveGalleryTests : IDisposable
                     .Except(ThemeRoles.DetailsIcons)
                     .Except(ThemeRoles.TradeIcons)
                     .Except(ThemeRoles.HudHotbar)
-                    .Except(ThemeRoles.HotbarIcons);
+                    .Except(ThemeRoles.HotbarIcons)
+                    .Except(ThemeRoles.ReputationIcons);
 
         Assert.All(roles, role => Assert.Contains(role, texts));
 

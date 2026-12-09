@@ -22,14 +22,20 @@ internal sealed class EquipmentSlotControl : HudItemSlotControl
 {
     private const float OUTLINE = 0.35f;
 
-    public EquipmentSlotControl(EquipmentSlotSpec spec)
+    /// <param name="spec">The slot.</param>
+    /// <param name="readOnly">True for a slot of another player (Inspect, BRIG-196): no drag, no drop and no unequip.</param>
+    public EquipmentSlotControl(EquipmentSlotSpec spec, bool readOnly = false)
         : base(spec.Wire is not null)
     {
         Spec = spec;
+        ReadOnly = readOnly;
         Name = $"slot_{spec.Id}";
     }
 
     public EquipmentSlotSpec Spec { get; }
+
+    /// <summary>True for a slot of another player: it only shows the item.</summary>
+    public bool ReadOnly { get; }
 
     protected override string SlotRole => ThemeRoles.HudEquipmentSlot;
 
@@ -49,23 +55,24 @@ internal sealed class EquipmentSlotControl : HudItemSlotControl
 
     public override void OnDoubleClick(DoubleClickEvent e)
     {
-        if ((e.Button != MouseButton.Left) || Icon is null || Spec.Wire is not { } wire)
+        if (ReadOnly || (e.Button != MouseButton.Left) || Icon is null || Spec.Wire is not { } wire)
             return;
 
         UnequipRequested?.Invoke(wire);
         e.Handled = true;
     }
 
-    protected override bool TakesDrop(object? payload) => payload is ItemDragPayload;
+    protected override bool TakesDrop(object? payload) => !ReadOnly && payload is ItemDragPayload;
 
-    protected override object DragPayloadOf(IconTexture icon) => new EquipmentDragPayload(Spec.Wire!.Value, icon.Texture);
+    //a read-only slot gives no payload, so it does not start a drag
+    protected override object? DragPayloadOf(IconTexture icon) => ReadOnly ? null : new EquipmentDragPayload(Spec.Wire!.Value, icon.Texture);
 
     //a drop of an item on the window ends here, so it does not go to the ground under the window
     protected override void HandleDrop(DragDropEvent e)
     {
         if (e.Payload is ItemDragPayload item)
         {
-            if (Usable)
+            if (Usable && !ReadOnly)
                 EquipRequested?.Invoke(item.Slot);
 
             e.Handled = true;

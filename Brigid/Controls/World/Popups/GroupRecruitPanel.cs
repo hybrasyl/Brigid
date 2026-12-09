@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Definitions;
+using Brigid.Models;
 using Brigid.Rendering;
 using DALib.Networking.Packets.Server;
 #endregion
@@ -224,8 +225,8 @@ public sealed class GroupRecruitPanel : UIPanel
         => OnCreateGroupBox?.Invoke(
             TitleField.Text,
             ExtraField.Text,
-            ParseByte(MinLevelField, 1),
-            ParseByte(MaxLevelField, 99),
+            ParseByte(MinLevelField, GroupBoxRules.LOWEST_LEVEL),
+            ParseByte(MaxLevelField, GroupBoxRules.HIGHEST_LEVEL),
             ParseByte(WantedFields[0]),
             ParseByte(WantedFields[1]),
             ParseByte(WantedFields[2]),
@@ -243,8 +244,8 @@ public sealed class GroupRecruitPanel : UIPanel
 
         TitleField.Text = string.Empty;
         ExtraField.Text = string.Empty;
-        MinLevelField.Text = "1";
-        MaxLevelField.Text = "99";
+        MinLevelField.Text = GroupBoxRules.LOWEST_LEVEL.ToString();
+        MaxLevelField.Text = GroupBoxRules.HIGHEST_LEVEL.ToString();
 
         foreach (var field in WantedFields)
             field.Text = "0";
@@ -278,8 +279,8 @@ public sealed class GroupRecruitPanel : UIPanel
         MinLevelField.Text = info.StartingLevel.ToString();
         MaxLevelField.Text = info.EndingLevel.ToString();
 
-        byte[] current = [info.CurrentWarriors, info.CurrentWizards, info.CurrentRogues, info.CurrentPriests, info.CurrentMonks];
-        byte[] wanted = [info.WarriorsWanted, info.WizardsWanted, info.RoguesWanted, info.PriestsWanted, info.MonksWanted];
+        var current = GroupBoxRules.Current(info);
+        var wanted = GroupBoxRules.Wanted(info);
 
         for (var i = 0; i < NUM_CLASSES; i++)
         {
