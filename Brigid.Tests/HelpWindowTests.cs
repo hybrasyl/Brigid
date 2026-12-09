@@ -61,7 +61,7 @@ public sealed class HelpWindowTests : IDisposable
     [Fact]
     public void HelpIsAnHPanelWithAMaximizeButton()
     {
-        Assert.Equal(HudPanelSize.Help, HudWindows.Help.Panel);
+        Assert.Equal(HudPanelSize.LargeMaximizable, HudWindows.Help.Panel);
         Assert.Equal(CommandId.World_ToggleHelp, HudWindows.Help.Key);
 
         var panel = new HudPanel(HudWindows.Help);

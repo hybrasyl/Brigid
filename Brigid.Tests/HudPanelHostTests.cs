@@ -14,7 +14,7 @@ public class HudPanelHostTests
 {
     private const HudPanelSize COMPACT = HudPanelSize.Compact;
     private const HudPanelSize LARGE = HudPanelSize.Large;
-    private const HudPanelSize HELP = HudPanelSize.Help;
+    private const HudPanelSize LARGE_MAXIMIZABLE = HudPanelSize.LargeMaximizable;
 
     //BRIG-153: a (H) panel opens at the large place; its maximize gives it the full screen and back, and a close, another
     //open or a replace forgets it
@@ -23,7 +23,7 @@ public class HudPanelHostTests
     {
         var host = new HudPanelHost();
 
-        host.Open("help", HELP);
+        host.Open("help", LARGE_MAXIMIZABLE);
         Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("help"));
         Assert.False(host.ToggleMaximized("map"));
 
@@ -36,7 +36,7 @@ public class HudPanelHostTests
         host.ToggleMaximized("help");
         host.Close("help");
         Assert.False(host.Maximized);
-        host.Open("help", HELP);
+        host.Open("help", LARGE_MAXIMIZABLE);
         Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("help"));
 
         host.ToggleMaximized("help");
@@ -44,7 +44,7 @@ public class HudPanelHostTests
         Assert.False(host.Maximized);
         Assert.Null(host.PlaceOf("help"));
 
-        host.Open("help", HELP);
+        host.Open("help", LARGE_MAXIMIZABLE);
         host.ToggleMaximized("help");
         Assert.True(host.CloseAll());
         Assert.False(host.Maximized);
@@ -60,7 +60,7 @@ public class HudPanelHostTests
         Assert.False(host.ToggleMaximized("map"));
         Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("map"));
 
-        host.Open("help", HELP);
+        host.Open("help", LARGE_MAXIMIZABLE);
         host.ToggleMaximized("help");
         host.Replace("help", "legend", LARGE);
 

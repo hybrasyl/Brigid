@@ -18,7 +18,7 @@ internal enum HudPanelSize
     ///     maximize button changes it to the full screen (<see cref="MainHudLayout.Screen" />), over the bars and the window
     ///     row of the HUD, and back. The floating windows, the toasts and the tooltip of the HUD stay above it.
     /// </summary>
-    Help
+    LargeMaximizable
 }
 
 /// <summary>
@@ -58,7 +58,7 @@ internal sealed class HudPanelHost
         if (IsOpen(id))
             return;
 
-        if (size is HudPanelSize.Large or HudPanelSize.Help)
+        if (size is HudPanelSize.Large or HudPanelSize.LargeMaximizable)
         {
             (Left, Right) = (null, null);
             SetLarge(id, size);
@@ -145,7 +145,7 @@ internal sealed class HudPanelHost
     private void SetLarge(string? id, HudPanelSize size)
     {
         Large = id;
-        LargeCanMaximize = (id is not null) && (size == HudPanelSize.Help);
+        LargeCanMaximize = (id is not null) && (size == HudPanelSize.LargeMaximizable);
         Maximized = false;
     }
 

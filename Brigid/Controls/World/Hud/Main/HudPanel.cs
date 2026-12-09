@@ -93,7 +93,7 @@ internal sealed class HudPanel : FramePanel
         }
 
         //a (H) panel changes to the full screen and back (D45)
-        if (window.Panel == HudPanelSize.Help)
+        if (window.Panel == HudPanelSize.LargeMaximizable)
         {
             MaximizeButton = new TextButton(TitleRowSizes.MAXIMIZE_TEXT, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE)
             {
