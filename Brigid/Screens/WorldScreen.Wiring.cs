@@ -1061,6 +1061,16 @@ public sealed partial class WorldScreen
                     ThemeRoles.TextDisabled)
             ]);
         windows.BindWindow(HudWindows.Screenshot, Game.RequestScreenshot);
+        windows.BindWindow(HudWindows.Help, ToggleHotkeyHelp, () => HotkeyHelp.Visible);
+    }
+
+    //the Help button of the new HUD opens the help popup of the classic HUDs until the Help window (BRIG-153)
+    private void ToggleHotkeyHelp()
+    {
+        if (HotkeyHelp.Visible)
+            HotkeyHelp.Hide();
+        else
+            HotkeyHelp.Show();
     }
 
     //the inventory of the new hud opened: select the hidden classic inventory, as A does. Nothing while a classic hud shows,

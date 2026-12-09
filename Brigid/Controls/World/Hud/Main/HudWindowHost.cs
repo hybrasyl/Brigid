@@ -228,7 +228,7 @@ internal sealed class HudWindowHost
     //the name, the lines of the binding, and the key as the keybinds resolve it now
     private IReadOnlyList<TooltipLine> Lines(HudWindow window)
     {
-        List<TooltipLine> lines = [TooltipLine.Themed(window.Name, ThemeRoles.Text)];
+        List<TooltipLine> lines = [TooltipLine.Themed(window.TooltipName, ThemeRoles.Text)];
 
         if (Bindings.TryGetValue(window, out var binding) && binding.Lines is { } extra)
             lines.AddRange(extra());

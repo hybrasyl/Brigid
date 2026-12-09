@@ -14,15 +14,20 @@ namespace Brigid.Controls.World.Hud.Main;
 /// <param name="FixedKey">A key that is not a keybind (F12 for the screenshot), or null.</param>
 /// <param name="Panel">The panel size of a window of the HUD, or null for a window that the world screen binds.</param>
 /// <param name="TitleLink">A panel window that a button at the left end of the title row of this panel opens, or null.</param>
+/// <param name="ButtonName">The name that the tooltip of the button shows, when it is not <paramref name="Name" />, or null.</param>
 internal sealed record HudWindow(
     string Id,
     string Name,
     CommandId? Key = null,
     string? FixedKey = null,
     HudPanelSize? Panel = null,
-    HudWindow? TitleLink = null)
+    HudWindow? TitleLink = null,
+    string? ButtonName = null)
 {
     public string IconRole => $"icon.window.{Id}";
+
+    /// <summary>The name that the tooltip of the button, or of a title link to the window, shows.</summary>
+    public string TooltipName => ButtonName ?? Name;
 
     /// <summary>The icon of the title row button that opens this window from another panel.</summary>
     public string LinkRole => $"icon.panel.{Id}";
@@ -36,8 +41,17 @@ internal static class HudWindows
 {
     public static readonly HudWindow Abilities = new("abilities", "Abilities", Panel: HudPanelSize.Compact);
     public static readonly HudWindow Inventory = new("inventory", "Inventory", Panel: HudPanelSize.Compact);
+
+    //the Details window (BRIG-151): the Character button (D44), the player plate and G open it. A window is declared after
+    //the window of its title link, so the link is not null
+    public static readonly HudWindow Legend = new("legend", "Legend", Panel: HudPanelSize.Large);
+    public static readonly HudWindow Details = new("details", "Details", Panel: HudPanelSize.Compact, TitleLink: Legend, ButtonName: "Character");
     public static readonly HudWindow Equipment = new("equipment", "Equipment", Panel: HudPanelSize.Compact);
+
+    //Crafting and Achievements (D44, D58) are placeholders until the server sends their data
+    public static readonly HudWindow Crafting = new("crafting", "Crafting", Panel: HudPanelSize.Compact);
     public static readonly HudWindow Mastery = new("mastery", "Mastery", Panel: HudPanelSize.Large);
+    public static readonly HudWindow Achievements = new("achievements", "Achievements", Panel: HudPanelSize.Large);
     public static readonly HudWindow Quests = new("quests", "Quests", Panel: HudPanelSize.Compact);
     public static readonly HudWindow Menu = new("menu", "Menu", CommandId.World_TogglePauseMenu);
     public static readonly HudWindow Mail = new("mail", "Mail", CommandId.World_ToggleBoard);
@@ -51,13 +65,15 @@ internal static class HudWindows
     public static readonly HudWindow Group = new("group", "Group");
     public static readonly HudWindow Screenshot = new("screenshot", "Screenshot", FixedKey: "F12");
 
-    /// <summary>The row, from the left.</summary>
-    public static readonly HudWindow[] All = [Abilities, Inventory, Equipment, Mastery, Quests, Menu, Mail, Community, Reputation, Map, Group, Screenshot];
+    //the Help window (BRIG-153, D44, D54); the world screen binds the button to the help popup of F1 until that card
+    public static readonly HudWindow Help = new("help", "Help");
 
-    //the panel windows with no button (BRIG-151): the book in the title row of Details opens Legend, and the player plate
-    //and G open Details. A window is declared after the window of its title link, so the link is not null
-    public static readonly HudWindow Legend = new("legend", "Legend", Panel: HudPanelSize.Large);
-    public static readonly HudWindow Details = new("details", "Details", Panel: HudPanelSize.Compact, TitleLink: Legend);
+    /// <summary>The row of D44 and D62, from the left.</summary>
+    public static readonly HudWindow[] All =
+    [
+        Abilities, Inventory, Details, Equipment, Group, Quests, Crafting, Mastery, Achievements, Community, Reputation, Mail, Map,
+        Screenshot, Help, Menu
+    ];
 
     //the Merchant window (BRIG-198): a shop's buy or sell list opens it, beside the Inventory panel
     public static readonly HudWindow Merchant = new("merchant", "Merchant", Panel: HudPanelSize.Compact);
@@ -75,8 +91,8 @@ internal static class HudWindows
     //the Group button, Y and the + of the unit frames open it
     public static readonly HudWindow GroupRecruitment = new("group_recruitment", "Group Recruitment", Panel: HudPanelSize.Compact);
 
-    /// <summary>The panel windows that have no button in the row; a key, the plate, another window or a server reply opens them.</summary>
-    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment];
+    /// <summary>The panel windows that have no button in the row; another window or a server reply opens them.</summary>
+    public static readonly HudWindow[] Unlisted = [Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment];
 
     /// <summary>The windows that show an NPC's list in place of the dialogue (<see cref="NpcWindowSwitch" />).</summary>
     public static readonly HudWindow[] NpcWindows = [Merchant, Vault, NpcList];

@@ -984,12 +984,12 @@ internal static class MainHudLayout
     /// <summary>The row of window buttons, right-aligned; the space at its left is for the pet plate (BRIG-4).</summary>
     public static readonly Rectangle WindowButtons = new(260, BottomArea.Top + 70, World.Right - 260, 24);
 
-    //a window button is a small symbol (D29); the symbol size is a placeholder that the layout step can change
-    private const int WINDOW_BUTTON = 18;
-    private const int WINDOW_BUTTON_PITCH = 30;
+    //a window button is 16 by 24 on an 18 px pitch, with no label (D44): 16 buttons from x 350 to the right edge of the world
+    private const int WINDOW_BUTTON_WIDTH = 16;
+    private const int WINDOW_BUTTON_PITCH = 18;
 
     /// <summary>The number of window buttons that the row holds.</summary>
-    public static readonly int MaxWindowButtons = WindowButtons.Width / WINDOW_BUTTON_PITCH;
+    public static readonly int MaxWindowButtons = (WindowButtons.Width - WINDOW_BUTTON_WIDTH) / WINDOW_BUTTON_PITCH + 1;
 
     /// <summary>
     ///     Window button <paramref name="index" /> of <paramref name="count" />, in the row: the row is right-aligned, so it
@@ -997,10 +997,10 @@ internal static class MainHudLayout
     /// </summary>
     public static Rectangle WindowButtonAt(int index, int count)
         => new(
-            WindowButtons.Right - (count - index) * WINDOW_BUTTON_PITCH + (WINDOW_BUTTON_PITCH - WINDOW_BUTTON) / 2,
-            WindowButtons.Y + (WindowButtons.Height - WINDOW_BUTTON) / 2,
-            WINDOW_BUTTON,
-            WINDOW_BUTTON);
+            WindowButtons.Right - (count - 1 - index) * WINDOW_BUTTON_PITCH - WINDOW_BUTTON_WIDTH,
+            WindowButtons.Y,
+            WINDOW_BUTTON_WIDTH,
+            WindowButtons.Height);
 
     //the experience bar keeps a gap above the bottom edge of the window, so it does not touch the window frame
     private const int EXPERIENCE_HEIGHT = 11;

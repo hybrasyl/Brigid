@@ -52,7 +52,10 @@ public class HudWindowButtonsTests : IDisposable
         var hud = NewHud();
 
         Assert.Equal(
-            ["abilities", "inventory", "equipment", "mastery", "quests", "menu", "mail", "community", "reputation", "map", "group", "screenshot"],
+            [
+                "abilities", "inventory", "details", "equipment", "group", "quests", "crafting", "mastery", "achievements", "community",
+                "reputation", "mail", "map", "screenshot", "help", "menu"
+            ],
             Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         Assert.Equal(HudWindows.All.Select(window => window.Id), Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         UiAssert.NamedTree(Row(hud));
@@ -292,6 +295,56 @@ public class HudWindowButtonsTests : IDisposable
         menu.OnMouseLeave();
 
         Assert.False(tooltip.Visible);
+    }
+
+    //the Character button opens the Details window, whose panel keeps its title (D44)
+    [Fact]
+    public void TheCharacterButtonOpensDetailsAndNamesItCharacter()
+    {
+        var hud = NewHud();
+        var tooltip = hud.FindChild<HudTooltip>("hud_tooltip")!;
+        var character = Button(hud, "details");
+
+        character.OnMouseEnter();
+        Assert.Contains("Character", tooltip.WrappedText);
+        Assert.DoesNotContain("Details", tooltip.WrappedText);
+        character.OnMouseLeave();
+
+        Click(character);
+
+        Assert.True(hud.Windows.PanelFor(HudWindows.Details).Visible);
+        Assert.Equal("Details", hud.Windows.PanelFor(HudWindows.Details).FindChild<UILabel>("title")!.Text);
+        Assert.True(character.IsSelected);
+    }
+
+    //Crafting and Achievements are placeholder panels of their sizes (D44, D58)
+    [Theory]
+    [InlineData("crafting", false)]
+    [InlineData("achievements", true)]
+    public void TheNewPlaceholderWindowsOpenTheirPanels(string id, bool large)
+    {
+        var hud = NewHud();
+
+        Click(Button(hud, id));
+
+        var panel = hud.FindChild<HudPanel>($"{id}_panel")!;
+        Assert.True(panel.Visible);
+        Assert.Equal(large ? MainHudLayout.LargePanel : MainHudLayout.CompactRight, panel.Bounds);
+        Assert.NotNull(panel.FindChild<UILabel>("not_built"));
+    }
+
+    //Help is a window that the world screen binds (the help popup until BRIG-153), not a panel
+    [Fact]
+    public void HelpIsABoundWindow()
+    {
+        var hud = NewHud();
+        var open = false;
+        hud.Windows.BindWindow(HudWindows.Help, () => open = !open, () => open);
+
+        Click(Button(hud, "help"));
+
+        Assert.True(open);
+        Assert.Null(HudWindows.Help.Panel);
     }
 
     [Fact]
