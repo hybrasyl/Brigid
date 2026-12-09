@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Microsoft.Xna.Framework;
 using Brigid.Rendering;
 #endregion
 
@@ -31,12 +32,12 @@ internal static class HudText
     }
 
     /// <summary>
-    ///     A tool button of a window toolbar of the new HUD (the Mail and Diary windows): <see cref="MainHudLayout.MAIL_TOOL" />
+    ///     A tool button of a window toolbar of the new HUD (the Mail and Diary windows): <see cref="MainHudLayout.WINDOW_TOOL" />
     ///     square, with its tooltip, added to <paramref name="parent" />. The caller places it.
     /// </summary>
     public static TextButton Tool(UIPanel parent, string name, string text, string tooltip, Action clicked)
     {
-        var tool = new TextButton(text, MainHudLayout.MAIL_TOOL, MainHudLayout.MAIL_TOOL)
+        var tool = new TextButton(text, MainHudLayout.WINDOW_TOOL, MainHudLayout.WINDOW_TOOL)
         {
             Name = name,
             TooltipLines = ButtonTooltip.Text(tooltip)
@@ -46,6 +47,26 @@ internal static class HudText
         parent.AddChild(tool);
 
         return tool;
+    }
+
+    /// <summary>
+    ///     Shows <paramref name="tools" /> in <paramref name="toolbar" />, from the left, or from the right end with the
+    ///     first at the end, and returns their count. A null tool is left out.
+    /// </summary>
+    public static int PlaceTools(Rectangle toolbar, bool fromRight, params TextButton?[] tools)
+    {
+        var index = 0;
+
+        foreach (var tool in tools)
+        {
+            if (tool is null)
+                continue;
+
+            tool.Visible = true;
+            tool.SetBounds(fromRight ? MainHudLayout.ToolFromRight(toolbar, index++) : MainHudLayout.ToolAt(toolbar, index++));
+        }
+
+        return index;
     }
 
     /// <summary>

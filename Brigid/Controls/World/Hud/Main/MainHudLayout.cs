@@ -1093,53 +1093,62 @@ internal static class MainHudLayout
         return new HelpLayout(search, clear, list, topic);
     }
 
-    //the Mail window (BRIG-155): the boxes at the left; at the right, the toolbar over the list, the post or the form, from
-    //the wireframe. A reply shows its original over the form
-    public const int MAIL_BOXES_WIDTH = 110;
-    public const int MAIL_ROW = 18;
-    public const int MAIL_TOOL = 16;
+    //the windows of a left column and a toolbar over a body (BRIG-155: Mail and Diary), from the wireframe: the column of
+    //WINDOW_COLUMN_WIDTH at the left, and the toolbar of WINDOW_TOOL buttons over the body at the right. The list rows of
+    //both are WINDOW_ROW high. A reply of the Mail window shows its original over the form
+    public const int WINDOW_COLUMN_WIDTH = 110;
+    public const int WINDOW_ROW = 18;
+    public const int WINDOW_TOOL = 16;
     public const int MAIL_SEND_WIDTH = 40;
     public const int MAIL_ORIGINAL_HEIGHT = 122;
-    private const int MAIL_GAP = 4;
-    private const int MAIL_TOOL_GAP = 2;
+    private const int WINDOW_GAP = 4;
+    private const int WINDOW_TOOL_GAP = 2;
+
+    //the left column, and the toolbar over the body at its right
+    private static (Rectangle Column, Rectangle Toolbar, Rectangle Body) ColumnAndToolbarIn(int width, int height)
+    {
+        var column = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, height);
+        var right = column.Right + WINDOW_GAP;
+        var toolbar = new Rectangle(right, 0, Math.Max(0, width - right), WINDOW_TOOL);
+        var body = new Rectangle(right, toolbar.Bottom + WINDOW_GAP, toolbar.Width, Math.Max(0, height - toolbar.Bottom - WINDOW_GAP));
+
+        return (column, toolbar, body);
+    }
 
     /// <summary>The parts of the Mail window in its content.</summary>
     public static MailLayout MailIn(int width, int height)
     {
-        var boxes = new Rectangle(0, 0, MAIL_BOXES_WIDTH, height);
-        var right = boxes.Right + MAIL_GAP;
-        var toolbar = new Rectangle(right, 0, Math.Max(0, width - right), MAIL_TOOL);
-        var body = new Rectangle(right, toolbar.Bottom + MAIL_GAP, toolbar.Width, Math.Max(0, height - toolbar.Bottom - MAIL_GAP));
+        var (boxes, toolbar, body) = ColumnAndToolbarIn(width, height);
 
         return new MailLayout(boxes, toolbar, body);
     }
 
     /// <summary>Tool button <paramref name="index" /> of the toolbar, from the left.</summary>
-    public static Rectangle MailToolAt(Rectangle toolbar, int index)
-        => new(toolbar.X + index * (MAIL_TOOL + MAIL_TOOL_GAP), toolbar.Y, MAIL_TOOL, MAIL_TOOL);
+    public static Rectangle ToolAt(Rectangle toolbar, int index)
+        => new(toolbar.X + index * (WINDOW_TOOL + WINDOW_TOOL_GAP), toolbar.Y, WINDOW_TOOL, WINDOW_TOOL);
 
     /// <summary>Tool button <paramref name="index" /> of the toolbar, from the right.</summary>
-    public static Rectangle MailToolFromRight(Rectangle toolbar, int index)
-        => new(toolbar.Right - MAIL_TOOL - index * (MAIL_TOOL + MAIL_TOOL_GAP), toolbar.Y, MAIL_TOOL, MAIL_TOOL);
+    public static Rectangle ToolFromRight(Rectangle toolbar, int index)
+        => new(toolbar.Right - WINDOW_TOOL - index * (WINDOW_TOOL + WINDOW_TOOL_GAP), toolbar.Y, WINDOW_TOOL, WINDOW_TOOL);
 
     //the Diary window (BRIG-155, BRIG-183): at the left, the "Journals" header, the row of the journal tools (+ and R at
     //the left, D at the right; the name field takes their place while the player names a journal) and the journals. At the
-    //right, the toolbar over the note list, the note or its edit, as in the Mail window. A note row has the date and the title
+    //right, the toolbar over the note list, the note or its edit. A note row has the date and the title
     public const int DIARY_DATE_WIDTH = 82;
 
     /// <summary>The parts of the Diary window in its content.</summary>
     public static DiaryLayout DiaryIn(int width, int height)
     {
-        var mail = MailIn(width, height);
-        var header = new Rectangle(0, 0, MAIL_BOXES_WIDTH, MAIL_TOOL);
-        var tools = header with { Y = header.Bottom + MAIL_GAP };
-        var journals = new Rectangle(0, tools.Bottom + MAIL_GAP, MAIL_BOXES_WIDTH, Math.Max(0, height - tools.Bottom - MAIL_GAP));
+        var (_, toolbar, body) = ColumnAndToolbarIn(width, height);
+        var header = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, WINDOW_TOOL);
+        var tools = header with { Y = header.Bottom + WINDOW_GAP };
+        var journals = new Rectangle(0, tools.Bottom + WINDOW_GAP, WINDOW_COLUMN_WIDTH, Math.Max(0, height - tools.Bottom - WINDOW_GAP));
 
-        return new DiaryLayout(header, tools, journals, mail.Toolbar, mail.Body);
+        return new DiaryLayout(header, tools, journals, toolbar, body);
     }
 
     /// <summary>The Send button, at the right end of the toolbar.</summary>
-    public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, toolbar.Y, MAIL_SEND_WIDTH, MAIL_TOOL);
+    public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, toolbar.Y, MAIL_SEND_WIDTH, WINDOW_TOOL);
 
     /// <summary>The original over the form of a reply, and the form under it. With no original, the form takes the body.</summary>
     public static (Rectangle Original, Rectangle Form) MailReplyIn(Rectangle body, bool showsOriginal)
@@ -1148,7 +1157,7 @@ internal static class MainHudLayout
             return (Rectangle.Empty, body);
 
         var original = body with { Height = Math.Min(MAIL_ORIGINAL_HEIGHT, body.Height) };
-        var formTop = original.Bottom + MAIL_GAP;
+        var formTop = original.Bottom + WINDOW_GAP;
 
         return (original, new Rectangle(body.X, formTop, body.Width, Math.Max(0, body.Bottom - formTop)));
     }

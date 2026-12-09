@@ -410,9 +410,6 @@ public sealed partial class WorldScreen
         SocialStatusPicker.Show();
     }
 
-    //the boards modal of the classic HUDs, which is in the Q/W/E/R toggle group; the Mail window of the new HUD is a panel
-    private bool IsBoardsModalVisible() => BoardsModal.Visible;
-
     /// <summary>
     ///     Closes all Q/W/E/R toggle panels except the one identified by <paramref name="except" />. Button
     ///     deselection is handled by the OnClose/SessionClosed events the close raises.
@@ -425,7 +422,7 @@ public sealed partial class WorldScreen
             PauseMenu.Hide();
         }
 
-        if ((except != Keys.W) && IsBoardsModalVisible())
+        if ((except != Keys.W) && BoardsModal.Visible)
             WorldState.Board.CloseSession();
 
         if ((except != Keys.E) && WorldList.Visible)
@@ -1055,7 +1052,7 @@ public sealed partial class WorldScreen
         windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened);
         //the Map window (BRIG-202) takes the place of the classic town map on the new HUD
         MapWindow = new MapWindowControl(() => WorldState.GetPlayerEntity() is { } player ? (player.TileX, player.TileY) : null);
-        windows.BindPanel(HudWindows.Map, MapWindow, RefreshMapWindow, MapWindow.Release);
+        windows.BindPanel(HudWindows.Map, MapWindow, RefreshMapWindow);
 
         windows.BindWindow(
             HudWindows.Group,
@@ -1087,22 +1084,28 @@ public sealed partial class WorldScreen
         if (OnHybrasyl)
         {
             windows.BindPanel(HudWindows.Events, EventsWindow);
-            windows.LinkPanels(HudWindows.Quests, "Quests", HudWindows.Events, "Events");
+            windows.LinkPanels(HudWindows.Quests, HudWindows.Events);
 
             return;
         }
 
         windows.BindPanel(HudWindows.Events, EventsWindow, Game.Connection.RequestSelfProfile);
-        windows.OpenInstead(HudWindows.Quests, HudWindows.Events);
+        windows.ButtonOpens(HudWindows.Quests, HudWindows.Events);
     }
 
-    //the town map of the current map in the Map window, while it is open; a map with no town map shows "No map"
+    //the town map of the current map in the Map window, while it is open; a map with no town map shows "No map". The
+    //window keeps the image of its map over a close, and lets it go at a change of map while it is closed
     private void RefreshMapWindow()
     {
         if (!MainHud.Windows.PanelFor(HudWindows.Map).Visible)
-            return;
+        {
+            MapWindow.Release();
 
-        MapWindow.ShowMap(TownMapImage.Load(CurrentMapId, MapFile?.Width ?? 0, MapFile?.Height ?? 0), CurrentMapName);
+            return;
+        }
+
+        var (width, height) = (MapFile?.Width ?? 0, MapFile?.Height ?? 0);
+        MapWindow.ShowMap((CurrentMapId, width, height), () => TownMapImage.Load(CurrentMapId, width, height), CurrentMapName);
     }
 
     //the inventory of the new hud opened: select the hidden classic inventory, as A does. Nothing while a classic hud shows,
@@ -1150,7 +1153,7 @@ public sealed partial class WorldScreen
     {
         DiaryWindow = new DiaryWindowControl();
         windows.BindPanel(HudWindows.Diary, DiaryWindow, DiaryWindow.Opened, CloseDiaryWindow);
-        windows.LinkPanels(HudWindows.Mail, "Mail", HudWindows.Diary, "Diary");
+        windows.LinkPanels(HudWindows.Mail, HudWindows.Diary);
 
         DiaryWindow.DeleteAsked += (question, delete) =>
         {

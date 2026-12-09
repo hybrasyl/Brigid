@@ -420,7 +420,7 @@ public sealed class DiaryWindowTests : IDisposable
     public void ANoteThatCannotBeReadShowsTheErrorLineAndCannotBeEdited()
     {
         var note = Save("Trip", Morning, "# Kept");
-        Store.ReadText = _ => throw new IOException("locked");
+        Store.OpenText = _ => throw new IOException("locked");
         var (_, window) = NewWindow();
         window.BindRowsNow();
 
@@ -445,7 +445,7 @@ public sealed class DiaryWindowTests : IDisposable
         Click(window, "edit");
 
         //the note could not be read since the edit started, so the store refuses the save
-        Store.ReadText = _ => throw new IOException("locked");
+        Store.OpenText = _ => throw new IOException("locked");
         Store.ReadNote("Trip", note);
         window.EditField.Text = "Changed";
         Click(window, "save");
@@ -488,9 +488,9 @@ public sealed class DiaryWindowTests : IDisposable
     //the note could not be read since the edit started, so the store refuses its save
     private void MakeSaveFail(string journal, string note)
     {
-        Store.ReadText = _ => throw new IOException("locked");
+        Store.OpenText = _ => throw new IOException("locked");
         Store.ReadNote(journal, note);
-        Store.ReadText = File.ReadAllText;
+        Store.OpenText = File.OpenText;
     }
 
     private (MainHudControl Hud, DiaryWindowControl Window, string Note) EditFirstNote(string text)
@@ -667,7 +667,7 @@ public sealed class DiaryWindowTests : IDisposable
     public void TheMailAndTheDiaryChangePlacesThroughTheirTitleButtons()
     {
         var (hud, window) = NewWindow(open: false);
-        hud.Windows.LinkPanels(HudWindows.Mail, "Mail", HudWindows.Diary, "Diary");
+        hud.Windows.LinkPanels(HudWindows.Mail, HudWindows.Diary);
         hud.Windows.Open(HudWindows.Mail);
 
         Click(hud.Windows.PanelFor(HudWindows.Mail).FindChild<TextButton>("diary")!);
@@ -701,5 +701,38 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.Equal("Home", window.Journal);
         Assert.Equal(["Home", "Trip"], window.JournalsShown);
+    }
+
+    //a new size changes the journal and note lists in place, with the rows that fit the new height
+    [Fact]
+    public void TheListsFollowANewSize()
+    {
+        var (_, window) = NewWindow();
+        var size = window.Bounds;
+        var journals = window.FindChild<UIElement>("journals")!;
+        var notes = window.FindChild<UIElement>("notes")!;
+        var (journalHeight, noteHeight) = (journals.Height, notes.Height);
+
+        window.SetBounds(size with { Height = size.Height + 100 });
+
+        Assert.Same(journals, window.FindChild<UIElement>("journals"));
+        Assert.Same(notes, window.FindChild<UIElement>("notes"));
+        Assert.Equal(journalHeight + 100, journals.Height);
+        Assert.Equal(noteHeight + 100, notes.Height);
+    }
+
+    //the edit fills the body: the box in its slot pane, and the bar at the right of the pane; the bar follows the lines
+    [Fact]
+    public void TheEditFillsTheBodyWithItsBarAtTheRight()
+    {
+        var (_, window, _) = EditFirstNote(string.Join("\n", Enumerable.Range(1, 80)));
+        var pane = window.FindChild<UIElement>("edit_pane")!;
+        var bar = window.FindChild<ScrollBarControl>("edit_scrollbar")!;
+
+        window.Update(new GameTime());
+
+        Assert.Equal(new Rectangle(0, 0, pane.Width, pane.Height), window.EditField.Bounds);
+        Assert.Equal(new Rectangle(pane.X + pane.Width, pane.Y, ScrollBarControl.DEFAULT_WIDTH, pane.Height), bar.Bounds);
+        Assert.True(bar.MaxValue > 0);
     }
 }

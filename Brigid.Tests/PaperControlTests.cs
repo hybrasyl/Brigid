@@ -221,4 +221,24 @@ public class PaperControlTests
 
         Assert.False(paper.NoteField.IsFocused);
     }
+
+    //the field of an editable paper fills the content, less its bar at the right. It has no other field to go to, so it
+    //keeps Tab, and the key does not reach the hotkeys of the world (the tab map)
+    [Fact]
+    public void TheFieldOfAnEditablePaperFillsTheContentAndKeepsTab()
+    {
+        var paper = Paper();
+        paper.ShowEditablePaper(7, "One", 30, 20);
+        var content = paper.ContentBounds;
+        var bar = paper.FindChild<ScrollBarControl>("note_scrollbar")!;
+
+        Assert.Equal(new Rectangle(content.X, content.Y, content.Width - ScrollBarControl.DEFAULT_WIDTH, content.Height), Bounds(paper.NoteField));
+        Assert.Equal(new Rectangle(content.Right - ScrollBarControl.DEFAULT_WIDTH, content.Y, ScrollBarControl.DEFAULT_WIDTH, content.Height), Bounds(bar));
+
+        paper.NoteField.IsFocused = true;
+        var tab = new KeyDownEvent { Key = Keys.Tab };
+        paper.NoteField.OnKeyDown(tab);
+
+        Assert.True(tab.Handled);
+    }
 }

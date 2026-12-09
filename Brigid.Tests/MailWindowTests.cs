@@ -480,7 +480,7 @@ public sealed class MailWindowTests : IDisposable
         window.RemovePost(3);
 
         Assert.True(window.ShowsList);
-        Assert.Equal([2, 1], window.Posts.PostsShown.Select(post => (int)post.PostId));
+        Assert.Equal([2, 1], window.Posts.Entries.Select(post => (int)post.PostId));
     }
 
     //a closed window lists nothing, so a late page is dropped; the next open starts on the Inbox again
@@ -608,5 +608,20 @@ public sealed class MailWindowTests : IDisposable
 
         foreach (var child in window.Children.Where(child => child.Visible))
             Assert.True(child.X + child.Width <= window.Width && child.Y + child.Height <= window.Height, $"{child.Name} ends outside the window");
+    }
+
+    //a new size changes the box list in place, with the rows that fit the new height
+    [Fact]
+    public void TheBoxListFollowsANewSize()
+    {
+        var (_, window) = NewWindow();
+        var size = window.Bounds;
+        var list = window.FindChild<UIElement>("boxes")!;
+        var height = list.Height;
+
+        window.SetBounds(size with { Height = size.Height + 100 });
+
+        Assert.Same(list, window.FindChild<UIElement>("boxes"));
+        Assert.Equal(height + 100, list.Height);
     }
 }

@@ -42,6 +42,10 @@ public readonly struct VirtualRow<TItem>
 ///         panel's hit-test rather than being absorbed by an intermediate container. The bar is kept always-visible
 ///         (rendering disabled when the content fits), matching the legacy list panels — no auto-hide.
 ///     </para>
+///     <para>
+///         <see cref="SetBounds" /> resizes the list in place: a new height adds or removes pooled rows, and a new width
+///         makes the rows again at the new content width. The items, the scroll offset and the selection stay.
+///     </para>
 /// </summary>
 public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     where TRow : UIElement
@@ -49,10 +53,12 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     private readonly ScrollBarControl Bar;
     private readonly ScrollBarBinder Binder;
     private readonly Action<TRow, VirtualRow<TItem>> BindRow;
-    private readonly int MaxVisibleRows;
     private readonly ScrollModel Model = new();
+    private readonly Func<int, int, TRow> RowFactory;
     private readonly int RowHeight;
-    private readonly TRow[] Rows;
+    private readonly int RowInsetRight;
+    private readonly int RowInsetX;
+    private readonly List<TRow> Rows = [];
 
     private bool Dirty;
     private IReadOnlyList<TItem> Items = [];
@@ -64,10 +70,10 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     public Func<bool>? InteractionGate { get; init; }
 
     /// <summary>Content width available to a row — list width minus the bar strip and any insets.</summary>
-    public int ContentWidth { get; }
+    public int ContentWidth { get; private set; }
 
     /// <summary>Rows that fit in the viewport — the pool size.</summary>
-    public int VisibleRows => MaxVisibleRows;
+    public int VisibleRows => Rows.Count;
 
     /// <summary>When true, the list tracks selection and raises the click/activate events on passive rows.</summary>
     public bool Selectable { get; init; }
@@ -101,22 +107,16 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
         int rowInsetX = 0,
         int rowInsetRight = 0)
     {
-        X = bounds.X;
-        Y = bounds.Y;
-        Width = bounds.Width;
-        Height = bounds.Height;
         RowHeight = rowHeight;
+        RowFactory = rowFactory;
         BindRow = bindRow;
-        ContentWidth = Math.Max(0, bounds.Width - ScrollBarControl.DEFAULT_WIDTH - rowInsetX - rowInsetRight);
-        MaxVisibleRows = rowHeight > 0 ? bounds.Height / rowHeight : 0;
+        RowInsetX = rowInsetX;
+        RowInsetRight = rowInsetRight;
 
         Bar = new ScrollBarControl
         {
             Name = "scrollbar",
-            ZIndex = int.MaxValue,
-            X = bounds.Width - ScrollBarControl.DEFAULT_WIDTH,
-            Y = 0,
-            Height = bounds.Height
+            ZIndex = int.MaxValue
         };
 
         Binder = new ScrollBarBinder(Model, Bar);
@@ -130,16 +130,48 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
         };
 
         AddChild(Bar);
+        SetBounds(bounds);
+    }
 
-        Rows = new TRow[MaxVisibleRows];
+    /// <summary>
+    ///     Moves and resizes the list. A new height adds or removes pooled rows; a new width makes every row again at the
+    ///     new <see cref="ContentWidth" />. The items, the scroll offset (clamped to the new range) and the selection stay.
+    /// </summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        var widthChanged = (bounds.Width != Width) || (Rows.Count == 0);
+        base.SetBounds(bounds);
 
-        for (var i = 0; i < MaxVisibleRows; i++)
+        Bar.X = bounds.Width - ScrollBarControl.DEFAULT_WIDTH;
+        Bar.Y = 0;
+        Bar.Height = bounds.Height;
+        ContentWidth = Math.Max(0, bounds.Width - ScrollBarControl.DEFAULT_WIDTH - RowInsetX - RowInsetRight);
+
+        var count = RowHeight > 0 ? Math.Max(0, bounds.Height / RowHeight) : 0;
+
+        if (widthChanged)
+            TrimRows(0);
+        else
+            TrimRows(count);
+
+        for (var i = Rows.Count; i < count; i++)
         {
-            var row = rowFactory(ContentWidth, i);
-            row.X = rowInsetX;
-            row.Y = i * rowHeight;
-            Rows[i] = row;
+            var row = RowFactory(ContentWidth, i);
+            row.X = RowInsetX;
+            row.Y = i * RowHeight;
+            Rows.Add(row);
             AddChild(row);
+        }
+
+        SyncMetrics();
+    }
+
+    private void TrimRows(int count)
+    {
+        for (var i = Rows.Count - 1; i >= count; i--)
+        {
+            RemoveChild(Rows[i]);
+            Rows.RemoveAt(i);
         }
     }
 
@@ -212,13 +244,13 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
 
         if (index < Model.Offset)
             Model.ScrollTo(index);
-        else if (index >= Model.Offset + MaxVisibleRows)
-            Model.ScrollTo(index - MaxVisibleRows + 1);
+        else if (index >= Model.Offset + Rows.Count)
+            Model.ScrollTo(index - Rows.Count + 1);
     }
 
     private void SyncMetrics()
     {
-        Model.SetMetrics(Items.Count, MaxVisibleRows); //fires MetricsChanged → the binder refreshes the bar
+        Model.SetMetrics(Items.Count, Rows.Count); //fires MetricsChanged → the binder refreshes the bar
         Dirty = true;
     }
 
@@ -243,7 +275,7 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     {
         var offset = Model.Offset;
 
-        for (var i = 0; i < MaxVisibleRows; i++)
+        for (var i = 0; i < Rows.Count; i++)
         {
             var entryIndex = offset + i;
 
@@ -331,7 +363,7 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
 
         var row = localY / RowHeight;
 
-        if (row >= MaxVisibleRows)
+        if (row >= Rows.Count)
             return -1;
 
         var entryIndex = Model.Offset + row;

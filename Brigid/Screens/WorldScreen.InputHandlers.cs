@@ -159,7 +159,7 @@ public sealed partial class WorldScreen
 
         ForceCloseOtherTogglePanels(Keys.W);
 
-        if (IsBoardsModalVisible())
+        if (BoardsModal.Visible)
             WorldState.Board.CloseSession();
         else
         {

@@ -34,8 +34,7 @@ internal sealed class PostComposePane : UIPanel
     private readonly UILabel PartyLabel;
     private readonly UITextBox PartyBox;
     private readonly UITextBox SubjectBox;
-    private readonly UITextBox BodyBox;
-    private readonly ScrollBarControl BodyScrollBar;
+    private readonly ScrollingTextField BodyField;
 
     /// <summary>True when composing mail (the party row is an editable recipient) rather than a board post.</summary>
     public bool IsMail { get; private set; }
@@ -43,10 +42,10 @@ internal sealed class PostComposePane : UIPanel
     /// <summary>The mail recipient. Empty for a board post, whose party row is the read-only author display.</summary>
     public string Recipient => IsMail ? PartyBox.Text : string.Empty;
     public string Subject => SubjectBox.Text;
-    public string Body => BodyBox.Text;
+    public string Body => BodyField.Box.Text;
 
     /// <summary>True while the body has the focus (a reply starts the typing there).</summary>
-    internal bool BodyHasFocus => BodyBox.IsFocused;
+    internal bool BodyHasFocus => BodyField.Box.IsFocused;
 
     /// <param name="pane">The bounds of the pane.</param>
     /// <param name="hudWindow">
@@ -65,28 +64,9 @@ internal sealed class PostComposePane : UIPanel
         AddFieldLabel("Subject", SUBJECT_Y);
         SubjectBox = AddField("Subject", SUBJECT_Y, SUBJECT_MAX_LENGTH);
 
-        BodyBox = new UITextBox
-        {
-            Name = "Body",
-            X = 0,
-            Y = BODY_TOP,
-            IsMultiLine = true,
-            IsSelectable = true,
-            MaxLength = BODY_MAX_LENGTH,
-            IsTabStop = true
-        };
-        BodyBox.SetForegroundRole(ThemeRoles.InputText);
-
-        Fields.AddChild(BodyBox);
-
-        BodyScrollBar = new ScrollBarControl
-        {
-            Name = "BodyScrollBar",
-            Y = BODY_TOP
-        };
-
-        TextBoxScrollSync.Wire(BodyBox, BodyScrollBar);
-        AddChild(BodyScrollBar);
+        BodyField = new ScrollingTextField("Body", "BodyScrollBar", BODY_MAX_LENGTH);
+        Fields.AddChild(BodyField.Box);
+        AddChild(BodyField.Bar);
 
         SetBounds(pane);
     }
@@ -99,11 +79,7 @@ internal sealed class PostComposePane : UIPanel
         PartyBox.Width = Math.Max(0, bounds.Width - LABEL_W);
         SubjectBox.Width = PartyBox.Width;
 
-        var bodyHeight = Math.Max(0, bounds.Height - BODY_TOP);
-        BodyBox.Width = Math.Max(0, bounds.Width - ScrollBarControl.DEFAULT_WIDTH);
-        BodyBox.Height = bodyHeight;
-        BodyScrollBar.X = BodyBox.Width;
-        BodyScrollBar.Height = bodyHeight;
+        BodyField.Place(new Rectangle(0, BODY_TOP, bounds.Width, Math.Max(0, bounds.Height - BODY_TOP)));
     }
 
     private UILabel AddFieldLabel(string text, int y)
@@ -155,7 +131,7 @@ internal sealed class PostComposePane : UIPanel
         base.Update(gameTime);
 
         if (Visible)
-            TextBoxScrollSync.Sync(BodyBox, BodyScrollBar);
+            BodyField.Sync();
     }
 
     /// <summary>
@@ -182,14 +158,14 @@ internal sealed class PostComposePane : UIPanel
 
         SubjectBox.Text = subject;
 
-        BodyBox.Text = string.Empty;
-        BodyBox.ScrollOffset = 0;
-        BodyBox.CursorPosition = 0;
+        BodyField.Box.Text = string.Empty;
+        BodyField.Box.ScrollOffset = 0;
+        BodyField.Box.CursorPosition = 0;
 
         //this pane is a reused singleton — drop undo so Ctrl+Z can't resurrect a prior message's contents
         PartyBox.ResetUndoHistory();
         SubjectBox.ResetUndoHistory();
-        BodyBox.ResetUndoHistory();
+        BodyField.Box.ResetUndoHistory();
 
         ClearFocus();
 
@@ -197,7 +173,7 @@ internal sealed class PostComposePane : UIPanel
         if (editable)
             PartyBox.IsFocused = true;
         else if (subject.Length > 0)
-            BodyBox.IsFocused = true;
+            BodyField.Box.IsFocused = true;
         else
             SubjectBox.IsFocused = true;
     }
@@ -210,7 +186,7 @@ internal sealed class PostComposePane : UIPanel
     {
         PartyBox.IsFocused = false;
         SubjectBox.IsFocused = false;
-        BodyBox.IsFocused = false;
+        BodyField.Box.IsFocused = false;
     }
 
     /// <summary>
@@ -230,7 +206,7 @@ internal sealed class PostComposePane : UIPanel
         if (SubjectBox.IsFocused)
         {
             SubjectBox.IsFocused = false;
-            BodyBox.IsFocused = true;
+            BodyField.Box.IsFocused = true;
 
             return true;
         }

@@ -168,7 +168,7 @@ public sealed class JournalStoreTests : IDisposable
     {
         Store.CreateJournal("Trip");
         var note = Save("Trip", Morning, "# Kept");
-        Store.ReadText = _ => throw new IOException("locked");
+        Store.OpenText = _ => throw new IOException("locked");
 
         Assert.Null(Store.ReadNote("Trip", note));
         Assert.Null(Store.Notes("Trip").Single().Title);
@@ -176,7 +176,7 @@ public sealed class JournalStoreTests : IDisposable
         Assert.False(Store.SaveNote("Trip", note, "Lost"));
 
         //the read works again, but the session still keeps its hands off the note
-        Store.ReadText = File.ReadAllText;
+        Store.OpenText = File.OpenText;
         Assert.Equal("# Kept", Store.ReadNote("Trip", note));
         Assert.False(Store.SaveNote("Trip", note, "Lost"));
         Assert.Equal("# Kept", File.ReadAllText(NotePath("Trip", note)));
@@ -190,11 +190,11 @@ public sealed class JournalStoreTests : IDisposable
     {
         Store.CreateJournal("Trip");
         var note = Save("Trip", Morning, "# Kept");
-        Store.ReadText = _ => throw new IOException("locked");
+        Store.OpenText = _ => throw new IOException("locked");
 
         Assert.Null(Store.Notes("Trip").Single().Title);
 
-        Store.ReadText = File.ReadAllText;
+        Store.OpenText = File.OpenText;
         Assert.True(Store.CanSave("Trip", note));
     }
 

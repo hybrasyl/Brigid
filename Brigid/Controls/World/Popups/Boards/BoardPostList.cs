@@ -93,7 +93,7 @@ internal sealed class BoardPostList
     }
 
     /// <summary>The index of <paramref name="postId" />, or -1.</summary>
-    public int IndexOf(short postId) => Entries.FindIndex(entry => entry.PostId == postId);
+    private int IndexOf(short postId) => Entries.FindIndex(entry => entry.PostId == postId);
 
     /// <summary>Removes a post that the server deleted. Returns false when the list does not hold it.</summary>
     public bool Remove(short postId)

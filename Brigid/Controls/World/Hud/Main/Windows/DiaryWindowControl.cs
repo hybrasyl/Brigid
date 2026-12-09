@@ -51,6 +51,11 @@ internal sealed class DiaryWindowControl : HudWindowContent
     internal const string NO_NOTE_LINE = "No note. + makes one.";
     internal const string UNREADABLE_TITLE = "(cannot be read)";
 
+    private static readonly Func<IReadOnlyList<TooltipLine>> PreviousPageTooltip = ButtonTooltip.Text("Previous page");
+    private static readonly Func<IReadOnlyList<TooltipLine>> NextPageTooltip = ButtonTooltip.Text("Next page");
+    private static readonly Func<IReadOnlyList<TooltipLine>> NewerNoteTooltip = ButtonTooltip.Text("Newer note");
+    private static readonly Func<IReadOnlyList<TooltipLine>> OlderNoteTooltip = ButtonTooltip.Text("Older note");
+
     private readonly UILabel Header;
     private readonly TextButton NewJournalButton;
     private readonly TextButton RenameButton;
@@ -70,8 +75,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     private readonly MarkdownScrollView Viewer;
     private readonly InputSlotPane EditPane;
-    private readonly UITextBox EditBox;
-    private readonly ScrollBarControl EditBar;
+    private readonly ScrollingTextField NoteEdit;
 
     private VirtualizedListView<string, HudTextRow<string>>? JournalList;
     private VirtualizedListView<JournalNote, DiaryNoteRow>? NoteList;
@@ -137,24 +141,13 @@ internal sealed class DiaryWindowControl : HudWindowContent
         Viewer = new MarkdownScrollView { Name = "note" };
         AddChild(Viewer);
 
-        EditBox = new UITextBox
-        {
-            Name = "note_text",
-            IsMultiLine = true,
-            IsSelectable = true,
-            MaxLength = JournalStore.MAX_NOTE_LENGTH,
-            IsTabStop = true
-        };
-        EditBox.SetForegroundRole(ThemeRoles.InputText);
+        NoteEdit = new ScrollingTextField("note_text", "edit_scrollbar", JournalStore.MAX_NOTE_LENGTH);
 
         //Escape and a press outside end the typing; the multi-line box keeps its Enter
         EditPane = new InputSlotPane { Name = "edit_pane", EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true };
-        EditPane.AddChild(EditBox);
+        EditPane.AddChild(NoteEdit.Box);
         AddChild(EditPane);
-
-        EditBar = new ScrollBarControl { Name = "edit_scrollbar" };
-        TextBoxScrollSync.Wire(EditBox, EditBar);
-        AddChild(EditBar);
+        AddChild(NoteEdit.Bar);
 
         SetView(DiaryView.List);
     }
@@ -185,7 +178,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     internal UITextBox NameField => NameBox;
 
-    internal UITextBox EditField => EditBox;
+    internal UITextBox EditField => NoteEdit.Box;
 
     internal MarkdownScrollView NoteView => Viewer;
 
@@ -271,7 +264,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if (LeaveEdit())
             SetView(DiaryView.List);
         else
-            EditBox.IsFocused = false;
+            NoteEdit.Box.IsFocused = false;
     }
 
     /// <summary>
@@ -284,7 +277,6 @@ internal sealed class DiaryWindowControl : HudWindowContent
             return;
 
         Journal = Store.LastChanged() ?? Store.CreateJournal(DEFAULT_JOURNAL);
-        Reload();
         NewNote();
     }
 
@@ -310,7 +302,18 @@ internal sealed class DiaryWindowControl : HudWindowContent
         RefreshActions();
     }
 
-    private int IndexOfNote() => Note is null ? -1 : Notes.ToList().FindIndex(note => note.FileName == Note);
+    private int IndexOfNote()
+    {
+        for (var i = 0; (Note is not null) && (i < Notes.Count); i++)
+            if (Notes[i].FileName == Note)
+                return i;
+
+        return -1;
+    }
+
+    //the note that the list selects, or null
+    private JournalNote? SelectedNote
+        => NoteList is { SelectedIndex: >= 0 } list && (list.SelectedIndex < Notes.Count) ? Notes[list.SelectedIndex] : null;
 
     // ── journals ──
 
@@ -467,12 +470,12 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private void BeginEdit(string text)
     {
         EditStart = text;
-        EditBox.Text = text;
-        EditBox.CursorPosition = 0;
-        EditBox.ScrollOffset = 0;
-        EditBox.ResetUndoHistory();
+        NoteEdit.Box.Text = text;
+        NoteEdit.Box.CursorPosition = 0;
+        NoteEdit.Box.ScrollOffset = 0;
+        NoteEdit.Box.ResetUndoHistory();
         SetView(DiaryView.Edit);
-        EditBox.IsFocused = true;
+        NoteEdit.Box.IsFocused = true;
     }
 
     //S: the note saves and shows in view mode; a failed save keeps the edit, with the error line
@@ -481,7 +484,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if (View != DiaryView.Edit || Store is null || Journal is null || Note is null)
             return;
 
-        if (!Store.SaveNote(Journal, Note, EditBox.Text))
+        if (!Store.SaveNote(Journal, Note, NoteEdit.Box.Text))
         {
             ShowFailure(NOT_SAVED_LINE);
 
@@ -489,7 +492,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         }
 
         NoteIsNew = false;
-        Viewer.SetMarkdown(EditBox.Text);
+        Viewer.SetMarkdown(NoteEdit.Box.Text);
         SetView(DiaryView.Read);
         LoadNotes();
     }
@@ -518,7 +521,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if ((View != DiaryView.Edit) || Store is null || Journal is null || Note is null)
             return true;
 
-        var text = EditBox.Text;
+        var text = NoteEdit.Box.Text;
 
         if ((text != EditStart) && !(NoteIsNew && string.IsNullOrWhiteSpace(text)) && !Store.SaveNote(Journal, Note, text))
         {
@@ -535,8 +538,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     private void AskDeleteNote()
     {
-        var note = View == DiaryView.Read ? Note
-            : NoteList is { SelectedIndex: >= 0 } list && (list.SelectedIndex < Notes.Count) ? Notes[list.SelectedIndex].FileName : null;
+        var note = View == DiaryView.Read ? Note : SelectedNote?.FileName;
 
         if (note is null || Journal is not { } journal || Store is not { } store)
             return;
@@ -598,7 +600,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private void SetView(DiaryView view)
     {
         if ((View == DiaryView.Edit) && (view != DiaryView.Edit))
-            EditBox.IsFocused = false;
+            NoteEdit.Box.IsFocused = false;
 
         View = view;
         Failure = null;
@@ -608,7 +610,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
         Viewer.Visible = view == DiaryView.Read;
         EditPane.Visible = view == DiaryView.Edit;
-        EditBar.Visible = view == DiaryView.Edit;
+        NoteEdit.Bar.Visible = view == DiaryView.Edit;
         RefreshActions();
     }
 
@@ -621,12 +623,8 @@ internal sealed class DiaryWindowControl : HudWindowContent
         //the journal tools, or the name field in their place
         if (NamingMode == Naming.None)
         {
-            NewJournalButton.Visible = true;
-            NewJournalButton.SetBounds(MainHudLayout.MailToolAt(Layout.Tools, 0));
-            RenameButton.Visible = true;
-            RenameButton.SetBounds(MainHudLayout.MailToolAt(Layout.Tools, 1));
-            DeleteJournalButton.Visible = true;
-            DeleteJournalButton.SetBounds(MainHudLayout.MailToolFromRight(Layout.Tools, 0));
+            HudText.PlaceTools(Layout.Tools, fromRight: false, NewJournalButton, RenameButton);
+            HudText.PlaceTools(Layout.Tools, fromRight: true, DeleteJournalButton);
         }
 
         NewJournalButton.SetEnabled(Store is not null);
@@ -638,23 +636,22 @@ internal sealed class DiaryWindowControl : HudWindowContent
         switch (View)
         {
             case DiaryView.List:
-            {
-                var selected = NoteList is { SelectedIndex: >= 0 } list && (list.SelectedIndex < Notes.Count);
-                PrevButton.TooltipLines = ButtonTooltip.Text("Previous page");
-                NextButton.TooltipLines = ButtonTooltip.Text("Next page");
+                PrevButton.TooltipLines = PreviousPageTooltip;
+                NextButton.TooltipLines = NextPageTooltip;
                 left = PlaceLeft(PrevButton, NextButton);
                 right = PlaceRight(DeleteButton, NewNoteButton);
+                PrevButton.SetEnabled(true);
+                NextButton.SetEnabled(true);
                 NewNoteButton.SetEnabled(Store is not null);
-                DeleteButton.SetEnabled(selected);
+                DeleteButton.SetEnabled(SelectedNote is not null);
 
                 break;
-            }
 
             case DiaryView.Read:
             {
                 var index = IndexOfNote();
-                PrevButton.TooltipLines = ButtonTooltip.Text("Newer note");
-                NextButton.TooltipLines = ButtonTooltip.Text("Older note");
+                PrevButton.TooltipLines = NewerNoteTooltip;
+                NextButton.TooltipLines = OlderNoteTooltip;
                 left = PlaceLeft(UpButton, PrevButton, NextButton);
                 right = PlaceRight(DeleteButton, EditButton);
                 PrevButton.SetEnabled(index > 0);
@@ -672,19 +669,13 @@ internal sealed class DiaryWindowControl : HudWindowContent
                 break;
         }
 
-        if (View != DiaryView.Read)
-        {
-            PrevButton.SetEnabled(true);
-            NextButton.SetEnabled(true);
-        }
-
         var (text, role) = StatusLine();
         Status.Text = text;
         Status.SetForegroundRole(role);
         Status.Visible = text.Length > 0;
 
-        var statusX = MainHudLayout.MailToolAt(Layout.Toolbar, left).X;
-        var statusRight = right > 0 ? MainHudLayout.MailToolFromRight(Layout.Toolbar, right - 1).X : Layout.Toolbar.Right;
+        var statusX = MainHudLayout.ToolAt(Layout.Toolbar, left).X;
+        var statusRight = right > 0 ? MainHudLayout.ToolFromRight(Layout.Toolbar, right - 1).X : Layout.Toolbar.Right;
         Status.SetBounds(new Rectangle(statusX, Layout.Toolbar.Y, Math.Max(0, statusRight - statusX), Layout.Toolbar.Height));
     }
 
@@ -698,28 +689,10 @@ internal sealed class DiaryWindowControl : HudWindowContent
             _ => (string.Empty, ThemeRoles.TextDisabled)
         };
 
-    private int PlaceLeft(params TextButton[] tools)
-    {
-        for (var i = 0; i < tools.Length; i++)
-        {
-            tools[i].Visible = true;
-            tools[i].SetBounds(MainHudLayout.MailToolAt(Layout.Toolbar, i));
-        }
-
-        return tools.Length;
-    }
+    private int PlaceLeft(params TextButton[] tools) => HudText.PlaceTools(Layout.Toolbar, fromRight: false, tools);
 
     //the first tool is at the right end
-    private int PlaceRight(params TextButton[] tools)
-    {
-        for (var i = 0; i < tools.Length; i++)
-        {
-            tools[i].Visible = true;
-            tools[i].SetBounds(MainHudLayout.MailToolFromRight(Layout.Toolbar, i));
-        }
-
-        return tools.Length;
-    }
+    private int PlaceRight(params TextButton[] tools) => HudText.PlaceTools(Layout.Toolbar, fromRight: true, tools);
 
     // ── layout ──
 
@@ -732,7 +705,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         base.Update(gameTime);
 
         if (EditPane.Visible)
-            TextBoxScrollSync.Sync(EditBox, EditBar);
+            NoteEdit.Sync();
     }
 
     protected override void LayOut(int width, int height)
@@ -744,18 +717,15 @@ internal sealed class DiaryWindowControl : HudWindowContent
         NameBox.SetBounds(new Rectangle(0, 0, Layout.Tools.Width, Layout.Tools.Height));
         Viewer.SetBounds(Layout.Body);
         EditPane.SetBounds(Layout.Body with { Width = Math.Max(0, Layout.Body.Width - ScrollBarControl.DEFAULT_WIDTH) });
-        EditBox.SetBounds(new Rectangle(0, 0, EditPane.Width, EditPane.Height));
-        EditBar.SetBounds(new Rectangle(EditPane.X + EditPane.Width, Layout.Body.Y, ScrollBarControl.DEFAULT_WIDTH, Layout.Body.Height));
+        NoteEdit.Place(Layout.Body, Layout.Body.Location);
 
-        //the lists hold the rows that fit their height, so a new height makes them again
-        if (JournalList is null || (JournalList.Height != Layout.Journals.Height))
+        if (JournalList is not null)
+            JournalList.SetBounds(Layout.Journals);
+        else
         {
-            if (JournalList is not null)
-                RemoveChild(JournalList.Name);
-
             JournalList = new VirtualizedListView<string, HudTextRow<string>>(
                 Layout.Journals,
-                MainHudLayout.MAIL_ROW,
+                MainHudLayout.WINDOW_ROW,
                 NewJournalRow,
                 (row, slot) =>
                 {
@@ -770,15 +740,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
             JournalList.SetItems(Journals);
         }
 
-        if (NoteList is null || (NoteList.Height != Layout.Body.Height))
+        if (NoteList is not null)
+            NoteList.SetBounds(Layout.Body);
+        else
         {
-            if (NoteList is not null)
-                RemoveChild(NoteList.Name);
-
             NoteList = new VirtualizedListView<JournalNote, DiaryNoteRow>(
                 Layout.Body,
-                MainHudLayout.MAIL_ROW,
-                (w, i) => new DiaryNoteRow(w, MainHudLayout.MAIL_ROW) { Name = $"note_{i}" },
+                MainHudLayout.WINDOW_ROW,
+                (w, i) => new DiaryNoteRow(w, MainHudLayout.WINDOW_ROW) { Name = $"note_{i}" },
                 (row, slot) => row.Bind(slot.Kind == VirtualRowKind.Item ? slot.Item : null, slot.Selected))
             {
                 Name = "notes",
@@ -798,7 +767,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     private HudTextRow<string> NewJournalRow(int width, int index)
     {
-        var row = new HudTextRow<string>(width, MainHudLayout.MAIL_ROW) { Name = $"journal_{index}" };
+        var row = new HudTextRow<string>(width, MainHudLayout.WINDOW_ROW) { Name = $"journal_{index}" };
         row.Clicked += SelectJournal;
 
         return row;

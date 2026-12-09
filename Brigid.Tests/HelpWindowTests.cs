@@ -149,7 +149,7 @@ public sealed class HelpWindowTests : IDisposable
         window.BindRowsNow();
 
         Assert.True(window.Rows.Count() > small);
-        Assert.Equal(["Controls", "Keys", "Interface", "Chat", "HUD windows"], window.Rows.Where(row => row.Visible).Select(row => Label(row.Row!)));
+        Assert.Equal(["Controls", "Keys", "Interface", "Chat", "HUD windows"], window.Rows.Where(row => row.Visible).Select(row => Label(row.Item!)));
     }
 
     //the content stays in the panel's content at both sizes, so the window keeps one size under any theme
@@ -192,13 +192,13 @@ public sealed class HelpWindowTests : IDisposable
         window.BindRowsNow();
         var keysHeight = window.TopicView.Block.ContentHeight;
 
-        Click(window.Rows.Single(row => row.Row?.Topic?.Title == "Chat"));
+        Click(window.Rows.Single(row => row.Item?.Topic?.Title == "Chat"));
         window.BindRowsNow();
 
         Assert.Equal("Chat", window.Selected!.Title);
         Assert.NotEqual(keysHeight, window.TopicView.Block.ContentHeight);
-        Assert.True(window.Rows.Single(row => row.Row?.Topic?.Title == "Chat").IsSelected);
-        Assert.False(window.Rows.Single(row => row.Row?.Topic?.Title == "Keys").IsSelected);
+        Assert.True(window.Rows.Single(row => row.Item?.Topic?.Title == "Chat").IsSelected);
+        Assert.False(window.Rows.Single(row => row.Item?.Topic?.Title == "Keys").IsSelected);
     }
 
     [Fact]
@@ -209,13 +209,13 @@ public sealed class HelpWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Help);
         window.BindRowsNow();
 
-        Click(window.Rows.Single(row => row.Row is { IsHeader: true, Category: "Interface" }));
+        Click(window.Rows.Single(row => row.Item is { IsHeader: true, Category: "Interface" }));
         window.BindRowsNow();
 
         Assert.Equal(["Controls", "Keys", "Interface"], window.RowsShown.Select(Label));
-        Assert.Equal("+ Interface", window.Rows.Single(row => row.Row is { IsHeader: true, Category: "Interface" }).TextShown);
+        Assert.Equal("+ Interface", window.Rows.Single(row => row.Item is { IsHeader: true, Category: "Interface" }).TextShown);
 
-        Click(window.Rows.Single(row => row.Row is { IsHeader: true, Category: "Interface" }));
+        Click(window.Rows.Single(row => row.Item is { IsHeader: true, Category: "Interface" }));
 
         Assert.Equal(5, window.RowsShown.Count);
     }
@@ -257,13 +257,13 @@ public sealed class HelpWindowTests : IDisposable
         window.Update(new GameTime());
         window.BindRowsNow();
 
-        Click(window.Rows.Single(row => row.Row is { IsHeader: true, Category: "Interface" }));
+        Click(window.Rows.Single(row => row.Item is { IsHeader: true, Category: "Interface" }));
         window.ClearSearch();
 
         Assert.Equal(5, window.RowsShown.Count);
     }
 
-    //the list made again at a new size still shows the selected topic
+    //the list keeps its rows at a new size, and shows the selected topic at each size
     [Fact]
     public void TheSelectedTopicStaysInViewWhenThePanelChangesSize()
     {
@@ -272,12 +272,21 @@ public sealed class HelpWindowTests : IDisposable
         var window = new HelpWindowControl(topics);
         hud.Windows.BindPanel(HudWindows.Help, window, window.ShowAgain, window.EndTyping);
         hud.Windows.Open(HudWindows.Help);
+        var small = window.Rows.ToList();
         window.Select(topics[^1]);
 
         hud.Windows.ToggleMaximized(HudWindows.Help);
         window.BindRowsNow();
 
-        Assert.Contains(window.Rows, row => row.Visible && row.IsSelected && (row.Row!.Topic == topics[^1]));
+        Assert.True(window.Rows.Count() > small.Count);
+        Assert.Equal(small, window.Rows.Take(small.Count));
+        Assert.Contains(window.Rows, row => row.Visible && row.IsSelected && (row.Item!.Topic == topics[^1]));
+
+        hud.Windows.ToggleMaximized(HudWindows.Help);
+        window.BindRowsNow();
+
+        Assert.Equal(small, window.Rows);
+        Assert.Contains(window.Rows, row => row.Visible && row.IsSelected && (row.Item!.Topic == topics[^1]));
     }
 
     //the window shows its topic again at each open, so the keys topic shows the keys of now

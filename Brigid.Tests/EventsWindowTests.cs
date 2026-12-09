@@ -219,7 +219,7 @@ public sealed class EventsWindowTests : IDisposable
     {
         var hud = NewHud();
         var quests = Button(hud, "quests");
-        hud.Windows.OpenInstead(HudWindows.Quests, HudWindows.Events);
+        hud.Windows.ButtonOpens(HudWindows.Quests, HudWindows.Events);
 
         Click(quests);
 
@@ -242,12 +242,14 @@ public sealed class EventsWindowTests : IDisposable
     {
         var hud = NewHud();
         var quests = Button(hud, "quests");
-        hud.Windows.LinkPanels(HudWindows.Quests, "Quests", HudWindows.Events, "Events");
+        hud.Windows.LinkPanels(HudWindows.Quests, HudWindows.Events);
         var toEvents = hud.Windows.PanelFor(HudWindows.Quests).FindChild<TextButton>("events")!;
         var toQuests = hud.Windows.PanelFor(HudWindows.Events).FindChild<TextButton>("quests")!;
         Assert.Equal((MainHudLayout.TITLE_LINK_WIDTH, MainHudLayout.TITLE_LINK_WIDTH), (toEvents.Width, toQuests.Width));
 
         Click(quests);
+        Assert.Equal((true, false), (hud.Windows.PanelFor(HudWindows.Quests).Visible, hud.Windows.PanelFor(HudWindows.Events).Visible));
+
         Click(toEvents);
 
         Assert.False(hud.Windows.PanelFor(HudWindows.Quests).Visible);
@@ -278,13 +280,39 @@ public sealed class EventsWindowTests : IDisposable
         Assert.Equal(MainHudLayout.CompactLeft, hud.Windows.PanelFor(HudWindows.Community).Bounds);
     }
 
+    //the Quest Log and Events are compact, so both can be open: the Quests button closes both
+    [Fact]
+    public void TheButtonClosesEachOpenWindowThatItReaches()
+    {
+        var hud = NewHud();
+        var quests = Button(hud, "quests");
+        hud.Windows.LinkPanels(HudWindows.Quests, HudWindows.Events);
+        hud.Windows.Open(HudWindows.Quests);
+        hud.Windows.Open(HudWindows.Events);
+
+        Click(quests);
+
+        Assert.Equal((false, false), (hud.Windows.PanelFor(HudWindows.Quests).Visible, hud.Windows.PanelFor(HudWindows.Events).Visible));
+        Assert.False(quests.IsSelected);
+    }
+
+    [Fact]
+    public void AButtonReachesOnlyPanelWindowsAndOnlyAWindowWithAButtonHasOne()
+    {
+        var hud = NewHud();
+
+        Assert.Throws<ArgumentException>(() => hud.Windows.ButtonOpens(HudWindows.Events, HudWindows.Quests));
+        Assert.Throws<ArgumentException>(() => hud.Windows.ButtonOpens(HudWindows.Quests));
+        Assert.Throws<ArgumentException>(() => hud.Windows.ButtonOpens(HudWindows.Quests, HudWindows.Menu));
+    }
+
     [Fact]
     public void OnlyAPanelWithNoButtonLinksToAWindowButton()
     {
         var hud = NewHud();
 
-        Assert.Throws<ArgumentException>(() => hud.Windows.LinkPanels(HudWindows.Quests, "Quests", HudWindows.Community, "Community"));
-        Assert.Throws<ArgumentException>(() => hud.Windows.LinkPanels(HudWindows.Events, "Events", HudWindows.Legend, "Legend"));
+        Assert.Throws<ArgumentException>(() => hud.Windows.LinkPanels(HudWindows.Quests, HudWindows.Community));
+        Assert.Throws<ArgumentException>(() => hud.Windows.LinkPanels(HudWindows.Events, HudWindows.Legend));
     }
 
     [Fact]

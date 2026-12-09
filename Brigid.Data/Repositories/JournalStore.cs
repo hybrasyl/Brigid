@@ -36,8 +36,8 @@ public sealed class JournalStore
     /// <summary>The folder that holds the journal folders.</summary>
     public string Root { get; }
 
-    //the read of a note; a test replaces it to make a note that cannot be read
-    internal Func<string, string> ReadText { get; set; } = File.ReadAllText;
+    //opens a note to read it; a test replaces it to make a note that cannot be read
+    internal Func<string, TextReader> OpenText { get; set; } = File.OpenText;
 
     public JournalStore(string root) => Root = root;
 
@@ -136,11 +136,11 @@ public sealed class JournalStore
             if (!string.Equals(Path.GetExtension(name), NOTE_EXTENSION, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            //the list reads each note for its title only: a read that fails here does not stop the save of a note that
-            //the player opened and read
-            string? text = null;
-            DataDiagnostics.Try(() => text = ReadText(file), "read note title");
-            notes.Add(new JournalNote(name, WrittenOf(name, file), text is null ? null : TitleOf(text)));
+            //the list reads each note to its first line with text, for its title only: a read that fails here does not
+            //stop the save of a note that the player opened and read
+            string? title = null;
+            DataDiagnostics.Try(() => title = ReadTitle(file), "read note title");
+            notes.Add(new JournalNote(name, WrittenOf(name, file), title));
         }
 
         //two notes of one second: the one with the number after its name is the newer, and a longer number is larger
@@ -162,7 +162,12 @@ public sealed class JournalStore
 
         string? text = null;
 
-        if (DataDiagnostics.Try(() => text = ReadText(path), "read note"))
+        if (DataDiagnostics.Try(
+                () =>
+                {
+                    using var reader = OpenText(path);
+                    text = reader.ReadToEnd();
+                }, "read note"))
             return text;
 
         Unreadable.Add(path);
@@ -209,12 +214,27 @@ public sealed class JournalStore
     public static string TitleOf(string text)
     {
         foreach (var line in text.AsSpan().EnumerateLines())
-        {
-            var title = line.TrimStart().TrimStart('#').Trim();
+            if (TitleOfLine(line) is { } title)
+                return title;
 
-            if (!title.IsEmpty)
-                return title.ToString();
-        }
+        return UNTITLED;
+    }
+
+    private static string? TitleOfLine(ReadOnlySpan<char> line)
+    {
+        var title = line.TrimStart().TrimStart('#').Trim();
+
+        return title.IsEmpty ? null : title.ToString();
+    }
+
+    //the title, read only to the first line with text
+    private string ReadTitle(string path)
+    {
+        using var reader = OpenText(path);
+
+        while (reader.ReadLine() is { } line)
+            if (TitleOfLine(line) is { } title)
+                return title;
 
         return UNTITLED;
     }

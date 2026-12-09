@@ -18,6 +18,8 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 internal sealed class HelpWindowControl : HudWindowContent
 {
     private const int SEARCH_LENGTH = 32;
+    private const int HEADER_INDENT = 2;
+    private const int TOPIC_INDENT = 10;
     private const string NO_MATCH = "No topic matches.";
 
     private readonly IReadOnlyList<HelpTopic> Topics;
@@ -27,7 +29,7 @@ internal sealed class HelpWindowControl : HudWindowContent
     private readonly TextButton ClearButton;
     private readonly UILabel NoMatch;
     private readonly MarkdownScrollView Viewer;
-    private VirtualizedListView<HelpRow, HelpRowControl>? List;
+    private VirtualizedListView<HelpRow, HudTextRow<HelpRow>>? List;
     private string SearchShown = string.Empty;
     private IReadOnlyList<HelpRow> Shown = [];
 
@@ -75,7 +77,7 @@ internal sealed class HelpWindowControl : HudWindowContent
 
     internal MarkdownScrollView TopicView => Viewer;
 
-    internal IEnumerable<HelpRowControl> Rows => List?.Children.OfType<HelpRowControl>() ?? [];
+    internal IEnumerable<HudTextRow<HelpRow>> Rows => List?.Children.OfType<HudTextRow<HelpRow>>() ?? [];
 
     internal void BindRowsNow() => List?.BindRowsNow();
 
@@ -137,34 +139,49 @@ internal sealed class HelpWindowControl : HudWindowContent
         NoMatch.SetBounds(layout.Topics);
         Viewer.SetBounds(layout.Topic);
 
-        //the list holds the rows that fit its height, so a new height makes it again (the panel fills the screen, or not)
-        if (List is not null && (List.Height == layout.Topics.Height))
-            return;
-
-        if (List is not null)
-            RemoveChild(List.Name);
-
-        List = new VirtualizedListView<HelpRow, HelpRowControl>(
-            layout.Topics,
-            MainHudLayout.HELP_ROW,
-            NewRow,
-            (row, slot) => row.Bind(slot.Kind == VirtualRowKind.Item ? slot.Item : null, slot.Kind == VirtualRowKind.Item && ReferenceEquals(slot.Item.Topic, Selected)))
+        if (List is null)
         {
-            Name = "topics"
-        };
+            List = new VirtualizedListView<HelpRow, HudTextRow<HelpRow>>(
+                layout.Topics,
+                MainHudLayout.HELP_ROW,
+                NewRow,
+                BindRow)
+            {
+                Name = "topics"
+            };
 
-        AddChild(List);
-        List.SetItems(Shown);
+            AddChild(List);
+            List.SetItems(Shown);
+        } else
+            List.SetBounds(layout.Topics);
 
-        //the new list shows the selected topic's row, so a change of size does not scroll it away
+        //the list shows the selected topic's row, so a change of size (the panel fills the screen, or not) does not hide it
         for (var index = 0; index < Shown.Count; index++)
             if (ReferenceEquals(Shown[index].Topic, Selected))
                 List.EnsureVisible(index);
     }
 
-    private HelpRowControl NewRow(int width, int index)
+    //a category header, with + while it is folded and - while it is not, in the title colour; or a topic, under its header
+    private void BindRow(HudTextRow<HelpRow> row, VirtualRow<HelpRow> slot)
     {
-        var row = new HelpRowControl(width, MainHudLayout.HELP_ROW) { Name = $"row_{index}" };
+        if (slot.Kind != VirtualRowKind.Item)
+        {
+            row.Bind(null, string.Empty, selected: false);
+
+            return;
+        }
+
+        var item = slot.Item;
+
+        if (item.IsHeader)
+            row.Bind(item, $"{(item.Folded ? "+" : "-")} {item.Category}", selected: false, indent: HEADER_INDENT, role: ThemeRoles.TextTitle);
+        else
+            row.Bind(item, item.Topic!.Title, ReferenceEquals(item.Topic, Selected), indent: TOPIC_INDENT);
+    }
+
+    private HudTextRow<HelpRow> NewRow(int width, int index)
+    {
+        var row = new HudTextRow<HelpRow>(width, MainHudLayout.HELP_ROW) { Name = $"row_{index}" };
         row.Clicked += OnRowClicked;
 
         return row;
@@ -189,77 +206,5 @@ internal sealed class HelpWindowControl : HudWindowContent
         Shown = HelpTopics.Rows(Topics, SearchShown, Folded);
         List?.SetItems(Shown, toTop);
         NoMatch.Visible = Shown.Count == 0;
-    }
-}
-
-/// <summary>
-///     A row of the topic list of the Help window: a category header, with + while it is folded and - while it is not, or a
-///     topic, under its header. The selected topic has the selected fill; the pointer on a row fills it with the row hover
-///     colour. A click raises <see cref="Clicked" />.
-/// </summary>
-internal sealed class HelpRowControl : UIPanel
-{
-    private const int INDENT = 10;
-    private const int PAD = 2;
-
-    private readonly UILabel Text;
-    private bool Hovered;
-
-    public HelpRowControl(int width, int height)
-    {
-        Width = width;
-        Height = height;
-        Visible = false;
-
-        Text = HudText.Label("text", ThemeRoles.Text);
-        AddChild(Text);
-    }
-
-    /// <summary>The row that the control shows, or null.</summary>
-    public HelpRow? Row { get; private set; }
-
-    /// <summary>True while the row is the selected topic.</summary>
-    public bool IsSelected { get; private set; }
-
-    internal string TextShown => Text.Text;
-
-    public event Action<HelpRow>? Clicked;
-
-    protected internal override Color? DrawnBackgroundColor
-        => IsSelected ? ThemeColor(ThemeRoles.RowSelected)
-            : Hovered ? ThemeColor(ThemeRoles.RowHover) : null;
-
-    /// <summary>Shows a row, or hides the control for null.</summary>
-    public void Bind(HelpRow? row, bool selected)
-    {
-        Row = row;
-        Visible = row is not null;
-        IsSelected = selected;
-
-        if (row is null)
-            return;
-
-        var x = row.IsHeader ? PAD : INDENT;
-        Text.SetBounds(new Rectangle(x, 0, Math.Max(0, Width - x - PAD), Height));
-        Text.Text = row.IsHeader ? $"{(row.Folded ? "+" : "-")} {row.Category}" : row.Topic!.Title;
-        Text.SetForegroundRole(row.IsHeader ? ThemeRoles.TextTitle : selected ? ThemeRoles.TextSelected : ThemeRoles.Text);
-    }
-
-    public override void OnMouseEnter() => Hovered = true;
-
-    public override void OnMouseLeave() => Hovered = false;
-
-    public override void ResetInteractionState()
-    {
-        Hovered = false;
-        base.ResetInteractionState();
-    }
-
-    public override void OnClick(ClickEvent e)
-    {
-        if ((e.Button == MouseButton.Left) && Row is { } row)
-            Clicked?.Invoke(row);
-
-        e.Handled = true;
     }
 }

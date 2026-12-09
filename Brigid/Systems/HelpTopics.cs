@@ -3,6 +3,7 @@ using System.Text;
 using Brigid.Networking;
 using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
+using Chaos.Extensions.Common;
 #endregion
 
 namespace Brigid.Systems;
@@ -22,9 +23,11 @@ internal sealed class HelpTopic(string category, string title, Func<string> text
 
     /// <summary>True when the title or the text has <paramref name="search" />, with no case; an empty search matches each topic.</summary>
     public bool Matches(string search)
-        => string.IsNullOrWhiteSpace(search)
-           || Title.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)
-           || Text().Contains(search.Trim(), StringComparison.OrdinalIgnoreCase);
+    {
+        var text = search.Trim();
+
+        return (text.Length == 0) || Title.ContainsI(text) || Text().ContainsI(text);
+    }
 }
 
 /// <summary>
@@ -75,8 +78,8 @@ internal static class HelpTopics
         var lines = file.Replace("\r\n", "\n").Split('\n');
 
         if ((lines.Length < 2)
-            || !lines[0].StartsWith(CATEGORY_FIELD, StringComparison.OrdinalIgnoreCase)
-            || !lines[1].StartsWith(TITLE_FIELD, StringComparison.OrdinalIgnoreCase))
+            || !lines[0].StartsWithI(CATEGORY_FIELD)
+            || !lines[1].StartsWithI(TITLE_FIELD))
             return null;
 
         var category = lines[0][CATEGORY_FIELD.Length..].Trim();

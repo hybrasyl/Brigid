@@ -107,7 +107,7 @@ internal sealed record EventRow(EventMetadataEntry Entry, EventState State);
 ///     title in the disabled colour. The pointer on it fills it with the row hover colour; a click raises
 ///     <see cref="Clicked" />.
 /// </summary>
-internal sealed class EventRowControl : UIPanel
+internal sealed class EventRowControl : HudRow<EventRow>
 {
     private const int ICON = 32;
     private const int GAP = 4;
@@ -115,14 +115,9 @@ internal sealed class EventRowControl : UIPanel
     private readonly RoleIcon Icon;
     private readonly UILabel TitleText;
     private readonly UILabel DetailText;
-    private bool Hovered;
 
-    public EventRowControl(int width, int height)
+    public EventRowControl(int width, int height) : base(width, height)
     {
-        Width = width;
-        Height = height;
-        Visible = false;
-
         Icon = new RoleIcon { Name = "icon" };
         Icon.SetBounds(new Rectangle(GAP, (height - ICON) / 2, ICON, ICON));
         AddChild(Icon);
@@ -140,9 +135,6 @@ internal sealed class EventRowControl : UIPanel
         AddChild(DetailText);
     }
 
-    /// <summary>The row that the control shows, or null.</summary>
-    public EventRow? Row { get; private set; }
-
     internal string TitleShown => TitleText.Text;
 
     internal string DetailShown => DetailText.Text;
@@ -151,17 +143,10 @@ internal sealed class EventRowControl : UIPanel
 
     internal string TitleRole { get; private set; } = ThemeRoles.Text;
 
-    public event Action<EventRow>? Clicked;
-
-    protected internal override Color? DrawnBackgroundColor => Hovered ? ThemeColor(ThemeRoles.RowHover) : null;
-
     /// <summary>Shows a row, or hides the control for null.</summary>
     public void Bind(EventRow? row)
     {
-        Row = row;
-        Visible = row is not null;
-
-        if (row is null)
+        if (!SetItem(row))
             return;
 
         Icon.Role = EventStateArt.IconRole(row.State);
@@ -169,23 +154,5 @@ internal sealed class EventRowControl : UIPanel
         DetailText.Text = EventStateArt.CircleText(row.Entry.Page);
         TitleRole = row.State == EventState.Unavailable ? ThemeRoles.TextDisabled : ThemeRoles.Text;
         TitleText.SetForegroundRole(TitleRole);
-    }
-
-    public override void OnMouseEnter() => Hovered = true;
-
-    public override void OnMouseLeave() => Hovered = false;
-
-    public override void ResetInteractionState()
-    {
-        Hovered = false;
-        base.ResetInteractionState();
-    }
-
-    public override void OnClick(ClickEvent e)
-    {
-        if ((e.Button == MouseButton.Left) && Row is { } row)
-            Clicked?.Invoke(row);
-
-        e.Handled = true;
     }
 }

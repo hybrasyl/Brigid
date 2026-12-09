@@ -11,7 +11,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     The Map window of the new HUD (BRIG-202, D53, D64): the town map of the current map in the map area, fitted with no
 ///     crop and centred (<see cref="TownMapImage" />), with the animated <c>tmuser.epf</c> marker on the player's tile. A map
 ///     with no town map shows "No map". The legend at the right shows the map's name in its header; its pins are BRIG-213.
-///     The world screen gives the map (<see cref="ShowMap" />) when the window opens and at each map change.
+///     The world screen gives the map (<see cref="ShowMap" />) when the window opens and at each map change. The window
+///     keeps the image of its map over a close, so an open on the same map loads nothing; a change of map while it is
+///     closed lets the image go (<see cref="Release" />).
 /// </summary>
 internal sealed class MapWindowControl : HudWindowContent
 {
@@ -25,6 +27,7 @@ internal sealed class MapWindowControl : HudWindowContent
     private readonly HudBox Legend;
     private readonly UILabel LegendHeader;
     private float ImageScale;
+    private (int Id, int Width, int Height)? ShownMap;
     private Texture2D[]? MarkerFrames;
     private int MarkerFrame;
     private float MarkerTimer;
@@ -69,17 +72,23 @@ internal sealed class MapWindowControl : HudWindowContent
     internal Point? MarkerPoint { get; private set; }
 
     /// <summary>
-    ///     Shows <paramref name="image" />, or "No map" for null, and <paramref name="name" /> in the legend header. The
-    ///     window owns the image and disposes it when it shows another.
+    ///     Shows the town map of <paramref name="map" /> (its id and size), or "No map" when <paramref name="load" /> gives
+    ///     null, and <paramref name="name" /> in the legend header. The window keeps the image of the map that it shows, so
+    ///     for that map it does not call <paramref name="load" />. The window owns the image and disposes it when it shows
+    ///     another map.
     /// </summary>
-    public void ShowMap(TownMapImage? image, string name)
+    public void ShowMap((int Id, int Width, int Height) map, Func<TownMapImage?> load, string name)
     {
-        if (!ReferenceEquals(View.Image, image))
-            View.Image?.Dispose();
-
-        View.Image = image;
         LegendHeader.Text = name;
-        NoMapText.Visible = image is null;
+
+        if (ShownMap != map)
+        {
+            View.Image?.Dispose();
+            View.Image = load();
+            ShownMap = map;
+        }
+
+        NoMapText.Visible = View.Image is null;
         PlaceImage();
         PlaceMarker();
     }
@@ -87,8 +96,16 @@ internal sealed class MapWindowControl : HudWindowContent
     /// <summary>Shows <paramref name="name" /> in the legend header: a refresh of the same map can rename it.</summary>
     public void SetMapName(string name) => LegendHeader.Text = name;
 
-    /// <summary>Lets the image go: the window closed.</summary>
-    public void Release() => ShowMap(null, LegendHeader.Text);
+    /// <summary>Lets the image go: the player left its map while the window was closed.</summary>
+    public void Release()
+    {
+        View.Image?.Dispose();
+        View.Image = null;
+        ShownMap = null;
+        NoMapText.Visible = true;
+        PlaceImage();
+        PlaceMarker();
+    }
 
     protected override void LayOut(int width, int height)
     {

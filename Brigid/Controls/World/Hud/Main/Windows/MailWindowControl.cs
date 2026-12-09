@@ -4,6 +4,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Popups.Boards;
 using Brigid.Models;
+using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -205,10 +206,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         if (Active is null && (Target == MailOpenTarget.None))
             Target = MailOpenTarget.Inbox;
 
-        if (Boxed == BoxState.Shown)
-            ApplyTarget();
-        else
-            AskForBoards();
+        GoToTarget();
     }
 
     /// <summary>The panel closed: the form gives up the keys, and the next open starts again.</summary>
@@ -227,7 +225,12 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     public void OpenOn(MailOpenTarget target)
     {
         Target = target;
+        GoToTarget();
+    }
 
+    //the target box now, or when the board list comes
+    private void GoToTarget()
+    {
         if (Boxed == BoxState.Shown)
             ApplyTarget();
         else
@@ -315,10 +318,8 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         ReplyWhenShown = null;
 
         if (reply)
-        {
-            FormReturn = MailView.List;
             ShowForm(post);
-        } else
+        else
             SetView(MailView.Read);
 
         BoxList?.Refresh();
@@ -396,33 +397,18 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
                 SendButton.Visible = true;
                 SendButton.SetBounds(MainHudLayout.MailSendIn(Layout.Toolbar));
 
-                var titleX = MainHudLayout.MailToolAt(Layout.Toolbar, tools).X;
+                var titleX = MainHudLayout.ToolAt(Layout.Toolbar, tools).X;
                 FormTitle.SetBounds(new Rectangle(titleX, Layout.Toolbar.Y, Math.Max(0, SendButton.X - titleX), Layout.Toolbar.Height));
 
                 break;
         }
     }
 
-    //shows the tools from the left of the toolbar, and returns their count; a null tool is left out
-    private int PlaceTools(params TextButton?[] tools)
-    {
-        var index = 0;
-
-        foreach (var tool in tools)
-        {
-            if (tool is null)
-                continue;
-
-            tool.Visible = true;
-            tool.SetBounds(MainHudLayout.MailToolAt(Layout.Toolbar, index++));
-        }
-
-        return index;
-    }
+    private int PlaceTools(params TextButton?[] tools) => HudText.PlaceTools(Layout.Toolbar, fromRight: false, tools);
 
     //D: the player's mail, the player's own post, or a game master
     private bool CanDelete(string author)
-        => IsMail || IsGameMaster() || string.Equals(author, PlayerName(), StringComparison.OrdinalIgnoreCase);
+        => IsMail || IsGameMaster() || author.EqualsI(PlayerName());
 
     // ── actions ──
 
@@ -473,7 +459,6 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     {
         if ((View == MailView.Read) && ReadPane.Current is { } post)
         {
-            FormReturn = MailView.Read;
             ShowForm(post);
 
             return;
@@ -492,7 +477,8 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     /// </summary>
     private void ShowForm(BoardPost? original)
     {
-        if (original is null && (View != MailView.Compose))
+        //X goes back to the view that the form opened from
+        if (View != MailView.Compose)
             FormReturn = View;
 
         if (original is { } post)
@@ -545,16 +531,16 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         PlaceForm();
         RefreshActions();
 
-        //the box list holds the rows that fit its height, so a new height makes it again
-        if (BoxList is not null && (BoxList.Height == Layout.Boxes.Height))
-            return;
-
         if (BoxList is not null)
-            RemoveChild(BoxList.Name);
+        {
+            BoxList.SetBounds(Layout.Boxes);
+
+            return;
+        }
 
         BoxList = new VirtualizedListView<MailBox, HudTextRow<MailBox>>(
             Layout.Boxes,
-            MainHudLayout.MAIL_ROW,
+            MainHudLayout.WINDOW_ROW,
             NewBoxRow,
             BindBoxRow)
         {
@@ -586,7 +572,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     private HudTextRow<MailBox> NewBoxRow(int width, int index)
     {
-        var row = new HudTextRow<MailBox>(width, MainHudLayout.MAIL_ROW) { Name = $"box_{index}" };
+        var row = new HudTextRow<MailBox>(width, MainHudLayout.WINDOW_ROW) { Name = $"box_{index}" };
         row.Clicked += SelectBox;
 
         //the Outbox says why it does nothing; the other boxes have no tooltip

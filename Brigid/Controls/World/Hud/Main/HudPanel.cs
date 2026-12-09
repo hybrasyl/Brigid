@@ -125,17 +125,9 @@ internal sealed class HudPanel : FramePanel
 
         ContentBounds = ContentFor(Width, Height);
 
-        NotBuilt = new UILabel
-        {
-            Name = "not_built",
-            Text = "This window is not built yet.",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false
-        };
-
+        NotBuilt = HudText.Label("not_built", ThemeRoles.TextDisabled, HorizontalAlignment.Center);
+        NotBuilt.Text = "This window is not built yet.";
         NotBuilt.SetBounds(ContentBounds);
-        NotBuilt.SetForegroundRole(ThemeRoles.TextDisabled);
         AddChild(NotBuilt);
     }
 

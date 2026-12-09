@@ -271,7 +271,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
     /// <summary>The tooltip of a row: the title of its entry, or none. Internal for the tests.</summary>
     internal static IReadOnlyList<TooltipLine> TitleLines(CommunityRow row)
-        => row.Entry is { Title: { Length: > 0 } title } ? [TooltipLine.Themed(title, ThemeRoles.Text)] : [];
+        => row.Item is { Title: { Length: > 0 } title } ? [TooltipLine.Themed(title, ThemeRoles.Text)] : [];
 
     private static int? LevelOf(UITextBox box) => int.TryParse(box.Text, out var level) ? level : null;
 
@@ -335,7 +335,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
 ///     server's colour), and the detail text in the text role. It takes its own clicks: a double click whispers, a right
 ///     click opens the player menu. The pointer on it fills it with the row hover colour.
 /// </summary>
-internal sealed class CommunityRow : UIPanel
+internal sealed class CommunityRow : HudRow<WorldListEntry>
 {
     private const int ICON_GAP = 3;
 
@@ -345,14 +345,9 @@ internal sealed class CommunityRow : UIPanel
     private readonly StatusIcon Icon;
     private readonly UILabel NameText;
     private readonly UILabel DetailText;
-    private bool Hovered;
 
-    public CommunityRow(int width, int height)
+    public CommunityRow(int width, int height) : base(width, height)
     {
-        Width = width;
-        Height = height;
-        Visible = false;
-
         var iconSize = height - 2;
         Icon = new StatusIcon { Name = "status", X = 1, Y = 1, Width = iconSize, Height = iconSize, IsHitTestVisible = false };
         AddChild(Icon);
@@ -367,9 +362,6 @@ internal sealed class CommunityRow : UIPanel
         AddChild(DetailText);
     }
 
-    /// <summary>The entry that the row shows, or null.</summary>
-    public WorldListEntry? Entry { get; private set; }
-
     internal string NameShown => NameText.Text;
 
     internal string DetailShown => DetailText.Text;
@@ -383,16 +375,12 @@ internal sealed class CommunityRow : UIPanel
 
     public event Action<string, int, int>? MenuRequested;
 
-    protected internal override Color? DrawnBackgroundColor => Hovered ? ThemeColor(ThemeRoles.RowHover) : null;
-
     /// <summary>Shows an entry, or hides the row for null. A status with no art and no legacy frame shows no icon.</summary>
     public void Bind(WorldListEntry? entry, string detail, NameKind kind, Color nameColor)
     {
-        Entry = entry;
         Kind = kind;
-        Visible = entry is not null;
 
-        if (entry is null)
+        if (!SetItem(entry))
             return;
 
         Icon.Visible = Icon.Show(entry.SocialStatus, StatusIcon.NemotsFrame);
@@ -401,19 +389,9 @@ internal sealed class CommunityRow : UIPanel
         DetailText.Text = detail;
     }
 
-    public override void OnMouseEnter() => Hovered = true;
-
-    public override void OnMouseLeave() => Hovered = false;
-
-    public override void ResetInteractionState()
-    {
-        Hovered = false;
-        base.ResetInteractionState();
-    }
-
     public override void OnDoubleClick(DoubleClickEvent e)
     {
-        if ((e.Button == MouseButton.Left) && Entry is { } entry)
+        if ((e.Button == MouseButton.Left) && Item is { } entry)
             WhisperRequested?.Invoke(entry.Name);
 
         e.Handled = true;
@@ -421,7 +399,7 @@ internal sealed class CommunityRow : UIPanel
 
     public override void OnClick(ClickEvent e)
     {
-        if ((e.Button == MouseButton.Right) && Entry is { } entry)
+        if ((e.Button == MouseButton.Right) && Item is { } entry)
             MenuRequested?.Invoke(entry.Name, e.ScreenX, e.ScreenY);
 
         e.Handled = true;

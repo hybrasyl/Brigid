@@ -33,14 +33,12 @@ internal sealed class PostListPane : UIPanel
 
     private readonly UILabel HeaderLabel;
     private readonly bool ShowsPostId;
-    private VirtualizedListView<MailEntry, PostRowView> ListView;
+    private readonly VirtualizedListView<MailEntry, PostRowView> ListView;
 
     private readonly BoardPostList List = new();
 
-    private IReadOnlyList<MailEntry> Entries => List.Posts;
-
     /// <summary>The posts of the list, newest first.</summary>
-    internal IReadOnlyList<MailEntry> PostsShown => Entries;
+    internal IReadOnlyList<MailEntry> Entries => List.Posts;
 
     /// <summary>The board this list is showing. Mail is just the board whose id the server hands back.</summary>
     public ushort BoardId => List.BoardId;
@@ -90,35 +88,8 @@ internal sealed class PostListPane : UIPanel
         HeaderLabel.SetForegroundRole(ThemeRoles.TextTitle);
         AddChild(HeaderLabel);
 
-        ListView = NewList(pane.Width, pane.Height);
-        SetBounds(pane);
-    }
-
-    /// <summary>
-    ///     Places the pane. The list holds the rows that fit its size, so a new size makes the list again, with the same
-    ///     posts and selection.
-    /// </summary>
-    public override void SetBounds(Rectangle bounds)
-    {
-        base.SetBounds(bounds);
-        HeaderLabel.Width = Math.Max(0, bounds.Width - ROW_INSET_X);
-
-        if ((ListView.Width == bounds.Width) && (ListView.Height == ListHeight(bounds.Height)))
-            return;
-
-        var selected = ListView.SelectedIndex;
-        RemoveChild(ListView.Name);
-        ListView = NewList(bounds.Width, bounds.Height);
-        ListView.SetItems(Entries);
-        ListView.SetSelectedIndex(selected);
-    }
-
-    private static int ListHeight(int paneHeight) => Math.Max(0, paneHeight - HEADER_H);
-
-    private VirtualizedListView<MailEntry, PostRowView> NewList(int width, int height)
-    {
-        var list = new VirtualizedListView<MailEntry, PostRowView>(
-            new Rectangle(0, HEADER_H, width, ListHeight(height)),
+        ListView = new VirtualizedListView<MailEntry, PostRowView>(
+            ListIn(pane),
             ROW_HEIGHT,
             (w, i) => new PostRowView(w, ShowsPostId) { Name = $"Post{i}" },
             BindRow,
@@ -128,19 +99,28 @@ internal sealed class PostListPane : UIPanel
             Selectable = true
         };
 
-        list.SelectionChanged += _ => SelectionChanged?.Invoke();
+        ListView.SelectionChanged += _ => SelectionChanged?.Invoke();
 
-        list.ItemActivated += i =>
+        ListView.ItemActivated += i =>
         {
             if ((i >= 0) && (i < Entries.Count))
                 PostActivated?.Invoke(Entries[i].PostId);
         };
 
-        list.ReachedEnd += MaybeRequestOlder;
-        AddChild(list);
-
-        return list;
+        ListView.ReachedEnd += MaybeRequestOlder;
+        AddChild(ListView);
+        SetBounds(pane);
     }
+
+    /// <summary>Places the pane: the header, and the list below it, which keeps its posts, scroll and selection.</summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        HeaderLabel.Width = Math.Max(0, bounds.Width - ROW_INSET_X);
+        ListView.SetBounds(ListIn(bounds));
+    }
+
+    private static Rectangle ListIn(Rectangle pane) => new(0, HEADER_H, pane.Width, Math.Max(0, pane.Height - HEADER_H));
 
     /// <summary>The rows of the list, for the tests.</summary>
     internal IEnumerable<UIElement> Rows => ListView.Children.Where(child => child.Name.StartsWith("Post", StringComparison.Ordinal));
