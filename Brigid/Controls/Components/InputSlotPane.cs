@@ -30,6 +30,25 @@ public sealed class InputSlotPane : UIPanel
     /// </summary>
     public bool EndsTypingOnEnterOrEscape { get; init; }
 
+    /// <summary>The fields of the pane give up the keys: the window that holds the pane closed.</summary>
+    public void EndTyping()
+    {
+        foreach (var box in Children.OfType<UITextBox>())
+            box.IsFocused = false;
+    }
+
+    /// <summary>
+    ///     A press at the screen point (<paramref name="screenX" />, <paramref name="screenY" />), before the dispatch: a press
+    ///     outside the focused field ends its typing, so the press goes to what is under it. A focused text box otherwise
+    ///     takes no press outside its pane (the Vault, Community and Group Recruitment windows of the new HUD).
+    /// </summary>
+    public void EndTypingOnPressOutside(int screenX, int screenY)
+    {
+        foreach (var box in Children.OfType<UITextBox>())
+            if (box.IsFocused && !box.ContainsPoint(screenX, screenY))
+                box.IsFocused = false;
+    }
+
     public override void OnKeyDown(KeyDownEvent e)
     {
         if (EndsTypingOnEnterOrEscape && (e.Key is Keys.Enter or Keys.Escape) && Children.OfType<UITextBox>().FirstOrDefault(box => box.IsFocused) is { } focused)

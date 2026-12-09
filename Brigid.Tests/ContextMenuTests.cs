@@ -36,6 +36,8 @@ public sealed class ContextMenuTests
         public void Ignore(string name) => Ran = $"ignore {name}";
 
         public void Unignore(string name) => Ran = $"unignore {name}";
+
+        public void Kick(string name) => Ran = $"kick {name}";
     }
 
     private static readonly Recorder NoActions = new();
@@ -134,5 +136,31 @@ public sealed class ContextMenuTests
         var labels = PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", null, IsFriend: true, IsIgnored: true), NoActions).Select(entry => entry.Label);
 
         Assert.Equal(["group request", "whisper", "remove friend", "unignore"], labels);
+    }
+
+    //BRIG-200: the leader's menu for a group mate ends with kick, and the menu holds every entry
+    [Fact]
+    public void TheLeadersMenuForAGroupMateHasKick()
+    {
+        var actions = new Recorder();
+        var entries = PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7, CanKick: true), actions);
+
+        Assert.Equal(["inspect", "group request", "whisper", "add friend", "ignore", "kick"], entries.Select(entry => entry.Label));
+        Assert.True(entries.Count <= PlayerMenu.MAX_ENTRIES);
+
+        entries[^1].Callback();
+        Assert.Equal("kick Angelique", actions.Ran);
+    }
+
+    //BRIG-200: the server takes a group request to a member of the group as a kick, so a member has no group request; only
+    //the leader's menu has kick
+    [Fact]
+    public void AGroupMemberHasNoGroupRequest()
+    {
+        var leaders = PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7, IsGroupMember: true, CanKick: true), NoActions);
+        var members = PlayerMenuEntries.For(new PlayerMenuTarget("Angelique", 7, IsGroupMember: true), NoActions);
+
+        Assert.Equal(["inspect", "whisper", "add friend", "ignore", "kick"], leaders.Select(entry => entry.Label));
+        Assert.Equal(["inspect", "whisper", "add friend", "ignore"], members.Select(entry => entry.Label));
     }
 }

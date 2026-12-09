@@ -105,6 +105,8 @@ public sealed partial class WorldScreen
 
         if (entity is { Type: ClientEntityType.Creature })
             CreateDyingEffect(entity);
+        else if (entity is { Type: ClientEntityType.Aisling, Name: { Length: > 0 } name })
+            WorldState.Group.ClearHealth(name);
 
         //clean up aisling composited texture cache
         Game.AislingRenderer.RemoveCachedEntity(id);
@@ -351,6 +353,11 @@ public sealed partial class WorldScreen
 
             var color = ServerMessageColor(channel);
             WorldState.Chat.Add(channel, args.Message, color);
+
+            //the server tells the other members of a join or a leave only by a text, so the new HUD asks for the self
+            //profile, and its unit frames follow the group (BRIG-200)
+            if ((channel == ChatChannel.System) && (WorldHud == MainHud) && GroupState.IsGroupNotice(args.Message))
+                Game.Connection.RequestSelfProfile();
 
             //the pane draws an active message in its own default colour
             //the new hud hides the pane; its tabs hold these messages
@@ -862,7 +869,9 @@ public sealed partial class WorldScreen
                 var info = recruit.Info;
                 var sourceName = info.RecruiterName;
 
-                if (sourceName.EqualsI(WorldState.PlayerName))
+                if (WorldHud == MainHud)
+                    ShowGroupBox(sourceName, info);
+                else if (sourceName.EqualsI(WorldState.PlayerName))
                 {
                     WorldState.Group.MarkGroupBoxActive();
                     GroupPanel.ShowRecruitOwnerEdit(info);
@@ -1435,6 +1444,7 @@ public sealed partial class WorldScreen
     private void HandleHealthBar(HealthBarPacket args)
     {
         Overlays.AddOrResetHealthBar(args.SourceId, args.HealthPercent);
+        TrackMateHealth(args.SourceId, args.HealthPercent);
 
         if (args.Sound != 0xFF)
             Game.SoundSystem.PlaySound(args.Sound);

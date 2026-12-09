@@ -105,7 +105,6 @@ public sealed class GroupTab : UIPanel
 
         var members = WorldState.Group.Members;
         var leaderName = WorldState.Group.LeaderName;
-        var isLeader = WorldState.Group.IsLeader;
 
         for (var i = 0; i < MAX_MEMBERS; i++)
         {
@@ -122,7 +121,7 @@ public sealed class GroupTab : UIPanel
             row.LeaderLabel.Visible = isMemberLeader;
 
             //only the leader kicks, and not themself
-            row.KickButton.Visible = isLeader && !name.EqualsI(WorldState.PlayerName);
+            row.KickButton.Visible = WorldState.Group.CanKick(name);
         }
 
         EmptyLabel.Visible = members.Count == 0;

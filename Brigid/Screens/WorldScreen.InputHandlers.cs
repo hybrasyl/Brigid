@@ -192,9 +192,16 @@ public sealed partial class WorldScreen
             TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);
     }
 
-    //y: the group window, at its members tab
+    //y: the group window at its members tab, or Group Recruitment on the new HUD
     private void OpenGroupWindow()
     {
+        if (WorldHud == MainHud)
+        {
+            ToggleGroupRecruitment();
+
+            return;
+        }
+
         Game.Connection.RequestSelfProfile();
         GroupPanel.ShowMembers();
     }

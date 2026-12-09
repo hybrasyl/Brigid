@@ -79,7 +79,8 @@ public sealed class ButtonTooltipTests : IDisposable
             new EquipmentWindowControl(new Equipment(), new PlayerAttributes()),
             new CommunityWindowControl(new WorldList(), new HudTooltip(), false, () => "Self", new SocialLists()),
             new InspectWindowControl(),
-            new ReputationWindowControl()
+            new ReputationWindowControl(),
+            new GroupRecruitmentWindowControl(new GroupState())
         ];
         Owned.AddRange(windows);
 

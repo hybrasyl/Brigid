@@ -176,20 +176,11 @@ internal sealed class CommunityWindowControl : HudWindowContent
     public void ShowStatus(SocialStatus status) => StatusBox.SetSelected((int)status);
 
 
-    /// <summary>A press outside the focused level field ends the typing, so the press reaches what is under it.</summary>
-    public void EndTypingOnPressOutside(int screenX, int screenY)
-    {
-        foreach (var box in (UITextBox[])[LowestBox, HighestBox])
-            if (box.IsFocused && !box.ContainsPoint(screenX, screenY))
-                box.IsFocused = false;
-    }
+    /// <summary>A press outside the focused level field ends the typing (<see cref="InputSlotPane.EndTypingOnPressOutside" />).</summary>
+    public void EndTypingOnPressOutside(int screenX, int screenY) => LevelPane.EndTypingOnPressOutside(screenX, screenY);
 
     /// <summary>The level fields give up the keys: the window closed.</summary>
-    public void EndTyping()
-    {
-        LowestBox.IsFocused = false;
-        HighestBox.IsFocused = false;
-    }
+    public void EndTyping() => LevelPane.EndTyping();
 
     /// <summary>Applies the class and the levels of the filter row.</summary>
     public void ApplyFilter()

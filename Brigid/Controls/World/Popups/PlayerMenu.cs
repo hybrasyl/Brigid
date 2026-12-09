@@ -18,15 +18,23 @@ public sealed class PlayerMenu : PopupMenu
         : base(MAX_ENTRIES) => Name = "aislingmenu";
 }
 
-/// <summary>
-///     The player that the menu is for, and what the entries need to know about the player. A later phase adds a group mate
-///     that the leader can kick.
-/// </summary>
+/// <summary>The player that the menu is for, and what the entries need to know about the player.</summary>
 /// <param name="Name">The player's name, the title of the menu.</param>
 /// <param name="EntityId">The aisling on the screen, or null for a player who is not on it.</param>
 /// <param name="IsFriend">True for a friend: the menu offers remove friend, else add friend.</param>
 /// <param name="IsIgnored">True for an ignored Aisling: the menu offers unignore, else ignore.</param>
-public sealed record PlayerMenuTarget(string Name, uint? EntityId, bool IsFriend = false, bool IsIgnored = false);
+/// <param name="IsGroupMember">
+///     True for a member of the player's group: the menu offers no group request, because the server takes a group request
+///     to a member as a kick (BRIG-200).
+/// </param>
+/// <param name="CanKick">True for a group mate of a player who leads the group: the menu offers kick (BRIG-200).</param>
+public sealed record PlayerMenuTarget(
+    string Name,
+    uint? EntityId,
+    bool IsFriend = false,
+    bool IsIgnored = false,
+    bool IsGroupMember = false,
+    bool CanKick = false);
 
 /// <summary>What the entries of the player menu do; the world screen gives the packets and the chat.</summary>
 public interface IPlayerMenuActions
@@ -47,6 +55,9 @@ public interface IPlayerMenuActions
     void Ignore(string name);
 
     void Unignore(string name);
+
+    /// <summary>Kicks the group mate from the player's group.</summary>
+    void Kick(string name);
 }
 
 /// <summary>The entries of the player menu, in their order.</summary>
@@ -63,10 +74,14 @@ public static class PlayerMenuEntries
         if (target.EntityId is { } id)
             entries.Add(("inspect", () => actions.Inspect(id)));
 
-        entries.Add(("group request", () => actions.GroupRequest(target.Name)));
+        if (!target.IsGroupMember)
+            entries.Add(("group request", () => actions.GroupRequest(target.Name)));
         entries.Add(("whisper", () => actions.Whisper(target.Name)));
         entries.Add(target.IsFriend ? ("remove friend", () => actions.RemoveFriend(target.Name)) : ("add friend", () => actions.AddFriend(target.Name)));
         entries.Add(target.IsIgnored ? ("unignore", () => actions.Unignore(target.Name)) : ("ignore", () => actions.Ignore(target.Name)));
+
+        if (target.CanKick)
+            entries.Add(("kick", () => actions.Kick(target.Name)));
 
         return entries;
     }

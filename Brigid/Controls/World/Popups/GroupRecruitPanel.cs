@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Definitions;
+using Brigid.Models;
 using Brigid.Rendering;
 using DALib.Networking.Packets.Server;
 #endregion
@@ -278,8 +279,8 @@ public sealed class GroupRecruitPanel : UIPanel
         MinLevelField.Text = info.StartingLevel.ToString();
         MaxLevelField.Text = info.EndingLevel.ToString();
 
-        byte[] current = [info.CurrentWarriors, info.CurrentWizards, info.CurrentRogues, info.CurrentPriests, info.CurrentMonks];
-        byte[] wanted = [info.WarriorsWanted, info.WizardsWanted, info.RoguesWanted, info.PriestsWanted, info.MonksWanted];
+        var current = GroupBoxRules.Current(info);
+        var wanted = GroupBoxRules.Wanted(info);
 
         for (var i = 0; i < NUM_CLASSES; i++)
         {

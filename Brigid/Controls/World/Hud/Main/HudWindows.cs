@@ -71,8 +71,12 @@ internal static class HudWindows
     //the Inspect window (BRIG-196): another player's profile, which the player menu's inspect (a click on the aisling) opens
     public static readonly HudWindow Inspect = new("inspect", "Inspect", Panel: HudPanelSize.Compact);
 
+    //Group Recruitment (BRIG-200): the player's group box, the members, and another player's group box; a right click on
+    //the Group button, Y and the + of the unit frames open it
+    public static readonly HudWindow GroupRecruitment = new("group_recruitment", "Group Recruitment", Panel: HudPanelSize.Compact);
+
     /// <summary>The panel windows that have no button in the row; a key, the plate, another window or a server reply opens them.</summary>
-    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant, Vault, NpcList, Inspect];
+    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment];
 
     /// <summary>The windows that show an NPC's list in place of the dialogue (<see cref="NpcWindowSwitch" />).</summary>
     public static readonly HudWindow[] NpcWindows = [Merchant, Vault, NpcList];

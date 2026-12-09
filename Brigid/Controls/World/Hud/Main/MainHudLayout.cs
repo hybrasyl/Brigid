@@ -1,4 +1,6 @@
 #region
+using Brigid.Models;
+using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -603,6 +605,147 @@ internal static class MainHudLayout
         return new InspectLayout(equipment.Slots, equipment.Model, legend, portrait, labels, values, profile);
     }
 
+    //the group unit frames (BRIG-200, the layers "(G) Group (1-4 Group mates)" and "(G) Group (5-9 Group mates)") at the
+    //top left of the world, under the panels: a frame for each of 1 to 4 mates, or a grid of 3 × 3 small frames for 5 or
+    //more, each with the name and the health bar, and under them the row of the fold button at the left and + at the
+    //right. A folded box has the row only. The frames are on the 12 px text grid, so they are larger than the frames of
+    //the wireframe. Retail sends no mana of a mate, so a frame has no mana bar until a server sends it
+    public const int GROUP_FULL_FRAMES = 4;
+    public const int GROUP_GRID_COLUMNS = 3;
+    public const int GROUP_GRID_CELLS = 9;
+    public const int GROUP_FOLD_WIDTH = 18;
+    public const int GROUP_ADD_WIDTH = 14;
+    public const int GROUP_BUTTON_HEIGHT = 12;
+    private const int GROUP_PAD = 2;
+    private const int GROUP_GAP = 2;
+    private const int GROUP_LINE = TextRenderer.CHAR_HEIGHT;
+    private const int GROUP_FRAME_HEIGHT = 2 * GROUP_LINE + 2;
+    private const int GROUP_FRAME_WIDTH = 110;
+    private const int GROUP_CELL_WIDTH = 50;
+
+    /// <summary>The top left of the group unit frames: the top left of the world.</summary>
+    public static readonly Point GroupFramesAt = World.Location;
+
+    /// <summary>
+    ///     The parts of the group unit frames for <paramref name="mates" /> mates: full frames for 1 to 4, the grid for 5 or
+    ///     more (its last cell shows "+N" past 9), and the row only when folded.
+    /// </summary>
+    public static GroupFramesLayout GroupFramesIn(int mates, bool folded)
+    {
+        var grid = mates > GROUP_FULL_FRAMES;
+        var cells = folded ? 0 : Math.Min(mates, grid ? GROUP_GRID_CELLS : GROUP_FULL_FRAMES);
+        var frameWidth = grid ? GROUP_CELL_WIDTH : GROUP_FRAME_WIDTH;
+        var columns = grid ? GROUP_GRID_COLUMNS : 1;
+        var width = 2 * GROUP_PAD + columns * frameWidth + (columns - 1) * GROUP_GAP;
+
+        var frames = new Rectangle[cells];
+
+        for (var i = 0; i < cells; i++)
+            frames[i] = new Rectangle(
+                GROUP_PAD + i % columns * (frameWidth + GROUP_GAP),
+                GROUP_PAD + i / columns * (GROUP_FRAME_HEIGHT + GROUP_GAP),
+                frameWidth,
+                GROUP_FRAME_HEIGHT);
+
+        var rowY = cells == 0 ? GROUP_PAD : frames[^1].Bottom + GROUP_GAP;
+        var fold = new Rectangle(GROUP_PAD, rowY, GROUP_FOLD_WIDTH, GROUP_BUTTON_HEIGHT);
+        var add = new Rectangle(width - GROUP_PAD - GROUP_ADD_WIDTH, rowY, GROUP_ADD_WIDTH, GROUP_BUTTON_HEIGHT);
+
+        return new GroupFramesLayout(new Rectangle(GroupFramesAt, new Point(width, fold.Bottom + GROUP_PAD)), frames, fold, add, grid);
+    }
+
+    /// <summary>The name line of a frame of <paramref name="width" />, relative to the frame.</summary>
+    public static Rectangle GroupFrameName(int width) => new(GROUP_PAD, 0, width - 2 * GROUP_PAD, GROUP_LINE);
+
+    /// <summary>The health bar of a frame of <paramref name="width" />, relative to the frame.</summary>
+    public static Rectangle GroupFrameHealth(int width) => new(GROUP_PAD, GROUP_LINE + 1, width - 2 * GROUP_PAD, GROUP_LINE);
+
+    //the Group Recruitment window (BRIG-200, the layers "(A/B) Group Recruitment (Role)" and "(List)"): the fields at
+    //the top (Name; Size and Level on one row; the note), the Recruit and List tabs, the page of the tab, and the buttons
+    //at the bottom (Remove at the left, Ok and Cancel at the right). The Recruit page has a row for each class of the
+    //retail group box; the wireframe's sixth row comes with the roles
+    public const int RECRUIT_FIELD = 16;
+    public const int RECRUIT_ROW = 20;
+    public const int RECRUIT_OPTION = 170;
+    public const int RECRUIT_BUTTON_WIDTH = 52;
+    public const int RECRUIT_REMOVE_WIDTH = 60;
+    public const int RECRUIT_BUTTON_HEIGHT = 20;
+    public const int RECRUIT_TAB_WIDTH = COMMUNITY_TAB_WIDTH;
+    public const int RECRUIT_TAB_HEIGHT = COMMUNITY_TAB_HEIGHT;
+    public const int RECRUIT_GAP = COMMUNITY_GAP;
+    private const int RECRUIT_LABEL = 40;
+    private const int RECRUIT_COUNT = 24;
+    private const int RECRUIT_SLASH = 12;
+    private const int RECRUIT_OPTION_GAP = 6;
+    private const int RECRUIT_NOTE = 3 * TextRenderer.CHAR_HEIGHT + 4;
+    private const int RECRUIT_STATUS = 2 * TextRenderer.CHAR_HEIGHT + 4;
+
+    /// <summary>The parts of the Group Recruitment window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
+    public static GroupRecruitmentLayout GroupRecruitmentIn(int width, int height)
+    {
+        var name = new Rectangle(RECRUIT_LABEL, 0, width - RECRUIT_LABEL, RECRUIT_FIELD);
+        var sizeY = RECRUIT_ROW;
+        var size = new Rectangle(RECRUIT_LABEL, sizeY, 2 * RECRUIT_COUNT + RECRUIT_SLASH, RECRUIT_FIELD);
+        var levelHighest = new Rectangle(width - RECRUIT_COUNT, sizeY, RECRUIT_COUNT, RECRUIT_FIELD);
+        var levelDash = new Rectangle(levelHighest.X - RECRUIT_SLASH, sizeY, RECRUIT_SLASH, RECRUIT_FIELD);
+        var levelLowest = new Rectangle(levelDash.X - RECRUIT_COUNT, sizeY, RECRUIT_COUNT, RECRUIT_FIELD);
+        var noteY = 2 * RECRUIT_ROW;
+        var note = new Rectangle(0, noteY + RECRUIT_FIELD, width, RECRUIT_NOTE);
+        var tabs = new Rectangle(0, note.Bottom + RECRUIT_GAP, 2 * RECRUIT_TAB_WIDTH + RECRUIT_GAP, RECRUIT_TAB_HEIGHT);
+        var buttonY = height - RECRUIT_BUTTON_HEIGHT;
+        var pageY = tabs.Bottom + RECRUIT_GAP;
+        var page = new Rectangle(0, pageY, width, buttonY - RECRUIT_GAP - pageY);
+
+        var rows = GroupBoxRules.Classes.Length;
+        var options = new Rectangle[rows];
+        var wanted = new Rectangle[rows];
+        var slashes = new Rectangle[rows];
+        var current = new Rectangle[rows];
+
+        for (var i = 0; i < rows; i++)
+        {
+            var y = page.Y + i * RECRUIT_ROW;
+            options[i] = new Rectangle(0, y, RECRUIT_OPTION, RECRUIT_FIELD);
+            wanted[i] = new Rectangle(RECRUIT_OPTION + RECRUIT_OPTION_GAP, y, RECRUIT_COUNT, RECRUIT_FIELD);
+            slashes[i] = new Rectangle(wanted[i].Right, y, RECRUIT_SLASH, RECRUIT_FIELD);
+            current[i] = new Rectangle(slashes[i].Right, y, RECRUIT_COUNT, RECRUIT_FIELD);
+        }
+
+        //the status line under the rows at the left, and Total in the columns of the counts
+        var statusY = page.Y + rows * RECRUIT_ROW + RECRUIT_GAP;
+        var status = new Rectangle(0, statusY, RECRUIT_OPTION, RECRUIT_STATUS);
+        var total = new Rectangle(wanted[0].X, statusY, current[0].Right - wanted[0].X, RECRUIT_FIELD);
+        var totalLabel = new Rectangle(total.X - RECRUIT_LABEL - RECRUIT_GAP, statusY, RECRUIT_LABEL, RECRUIT_FIELD);
+
+        var cancel = new Rectangle(width - RECRUIT_BUTTON_WIDTH, buttonY, RECRUIT_BUTTON_WIDTH, RECRUIT_BUTTON_HEIGHT);
+        var ok = new Rectangle(cancel.X - RECRUIT_GAP - RECRUIT_BUTTON_WIDTH, buttonY, RECRUIT_BUTTON_WIDTH, RECRUIT_BUTTON_HEIGHT);
+        var remove = new Rectangle(0, buttonY, RECRUIT_REMOVE_WIDTH, RECRUIT_BUTTON_HEIGHT);
+
+        return new GroupRecruitmentLayout(
+            new Rectangle(0, 0, RECRUIT_LABEL, RECRUIT_FIELD),
+            name,
+            new Rectangle(0, sizeY, RECRUIT_LABEL, RECRUIT_FIELD),
+            size,
+            new Rectangle(levelLowest.X - RECRUIT_LABEL, sizeY, RECRUIT_LABEL, RECRUIT_FIELD),
+            levelLowest,
+            levelDash,
+            levelHighest,
+            new Rectangle(0, noteY, RECRUIT_LABEL, RECRUIT_FIELD),
+            note,
+            tabs,
+            page,
+            options,
+            wanted,
+            slashes,
+            current,
+            status,
+            totalLabel,
+            total,
+            remove,
+            ok,
+            cancel);
+    }
+
     //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right
     public static readonly Rectangle ChatBox = new(10, World.Bottom - 124, 248, 118);
     private const int TOAST_HEIGHT = 28;
@@ -972,3 +1115,39 @@ internal sealed record DetailsLayout(
 
     private int RowY(int index) => Stats.Y + PAD + index * MainHudLayout.DETAILS_STAT_PITCH;
 }
+
+/// <summary>
+///     The parts of the group unit frames (<see cref="MainHudLayout.GroupFramesIn" />): the box on the screen, and the frames
+///     and the buttons relative to the box.
+/// </summary>
+/// <param name="Box">The box on the screen at <see cref="MainHudLayout.GroupFramesAt" />, around the frames and the row.</param>
+/// <param name="Frames">The frame of each mate that shows, in the order of the mates.</param>
+/// <param name="Fold">The fold button at the left of the row.</param>
+/// <param name="Add">The + button at the right of the row.</param>
+/// <param name="Grid">True for the small frames of the grid, which have no mana bar.</param>
+internal sealed record GroupFramesLayout(Rectangle Box, IReadOnlyList<Rectangle> Frames, Rectangle Fold, Rectangle Add, bool Grid);
+
+/// <summary>The parts of the Group Recruitment window in its content (<see cref="MainHudLayout.GroupRecruitmentIn" />).</summary>
+internal sealed record GroupRecruitmentLayout(
+    Rectangle NameLabel,
+    Rectangle Name,
+    Rectangle SizeLabel,
+    Rectangle Size,
+    Rectangle LevelLabel,
+    Rectangle LevelLowest,
+    Rectangle LevelDash,
+    Rectangle LevelHighest,
+    Rectangle NoteLabel,
+    Rectangle Note,
+    Rectangle Tabs,
+    Rectangle Page,
+    IReadOnlyList<Rectangle> Options,
+    IReadOnlyList<Rectangle> Wanted,
+    IReadOnlyList<Rectangle> Slashes,
+    IReadOnlyList<Rectangle> Current,
+    Rectangle Status,
+    Rectangle TotalLabel,
+    Rectangle Total,
+    Rectangle Remove,
+    Rectangle Ok,
+    Rectangle Cancel);

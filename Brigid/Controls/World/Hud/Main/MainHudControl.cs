@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.ViewPort;
+using Brigid.Systems;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
@@ -112,6 +113,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
         PersistentMessage = new PersistentMessageControl(ViewportBounds) { Name = "persistent_message" };
         AddChild(PersistentMessage);
+
+        //the unit frames (BRIG-200) are over the world and under the panels
+        GroupFrames = new GroupFramesControl(WorldState.Group, Tooltip, ClientSettings.GroupFramesFolded);
+        AddChild(GroupFrames);
         foreach (var panel in Windows.Panels)
             AddChild(panel);
 
@@ -164,6 +169,9 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     /// <summary>The chat box over the bottom left of the world (BRIG-145).</summary>
     public ChatBoxControl ChatBox { get; }
+
+    /// <summary>The group unit frames at the top left of the world (BRIG-200).</summary>
+    internal GroupFramesControl GroupFrames { get; }
 
     /// <summary>The toasts (BRIG-162).</summary>
     internal ToastStack Toasts { get; }

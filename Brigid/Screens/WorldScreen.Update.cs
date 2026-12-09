@@ -323,14 +323,15 @@ public sealed partial class WorldScreen
         //initial press and os key-repeat keydowns through the event pipeline, so dialogs
         //that consume spacebar (via e.Handled = true) naturally block it.
 
-        //a press outside the Vault's focused filter or the Community window's level field ends the typing first, so the
-        //press reaches what is under it. The dispatcher closes the context menus and the details popups on a press outside
-        //them (DismissesOnPressOutside)
+        //a press outside the Vault's focused filter, the Community window's level field or a field of Group Recruitment ends
+        //the typing first, so the press reaches what is under it. The dispatcher closes the context menus and the details
+        //popups on a press outside them (DismissesOnPressOutside)
         foreach (var evt in InputBuffer.Events)
             if (evt is { Kind: BufferedInputKind.MouseButton, IsPress: true })
             {
-                VaultWindow.EndFilterOnPressOutside(evt.X, evt.Y);
+                VaultWindow.EndTypingOnPressOutside(evt.X, evt.Y);
                 CommunityWindow.EndTypingOnPressOutside(evt.X, evt.Y);
+                GroupRecruitment.EndTypingOnPressOutside(evt.X, evt.Y);
             }
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);

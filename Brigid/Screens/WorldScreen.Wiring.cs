@@ -982,6 +982,25 @@ public sealed partial class WorldScreen
         windows.BindPanel(HudWindows.Inspect, InspectWindow);
         windows.BindPanel(HudWindows.Reputation, new ReputationWindowControl());
 
+        //Group Recruitment and the unit frames (BRIG-200); the classic HUDs keep the group window
+        GroupRecruitment = new GroupRecruitmentWindowControl(WorldState.Group);
+        GroupRecruitment.Submitted += SendGroupBox;
+        GroupRecruitment.RemoveRequested += RemoveGroupBox;
+        GroupRecruitment.JoinRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.RequestToJoin, name);
+        GroupRecruitment.KickRequested += KickGroupMember;
+        GroupRecruitment.ListShown += Game.Connection.RequestSelfProfile;
+        GroupRecruitment.CloseRequested += () => windows.Close(HudWindows.GroupRecruitment);
+        windows.BindPanel(HudWindows.GroupRecruitment, GroupRecruitment, closed: GroupRecruitment.EndTyping);
+
+        var frames = MainHud.GroupFrames;
+        frames.FoldChanged += folded =>
+        {
+            ClientSettings.GroupFramesFolded = folded;
+            ClientSettings.Save();
+        };
+        frames.RecruitmentRequested += ToggleGroupRecruitment;
+        frames.MenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
+
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
         windows.BindWindow(HudWindows.Mail, ToggleBoards, IsAnyBoardPanelVisible);
         //the Community window (BRIG-154): the Social tab asks for the list when it shows; Friends, Family and Ignore open
@@ -1012,7 +1031,7 @@ public sealed partial class WorldScreen
             [
                 TooltipLine.Themed(WorldState.UserOptions[GROUP_OPEN_OPTION] ? "Group: open" : "Group: closed", ThemeRoles.Text),
                 TooltipLine.Themed(
-                    $"Right click or {KeybindCatalog.Format(Keybinds.Effective(CommandId.World_GroupPanel))}: the group window",
+                    $"Right click or {KeybindCatalog.Format(Keybinds.Effective(CommandId.World_GroupPanel))}: Group Recruitment",
                     ThemeRoles.TextDisabled)
             ]);
         windows.BindWindow(HudWindows.Screenshot, Game.RequestScreenshot);
@@ -1311,6 +1330,7 @@ public sealed partial class WorldScreen
             //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
             NpcWindows.CloseAll();
             CommunityWindow.EndTyping();
+            GroupRecruitment.EndTyping();
 
             foreach (var toast in MainHud.Toasts.TakeAll())
                 ToastToChat(toast);

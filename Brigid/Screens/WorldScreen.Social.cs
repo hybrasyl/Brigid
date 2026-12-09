@@ -9,6 +9,7 @@ using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Definitions;
 using Brigid.Models;
+using Brigid.Networking;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
@@ -219,7 +220,103 @@ public sealed partial class WorldScreen
 
     //the facts of a player that the menu's entries need
     private static PlayerMenuTarget PlayerTarget(string name, uint? entityId)
-        => new(name, entityId, WorldState.Social.IsFriend(name), WorldState.Social.IsIgnored(name));
+        => new(name, entityId, WorldState.Social.IsFriend(name), WorldState.Social.IsIgnored(name), WorldState.Group.IsMember(name), WorldState.Group.CanKick(name));
+
+    //--- group (BRIG-200) ---
+
+    //a group box that the player makes or changes, from either HUD
+    private void SendGroupBox(GroupBoxRequest box)
+    {
+        //USDA reads wire bytes 2 and 4 as Monk and Rogue, the reverse of what the retail client sends, so the caps must be
+        //pre-swapped for it to store what the player asked for. See RetailGroupBoxQuirk; no-op off retail
+        var (rogueField, monkField) = RetailGroupBoxQuirk.CapsForWire(box.Wanted[GroupBoxRules.ROGUE], box.Wanted[GroupBoxRules.MONK], GlobalSettings.IsCursed);
+
+        Game.Connection.SendCreateGroupBox(
+            WorldState.PlayerName,
+            box.Name,
+            box.Note,
+            box.LowestLevel,
+            box.HighestLevel,
+            box.Wanted[GroupBoxRules.WARRIOR],
+            box.Wanted[GroupBoxRules.WIZARD],
+            rogueField,
+            box.Wanted[GroupBoxRules.PRIEST],
+            monkField);
+        WorldState.Group.MarkGroupBoxActive();
+    }
+
+    private void RemoveGroupBox()
+    {
+        //RemoveGroupBox (0x2E/6) writes the owner's own name in the TargetName field on the wire per the retail client
+        //(ref: group-ui-original-re.md §6.3). The server doesn't validate the value but protocol parity matters
+        Game.Connection.SendGroupInvite(ClientGroupSwitch.RemoveGroupBox, WorldState.PlayerName);
+
+        //Retail sends a SelfProfileRequest (0x2D) after RemoveGroupBox so the server's profile response confirms the state
+        //transition. Queue both packets on the wire before flipping the local flag. Ref: group-ui-original-re.md §7.2.7
+        Game.Connection.RequestSelfProfile();
+        WorldState.Group.MarkGroupBoxInactive();
+
+        //Server's RemoveGroupBox handler sets Aisling.GroupBox = null but does NOT broadcast Display(), so no fresh
+        //DisplayAisling (0x33) packet arrives and WorldEntity.GroupBoxText stays stale. Clear our own overhead banner
+        //manually. Ref: group-protocol-spec.md §Gap 2
+        if (WorldState.GetPlayerEntity() is { } player)
+            player.GroupBoxText = null;
+    }
+
+    //Retail sends a SelfProfileRequest (0x2D) after a kick to refresh group state. Ref: group-ui-original-re.md §7.2.7
+    private void KickGroupMember(string name)
+    {
+        Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        Game.Connection.RequestSelfProfile();
+    }
+
+    //Y, a right click on the Group button and the + of the unit frames: Group Recruitment, and a second Y closes it. A player
+    //with a group box asks the server for it, and the reply opens the window on it (ShowGroupBox), so the form shows no
+    //values that the reply replaces; else the window opens on a new group box. The self profile refreshes the members
+    private void ToggleGroupRecruitment()
+    {
+        var windows = MainHud.Windows;
+
+        if (windows.PanelFor(HudWindows.GroupRecruitment).Visible)
+        {
+            windows.Close(HudWindows.GroupRecruitment);
+
+            return;
+        }
+
+        Game.Connection.RequestSelfProfile();
+
+        if (WorldState.Group.HasActiveGroupBox)
+        {
+            Game.Connection.SendGroupInvite(ClientGroupSwitch.ViewGroupBox, WorldState.PlayerName);
+
+            return;
+        }
+
+        GroupRecruitment.ShowNew();
+        windows.Open(HudWindows.GroupRecruitment);
+    }
+
+    //a group box from the server (0x63) on the new HUD: the player's own in Group Recruitment, another player's read-only
+    private void ShowGroupBox(string owner, GroupRecruitInfo info)
+    {
+        if (owner.EqualsI(WorldState.PlayerName))
+        {
+            WorldState.Group.MarkGroupBoxActive();
+            GroupRecruitment.ShowOwn(info);
+        } else
+            GroupRecruitment.ShowViewer(owner, info);
+
+        MainHud.Windows.Open(HudWindows.GroupRecruitment);
+    }
+
+    //a health bar (0x13) of a group mate on the screen gives the health of its unit frame; a mate who leaves the screen
+    //has none
+    private static void TrackMateHealth(uint entityId, byte percent)
+    {
+        if (WorldState.GetEntity(entityId) is { Type: ClientEntityType.Aisling, Name: { Length: > 0 } name })
+            WorldState.Group.SetHealth(name, percent);
+    }
 
     //a row of the Community window names a player; Inspect clicks the aisling, so it needs the aisling on the screen
     private static uint? AislingOnScreen(string name)
@@ -241,5 +338,7 @@ public sealed partial class WorldScreen
         public void Ignore(string name) => screen.IgnoreAisling(name);
 
         public void Unignore(string name) => screen.UnignoreAisling(name);
+
+        public void Kick(string name) => screen.KickGroupMember(name);
     }
 }
