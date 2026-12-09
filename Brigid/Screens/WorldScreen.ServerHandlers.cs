@@ -2,6 +2,7 @@
 using Brigid.Collections;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Popups.Boards;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
@@ -759,11 +760,8 @@ public sealed partial class WorldScreen
         if (boards is null or { Count: 0 })
             return;
 
-        WorldState.Board.OpenSession();
-
-        BoardsModal.ShowBoardIndex(
-            boards.Select(b => (b.BoardId, b.Name))
-                  .ToList());
+        if (BoardView.ShowBoardIndex(boards.Select(b => (b.BoardId, b.Name)).ToList()))
+            WorldState.Board.OpenSession();
     }
 
     private void HandleBoardPostListChanged()
@@ -771,19 +769,18 @@ public sealed partial class WorldScreen
         var board = WorldState.Board;
         var posts = board.Posts.ToList();
 
-        //reply to a scroll-paging request: the modal tracks whether this board asked for a page. append only while
-        //that board's list is still open; if the user left before the reply arrived, fall through and treat it as a
-        //fresh open rather than dropping it.
-        //a scroll-back page we asked for: append it while its list is still on screen, and otherwise drop it —
-        //the user has moved on, and replacing the view would yank them out of a post or re-open a closed modal.
-        //Everything else is a fresh open (a tab click, a board picked from the index, the refresh after sending,
-        //or a board the server pushed unasked) and takes over the modal.
-        if (BoardsModal.IsPagingFor(board.BoardId))
+        //a scroll-back page that the view asked for: append it while its list shows, else drop it. A new list would take
+        //the player out of a post, or open a view that the player closed. Each other list is a new open (a box or a board
+        //that the player selected, the refresh after a send, or a board that the server sent with no request) and takes
+        //the view.
+        var view = BoardView;
+
+        if (view.IsPagingFor(board.BoardId))
         {
-            if (BoardsModal.IsListing(board.BoardId))
-                BoardsModal.AppendPosts(posts);
+            if (view.IsListing(board.BoardId))
+                view.AppendPosts(posts);
             else
-                BoardsModal.CancelPaging();
+                view.CancelPaging();
 
             return;
         }
@@ -793,7 +790,7 @@ public sealed partial class WorldScreen
         if (!board.IsSessionOpen)
             board.OpenSession();
 
-        BoardsModal.ShowPostList(
+        view.ShowPostList(
             board.BoardId,
             board.GetBoardName(board.BoardId),
             posts,
@@ -814,16 +811,10 @@ public sealed partial class WorldScreen
         if (!board.IsSessionOpen)
             board.OpenSession();
 
-        BoardsModal.ShowPost(
+        BoardView.ShowPost(
             board.BoardId,
             !board.IsPublicBoard,
-            p.PostId,
-            p.Author,
-            p.MonthOfYear,
-            p.DayOfMonth,
-            p.Subject,
-            p.Message,
-            board.EnablePrevButton);
+            new BoardPost(p.PostId, p.Author, p.MonthOfYear, p.DayOfMonth, p.Subject, p.Message, board.EnablePrevButton));
     }
 
     //--- group ---

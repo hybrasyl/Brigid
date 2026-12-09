@@ -8,6 +8,7 @@ using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.Popups;
+using Brigid.Controls.World.Popups.Boards;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Extensions;
@@ -347,7 +348,9 @@ public sealed partial class WorldScreen
     #region Board/Mail Wiring
     private void WireBoardControls()
     {
-        WireBoardsModal();
+        WireBoardView(BoardsModal);
+        BoardsModal.SessionEndRequested += () => WorldState.Board.CloseSession();
+        BoardsModal.OnClose += () => WorldState.Board.CloseSession();
 
         DeleteConfirm.OnOk += () =>
         {
@@ -407,7 +410,8 @@ public sealed partial class WorldScreen
         SocialStatusPicker.Show();
     }
 
-    private bool IsAnyBoardPanelVisible() => BoardsModal.Visible;
+    //the boards modal of the classic HUDs, which is in the Q/W/E/R toggle group; the Mail window of the new HUD is a panel
+    private bool IsBoardsModalVisible() => BoardsModal.Visible;
 
     /// <summary>
     ///     Closes all Q/W/E/R toggle panels except the one identified by <paramref name="except" />. Button
@@ -421,7 +425,7 @@ public sealed partial class WorldScreen
             PauseMenu.Hide();
         }
 
-        if ((except != Keys.W) && IsAnyBoardPanelVisible())
+        if ((except != Keys.W) && IsBoardsModalVisible())
             WorldState.Board.CloseSession();
 
         if ((except != Keys.E) && WorldList.Visible)
@@ -438,6 +442,7 @@ public sealed partial class WorldScreen
     private void HideAllBoardControls()
     {
         BoardsModal.Hide();
+        MainHud.Windows.Close(HudWindows.Mail);
 
         //a confirm popup can outlive the session that armed it (closing the board UI while it is up). Drop the
         //pending actions so an OK afterwards can't send a delete against a closed session.
@@ -465,58 +470,56 @@ public sealed partial class WorldScreen
         public override void OnDragDrop(DragDropEvent e) => Screen.OnRootDragDrop(e);
     }
 
-    private void WireBoardsModal()
+    //the packets of a board view: the boards modal and the Mail window send the same requests (BRIG-155)
+    private void WireBoardView(IBoardView view)
     {
-        BoardsModal.BoardSelected += boardId =>
+        view.BoardSelected += boardId =>
         {
             Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
         };
 
-        BoardsModal.PostSelected += postId => Game.Connection.SendBoardInteraction(
+        view.PostSelected += postId => Game.Connection.SendBoardInteraction(
             BoardRequestType.ViewPost,
-            BoardsModal.BoardId,
+            view.BoardId,
             postId,
             controls: BoardControls.RequestPost);
 
-        BoardsModal.StepRequested += (currentPostId, forward) =>
+        view.StepRequested += (currentPostId, forward) =>
         {
-            //post ids run newest-first, so "next" walks down and "prev" walks up.
-            var target = forward
-                ? (short)Math.Max(currentPostId - 1, 1)
-                : (short)Math.Min(currentPostId + 1, short.MaxValue);
+            var target = BoardText.StepTarget(currentPostId, forward);
 
             Game.Connection.SendBoardInteraction(
                 BoardRequestType.ViewPost,
-                BoardsModal.BoardId,
+                view.BoardId,
                 target,
                 controls: forward ? BoardControls.NextPage : BoardControls.PreviousPage);
         };
 
-        BoardsModal.DeleteRequested += postId =>
+        view.DeleteRequested += postId =>
         {
-            var boardId = BoardsModal.BoardId;
+            var boardId = view.BoardId;
 
             PendingDeleteAction = () =>
             {
-                PendingBoardSuccessAction = () => BoardsModal.RemovePost(postId);
+                PendingBoardSuccessAction = () => view.RemovePost(postId);
                 Game.Connection.SendBoardInteraction(BoardRequestType.Delete, boardId, postId);
             };
 
             DeleteConfirm.Show("Delete this post?");
         };
 
-        BoardsModal.HighlightRequested += postId =>
+        view.HighlightRequested += postId =>
         {
-            PendingBoardSuccessAction = () => BoardsModal.ToggleHighlight(postId);
-            Game.Connection.SendBoardInteraction(BoardRequestType.Highlight, BoardsModal.BoardId, postId);
+            PendingBoardSuccessAction = () => view.ToggleHighlight(postId);
+            Game.Connection.SendBoardInteraction(BoardRequestType.Highlight, view.BoardId, postId);
         };
 
-        BoardsModal.LoadMoreRequested += lastPostId
-            => Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, BoardsModal.BoardId, startPostId: lastPostId);
+        view.LoadMoreRequested += lastPostId
+            => Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, view.BoardId, startPostId: lastPostId);
 
-        BoardsModal.SubmitRequested += (recipient, subject, body) =>
+        view.SubmitRequested += (recipient, subject, body) =>
         {
-            var boardId = BoardsModal.BoardId;
+            var boardId = view.BoardId;
 
             Game.Connection.SendBoardInteraction(
                 recipient is null ? BoardRequestType.NewPost : BoardRequestType.SendMail,
@@ -528,9 +531,6 @@ public sealed partial class WorldScreen
             //re-request the post list — compose stays visible until the server responds
             Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
         };
-
-        BoardsModal.SessionEndRequested += () => WorldState.Board.CloseSession();
-        BoardsModal.OnClose += () => WorldState.Board.CloseSession();
     }
 
     #endregion
@@ -766,7 +766,7 @@ public sealed partial class WorldScreen
     private void WireMainHud()
     {
         MainHud.ServerBoxClicked += ToggleServerInfo;
-        MainHud.MailClicked += OpenMail;
+        MainHud.MailClicked += () => OpenMailOn(MailOpenTarget.Inbox);
 
         //the player plate opens and closes the Details window (BRIG-151)
         MainHud.PlateClicked += () => MainHud.Windows.Toggle(HudWindows.Details);
@@ -1035,7 +1035,7 @@ public sealed partial class WorldScreen
         frames.MenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
 
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
-        windows.BindWindow(HudWindows.Mail, ToggleBoards, IsAnyBoardPanelVisible);
+        WireMailWindow(windows);
         //the Community window (BRIG-154): the Social tab asks for the list when it shows; Friends, Family and Ignore open
         //their modals
         CommunityWindow = new CommunityWindowControl(
@@ -1131,6 +1131,32 @@ public sealed partial class WorldScreen
 
     //the board list, where the mail is; from the mail button of each hud
     private void OpenMail() => Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+
+    //the Mail window (BRIG-155) in place of the boards modal on the new HUD. It asks for the board list for its boxes; the
+    //server's board or post opens it. Its close ends the board session, as the close of the modal does
+    private void WireMailWindow(HudWindowHost windows)
+    {
+        MailWindow = new MailWindowControl(() => WorldState.PlayerName, () => IsGameMaster);
+        WireBoardView(MailWindow);
+        MailWindow.BoardListRequested += OpenMail;
+        MailWindow.OpenRequested += () => windows.Open(HudWindows.Mail);
+        windows.BindPanel(HudWindows.Mail, MailWindow, MailWindow.Opened, CloseMailWindow);
+    }
+
+    private void CloseMailWindow()
+    {
+        MailWindow.Closed();
+
+        if (WorldState.Board.IsSessionOpen)
+            WorldState.Board.CloseSession();
+    }
+
+    //the Mail window on a box: the mail box of the top bar on the Inbox, F7 on the first board
+    private void OpenMailOn(MailOpenTarget target)
+    {
+        MailWindow.OpenOn(target);
+        MainHud.Windows.Open(HudWindows.Mail);
+    }
 
     //the connection details, from the server box of each hud
     private void ToggleServerInfo()
@@ -1387,6 +1413,13 @@ public sealed partial class WorldScreen
     private void ActivateHud(IWorldHud hud)
     {
         WorldHud.Inventory.ForceHoverExit();
+
+        //each hud has its own view of the boards, so a switch ends the board session (BRIG-155). The Mail window closes
+        //also with no session, while it waits for the board list, so the reply does not go to the other view
+        if (WorldState.Board.IsSessionOpen)
+            WorldState.Board.CloseSession();
+
+        MainHud.Windows.Close(HudWindows.Mail);
 
         //the panels and the movable inventory of the new hud stay open while it is hidden, so they end their hover and the
         //lists close here. A hidden hud does not update, so its toasts would wait: they go to the System tab, as a toast

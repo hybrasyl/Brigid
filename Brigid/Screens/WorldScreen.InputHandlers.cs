@@ -147,12 +147,19 @@ public sealed partial class WorldScreen
             PauseMenu.Show();
     }
 
-    //w: the boards and the mail
+    //w: the boards and the mail; on the new hud the Mail window on the Inbox
     private void ToggleBoards()
     {
+        if (WorldHud == MainHud)
+        {
+            MainHud.Windows.Toggle(HudWindows.Mail);
+
+            return;
+        }
+
         ForceCloseOtherTogglePanels(Keys.W);
 
-        if (IsAnyBoardPanelVisible())
+        if (IsBoardsModalVisible())
             WorldState.Board.CloseSession();
         else
         {
@@ -1127,7 +1134,11 @@ public sealed partial class WorldScreen
         //f7 — board list
         if (Keybinds.Matches(e, CommandId.World_BoardList))
         {
-            Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+            if (WorldHud == MainHud)
+                OpenMailOn(MailOpenTarget.FirstBoard);
+            else
+                Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+
             e.Handled = true;
 
             return;

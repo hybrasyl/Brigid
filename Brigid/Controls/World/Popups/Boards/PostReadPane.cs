@@ -19,6 +19,9 @@ internal sealed class PostReadPane : UIPanel
     private const int AUTHOR_W = 140;
     private const int DATE_W = 60;
     private const int COLUMN_GAP = 6;
+    private const int DATE_X = AUTHOR_W + COLUMN_GAP;
+    private const int SUBJECT_X = DATE_X + DATE_W + COLUMN_GAP;
+    private const int BODY_TOP = HEADER_H + HEADER_GAP;
 
     private readonly UILabel AuthorLabel;
     private readonly UILabel DateLabel;
@@ -28,38 +31,43 @@ internal sealed class PostReadPane : UIPanel
     //the subject and the body are each selectable; keys go to the one pressed last, and only that one keeps a selection
     private bool SubjectHasKeys;
 
+    /// <summary>The post that shows, or null before the first.</summary>
+    public BoardPost? Current { get; private set; }
+
     /// <summary>The post being read — the cursor for the modal's Prev/Next/Delete/Reply actions.</summary>
-    public short CurrentPostId { get; private set; }
+    public short CurrentPostId => Current?.PostId ?? 0;
 
     /// <summary>The post's author, for pre-filling a mail reply.</summary>
-    public string CurrentAuthor { get; private set; } = string.Empty;
+    public string CurrentAuthor => Current?.Author ?? string.Empty;
 
     /// <summary>Whether a previous (newer) post exists — gates the modal's Prev action.</summary>
-    public bool EnablePrev { get; private set; }
+    public bool EnablePrev => Current?.EnablePrev ?? false;
 
     public PostReadPane(Rectangle pane)
     {
-        X = pane.X;
-        Y = pane.Y;
-        Width = pane.Width;
-        Height = pane.Height;
-
-        var dateX = AUTHOR_W + COLUMN_GAP;
-        var subjectX = dateX + DATE_W + COLUMN_GAP;
-
         AuthorLabel = AddHeader(0, AUTHOR_W, ThemeRoles.TextTitle, DialogPalette.Title);
-        DateLabel = AddHeader(dateX, DATE_W, ThemeRoles.TextTitle, DialogPalette.Title);
-        SubjectLabel = AddHeader(subjectX, Math.Max(0, pane.Width - subjectX), ThemeRoles.Text, LegendColors.White);
+        DateLabel = AddHeader(DATE_X, DATE_W, ThemeRoles.TextTitle, DialogPalette.Title);
+        SubjectLabel = AddHeader(SUBJECT_X, 0, ThemeRoles.Text, LegendColors.White);
         SubjectLabel.IsSelectable = true;
         SubjectLabel.IsHitTestVisible = true;
         SubjectLabel.SelectionPressed += OnSubjectPressed;
 
-        var bodyTop = HEADER_H + HEADER_GAP;
-
-        Body = new SelectableTextView(new Rectangle(0, bodyTop, pane.Width, pane.Height - bodyTop));
+        Body = new SelectableTextView(BodyIn(pane.Width, pane.Height));
         Body.SelectionPressed += OnBodyPressed;
         AddChild(Body);
+
+        SetBounds(pane);
     }
+
+    /// <summary>Places the pane; the subject and the body take the width, and the body the height under the header.</summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        SubjectLabel.Width = Math.Max(0, bounds.Width - SUBJECT_X);
+        Body.SetBounds(BodyIn(bounds.Width, bounds.Height));
+    }
+
+    private static Rectangle BodyIn(int width, int height) => new(0, BODY_TOP, width, Math.Max(0, height - BODY_TOP));
 
     private void OnSubjectPressed()
     {
@@ -96,25 +104,16 @@ internal sealed class PostReadPane : UIPanel
     }
 
     /// <summary>Populates the pane with a post and scrolls the body back to the top.</summary>
-    public void SetPost(
-        short postId,
-        string author,
-        int month,
-        int day,
-        string subject,
-        string message,
-        bool enablePrev)
+    public void SetPost(BoardPost post)
     {
-        CurrentPostId = postId;
-        CurrentAuthor = author;
-        EnablePrev = enablePrev;
+        Current = post;
 
         SubjectHasKeys = false;
-        AuthorLabel.Text = author;
-        DateLabel.Text = $"{month}/{day}";
-        SubjectLabel.Text = subject;
+        AuthorLabel.Text = post.Author;
+        DateLabel.Text = BoardText.Date(post.Month, post.Day);
+        SubjectLabel.Text = post.Subject;
 
-        Body.SetText(message);
+        Body.SetText(post.Message);
 
         //a label resets its selection only when its text changes; a reply often keeps the subject, and a step to it
         //must not keep the old highlight

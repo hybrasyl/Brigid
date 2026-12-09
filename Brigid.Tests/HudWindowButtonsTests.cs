@@ -211,7 +211,7 @@ public class HudWindowButtonsTests : IDisposable
         Assert.Throws<ArgumentException>(() => hud.Windows.BindWindow(new HudWindow("nope", "Nope"), () => { }));
         Assert.Throws<ArgumentException>(() => hud.Windows.BindWindow(HudWindows.Inventory, () => { }));
         Assert.Throws<ArgumentException>(() => hud.Windows.BindPanel(HudWindows.Menu, new UIPanel()));
-        Assert.Throws<ArgumentException>(() => hud.Windows.Open(HudWindows.Mail));
+        Assert.Throws<ArgumentException>(() => hud.Windows.Open(HudWindows.Screenshot));
     }
 
     //a window card puts its content in the panel, and runs its requests when the panel opens and closes

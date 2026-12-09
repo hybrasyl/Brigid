@@ -46,6 +46,12 @@ public sealed class IconButton : ButtonBase
     /// <summary>True while the window of the button is open: the button shows the pressed look.</summary>
     public bool IsSelected { get; set; }
 
+    /// <summary>
+    ///     True while the window of the button has news (unread mail on the Mail button, BRIG-155): the border shows in yellow,
+    ///     the colour of an unread post. The colour carries meaning, so it stays literal.
+    /// </summary>
+    public bool IsMarked { get; set; }
+
     public event Action? Clicked;
     public event Action? RightClicked;
 
@@ -58,7 +64,8 @@ public sealed class IconButton : ButtonBase
             : Enabled && Hovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
 
     //the flat border is part of the look: the outline, or the divider colour while disabled
-    protected internal override Color? DrawnBorderColor => Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
+    protected internal override Color? DrawnBorderColor
+        => IsMarked ? DialogPalette.Unread : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
 
     //a disabled button dims its icon, as a disabled text button greys its text: the art alone is white in both states
     public override void Draw(SpriteBatch spriteBatch)

@@ -23,8 +23,10 @@ internal sealed class PostComposePane : UIPanel
     private const int FIELD_GAP = 6;
     private const int LABEL_W = 64;
     private const int RECIPIENT_MAX_LENGTH = 24;
-    private const int SUBJECT_MAX_LENGTH = 60;
+    private const int SUBJECT_MAX_LENGTH = BoardText.SUBJECT_MAX_LENGTH;
     private const int BODY_MAX_LENGTH = 10000;
+    private const int SUBJECT_Y = FIELD_H + FIELD_GAP;
+    private const int BODY_TOP = SUBJECT_Y + FIELD_H + FIELD_GAP;
 
     //hosts every text field, so the slot chrome is painted behind each of them.
     private readonly InputSlotPane Fields;
@@ -43,51 +45,31 @@ internal sealed class PostComposePane : UIPanel
     public string Subject => SubjectBox.Text;
     public string Body => BodyBox.Text;
 
-    public PostComposePane(Rectangle pane)
-    {
-        X = pane.X;
-        Y = pane.Y;
-        Width = pane.Width;
-        Height = pane.Height;
+    /// <summary>True while the body has the focus (a reply starts the typing there).</summary>
+    internal bool BodyHasFocus => BodyBox.IsFocused;
 
-        Fields = new InputSlotPane
-        {
-            X = 0,
-            Y = 0,
-            Width = pane.Width,
-            Height = pane.Height
-        };
+    /// <param name="pane">The bounds of the pane.</param>
+    /// <param name="hudWindow">
+    ///     True in a window of the new HUD, which is not on the control stack: a press outside a field and Escape end the
+    ///     typing, and Enter in a one-line field moves to the next field.
+    /// </param>
+    public PostComposePane(Rectangle pane, bool hudWindow = false)
+    {
+        Fields = hudWindow
+            ? new InputSlotPane { EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true, EnterPressed = HandleEnter }
+            : new InputSlotPane();
         AddChild(Fields);
 
         PartyLabel = AddFieldLabel("To", 0);
-
-        PartyBox = AddField(
-            "Party",
-            LABEL_W,
-            0,
-            pane.Width - LABEL_W,
-            RECIPIENT_MAX_LENGTH);
-
-        var subjectY = FIELD_H + FIELD_GAP;
-        AddFieldLabel("Subject", subjectY);
-
-        SubjectBox = AddField(
-            "Subject",
-            LABEL_W,
-            subjectY,
-            pane.Width - LABEL_W,
-            SUBJECT_MAX_LENGTH);
-
-        var bodyTop = subjectY + FIELD_H + FIELD_GAP;
-        var bodyWidth = pane.Width - ScrollBarControl.DEFAULT_WIDTH;
+        PartyBox = AddField("Party", 0, RECIPIENT_MAX_LENGTH);
+        AddFieldLabel("Subject", SUBJECT_Y);
+        SubjectBox = AddField("Subject", SUBJECT_Y, SUBJECT_MAX_LENGTH);
 
         BodyBox = new UITextBox
         {
             Name = "Body",
             X = 0,
-            Y = bodyTop,
-            Width = bodyWidth,
-            Height = pane.Height - bodyTop,
+            Y = BODY_TOP,
             IsMultiLine = true,
             IsSelectable = true,
             MaxLength = BODY_MAX_LENGTH,
@@ -100,13 +82,28 @@ internal sealed class PostComposePane : UIPanel
         BodyScrollBar = new ScrollBarControl
         {
             Name = "BodyScrollBar",
-            X = bodyWidth,
-            Y = bodyTop,
-            Height = pane.Height - bodyTop
+            Y = BODY_TOP
         };
 
         TextBoxScrollSync.Wire(BodyBox, BodyScrollBar);
         AddChild(BodyScrollBar);
+
+        SetBounds(pane);
+    }
+
+    /// <summary>Places the pane; the fields take the width, and the body the height under the subject.</summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        Fields.SetBounds(new Rectangle(0, 0, bounds.Width, bounds.Height));
+        PartyBox.Width = Math.Max(0, bounds.Width - LABEL_W);
+        SubjectBox.Width = PartyBox.Width;
+
+        var bodyHeight = Math.Max(0, bounds.Height - BODY_TOP);
+        BodyBox.Width = Math.Max(0, bounds.Width - ScrollBarControl.DEFAULT_WIDTH);
+        BodyBox.Height = bodyHeight;
+        BodyScrollBar.X = BodyBox.Width;
+        BodyScrollBar.Height = bodyHeight;
     }
 
     private UILabel AddFieldLabel(string text, int y)
@@ -130,19 +127,13 @@ internal sealed class PostComposePane : UIPanel
         return label;
     }
 
-    private UITextBox AddField(
-        string name,
-        int x,
-        int y,
-        int width,
-        int maxLength)
+    private UITextBox AddField(string name, int y, int maxLength)
     {
         var box = new UITextBox
         {
             Name = name,
-            X = x,
+            X = LABEL_W,
             Y = y,
-            Width = width,
             Height = FIELD_H,
             MaxLength = maxLength,
             FocusedBackgroundColor = DialogPalette.InputFocus,
@@ -172,7 +163,7 @@ internal sealed class PostComposePane : UIPanel
     ///     locked when <paramref name="party" /> pre-fills a reply — or, for a board post, the read-only author
     ///     display the legacy compose panel showed.
     /// </summary>
-    public void Reset(bool isMail, string? party)
+    public void Reset(bool isMail, string? party, string subject = "")
     {
         IsMail = isMail;
 
@@ -189,7 +180,7 @@ internal sealed class PostComposePane : UIPanel
             PartyBox.SetForegroundRole(ThemeRoles.TextDisabled);
         PartyBox.IsTabStop = editable;
 
-        SubjectBox.Text = string.Empty;
+        SubjectBox.Text = subject;
 
         BodyBox.Text = string.Empty;
         BodyBox.ScrollOffset = 0;
@@ -202,8 +193,11 @@ internal sealed class PostComposePane : UIPanel
 
         ClearFocus();
 
+        //a reply has its subject, so the typing starts in the body
         if (editable)
             PartyBox.IsFocused = true;
+        else if (subject.Length > 0)
+            BodyBox.IsFocused = true;
         else
             SubjectBox.IsFocused = true;
     }

@@ -1,0 +1,59 @@
+#region
+using Brigid.Models;
+#endregion
+
+namespace Brigid.Controls.World.Popups.Boards;
+
+/// <summary>
+///     A view of the boards and the mail that the world screen fills from the <c>Board</c> model and whose actions it sends
+///     (BRIG-155): the boards modal of the classic HUDs, and the Mail window of the new HUD. The world screen uses the view of
+///     the HUD that shows, so the packets and the replies have one path.
+/// </summary>
+internal interface IBoardView
+{
+    /// <summary>The board of the view now: the target of each action that the host sends.</summary>
+    ushort BoardId { get; }
+
+    /// <summary>True while a scroll-back page of <paramref name="boardId" /> is asked for.</summary>
+    bool IsPagingFor(ushort boardId);
+
+    /// <summary>True while the post list of <paramref name="boardId" /> shows.</summary>
+    bool IsListing(ushort boardId);
+
+    /// <summary>
+    ///     Shows the boards of the board list. Returns false when the view does not show them (the player closed it before the
+    ///     reply), so the host does not open the board session.
+    /// </summary>
+    bool ShowBoardIndex(List<(ushort BoardId, string Name)> boards);
+
+    /// <summary>Shows the first page of a board, or of the mailbox.</summary>
+    void ShowPostList(
+        ushort boardId,
+        string? boardName,
+        List<MailEntry> posts,
+        bool isMail,
+        bool allowHighlight);
+
+    /// <summary>Adds a scroll-back page to the post list.</summary>
+    void AppendPosts(List<MailEntry> posts);
+
+    /// <summary>Clears the paging request without a page (the reply came after the player left the list).</summary>
+    void CancelPaging();
+
+    /// <summary>Shows a post of <paramref name="boardId" />.</summary>
+    void ShowPost(ushort boardId, bool isMail, BoardPost post);
+
+    /// <summary>Removes a post after the server confirms its delete.</summary>
+    void RemovePost(short postId);
+
+    /// <summary>Changes the highlight of a post after the server confirms it.</summary>
+    void ToggleHighlight(short postId);
+
+    event ViewBoardHandler? BoardSelected;
+    event ViewPostHandler? PostSelected;
+    event StepPostHandler? StepRequested;
+    event DeletePostHandler? DeleteRequested;
+    event HighlightPostHandler? HighlightRequested;
+    event LoadMorePostsHandler? LoadMoreRequested;
+    event SubmitPostHandler? SubmitRequested;
+}

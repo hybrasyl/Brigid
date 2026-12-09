@@ -268,6 +268,10 @@ public sealed partial class WorldScreen : IScreen
     private EventsWindowControl EventsWindow = null!;
     private MapWindowControl MapWindow = null!;
     private HelpWindowControl HelpWindow = null!;
+    private MailWindowControl MailWindow = null!;
+
+    //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
+    private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
 
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);

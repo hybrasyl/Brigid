@@ -1093,6 +1093,46 @@ internal static class MainHudLayout
         return new HelpLayout(search, clear, list, topic);
     }
 
+    //the Mail window (BRIG-155): the boxes at the left; at the right, the toolbar over the list, the post or the form, from
+    //the wireframe. A reply shows its original over the form
+    public const int MAIL_BOXES_WIDTH = 110;
+    public const int MAIL_ROW = 18;
+    public const int MAIL_TOOL = 16;
+    public const int MAIL_SEND_WIDTH = 40;
+    public const int MAIL_ORIGINAL_HEIGHT = 122;
+    private const int MAIL_GAP = 4;
+    private const int MAIL_TOOL_GAP = 2;
+
+    /// <summary>The parts of the Mail window in its content.</summary>
+    public static MailLayout MailIn(int width, int height)
+    {
+        var boxes = new Rectangle(0, 0, MAIL_BOXES_WIDTH, height);
+        var right = boxes.Right + MAIL_GAP;
+        var toolbar = new Rectangle(right, 0, Math.Max(0, width - right), MAIL_TOOL);
+        var body = new Rectangle(right, toolbar.Bottom + MAIL_GAP, toolbar.Width, Math.Max(0, height - toolbar.Bottom - MAIL_GAP));
+
+        return new MailLayout(boxes, toolbar, body);
+    }
+
+    /// <summary>Tool button <paramref name="index" /> of the toolbar, from the left.</summary>
+    public static Rectangle MailToolAt(Rectangle toolbar, int index)
+        => new(toolbar.X + index * (MAIL_TOOL + MAIL_TOOL_GAP), toolbar.Y, MAIL_TOOL, MAIL_TOOL);
+
+    /// <summary>The Send button, at the right end of the toolbar.</summary>
+    public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, toolbar.Y, MAIL_SEND_WIDTH, MAIL_TOOL);
+
+    /// <summary>The original over the form of a reply, and the form under it. With no original, the form takes the body.</summary>
+    public static (Rectangle Original, Rectangle Form) MailReplyIn(Rectangle body, bool showsOriginal)
+    {
+        if (!showsOriginal)
+            return (Rectangle.Empty, body);
+
+        var original = body with { Height = Math.Min(MAIL_ORIGINAL_HEIGHT, body.Height) };
+        var formTop = original.Bottom + MAIL_GAP;
+
+        return (original, new Rectangle(body.X, formTop, body.Width, Math.Max(0, body.Bottom - formTop)));
+    }
+
     /// <summary>Tracked and the quests by category of the Quest Log (D59): Tracked has its least height while it is empty.</summary>
     public static IReadOnlyList<Rectangle> QuestLogIn(int width, int height)
     {
@@ -1382,6 +1422,9 @@ internal sealed record ChatBoxLayout(
     Rectangle Log,
     int LineArea,
     IReadOnlyList<Rectangle> Buttons);
+
+/// <summary>The parts of the Mail window in its content (<see cref="MainHudLayout.MailIn" />).</summary>
+internal sealed record MailLayout(Rectangle Boxes, Rectangle Toolbar, Rectangle Body);
 
 /// <summary>The parts of the Help window in its content (<see cref="MainHudLayout.HelpIn" />).</summary>
 internal sealed record HelpLayout(Rectangle Search, Rectangle Clear, Rectangle Topics, Rectangle Topic);

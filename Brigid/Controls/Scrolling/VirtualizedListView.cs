@@ -195,6 +195,12 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     public void ScrollTo(int offset) => Model.ScrollTo(offset);
 
     /// <summary>
+    ///     Scrolls one page down (1) or up (-1): the rows that show, less one, so a page overlaps the last by a row. Returns
+    ///     false when the list did not move (it is at that end).
+    /// </summary>
+    public bool PageBy(int direction) => Model.PageBy(direction);
+
+    /// <summary>
     ///     Scrolls the minimum amount needed to bring <paramref name="index" /> into the visible window. Driving the
     ///     selection to the last item scrolls to the bottom, which raises <see cref="ReachedEnd" /> — so keyboard
     ///     navigation and the mouse wheel share one paging trigger.

@@ -1,0 +1,597 @@
+using System.Reflection;
+using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud;
+using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Controls.World.Popups.Boards;
+using Brigid.Definitions;
+using Brigid.Models;
+using Brigid.Rendering;
+using Brigid.ViewModel;
+using DALib.Networking.Packets.Server;
+using Xunit;
+
+namespace Brigid.Tests;
+
+// BRIG-155: the Mail window of the new HUD (Communicate). It opens on the Inbox from its button and W, on the first board
+// from F7; its boxes are Inbox, the dimmed Outbox and the boards; each tool raises the request that the world screen
+// sends; a reply has its subject and its original, which ^ and V hide and show.
+[Collection("FontEngine")]
+public sealed class MailWindowTests : IDisposable
+{
+    private const string PLAYER = "Sabrael";
+
+    private readonly List<UIElement> Owned = [];
+    private readonly List<string> Sent = [];
+    private bool GameMaster;
+
+    public MailWindowTests() => FontEngine.Initialize(0);
+
+    public void Dispose()
+    {
+        foreach (var owned in Owned)
+            owned.Dispose();
+    }
+
+    private static readonly List<(ushort, string)> Boards = [(0, "Mail"), (3, "Temuair"), (5, "Trade")];
+
+    private static MailEntry Entry(short id, string author = "Kedian", string subject = "Hello", bool highlighted = false)
+        => new(id, author, 3, 9, subject, highlighted);
+
+    private static BoardPost Post(short id, string author = "Kedian", string subject = "Hello", bool enablePrev = true)
+        => new(id, author, 3, 9, subject, "The body.", enablePrev);
+
+    private (MainHudControl Hud, MailWindowControl Window) NewWindow()
+    {
+        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        Owned.Add(hud);
+
+        //as the world screen binds it: each request is one line of Sent
+        var window = new MailWindowControl(() => PLAYER, () => GameMaster);
+        window.BoardListRequested += () => Sent.Add("list");
+        window.OpenRequested += () => hud.Windows.Open(HudWindows.Mail);
+        window.BoardSelected += id => Sent.Add($"board {id}");
+        window.PostSelected += id => Sent.Add($"post {id}");
+        window.StepRequested += (id, forward) => Sent.Add($"step {id} {(forward ? "next" : "previous")}");
+        window.DeleteRequested += id => Sent.Add($"delete {id}");
+        window.HighlightRequested += id => Sent.Add($"highlight {id}");
+        window.LoadMoreRequested += id => Sent.Add($"more {id}");
+        window.SubmitRequested += (to, subject, body) => Sent.Add($"send {to ?? "board"}: {subject}");
+        hud.Windows.BindPanel(HudWindows.Mail, window, window.Opened, window.Closed);
+
+        return (hud, window);
+    }
+
+    private static TextButton Tool(MailWindowControl window, string name) => window.FindChild<TextButton>(name)!;
+
+    private static void Click(UIElement element) => element.OnClick(new ClickEvent { Button = MouseButton.Left });
+
+    private static string[] ToolNames(MailWindowControl window) => window.ToolsShown.Select(tool => tool.Name).ToArray();
+
+    //the Inbox with three posts, the newest selected
+    private void ShowInbox(MailWindowControl window, bool selectFirst = true)
+    {
+        window.ShowPostList(0, "Mail", [Entry(1), Entry(3), Entry(2)], isMail: true, allowHighlight: false);
+
+        if (selectFirst)
+            window.Posts.MoveSelection(1);
+
+        //the window opened and asked for its boxes; a test reads the requests after it
+        Sent.Clear();
+    }
+
+    [Fact]
+    public void TheButtonOpensTheWindowOnTheInbox()
+    {
+        var (hud, window) = NewWindow();
+
+        Click(hud.FindChild<IconButton>("mail")!);
+        window.ShowBoardIndex(Boards);
+
+        Assert.True(hud.Windows.PanelFor(HudWindows.Mail).Visible);
+        Assert.Equal(["list", "board 0"], Sent);
+    }
+
+    [Fact]
+    public void FirstBoardOpensTheFirstBoardOfTheList()
+    {
+        var (hud, window) = NewWindow();
+
+        window.OpenOn(MailOpenTarget.FirstBoard);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+
+        Assert.Equal(["list", "board 3"], Sent);
+    }
+
+    [Fact]
+    public void FirstBoardWithNoBoardOpensTheInbox()
+    {
+        var (hud, window) = NewWindow();
+
+        window.OpenOn(MailOpenTarget.FirstBoard);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex([(0, "Mail")]);
+
+        Assert.Equal(["list", "board 0"], Sent);
+    }
+
+    //the mail box of the top bar while the window shows a board: the boxes are there, so it asks for the Inbox at once
+    [Fact]
+    public void TheInboxOpensAtOnceWhenTheBoxesShow()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        Sent.Clear();
+
+        window.OpenOn(MailOpenTarget.Inbox);
+
+        Assert.Equal(["board 0"], Sent);
+    }
+
+    //a board that the server sends with no request opens the window and keeps it; the window asks for its boxes
+    [Fact]
+    public void ABoardFromTheServerOpensTheWindow()
+    {
+        var (hud, window) = NewWindow();
+
+        window.ShowPostList(3, "Temuair", [Entry(7)], isMail: false, allowHighlight: false);
+        window.ShowBoardIndex(Boards);
+
+        Assert.True(hud.Windows.PanelFor(HudWindows.Mail).Visible);
+        Assert.True(window.ShowsList);
+        Assert.Equal(["list"], Sent);
+        Assert.Equal((ushort)3, window.SelectedBoardId);
+    }
+
+    [Fact]
+    public void TheBoxesAreTheInboxTheOutboxAndTheBoards()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+
+        Assert.Equal(["Inbox", "Outbox", "Temuair", "Trade"], window.BoxesShownNow.Select(box => box.Name));
+    }
+
+    //the Outbox is dimmed, says why, and does nothing; a board's box asks for its first page
+    [Fact]
+    public void TheOutboxIsDimmedAndABoardBoxOpensItsBoard()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        window.BindRowsNow();
+        Sent.Clear();
+
+        var rows = window.BoxRows.OrderBy(row => row.Y).ToList();
+        var outbox = rows[1];
+        var tooltip = hud.FindChild<HudTooltip>("hud_tooltip")!;
+
+        Assert.Equal("Outbox", outbox.TextShown);
+        Assert.True(outbox.IsDimmed);
+        Assert.False(rows[0].IsDimmed);
+
+        outbox.SetPointerOn(true);
+        Assert.True(tooltip.Visible);
+        Assert.Contains(MailWindowControl.OUTBOX_TOOLTIP, tooltip.WrappedText);
+        outbox.SetPointerOn(false);
+        Assert.False(tooltip.Visible);
+        rows[0].SetPointerOn(true);
+        Assert.False(tooltip.Visible);
+
+        Click(outbox);
+        Click(rows[2]);
+
+        Assert.Equal(["board 3"], Sent);
+    }
+
+    [Fact]
+    public void TheListHasThePageButtonsDeleteReplyAndNew()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+
+        Assert.Equal(["previous", "next", "delete", "reply", "new"], ToolNames(window));
+        Assert.True(Tool(window, "delete").Enabled);
+    }
+
+    //H is the highlight of a game master on a public board; never on the mail
+    [Fact]
+    public void HighlightShowsForAGameMasterOnAPublicBoardOnly()
+    {
+        var (_, window) = NewWindow();
+
+        window.ShowPostList(3, "Temuair", [Entry(1)], isMail: false, allowHighlight: true);
+        Assert.Contains("highlight", ToolNames(window));
+
+        window.ShowPostList(3, "Temuair", [Entry(1)], isMail: false, allowHighlight: false);
+        Assert.DoesNotContain("highlight", ToolNames(window));
+
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: true);
+        Assert.DoesNotContain("highlight", ToolNames(window));
+    }
+
+    //D: the mail, the player's own post, or a game master
+    [Fact]
+    public void DeleteIsForTheMailTheOwnPostOrAGameMaster()
+    {
+        var (_, window) = NewWindow();
+
+        window.ShowPostList(3, "Temuair", [Entry(1, author: "Kedian")], isMail: false, allowHighlight: false);
+        window.Posts.MoveSelection(1);
+        Assert.False(Tool(window, "delete").Enabled);
+
+        window.ShowPostList(3, "Temuair", [Entry(1, author: "sabrael")], isMail: false, allowHighlight: false);
+        window.Posts.MoveSelection(1);
+        Assert.True(Tool(window, "delete").Enabled);
+
+        GameMaster = true;
+        window.ShowPostList(3, "Temuair", [Entry(1, author: "Kedian")], isMail: false, allowHighlight: true);
+        window.Posts.MoveSelection(1);
+        Assert.True(Tool(window, "delete").Enabled);
+
+        //a game master's D does not depend on the last list: a post that the server sends after the mailbox
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: true);
+        window.ShowPost(3, isMail: false, Post(9, author: "Kedian"));
+        Assert.True(Tool(window, "delete").Enabled);
+    }
+
+    //each tool of the list raises its request, for the selected post (the newest)
+    [Fact]
+    public void TheToolsOfTheListRaiseTheirRequests()
+    {
+        var (_, window) = NewWindow();
+        window.ShowPostList(3, "Temuair", [Entry(1), Entry(3, author: PLAYER), Entry(2)], isMail: false, allowHighlight: true);
+        window.Posts.MoveSelection(1);
+        Sent.Clear();
+
+        Click(Tool(window, "highlight"));
+        Click(Tool(window, "delete"));
+
+        Assert.Equal(["highlight 3", "delete 3"], Sent);
+    }
+
+    //> pages the list; the page that reaches the end asks for the older posts, from the oldest
+    [Fact]
+    public void APageDownAtTheEndAsksForOlderPosts()
+    {
+        var (_, window) = NewWindow();
+        var page = Enumerable.Range(1, 40).Select(id => Entry((short)id)).ToList();
+        window.ShowPostList(3, "Temuair", page, isMail: false, allowHighlight: false);
+        Sent.Clear();
+
+        Click(Tool(window, "next"));
+        Assert.Empty(Sent);
+
+        Click(Tool(window, "next"));
+        Click(Tool(window, "next"));
+
+        Assert.Equal(["more 1"], Sent);
+        Assert.True(window.IsPagingFor(3));
+        Assert.False(window.IsPagingFor(5));
+    }
+
+    [Fact]
+    public void AShortListAsksForNoOlderPosts()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+
+        Click(Tool(window, "next"));
+
+        Assert.Empty(Sent);
+    }
+
+    [Fact]
+    public void TheReadViewHasUpStepDeleteReplyAndNew()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+
+        window.ShowPost(0, isMail: true, Post(3, enablePrev: false));
+
+        Assert.True(window.ShowsPost);
+        Assert.Equal(["up", "previous", "next", "delete", "reply", "new"], ToolNames(window));
+        Assert.False(Tool(window, "previous").Enabled);
+
+        Click(Tool(window, "next"));
+        Click(Tool(window, "up"));
+
+        Assert.Equal(["step 3 next"], Sent);
+        Assert.True(window.ShowsList);
+    }
+
+    //Up from a post whose board's list is not held asks for that board
+    [Fact]
+    public void UpFromAPostWithNoListAsksForItsBoard()
+    {
+        var (_, window) = NewWindow();
+
+        window.ShowPost(5, isMail: false, Post(9));
+        Sent.Clear();
+        Click(Tool(window, "up"));
+
+        Assert.Equal(["board 5"], Sent);
+    }
+
+    [Fact]
+    public void AReplyHasItsSubjectItsRecipientAndItsOriginal()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+        window.ShowPost(0, isMail: true, Post(3, subject: "Trade"));
+
+        Click(Tool(window, "reply"));
+
+        Assert.True(window.ShowsForm);
+        Assert.True(window.OriginalShown);
+        Assert.Equal("Reply", window.FormTitleText);
+        Assert.Equal("Re: Trade", window.Form.Subject);
+        Assert.Equal("Kedian", window.Form.Recipient);
+        Assert.True(window.Form.BodyHasFocus);
+        Assert.Equal(["cancel", "original", "send"], ToolNames(window));
+
+        Click(Tool(window, "send"));
+
+        Assert.Equal(["send Kedian: Re: Trade"], Sent);
+    }
+
+    //^ hides the original and V shows it again; the form takes the body while it is hidden
+    [Fact]
+    public void TheOriginalHidesAndShowsAgain()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPost(0, isMail: true, Post(3));
+        Click(Tool(window, "reply"));
+        var withOriginal = window.Form.Height;
+
+        Click(Tool(window, "original"));
+
+        Assert.False(window.OriginalShown);
+        Assert.Equal("V", Tool(window, "original").Text);
+        Assert.True(window.Form.Height > withOriginal);
+
+        Click(Tool(window, "original"));
+
+        Assert.True(window.OriginalShown);
+        Assert.Equal("^", Tool(window, "original").Text);
+        Assert.Equal(withOriginal, window.Form.Height);
+    }
+
+    //R in the list asks for the post, and its reply opens when the post comes
+    [Fact]
+    public void ReplyInTheListOpensTheReplyWhenThePostComes()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+
+        Click(Tool(window, "reply"));
+        window.ShowPost(0, isMail: true, Post(3, subject: "Trade"));
+
+        Assert.Equal(["post 3"], Sent);
+        Assert.True(window.ShowsForm);
+        Assert.Equal("Re: Trade", window.Form.Subject);
+
+        //the cancel goes back to the list, where the reply started
+        Click(Tool(window, "cancel"));
+        Assert.True(window.ShowsList);
+    }
+
+    //+ makes a new post with no original and no toggle; a board post is by the player and has no recipient
+    [Fact]
+    public void ANewPostHasNoOriginal()
+    {
+        var (_, window) = NewWindow();
+        window.ShowPostList(3, "Temuair", [Entry(1)], isMail: false, allowHighlight: false);
+        Sent.Clear();
+
+        Click(Tool(window, "new"));
+
+        Assert.True(window.ShowsForm);
+        Assert.False(window.OriginalShown);
+        Assert.Equal("New Post", window.FormTitleText);
+        Assert.Equal(["cancel", "send"], ToolNames(window));
+
+        Click(Tool(window, "send"));
+        Assert.Equal(["send board: "], Sent);
+    }
+
+    //a new mail needs its recipient before it sends
+    [Fact]
+    public void ANewMailNeedsARecipient()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+
+        Click(Tool(window, "new"));
+        Click(Tool(window, "send"));
+
+        Assert.Equal("New Mail", window.FormTitleText);
+        Assert.Empty(Sent);
+    }
+
+    [Fact]
+    public void TheCancelOfAReplyGoesBackToThePost()
+    {
+        var (_, window) = NewWindow();
+        window.ShowPost(0, isMail: true, Post(3));
+
+        Click(Tool(window, "reply"));
+        Click(Tool(window, "cancel"));
+
+        Assert.True(window.ShowsPost);
+        Assert.False(window.OriginalShown);
+    }
+
+    //the box of the list that shows is selected
+    [Fact]
+    public void TheBoxOfTheListIsSelected()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        window.ShowPostList(3, "Temuair", [Entry(1)], isMail: false, allowHighlight: false);
+        window.BindRowsNow();
+
+        Assert.Equal(["Temuair"], window.BoxRows.Where(row => row.IsSelected).Select(row => row.TextShown));
+    }
+
+    //a new size makes the list of the posts again, with its posts
+    [Fact]
+    public void ANewSizeKeepsThePostsInTheList()
+    {
+        var (_, window) = NewWindow();
+        window.ShowPostList(3, "Temuair", [Entry(1), Entry(2)], isMail: false, allowHighlight: false);
+
+        window.SetBounds(new Microsoft.Xna.Framework.Rectangle(0, 0, 500, 250));
+        window.Posts.BindRowsNow();
+
+        //an empty row binds no text
+        Assert.Equal(2, window.Posts.Rows.Cast<UIPanel>().Count(row => row.Children.OfType<UILabel>().Any(label => label.Text.Length > 0)));
+    }
+
+    //a delete of the post that shows goes back to the list, without the post
+    [Fact]
+    public void ADeleteOfThePostThatShowsGoesBackToTheList()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+        window.ShowPost(0, isMail: true, Post(3));
+
+        window.RemovePost(3);
+
+        Assert.True(window.ShowsList);
+        Assert.Equal([2, 1], window.Posts.PostsShown.Select(post => (int)post.PostId));
+    }
+
+    //a closed window lists nothing, so a late page is dropped; the next open starts on the Inbox again
+    [Fact]
+    public void AClosedWindowListsNothingAndOpensOnTheInboxAgain()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        window.ShowPostList(3, "Temuair", [Entry(1)], isMail: false, allowHighlight: false);
+        Assert.True(window.IsListing(3));
+
+        hud.Windows.Close(HudWindows.Mail);
+        Sent.Clear();
+
+        Assert.False(window.IsListing(3));
+        Assert.Null(window.SelectedBoardId);
+
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+
+        Assert.Equal(["list", "board 0"], Sent);
+    }
+
+    //the post list has rows in its panel: the date, the author and the subject, from the left, with no post id
+    [Fact]
+    public void ThePostRowsShowTheDateTheAuthorAndTheSubject()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(3, "Temuair", [Entry(7, subject: "Trade")], isMail: false, allowHighlight: false);
+        window.Posts.BindRowsNow();
+
+        Assert.True(window.Posts.VisibleRows > 10);
+
+        var row = (UIPanel)window.Posts.Rows.First(row => row.Visible);
+        var texts = row.Children.OfType<UILabel>().Where(label => label.Visible).OrderBy(label => label.X).Select(label => label.Text);
+
+        Assert.Equal(["3/9", "Kedian", "Trade"], texts);
+    }
+
+    //a post that the server sends with no request opens the window on the post
+    [Fact]
+    public void APostFromTheServerOpensTheWindow()
+    {
+        var (hud, window) = NewWindow();
+
+        window.ShowPost(3, isMail: false, Post(9));
+
+        Assert.True(hud.Windows.PanelFor(HudWindows.Mail).Visible);
+        Assert.True(window.ShowsPost);
+    }
+
+    //the player closed the window before the board list came: the list is dropped, and the window stays closed
+    [Fact]
+    public void ABoardListAfterTheCloseIsDropped()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Toggle(HudWindows.Mail);
+        hud.Windows.Toggle(HudWindows.Mail);
+        Sent.Clear();
+
+        Assert.False(window.ShowBoardIndex(Boards));
+        Assert.False(hud.Windows.PanelFor(HudWindows.Mail).Visible);
+        Assert.Empty(Sent);
+    }
+
+    //a reply that R asked for does not open later: another box or post first clears it
+    [Fact]
+    public void AReplyThatWasNotAnsweredDoesNotOpenLater()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        ShowInbox(window);
+
+        Click(Tool(window, "reply"));
+        window.ShowPostList(3, "Temuair", [Entry(3)], isMail: false, allowHighlight: false);
+        window.ShowPost(3, isMail: false, Post(3));
+
+        Assert.True(window.ShowsPost);
+    }
+
+    //the Mail button shows the unread mail of the attributes
+    [Fact]
+    public void TheMailButtonShowsTheUnreadMail()
+    {
+        var (hud, _) = NewWindow();
+        var attrs = new PlayerAttributes();
+        var button = hud.FindChild<IconButton>("mail")!;
+
+        attrs.Update(new AttributesPacket { UnreadMail = true });
+        hud.ShowAttributes(attrs);
+        Assert.True(button.IsMarked);
+        Assert.Equal(Microsoft.Xna.Framework.Color.Yellow, button.DrawnBorderColor);
+
+        attrs.Update(new AttributesPacket { UnreadMail = false });
+        hud.ShowAttributes(attrs);
+        Assert.False(button.IsMarked);
+        Assert.NotEqual(Microsoft.Xna.Framework.Color.Yellow, button.DrawnBorderColor);
+    }
+
+    //a reply's original takes its height over the form; with no original the form takes the body
+    [Fact]
+    public void TheOriginalTakesItsHeightOverTheForm()
+    {
+        var body = new Microsoft.Xna.Framework.Rectangle(114, 20, 500, 280);
+
+        var (original, form) = MainHudLayout.MailReplyIn(body, showsOriginal: true);
+
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(114, 20, 500, MainHudLayout.MAIL_ORIGINAL_HEIGHT), original);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(114, 20 + MainHudLayout.MAIL_ORIGINAL_HEIGHT + 4, 500, 280 - MainHudLayout.MAIL_ORIGINAL_HEIGHT - 4), form);
+        Assert.Equal(body, MainHudLayout.MailReplyIn(body, showsOriginal: false).Form);
+    }
+
+    //the content lies in the panel's content, and every child is named
+    [Fact]
+    public void TheWindowLaysOutInItsPanel()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        var content = hud.Windows.PanelFor(HudWindows.Mail).ContentBounds;
+
+        Assert.Equal(content.Size, new Microsoft.Xna.Framework.Point(window.Width, window.Height));
+
+        foreach (var child in window.Children.Where(child => child.Visible))
+            Assert.True(child.X + child.Width <= window.Width && child.Y + child.Height <= window.Height, $"{child.Name} ends outside the window");
+    }
+}

@@ -54,7 +54,8 @@ internal static class HudWindows
     public static readonly HudWindow Achievements = new("achievements", "Achievements", Panel: HudPanelSize.Large);
     public static readonly HudWindow Quests = new("quests", "Quests", Panel: HudPanelSize.Compact);
     public static readonly HudWindow Menu = new("menu", "Menu", CommandId.World_TogglePauseMenu);
-    public static readonly HudWindow Mail = new("mail", "Mail", CommandId.World_ToggleBoard);
+    //the Mail window (BRIG-155): the mail and the boards, in place of the boards modal of the classic HUDs
+    public static readonly HudWindow Mail = new("mail", "Mail", CommandId.World_ToggleBoard, Panel: HudPanelSize.Large);
     //the Community window (BRIG-154): the Social tab in place of the Aisling list of the classic HUDs
     public static readonly HudWindow Community = new("community", "Community", CommandId.World_ToggleWorldList, Panel: HudPanelSize.Compact);
 

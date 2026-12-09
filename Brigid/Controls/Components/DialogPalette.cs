@@ -17,6 +17,10 @@ internal static class DialogPalette
     //full-window backdrop behind the main menu when no theme supplies a background
     public static readonly Color Backdrop = new(12, 14, 22);
 
+    //unread mail and a highlighted post (the post rows, the Mail button's border, BRIG-155): a colour that carries
+    //meaning, so a theme does not change it
+    public static readonly Color Unread = Color.Yellow;
+
     //window frame + bands
     public static readonly Color FrameFill = new(6, 8, 14, 240);
     public static readonly Color FrameBorder = new(150, 126, 78);

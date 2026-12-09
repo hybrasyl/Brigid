@@ -72,6 +72,28 @@ public sealed class ThemedModalLayoutTests : IDisposable
         Assert.Equal(new Rectangle(HudPanel.PADDING, HudPanel.PADDING + 16, 640 - 2 * HudPanel.PADDING, 480 - 2 * HudPanel.PADDING - 16), panel.ContentBounds);
     }
 
+    //BRIG-155: the Mail window has the size of a large panel's content under a wide theme, and its tools and panes lie in it
+    [Fact]
+    public void TheMailWindowKeepsItsSizeUnderAWideThemedFrame()
+    {
+        using var panel = new HudPanel(HudWindows.Mail);
+        var window = new Brigid.Controls.World.Hud.Main.Windows.MailWindowControl(() => "Sabrael", () => false);
+        panel.SetContent(window);
+        window.ShowPostList(0, "Mail", [], isMail: true, allowHighlight: false);
+
+        //the list of the posts lies in its pane, with rows
+        var list = window.Posts.FindChild<UIElement>("post_rows")!;
+        Assert.True(window.Posts.VisibleRows > 0);
+        Assert.True(list.Y + list.Height <= window.Posts.Height && list.Width == window.Posts.Width);
+
+        Assert.True(panel.IsThemed);
+        Assert.Equal(new Rectangle(HudPanel.PADDING, HudPanel.PADDING + 16, 624 - 2 * HudPanel.PADDING, 339 - 2 * HudPanel.PADDING - 16), panel.ContentBounds);
+        Assert.Equal(panel.ContentBounds, window.Bounds);
+
+        foreach (var child in window.Children.Where(child => child.Visible))
+            Assert.True(child.X >= 0 && child.Y >= 0 && child.X + child.Width <= window.Width && child.Y + child.Height <= window.Height, $"{child.Name} lies outside the window");
+    }
+
     [Theory]
     [MemberData(nameof(Modals))]
     public void TheContentLiesInsideTheThemedFrame(string modal)
