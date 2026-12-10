@@ -159,6 +159,7 @@ public sealed class MailWindowTests : IDisposable
         window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
 
         Assert.Equal(PostComposePane.BODY_MAX_LENGTH, window.Form.Body.Length);
+        Assert.Equal(MailWindowControl.CUT_MAIL_TITLE, window.FormTitleText);
     }
 
     //the author, the date, the subject and the body of the read view show in slots, as the fields of the reply form do,

@@ -125,7 +125,8 @@ public sealed class DiaryStore
 
     //the time that a journal started: the month, day, hour and minute of its name, in the year of the time that the file
     //changed, or the year before when that time is earlier (a recording that started in December and ended in January).
-    //Null for a file that is not a journal of this character (its name does not start with the safe name, prefix)
+    //Null for a file that is not a journal of this character: its name does not start with the safe name (prefix), or its
+    //digits are not a date
     private static DateTime? StartedOf(string name, string prefix, DateTime changed)
     {
         var stamp = name.Length - JOURNAL_EXTENSION.Length - JOURNAL_NAME_FORMAT.Length;
@@ -150,7 +151,7 @@ public sealed class DiaryStore
                 && (started <= changed.AddDays(1)))
                 return started;
 
-        return changed;
+        return null;
     }
 
     // ── notes ──

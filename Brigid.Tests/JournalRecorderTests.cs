@@ -41,6 +41,15 @@ public sealed class JournalRecorderTests : IDisposable
             Directory.Delete(Root, true);
     }
 
+    //Alt+J starts a recording only after the first display of the player: before it, the folder can be the last
+    //character's, and the name is empty
+    [Theory]
+    [InlineData(false, "Angelique", false)]
+    [InlineData(true, "", false)]
+    [InlineData(true, "Angelique", true)]
+    public void ARecordingStartsOnlyForTheCharacterThatShows(bool folderReady, string name, bool starts)
+        => Assert.Equal(starts, Brigid.Screens.WorldScreen.CanStartRecording(folderReady, name));
+
     private string JournalText() => File.ReadAllText(Path.Combine(Root, "Angelique12090830.txt"));
 
     private string[] SystemLines() => Chat.Entries.Where(e => e.Channel == ChatChannel.System).Select(e => e.Text).ToArray();

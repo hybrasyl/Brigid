@@ -143,6 +143,7 @@ internal sealed class PostComposePane : UIPanel
     public void Reset(bool isMail, string? party, string subject = "", string body = "")
     {
         IsMail = isMail;
+        BodyWasCut = body.Length > BODY_MAX_LENGTH;
 
         //editable only for a new mail: a reply's recipient is fixed, and a board post's row is the author.
         var editable = isMail && string.IsNullOrEmpty(party);
@@ -178,6 +179,9 @@ internal sealed class PostComposePane : UIPanel
         else
             SubjectBox.IsFocused = true;
     }
+
+    /// <summary>True when the last <see cref="Reset" /> cut its body to <see cref="BODY_MAX_LENGTH" />.</summary>
+    public bool BodyWasCut { get; private set; }
 
     /// <summary>Whether the post can be sent — mail needs a recipient, a board post needs nothing.</summary>
     public bool CanSend => !IsMail || !string.IsNullOrWhiteSpace(PartyBox.Text);

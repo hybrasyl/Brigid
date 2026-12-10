@@ -1161,7 +1161,8 @@ public sealed partial class WorldScreen
     }
 
     //the Diary window (BRIG-155, BRIG-183): its title button and the Mail window's put each in the place of the other,
-    //and the N or J title button at the right end changes between the notes and the journals. Alt+J and Start Journal in
+    //and the Note or Journal title button at the left end changes between the notes and the journals; M opens a new mail
+    //with the journal or the note. Alt+J and Start Journal in
     //focused chat start and stop the chat recording. A delete, and a leave of a changed note, ask first; the question
     //closes with the window
     private void WireDiaryWindow(HudWindowHost windows)
@@ -1221,11 +1222,15 @@ public sealed partial class WorldScreen
     }
 
     //Alt+J and Start Journal: the chat recording starts in a journal of the character that plays, or stops
+    //a recording starts only after the first display of the player, as the other character files: before it, the folder
+    //can be the last character's, and the name is empty
     private void ToggleRecording()
     {
-        if (DataContext.LocalPlayerSettings.IsInitialized)
+        if (Recorder.IsRecording || (CanStartRecording(CharacterFolderReady, WorldState.PlayerName) && DataContext.LocalPlayerSettings.IsInitialized))
             Recorder.Toggle(new DiaryStore(DataContext.LocalPlayerSettings.CharacterFolder, WorldState.PlayerName));
     }
+
+    internal static bool CanStartRecording(bool characterFolderReady, string playerName) => characterFolderReady && !string.IsNullOrEmpty(playerName);
 
     private void CloseMailWindow()
     {

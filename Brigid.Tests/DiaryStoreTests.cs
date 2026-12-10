@@ -197,6 +197,7 @@ public sealed class DiaryStoreTests : IDisposable
         Journal("Other05271339.txt", Morning);
         Journal("Angeliquette05271339.txt", Morning);
         Journal("Angelique0527x339.txt", Morning);
+        Journal("Angelique99999999.txt", Morning);
         Journal("Angelique05271339.log", Morning);
 
         var journals = Store.Journals();

@@ -336,6 +336,21 @@ public sealed class DiaryWindowTests : IDisposable
     public void TheModeButtonHoldsItsWord()
         => Assert.True(TextRenderer.MeasureWidth("Journal") <= MainHudLayout.DIARY_MODE_WIDTH - 4);
 
+    //a long journal shows its end, from the start of a line, with a line that says so
+    [Fact]
+    public void ALongJournalShowsItsEnd()
+    {
+        var lines = Enumerable.Range(0, 5000).Select(i => $"line {i:D4}").ToList();
+        Journal(Morning, string.Join("\r\n", lines));
+        var (_, window) = NewWindow();
+
+        Assert.True(window.ShowsJournalText);
+        Assert.True(window.JournalTextShown.Length <= DiaryWindowControl.MAX_JOURNAL_SHOWN);
+        Assert.StartsWith("line ", window.JournalTextShown);
+        Assert.EndsWith("line 4999", window.JournalTextShown);
+        Assert.Equal(DiaryWindowControl.JOURNAL_CUT_LINE, window.StatusText);
+    }
+
     // ── mail ──
 
     [Fact]
@@ -349,6 +364,25 @@ public sealed class DiaryWindowTests : IDisposable
         Click(window, "send_mail");
 
         Assert.Equal([("Journal 9 Dec 2026 08:30", "Start Recording...\n\nAngelique: hello")], mailed);
+    }
+
+    //the journal of the recording reads its new lines at M and at a click on it
+    [Fact]
+    public void TheJournalOfTheRecordingReadsItsNewLines()
+    {
+        var (_, window) = NewWindow();
+        List<string> mailed = [];
+        window.MailRequested += (_, body) => mailed.Add(body);
+        using var recording = Store.StartRecording(Morning)!;
+        window.SetRecording(recording.FileName);
+
+        recording.Write("Angelique: hello");
+        Click(window, "send_mail");
+        Assert.EndsWith("Angelique: hello", Assert.Single(mailed));
+
+        recording.Write("Angelique: again");
+        ClickRow(window, "9 Dec 2026 08:30");
+        Assert.EndsWith("Angelique: again", window.JournalTextShown);
     }
 
     //the note goes with the text that shows, also a change that is not saved; the note keeps the change

@@ -63,6 +63,10 @@ internal sealed class DiaryWindowControl : HudWindowContent
     internal const string SAVE_QUESTION = "Save the changes to this note?";
     internal const string DELETE_TITLE = "Delete";
     internal const string JOURNAL_SUBJECT = "Journal ";
+    internal const string JOURNAL_CUT_LINE = "Only the end of this journal shows.";
+
+    /// <summary>The most characters of a journal that show: a longer journal shows its end, from the start of a line.</summary>
+    internal const int MAX_JOURNAL_SHOWN = DiaryStore.MAX_NOTE_LENGTH;
 
     private readonly UILabel Header;
     private readonly TextButton NewButton;
@@ -104,9 +108,10 @@ internal sealed class DiaryWindowControl : HudWindowContent
     //the file name of the journal that a recording writes, or null (SetRecording)
     private string? Recording;
 
-    //the journal that shows, and why it does not show (it cannot be read), or null
+    //the journal that shows, and why it does not show (it cannot be read), or null; and whether only its end shows
     private string? Journal;
     private string? JournalProblem;
+    private bool JournalCut;
 
     //the note that shows: its title and author, and the body that the edit started with
     private string? Note;
@@ -401,8 +406,24 @@ internal sealed class DiaryWindowControl : HudWindowContent
     {
         var text = Journal is not null ? Store?.ReadJournal(Journal) : null;
         JournalProblem = Journal is not null && text is null ? UNREADABLE_JOURNAL_LINE : null;
-        JournalText.SetText(text is null ? string.Empty : text.ReplaceLineEndings("\n").Trim('\n'));
+        var shown = text is null ? string.Empty : text.ReplaceLineEndings("\n").Trim('\n');
+        JournalCut = shown.Length > MAX_JOURNAL_SHOWN;
+        JournalText.SetText(JournalCut ? EndOf(shown) : shown);
         Failure = null;
+    }
+
+    //the end of a long journal, from the start of a line (or from a character that is not the low half of a pair)
+    private static string EndOf(string text)
+    {
+        var start = text.Length - MAX_JOURNAL_SHOWN;
+        var line = text.IndexOf('\n', start);
+
+        if ((line >= 0) && (line < text.Length - 1))
+            start = line + 1;
+        else if (char.IsLowSurrogate(text[start]))
+            start++;
+
+        return text[start..];
     }
 
     private DiaryJournal? JournalEntry => Journals.FirstOrDefault(j => j.FileName == Journal);
@@ -512,11 +533,15 @@ internal sealed class DiaryWindowControl : HudWindowContent
             Reload();
     }
 
-    //M: the journal or the note that shows, with the text that shows (also a change of a note that is not saved)
+    //M: the journal or the note that shows, with the text that shows (also a change of a note that is not saved). The
+    //journal of a recording is read again first, for the lines after it showed
     private void SendByMail()
     {
         if (Mode == DiaryMode.Journals)
         {
+            if (Journal is not null && (Journal == Recording))
+                ShowJournal();
+
             if (JournalEntry is { } journal && (JournalProblem is null))
                 MailRequested?.Invoke(JOURNAL_SUBJECT + DateTimeText(journal.Started), JournalText.Text);
         } else if (CanEdit)
@@ -540,7 +565,8 @@ internal sealed class DiaryWindowControl : HudWindowContent
     {
         if (Mode == DiaryMode.Journals)
         {
-            if (item.FileName == Journal)
+            //a click on the journal of the recording reads its new lines
+            if ((item.FileName == Journal) && (Journal != Recording))
                 return;
 
             WithdrawQuestion();
@@ -744,7 +770,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
         RefreshTools(journals, journal);
 
-        var line = Failure ?? (journals ? JournalProblem : NoteProblem);
+        var line = Failure ?? (journals ? JournalProblem ?? (journal is not null && JournalCut ? JOURNAL_CUT_LINE : null) : NoteProblem);
         Status.Text = line ?? string.Empty;
         Status.Visible = line is not null;
     }

@@ -58,6 +58,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     internal const string OUTBOX_TOOLTIP = "No server sends sent mail yet";
 
+    /// <summary>The form title of a new mail whose text (a Diary journal or note) was cut to the most of a body.</summary>
+    internal const string CUT_MAIL_TITLE = "New Mail (the text is cut to 10,000 characters)";
+
     private static readonly MailBox Inbox = new(0, "Inbox");
     private static readonly MailBox Outbox = new(null, "Outbox");
 
@@ -530,7 +533,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         } else
         {
             ComposePane.Reset(IsMail, IsMail ? null : PlayerName(), subject, body);
-            FormTitle.Text = IsMail ? "New Mail" : "New Post";
+            FormTitle.Text = !IsMail ? "New Post" : ComposePane.BodyWasCut ? CUT_MAIL_TITLE : "New Mail";
         }
 
         Original = original;
