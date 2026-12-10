@@ -436,7 +436,9 @@ public sealed class VaultFilterFocusTests : IDisposable
         var row = Window.Items.Rows[0];
         var x = row.ScreenX + 4;
         var y = row.ScreenY + 4;
-        Assert.True(Dispatcher.IsMouseBlocked(x, y));
+
+        //the field blocks no mouse outside it (BRIG-155: the hover and the tooltips stay while the player types)
+        Assert.False(Dispatcher.IsMouseBlocked(x, y));
 
         Dispatcher.EndTypingOnPressOutside(x, y);
 

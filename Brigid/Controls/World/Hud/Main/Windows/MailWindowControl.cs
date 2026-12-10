@@ -67,6 +67,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     private readonly PostReadPane ReadPane;
     private readonly PostReadPane OriginalPane;
     private readonly PostComposePane ComposePane;
+    private readonly DividerLine ReplyDivider;
 
     private readonly TextButton UpButton;
     private readonly TextButton PrevButton;
@@ -123,6 +124,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         ComposePane = new PostComposePane(Rectangle.Empty, hudWindow: true) { Name = "form" };
         AddChild(ComposePane);
 
+        ReplyDivider = new DividerLine(Rectangle.Empty) { Name = "reply_divider", Visible = false };
+        AddChild(ReplyDivider);
+
         UpButton = HudText.Tool(this, "up", "U", "Back to the list", GoUp);
         PrevButton = HudText.Tool(this, "previous", "<", "Previous", () => Step(forward: false));
         NextButton = HudText.Tool(this, "next", ">", "Next", () => Step(forward: true));
@@ -159,6 +163,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     /// <summary>True while a reply shows its original over the form.</summary>
     internal bool OriginalShown => OriginalPane.Visible;
+
+    /// <summary>The line between a reply's original and the reply bar, or null while it does not show.</summary>
+    internal Rectangle? ReplyDividerShown => ReplyDivider.Visible ? ReplyDivider.Bounds : null;
 
     internal string FormTitleText => FormTitle.Text;
 
@@ -399,18 +406,22 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
                 break;
 
             case MailView.Compose:
-                var tools = PlaceTools(CancelButton, Original is not null ? OriginalButton : null);
+                //the bar of the reply is above the form: under the original's divider, else in the toolbar's row
+                var bar = ReplyLayout.Bar;
+                var tools = HudText.PlaceTools(bar, fromRight: false, CancelButton, Original is not null ? OriginalButton : null);
                 SendButton.Visible = true;
-                SendButton.SetBounds(MainHudLayout.MailSendIn(Layout.Toolbar));
+                SendButton.SetBounds(MainHudLayout.MailSendIn(bar));
 
-                var titleX = MainHudLayout.ToolAt(Layout.Toolbar, tools).X;
-                FormTitle.SetBounds(new Rectangle(titleX, Layout.Toolbar.Y, Math.Max(0, SendButton.X - titleX), Layout.Toolbar.Height));
+                var titleX = MainHudLayout.ToolAt(bar, tools).X;
+                FormTitle.SetBounds(new Rectangle(titleX, bar.Y, Math.Max(0, SendButton.X - titleX), bar.Height));
 
                 break;
         }
     }
 
     private int PlaceTools(params TextButton?[] tools) => HudText.PlaceTools(Layout.Toolbar, fromRight: false, tools);
+
+    private MailReplyLayout ReplyLayout => MainHudLayout.MailReplyIn(Layout, OriginalPane.Visible);
 
     //D: the player's mail, the player's own post, or a game master
     private bool CanDelete(string author)
@@ -557,15 +568,17 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         BoxList.SetItems(Boxes);
     }
 
-    //the reply's original over the form, or the form in the whole body
+    //the reply's original and its divider over the reply bar and the form, or the form in the whole body
     private void PlaceForm()
     {
-        var (original, form) = MainHudLayout.MailReplyIn(Layout.Body, OriginalPane.Visible);
+        var reply = ReplyLayout;
 
         if (OriginalPane.Visible)
-            OriginalPane.SetBounds(original);
+            OriginalPane.SetBounds(reply.Original);
 
-        ComposePane.SetBounds(form);
+        ReplyDivider.Visible = OriginalPane.Visible;
+        ReplyDivider.SetBounds(reply.Divider);
+        ComposePane.SetBounds(reply.Form);
     }
 
     //the box of the list or the post that shows is selected (the Outbox, with no board id, never is); the Outbox is

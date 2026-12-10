@@ -41,6 +41,7 @@ public sealed class SelectableTextView : UIPanel
             PaddingLeft = 0,
             PaddingRight = 2,
             PaddingTop = 0,
+            VerticalAlignment = VerticalAlignment.Top,
             WordWrap = true,
             ForegroundColor = TextColors.Default,
             IsSelectable = true

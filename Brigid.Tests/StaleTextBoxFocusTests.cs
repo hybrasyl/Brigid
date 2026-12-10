@@ -32,6 +32,23 @@ public class StaleTextBoxFocusTests
         Assert.True(dispatcher.IsMouseBlocked(10, 10));
     }
 
+    //BRIG-155: a field of a new HUD window ends its typing on a press outside it, so it blocks no mouse outside it: the
+    //tool buttons over a reply form keep their hover and their tooltips while the player types
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void IsMouseBlocked_ANewHudFieldBlocksNoMouse(bool endsTypingOnPressOutside, bool blocked)
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var pane = new InputSlotPane { X = 100, Y = 100, Width = 200, Height = 100, EndsTypingOnPressOutside = endsTypingOnPressOutside };
+        var box = new UITextBox { X = 10, Y = 10, Width = 100, Height = 14 };
+        pane.AddChild(box);
+        box.IsFocused = true;
+
+        Assert.Same(box, dispatcher.ExplicitFocus);
+        Assert.Equal(blocked, dispatcher.IsMouseBlocked(10, 10));
+    }
+
     [Fact]
     public void IsFocused_LosingFocusReleasesTheExplicitFocus()
     {

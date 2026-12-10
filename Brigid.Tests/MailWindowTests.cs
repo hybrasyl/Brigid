@@ -377,6 +377,36 @@ public sealed class MailWindowTests : IDisposable
         Assert.Equal(withOriginal, window.Form.Height);
     }
 
+    //the bar of X, ^ and Send is above the reply: under the original and its divider, else in the toolbar's row; the
+    //Send text has the whole button
+    [Fact]
+    public void TheReplyBarIsAboveTheReply()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPost(0, isMail: true, Post(3));
+        var toolbarY = Tool(window, "reply").Y;
+        Click(Tool(window, "reply"));
+
+        var divider = Assert.NotNull(window.ReplyDividerShown);
+        var send = Tool(window, "send");
+
+        foreach (var tool in new[] { Tool(window, "cancel"), Tool(window, "original"), send })
+        {
+            Assert.True(tool.Y > divider.Bottom, $"{tool.Name} is over the divider");
+            Assert.True(tool.Y + tool.Height <= window.Form.Y, $"{tool.Name} is not over the form");
+        }
+
+        Assert.Equal(toolbarY, window.FindChild<UIPanel>("original")!.Y);
+        Assert.Equal(send.Width, send.Children.OfType<UILabel>().Single().Width);
+
+        Click(Tool(window, "original"));
+
+        Assert.Null(window.ReplyDividerShown);
+        Assert.Equal(toolbarY, Tool(window, "cancel").Y);
+        Assert.Equal(toolbarY, send.Y);
+    }
+
     //R in the list asks for the post, and its reply opens when the post comes
     [Fact]
     public void ReplyInTheListOpensTheReplyWhenThePostComes()
@@ -583,17 +613,26 @@ public sealed class MailWindowTests : IDisposable
         Assert.NotEqual(Microsoft.Xna.Framework.Color.Yellow, button.DrawnBorderColor);
     }
 
-    //a reply's original takes its height over the form; with no original the form takes the body
+    //a reply's original takes its height from the toolbar's row, then the divider, the bar and the form; with no original
+    //the bar is the toolbar and the form takes the body
     [Fact]
     public void TheOriginalTakesItsHeightOverTheForm()
     {
-        var body = new Microsoft.Xna.Framework.Rectangle(114, 20, 500, 280);
+        var layout = MainHudLayout.MailIn(614, 300);
+        var (toolbar, body) = (layout.Toolbar, layout.Body);
 
-        var (original, form) = MainHudLayout.MailReplyIn(body, showsOriginal: true);
+        var reply = MainHudLayout.MailReplyIn(layout, showsOriginal: true);
 
-        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(114, 20, 500, MainHudLayout.MAIL_ORIGINAL_HEIGHT), original);
-        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(114, 20 + MainHudLayout.MAIL_ORIGINAL_HEIGHT + 4, 500, 280 - MainHudLayout.MAIL_ORIGINAL_HEIGHT - 4), form);
-        Assert.Equal(body, MainHudLayout.MailReplyIn(body, showsOriginal: false).Form);
+        Assert.Equal(toolbar with { Height = MainHudLayout.MAIL_ORIGINAL_HEIGHT }, reply.Original);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(toolbar.X, reply.Original.Bottom + 4, toolbar.Width, 1), reply.Divider);
+        Assert.Equal(toolbar with { Y = reply.Divider.Bottom + 4 }, reply.Bar);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(body.X, reply.Bar.Bottom + 4, body.Width, body.Bottom - reply.Bar.Bottom - 4), reply.Form);
+
+        var alone = MainHudLayout.MailReplyIn(layout, showsOriginal: false);
+
+        Assert.Equal(toolbar, alone.Bar);
+        Assert.Equal(body, alone.Form);
+        Assert.Equal(Microsoft.Xna.Framework.Rectangle.Empty, alone.Divider);
     }
 
     //the content lies in the panel's content, and every child is named

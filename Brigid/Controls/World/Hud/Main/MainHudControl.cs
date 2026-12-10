@@ -496,18 +496,4 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     public UIButton? TownMapButton => null;
     public UIButton? UsersButton => null;
     #endregion
-
-    //a line of the bottom area in the theme's divider colour: under the effect bar, and between the hotbar row and the
-    //button row
-    private sealed class DividerLine : UIPanel
-    {
-        public DividerLine(Rectangle bounds)
-        {
-            SetBounds(bounds);
-            BackgroundColor = DialogPalette.Divider;
-            IsHitTestVisible = false;
-        }
-
-        protected internal override Color? DrawnBackgroundColor => ThemeColor(ThemeRoles.Divider);
-    }
 }

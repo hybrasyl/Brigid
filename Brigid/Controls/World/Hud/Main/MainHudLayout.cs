@@ -1095,7 +1095,7 @@ internal static class MainHudLayout
 
     //the windows of a left column and a toolbar over a body (BRIG-155: Mail and Diary), from the wireframe: the column of
     //WINDOW_COLUMN_WIDTH at the left, and the toolbar of WINDOW_TOOL buttons over the body at the right. The list rows of
-    //both are WINDOW_ROW high. A reply of the Mail window shows its original over the form
+    //both are WINDOW_ROW high. A reply of the Mail window shows its original over a divider, and the reply bar over the form
     public const int WINDOW_COLUMN_WIDTH = 110;
     public const int WINDOW_ROW = 18;
     public const int WINDOW_TOOL = 16;
@@ -1150,16 +1150,24 @@ internal static class MainHudLayout
     /// <summary>The Send button, at the right end of the toolbar.</summary>
     public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, toolbar.Y, MAIL_SEND_WIDTH, WINDOW_TOOL);
 
-    /// <summary>The original over the form of a reply, and the form under it. With no original, the form takes the body.</summary>
-    public static (Rectangle Original, Rectangle Form) MailReplyIn(Rectangle body, bool showsOriginal)
+    /// <summary>
+    ///     The parts of a reply or a new post in the toolbar and the body of <paramref name="layout" />. With the original, the
+    ///     original takes the toolbar's row and its height, then a divider, then the reply bar above the form. With no
+    ///     original, the bar is the toolbar and the form takes the body.
+    /// </summary>
+    public static MailReplyLayout MailReplyIn(MailLayout layout, bool showsOriginal)
     {
+        var (toolbar, body) = (layout.Toolbar, layout.Body);
+
         if (!showsOriginal)
-            return (Rectangle.Empty, body);
+            return new MailReplyLayout(Rectangle.Empty, Rectangle.Empty, toolbar, body);
 
-        var original = body with { Height = Math.Min(MAIL_ORIGINAL_HEIGHT, body.Height) };
-        var formTop = original.Bottom + WINDOW_GAP;
+        var original = new Rectangle(toolbar.X, toolbar.Y, toolbar.Width, Math.Min(MAIL_ORIGINAL_HEIGHT, Math.Max(0, body.Bottom - toolbar.Y)));
+        var divider = new Rectangle(toolbar.X, original.Bottom + WINDOW_GAP, toolbar.Width, 1);
+        var bar = toolbar with { Y = divider.Bottom + WINDOW_GAP };
+        var formTop = bar.Bottom + WINDOW_GAP;
 
-        return (original, new Rectangle(body.X, formTop, body.Width, Math.Max(0, body.Bottom - formTop)));
+        return new MailReplyLayout(original, divider, bar, new Rectangle(body.X, formTop, body.Width, Math.Max(0, body.Bottom - formTop)));
     }
 
     /// <summary>Tracked and the quests by category of the Quest Log (D59): Tracked has its least height while it is empty.</summary>
@@ -1454,6 +1462,12 @@ internal sealed record ChatBoxLayout(
 
 /// <summary>The parts of the Mail window in its content (<see cref="MainHudLayout.MailIn" />).</summary>
 internal sealed record MailLayout(Rectangle Boxes, Rectangle Toolbar, Rectangle Body);
+
+/// <summary>
+///     The parts of a reply or a new post in the Mail window (<see cref="MainHudLayout.MailReplyIn" />): the original and
+///     the divider under it (empty with no original), the bar of X, ^ and Send, and the form.
+/// </summary>
+internal sealed record MailReplyLayout(Rectangle Original, Rectangle Divider, Rectangle Bar, Rectangle Form);
 
 /// <summary>The parts of the Diary window in its content (<see cref="MainHudLayout.DiaryIn" />).</summary>
 internal sealed record DiaryLayout(Rectangle Header, Rectangle Tools, Rectangle Journals, Rectangle Toolbar, Rectangle Body);

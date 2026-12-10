@@ -1,4 +1,8 @@
+using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.Scrolling;
+using Brigid.Definitions;
+using Microsoft.Xna.Framework;
 using Brigid.Rendering;
 using Xunit;
 
@@ -22,5 +26,41 @@ public class TextButtonTests
         button.PerformClick();
 
         Assert.Equal(1, clicks);
+    }
+
+    //BRIG-155: a button that a host places wider than it was made shows its whole text ("Send" showed "Sen")
+    [Fact]
+    public void SetBounds_GivesTheTextTheWholeButton()
+    {
+        var button = new TextButton("Send", 16, 16);
+
+        button.SetBounds(new Rectangle(10, 20, 40, 16));
+
+        var label = button.Children.OfType<UILabel>().Single();
+        Assert.Equal(40, label.Width);
+        Assert.Equal(16, label.Height);
+    }
+
+    //BRIG-155: the drop moves the text down and keeps its height, so the button's clip trims only the part under it
+    [Fact]
+    public void TextDrop_MovesTheTextDown()
+    {
+        var button = new TextButton("^", 16, 16) { TextDrop = 1 };
+        button.SetBounds(new Rectangle(0, 0, 16, 16));
+
+        var label = button.Children.OfType<UILabel>().Single();
+        Assert.Equal(1, label.Y);
+        Assert.Equal(16, label.Height);
+    }
+
+    //BRIG-155: a scrolling text starts at the top of its view, also a text of one line
+    [Fact]
+    public void ASelectableTextViewStartsAtTheTop()
+    {
+        var view = new SelectableTextView(new Rectangle(0, 0, 200, 100));
+        view.SetText("One line.");
+
+        var label = view.Children.SelectMany(child => child is UIPanel panel ? panel.Children : [child]).OfType<UILabel>().Single();
+        Assert.Equal(VerticalAlignment.Top, label.VerticalAlignment);
     }
 }

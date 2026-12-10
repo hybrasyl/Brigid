@@ -31,16 +31,21 @@ internal static class HudText
         return label;
     }
 
+    /// <summary>The pixels that the text of a tool button draws lower than the centre (<see cref="TextButton.TextDrop" />).</summary>
+    public const int TOOL_TEXT_DROP = 1;
+
     /// <summary>
     ///     A tool button of a window toolbar of the new HUD (the Mail and Diary windows): <see cref="MainHudLayout.WINDOW_TOOL" />
-    ///     square, with its tooltip, added to <paramref name="parent" />. The caller places it.
+    ///     square, with its tooltip, added to <paramref name="parent" />. The caller places it. Its text draws
+    ///     <see cref="TOOL_TEXT_DROP" /> lower, so that a caret stays inside the border in every face.
     /// </summary>
     public static TextButton Tool(UIPanel parent, string name, string text, string tooltip, Action clicked)
     {
         var tool = new TextButton(text, MainHudLayout.WINDOW_TOOL, MainHudLayout.WINDOW_TOOL)
         {
             Name = name,
-            TooltipLines = ButtonTooltip.Text(tooltip)
+            TooltipLines = ButtonTooltip.Text(tooltip),
+            TextDrop = TOOL_TEXT_DROP
         };
 
         tool.Clicked += () => clicked();
