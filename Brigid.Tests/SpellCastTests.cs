@@ -238,7 +238,7 @@ public class BookChantTests : IDisposable
     {
         WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 2, ["a", "b", "c"]);
 
-        WorldScreen.HandleChantSet(4, ["x", "y"], true);
+        WorldScreen.EditChants(4, ["x", "y"], true, false);
 
         Assert.Equal(["x", "y", "c", "", "", "", "", "", "", ""], WorldState.SpellBook.GetSlot(4).Chants!);
     }
@@ -248,22 +248,50 @@ public class BookChantTests : IDisposable
     {
         WorldState.SkillBook.SetSlot(2, 9, "Assail", "old");
 
-        WorldScreen.HandleChantSet(2, ["new"], false);
+        WorldScreen.EditChants(2, ["new"], false, false);
 
         Assert.Equal("new", WorldState.SkillBook.GetSlot(2).Chant);
     }
 
     [Fact]
-    public void AnEditBeforeTheCharacterFilesLoadStaysInTheBookAndSavesNothing()
+    public void AnEditWithNoCharacterFolderChangesTheBookAndSavesNothing()
     {
         WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1, ["old"]);
         WorldState.SkillBook.SetSlot(2, 9, "Assail");
 
-        WorldScreen.HandleChantSet(4, ["new"], true);
-        WorldScreen.HandleChantSet(2, [], false);
+        WorldScreen.EditChants(4, ["new"], true, false);
+        WorldScreen.EditChants(2, [], false, false);
 
         Assert.Equal("new", WorldState.SpellBook.GetSlot(4).Chants![0]);
         Assert.Equal(string.Empty, WorldState.SkillBook.GetSlot(2).Chant);
+    }
+
+    [Theory]
+    [InlineData("ard ioc (Lev:5/100)")]
+    [InlineData("ard ioc")]
+    [InlineData("ARD IOC (Lev:1/100)")]
+    public void TheChantFileFindsASpellByTheNameThatTheServerSends(string serverName)
+    {
+        List<SpellChantEntry> entries = [new() { Name = "beag ioc" }, new() { Name = "ard ioc", Chants = ["heal", "", "", "", "", "", "", "", "", ""] }];
+
+        Assert.Equal("heal", WorldState.SpellChantsOf(entries, serverName)![0]);
+    }
+
+    [Theory]
+    [InlineData("Assail (Lev:5/100)")]
+    [InlineData("Assail")]
+    public void TheChantFileFindsASkillByTheNameThatTheServerSends(string serverName)
+    {
+        List<SkillChantEntry> entries = [new() { Name = "Kick", Chant = "no" }, new() { Name = "Assail", Chant = "Hah!" }];
+
+        Assert.Equal("Hah!", WorldState.SkillChantOf(entries, serverName));
+    }
+
+    [Fact]
+    public void AnAbilityThatTheChantFileDoesNotHaveHasNoChant()
+    {
+        Assert.Null(WorldState.SpellChantsOf([new SpellChantEntry { Name = "ard ioc" }], "mor ioc (Lev:1/100)"));
+        Assert.Null(WorldState.SkillChantOf([new SkillChantEntry { Name = "Assail" }], null));
     }
 
     [Fact]

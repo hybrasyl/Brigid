@@ -168,6 +168,53 @@ public sealed partial class WorldScreen
         }
     }
 
+    /// <summary>What the status key (R) does on the new HUD, where the status is on the Social tab of Community.</summary>
+    internal enum StatusKeyUse
+    {
+        OpenCommunity,
+        ShowSocialTab,
+        CloseCommunity
+    }
+
+    /// <summary>
+    ///     What R does on the new HUD (BRIG-156 D-E3): it opens Community, which opens on the Social tab; it shows the Social
+    ///     tab when the window shows another tab; and it closes the window that shows the Social tab.
+    /// </summary>
+    internal static StatusKeyUse StatusKeyUseOf(bool communityOpen, int shownTab)
+        => !communityOpen ? StatusKeyUse.OpenCommunity
+            : shownTab != CommunityWindowControl.SOCIAL ? StatusKeyUse.ShowSocialTab
+            : StatusKeyUse.CloseCommunity;
+
+    //r: the status picker; on the new hud the Social tab of the Community window
+    private void ToggleSocialStatus()
+    {
+        if (WorldHud == MainHud)
+        {
+            switch (StatusKeyUseOf(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
+            {
+                case StatusKeyUse.OpenCommunity:
+                    MainHud.Windows.Open(HudWindows.Community);
+
+                    break;
+
+                case StatusKeyUse.ShowSocialTab:
+                    CommunityWindow.ShowSocialTab();
+
+                    break;
+
+                case StatusKeyUse.CloseCommunity:
+                    MainHud.Windows.Close(HudWindows.Community);
+
+                    break;
+            }
+
+            return;
+        }
+
+        ForceCloseOtherTogglePanels(Keys.R);
+        ToggleSocialStatusPicker();
+    }
+
     //e: the aisling list; on the new hud the Community window
     private void ToggleWorldList()
     {
@@ -645,27 +692,37 @@ public sealed partial class WorldScreen
                 ability.OnRightClick += s => ShowCastablePopup(ability is SpellSlot, s);
     }
 
+    private void HandleChantSet(byte slot, string[] chantLines, bool isSpell) => EditChants(slot, chantLines, isSpell, CharacterFolderReady);
+
     /// <summary>
-    ///     An edited chant from the castable popup: it goes to the book, then to the character file; the slot controls of the
-    ///     classic panels read the book. The popup gives the lines that the spell casts; the lines after them keep their
-    ///     chants. The book holds the edit, so only the chant cache is old: a read of the file would put the old chants back
-    ///     when the save did not go through.
+    ///     An edited chant from the castable popup: it goes to the book, then to the character file and the chant cache. The
+    ///     popup gives the lines that the spell casts; the lines after them keep their chants. The cache keeps the edit, so a
+    ///     slot that the server fills again keeps it, also when the save did not go through. Before the character folder of
+    ///     this character is ready (<paramref name="canSave" />) nothing is saved: the folder can still be the one of the
+    ///     character before a logout.
     /// </summary>
-    internal static void HandleChantSet(byte slot, string[] chantLines, bool isSpell)
+    internal static void EditChants(byte slot, string[] chantLines, bool isSpell, bool canSave)
     {
         if (isSpell)
         {
             var chants = SpellBook.ChantLinesOf(WorldState.SpellBook.GetSlot(slot).Chants);
             Array.Copy(chantLines, chants, Math.Min(chantLines.Length, chants.Length));
             WorldState.SpellBook.SetChants(slot, chants);
-            SaveSpellChants();
         } else
-        {
             WorldState.SkillBook.SetChant(slot, chantLines.Length > 0 ? chantLines[0] : string.Empty);
-            SaveSkillChants();
-        }
 
-        WorldState.InvalidateChantCache();
+        if (!canSave)
+            return;
+
+        var skills = SkillChantEntries();
+        var spells = SpellChantEntries();
+
+        if (isSpell)
+            DataContext.LocalPlayerSettings.SaveSpellChants(spells);
+        else
+            DataContext.LocalPlayerSettings.SaveSkillChants(skills);
+
+        WorldState.KeepChants(skills, spells);
     }
 
     //--- cache / persistence helpers ---
@@ -754,19 +811,6 @@ public sealed partial class WorldScreen
             DataContext.LocalPlayerSettings.SaveExperience(WorldState.Attributes.SavedStarts());
     }
 
-    //before the character folder is open there is no file to save to
-    private static void SaveSkillChants()
-    {
-        if (DataContext.LocalPlayerSettings is { IsInitialized: true } settings)
-            settings.SaveSkillChants(SkillChantEntries());
-    }
-
-    private static void SaveSpellChants()
-    {
-        if (DataContext.LocalPlayerSettings is { IsInitialized: true } settings)
-            settings.SaveSpellChants(SpellChantEntries());
-    }
-
     /// <summary>The skill chants of the character file: one entry for each skill of the book, with its chant (BRIG-187).</summary>
     internal static List<SkillChantEntry> SkillChantEntries()
     {
@@ -802,7 +846,7 @@ public sealed partial class WorldScreen
                     new SpellChantEntry
                     {
                         Name = spell.AbilityName,
-                        Chants = SpellBook.ChantLinesOf(spell.Chants)
+                        Chants = [.. spell.Chants!]
                     });
         }
 
@@ -921,7 +965,7 @@ public sealed partial class WorldScreen
 
         if (Keybinds.Matches(e, CommandId.World_ToggleSocialStatus))
         {
-            UseStatusKey();
+            ToggleSocialStatus();
             e.Handled = true;
 
             return;

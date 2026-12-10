@@ -568,6 +568,49 @@ public static class WorldState
         => (entity.Type == ClientEntityType.Aisling)
            || ((entity.Type == ClientEntityType.Creature) && (entity.CreatureType != CreatureType.WalkThrough));
 
+    /// <summary>
+    ///     The chants that the player edited and the world screen saved: the cache holds them, so a slot that the server fills
+    ///     again (after a cast, or a swap) keeps them, also when the save did not go through.
+    /// </summary>
+    public static void KeepChants(List<SkillChantEntry> skills, List<SpellChantEntry> spells)
+    {
+        CachedSkillChants = skills;
+        CachedSpellChants = spells;
+    }
+
+    /// <summary>
+    ///     The chant of a skill in the chant file's entries, by the name that the server sends ("Assail (Lev:5/100)"). The
+    ///     file keys a skill by its name with no level (BRIG-187).
+    /// </summary>
+    internal static string? SkillChantOf(IReadOnlyList<SkillChantEntry> entries, string? serverName)
+    {
+        var name = SkillBook.SkillSlotData.ParseAbilityName(serverName);
+
+        if (string.IsNullOrEmpty(name))
+            return null;
+
+        foreach (var entry in entries)
+            if (entry.Name.EqualsI(name))
+                return entry.Chant;
+
+        return null;
+    }
+
+    /// <summary>The chant lines of a spell in the chant file's entries, by the name that the server sends, as <see cref="SkillChantOf" />.</summary>
+    internal static string[]? SpellChantsOf(IReadOnlyList<SpellChantEntry> entries, string? serverName)
+    {
+        var name = SpellBook.SpellSlotData.ParseAbilityName(serverName);
+
+        if (string.IsNullOrEmpty(name))
+            return null;
+
+        foreach (var entry in entries)
+            if (entry.Name.EqualsI(name))
+                return entry.Chants;
+
+        return null;
+    }
+
     private static string? LookupSkillChant(string? name)
     {
         if (string.IsNullOrEmpty(name) || !DataContext.LocalPlayerSettings.IsInitialized)
@@ -575,11 +618,7 @@ public static class WorldState
 
         CachedSkillChants ??= DataContext.LocalPlayerSettings.LoadSkillChants();
 
-        foreach (var entry in CachedSkillChants)
-            if (entry.Name.EqualsI(name))
-                return entry.Chant;
-
-        return null;
+        return SkillChantOf(CachedSkillChants, name);
     }
 
     private static string[]? LookupSpellChants(string? name)
@@ -589,11 +628,7 @@ public static class WorldState
 
         CachedSpellChants ??= DataContext.LocalPlayerSettings.LoadSpellChants();
 
-        foreach (var entry in CachedSpellChants)
-            if (entry.Name.EqualsI(name))
-                return entry.Chants;
-
-        return null;
+        return SpellChantsOf(CachedSpellChants, name);
     }
 
     /// <summary>

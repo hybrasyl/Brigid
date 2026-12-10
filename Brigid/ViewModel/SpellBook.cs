@@ -241,7 +241,7 @@ public sealed class SpellBook
         /// </summary>
         public bool IsOccupied => Name is not null;
 
-        private static string? ParseAbilityName(string? name)
+        internal static string? ParseAbilityName(string? name)
         {
             if (string.IsNullOrEmpty(name))
                 return null;
