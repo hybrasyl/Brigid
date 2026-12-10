@@ -82,7 +82,7 @@ public sealed class CommunityWindowTests : IDisposable
         var asks = 0;
         window.ListRequested += () => asks++;
 
-        window.Opened();
+        window.ShowSocialTab();
         window.FindChild<Brigid.Controls.Generic.TabStrip>("tabs")!.FindChild<Brigid.Controls.Generic.SelectableTab>("tab_0")!
               .OnClick(new ClickEvent { Button = MouseButton.Left });
 

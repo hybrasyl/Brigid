@@ -168,45 +168,21 @@ public sealed partial class WorldScreen
         }
     }
 
-    /// <summary>What the status key (R) does on the new HUD, where the status is on the Social tab of Community.</summary>
-    internal enum StatusKeyUse
-    {
-        OpenCommunity,
-        ShowSocialTab,
-        CloseCommunity
-    }
-
     /// <summary>
-    ///     What R does on the new HUD (BRIG-156 D-E3): it opens Community, which opens on the Social tab; it shows the Social
-    ///     tab when the window shows another tab; and it closes the window that shows the Social tab.
+    ///     True when R shows the Social tab of an open Community window, which shows another tab (BRIG-156 D-E3); else R opens
+    ///     or closes the window, which opens on the Social tab.
     /// </summary>
-    internal static StatusKeyUse StatusKeyUseOf(bool communityOpen, int shownTab)
-        => !communityOpen ? StatusKeyUse.OpenCommunity
-            : shownTab != CommunityWindowControl.SOCIAL ? StatusKeyUse.ShowSocialTab
-            : StatusKeyUse.CloseCommunity;
+    internal static bool StatusKeyShowsSocialTab(bool communityOpen, int shownTab) => communityOpen && (shownTab != CommunityWindowControl.SOCIAL);
 
-    //r: the status picker; on the new hud the Social tab of the Community window
+    //r: the status picker; on the new hud the Social tab of the Community window, which has the status drop-down
     private void ToggleSocialStatus()
     {
         if (WorldHud == MainHud)
         {
-            switch (StatusKeyUseOf(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
-            {
-                case StatusKeyUse.OpenCommunity:
-                    MainHud.Windows.Open(HudWindows.Community);
-
-                    break;
-
-                case StatusKeyUse.ShowSocialTab:
-                    CommunityWindow.ShowSocialTab();
-
-                    break;
-
-                case StatusKeyUse.CloseCommunity:
-                    MainHud.Windows.Close(HudWindows.Community);
-
-                    break;
-            }
+            if (StatusKeyShowsSocialTab(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
+                CommunityWindow.ShowSocialTab();
+            else
+                MainHud.Windows.Toggle(HudWindows.Community);
 
             return;
         }
@@ -696,33 +672,30 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     An edited chant from the castable popup: it goes to the book, then to the character file and the chant cache. The
-    ///     popup gives the lines that the spell casts; the lines after them keep their chants. The cache keeps the edit, so a
-    ///     slot that the server fills again keeps it, also when the save did not go through. Before the character folder of
+    ///     popup gives the lines that the spell casts; the lines after them keep their chants (<see cref="SpellBook.SetChants" />).
+    ///     The cache keeps the edit, so a slot that the server fills again keeps it, also when the save did not go through or
+    ///     did not occur. Before the character folder of
     ///     this character is ready (<paramref name="canSave" />) nothing is saved: the folder can still be the one of the
     ///     character before a logout.
     /// </summary>
     internal static void EditChants(byte slot, string[] chantLines, bool isSpell, bool canSave)
     {
         if (isSpell)
-        {
-            var chants = SpellBook.ChantLinesOf(WorldState.SpellBook.GetSlot(slot).Chants);
-            Array.Copy(chantLines, chants, Math.Min(chantLines.Length, chants.Length));
-            WorldState.SpellBook.SetChants(slot, chants);
-        } else
+            WorldState.SpellBook.SetChants(slot, chantLines);
+        else
             WorldState.SkillBook.SetChant(slot, chantLines.Length > 0 ? chantLines[0] : string.Empty);
+
+        var skills = WorldState.SkillBook.ChantEntries();
+        var spells = WorldState.SpellBook.ChantEntries();
+        WorldState.KeepChants(skills, spells);
 
         if (!canSave)
             return;
-
-        var skills = SkillChantEntries();
-        var spells = SpellChantEntries();
 
         if (isSpell)
             DataContext.LocalPlayerSettings.SaveSpellChants(spells);
         else
             DataContext.LocalPlayerSettings.SaveSkillChants(skills);
-
-        WorldState.KeepChants(skills, spells);
     }
 
     //--- cache / persistence helpers ---
@@ -811,47 +784,6 @@ public sealed partial class WorldScreen
             DataContext.LocalPlayerSettings.SaveExperience(WorldState.Attributes.SavedStarts());
     }
 
-    /// <summary>The skill chants of the character file: one entry for each skill of the book, with its chant (BRIG-187).</summary>
-    internal static List<SkillChantEntry> SkillChantEntries()
-    {
-        var entries = new List<SkillChantEntry>();
-
-        for (byte i = 1; i <= SkillBook.MAX_SLOTS; i++)
-        {
-            ref readonly var skill = ref WorldState.SkillBook.GetSlot(i);
-
-            if (!string.IsNullOrEmpty(skill.AbilityName))
-                entries.Add(
-                    new SkillChantEntry
-                    {
-                        Name = skill.AbilityName,
-                        Chant = skill.Chant ?? string.Empty
-                    });
-        }
-
-        return entries;
-    }
-
-    /// <summary>The spell chants of the character file: one entry for each spell of the book, with its chant lines (BRIG-187).</summary>
-    internal static List<SpellChantEntry> SpellChantEntries()
-    {
-        var entries = new List<SpellChantEntry>();
-
-        for (byte i = 1; i <= SpellBook.MAX_SLOTS; i++)
-        {
-            ref readonly var spell = ref WorldState.SpellBook.GetSlot(i);
-
-            if (!string.IsNullOrEmpty(spell.AbilityName))
-                entries.Add(
-                    new SpellChantEntry
-                    {
-                        Name = spell.AbilityName,
-                        Chants = [.. spell.Chants!]
-                    });
-        }
-
-        return entries;
-    }
     #endregion
 
     #region Root Event Handlers

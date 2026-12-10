@@ -170,10 +170,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
     internal UITextBox HighestLevel => HighestBox;
 
-    /// <summary>The panel opened: the Social tab shows and the list comes again.</summary>
-    public void Opened() => ShowSocialTab();
-
-    /// <summary>Shows the Social tab, which has the player's status.</summary>
+    /// <summary>Shows the Social tab, which has the player's status, and asks for the list again; the panel opens on it.</summary>
     public void ShowSocialTab() => ShowTab(SOCIAL);
 
     /// <summary>Shows the player's status, with no <see cref="StatusChanged" />.</summary>

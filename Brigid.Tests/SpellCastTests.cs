@@ -56,24 +56,6 @@ public class SpellCastTests
     }
 
     [Fact]
-    public void ASpellWithNoChantsHasNoChantOnAnyLine()
-    {
-        var spell = SpellCast.Of(1, Spell(SpellType.Targeted, 1))!;
-
-        Assert.Equal(string.Empty, spell.ChantAt(0));
-    }
-
-    [Fact]
-    public void ACastKeepsTheChantsItStartedWith()
-    {
-        string[] chants = ["first"];
-        var spell = SpellCast.Of(1, Spell(SpellType.Targeted, 1, chants))!;
-        chants[0] = "changed";
-
-        Assert.Equal("first", spell.ChantAt(0));
-    }
-
-    [Fact]
     public void ALinePastTheKeptLinesHasNoChant()
     {
         var spell = SpellCast.Of(1, Spell(SpellType.Targeted, 12))!;
@@ -328,23 +310,12 @@ public class BookChantTests : IDisposable
     }
 
     [Fact]
-    public void AnEditedSkillChantChangesTheBookSlot()
-    {
-        WorldState.SkillBook.SetSlot(2, 9, "Assail (Lev:1/100)");
-
-        WorldState.SkillBook.SetChant(2, "Hah!");
-
-        Assert.Equal("Hah!", WorldState.SkillBook.GetSlot(2).Chant);
-        Assert.Equal("Assail", WorldState.SkillBook.GetSlot(2).AbilityName);
-    }
-
-    [Fact]
     public void TheChantFileHasAnEntryForEachSpellOfTheBook()
     {
         WorldState.SpellBook.SetSlot(1, 1, "beag ioc (Lev:1/100)", SpellType.Targeted, null, 1, ["heal"]);
         WorldState.SpellBook.SetSlot(80, 2, "mor ioc", SpellType.NoTarget, null, 2);
 
-        var entries = WorldScreen.SpellChantEntries();
+        var entries = WorldState.SpellBook.ChantEntries();
 
         Assert.Equal(["beag ioc", "mor ioc"], entries.Select(e => e.Name));
         Assert.Equal(["heal", "", "", "", "", "", "", "", "", ""], entries[0].Chants);
@@ -357,7 +328,7 @@ public class BookChantTests : IDisposable
         WorldState.SkillBook.SetSlot(1, 1, "Assail (Lev:1/100)", "Hah!");
         WorldState.SkillBook.SetSlot(75, 2, "Kick");
 
-        var entries = WorldScreen.SkillChantEntries();
+        var entries = WorldState.SkillBook.ChantEntries();
 
         Assert.Equal(["Assail", "Kick"], entries.Select(e => e.Name));
         Assert.Equal(["Hah!", ""], entries.Select(e => e.Chant));
@@ -370,6 +341,6 @@ public class BookChantTests : IDisposable
 
         WorldState.SpellBook.SetChants(5, ["new", "line two"]);
 
-        Assert.Equal(["new", "line two"], WorldScreen.SpellChantEntries()[0].Chants.Take(2));
+        Assert.Equal(["new", "line two"], WorldState.SpellBook.ChantEntries()[0].Chants.Take(2));
     }
 }

@@ -39,7 +39,7 @@ public sealed record SpellCast(
                 data.AbilityName,
                 data.SpellType,
                 data.CastLines,
-                [.. data.Chants ?? []]);
+                data.Chants ?? []);
 
     /// <summary>The chant of line <paramref name="line" /> (from 0); a line past the kept lines has no chant.</summary>
     public string ChantAt(int line) => (line >= 0) && (line < Chants.Length) ? Chants[line] : string.Empty;

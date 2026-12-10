@@ -155,17 +155,37 @@ public sealed class SpellBook
     }
 
     /// <summary>
-    ///     Sets the chant lines of the spell in a 1-based slot; an empty slot does not change. Fires <see cref="SlotChanged" />.
+    ///     Sets the first chant lines of the spell in a 1-based slot; the lines after <paramref name="lines" /> keep their
+    ///     chants. An empty slot does not change. Fires <see cref="SlotChanged" />.
     /// </summary>
-    public void SetChants(byte slot, string[]? chants)
+    public void SetChants(byte slot, string[] lines)
     {
         var index = slot - 1;
 
         if ((index is < 0 or >= MAX_SLOTS) || !Slots[index].IsOccupied)
             return;
 
-        Slots[index] = Slots[index] with { Chants = ChantLinesOf(chants) };
+        var chants = ChantLinesOf(Slots[index].Chants);
+        Array.Copy(lines, chants, Math.Min(lines.Length, chants.Length));
+        Slots[index] = Slots[index] with { Chants = chants };
         SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>The spell chants of the chant file: one entry for each spell, with its chant lines (BRIG-187).</summary>
+    public List<SpellChantEntry> ChantEntries()
+    {
+        var entries = new List<SpellChantEntry>();
+
+        foreach (var spell in Slots)
+            if (!string.IsNullOrEmpty(spell.AbilityName))
+                entries.Add(
+                    new SpellChantEntry
+                    {
+                        Name = spell.AbilityName,
+                        Chants = ChantLinesOf(spell.Chants)
+                    });
+
+        return entries;
     }
 
     /// <summary>
