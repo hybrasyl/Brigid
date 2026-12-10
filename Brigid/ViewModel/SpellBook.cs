@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Models;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 #endregion
@@ -149,22 +150,36 @@ public sealed class SpellBook
             spellType,
             prompt,
             castLines,
-            chants);
+            ChantLinesOf(chants));
         SlotChanged?.Invoke(slot);
     }
 
     /// <summary>
     ///     Sets the chant lines of the spell in a 1-based slot; an empty slot does not change. Fires <see cref="SlotChanged" />.
     /// </summary>
-    public void SetChants(byte slot, string[] chants)
+    public void SetChants(byte slot, string[]? chants)
     {
         var index = slot - 1;
 
         if ((index is < 0 or >= MAX_SLOTS) || !Slots[index].IsOccupied)
             return;
 
-        Slots[index] = Slots[index] with { Chants = chants };
+        Slots[index] = Slots[index] with { Chants = ChantLinesOf(chants) };
         SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>
+    ///     A copy of <see cref="SpellChantEntry.MAX_LINES" /> chant lines, with an empty line where <paramref name="chants" />
+    ///     has no text. The book keeps each spell's chants in this form, so a reader does not pad them.
+    /// </summary>
+    public static string[] ChantLinesOf(string[]? chants)
+    {
+        var lines = new string[SpellChantEntry.MAX_LINES];
+
+        for (var i = 0; i < lines.Length; i++)
+            lines[i] = (chants is not null) && (i < chants.Length) ? chants[i] ?? string.Empty : string.Empty;
+
+        return lines;
     }
 
     /// <summary>

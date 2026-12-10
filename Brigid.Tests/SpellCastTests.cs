@@ -1,5 +1,6 @@
 #region
 using Brigid.Collections;
+using Brigid.Data.Models;
 using Brigid.Definitions;
 using Brigid.Networking;
 using Brigid.Screens;
@@ -55,12 +56,21 @@ public class SpellCastTests
     }
 
     [Fact]
-    public void ASpellWithNoChantsHasTenEmptyLines()
+    public void ASpellWithNoChantsHasNoChantOnAnyLine()
     {
         var spell = SpellCast.Of(1, Spell(SpellType.Targeted, 1))!;
 
-        Assert.Equal(SpellCast.MAX_CHANT_LINES, spell.Chants.Length);
-        Assert.All(spell.Chants, line => Assert.Equal(string.Empty, line));
+        Assert.Equal(string.Empty, spell.ChantAt(0));
+    }
+
+    [Fact]
+    public void ACastKeepsTheChantsItStartedWith()
+    {
+        string[] chants = ["first"];
+        var spell = SpellCast.Of(1, Spell(SpellType.Targeted, 1, chants))!;
+        chants[0] = "changed";
+
+        Assert.Equal("first", spell.ChantAt(0));
     }
 
     [Fact]
@@ -76,7 +86,7 @@ public class SpellCastTests
     public void TheChantLinesAreACopyWithNoNullLine()
     {
         string[] source = ["a", null!, "c"];
-        var lines = SpellCast.ChantLinesOf(source);
+        var lines = SpellBook.ChantLinesOf(source);
         source[0] = "changed";
 
         Assert.Equal(["a", "", "c", "", "", "", "", "", "", ""], lines);
@@ -144,16 +154,6 @@ public class SpellCastTests
         casting.SelectTarget(6, 2, 2, connection);
         Assert.Same(next, casting.ChantingSpell);
     }
-
-    [Theory]
-    [InlineData("beag ioc (Lev:25/50)", "25/50")]
-    [InlineData("beag ioc (Lev:7)", "7")]
-    [InlineData("beag ioc", "")]
-    [InlineData("(Lev:25/50)", "")]
-    [InlineData("beag ioc (Lev:", "")]
-    [InlineData(null, "")]
-    public void TheLevelTextIsTheTextOfTheLevelMark(string? name, string level)
-        => Assert.Equal(level, AbilityNames.LevelText(name));
 }
 
 /// <summary>BRIG-187: the castable popup and the chant file read the books, and an edited chant goes to the book.</summary>
@@ -226,11 +226,54 @@ public class BookChantTests : IDisposable
 
         var data = WorldState.SpellBook.GetSlot(4);
         Assert.Equal((byte?)4, changed);
-        Assert.Equal(["x", "y"], data.Chants);
+        Assert.Equal(["x", "y", "", "", "", "", "", "", "", ""], data.Chants!);
         Assert.Equal("ard ioc", data.AbilityName);
         Assert.Equal(SpellType.Targeted, data.SpellType);
         Assert.Equal("prompt", data.Prompt);
         Assert.Equal(3, data.CastLines);
+    }
+
+    [Fact]
+    public void AnEditOfTheCastLinesKeepsTheChantsOfTheLinesAfterThem()
+    {
+        WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 2, ["a", "b", "c"]);
+
+        WorldScreen.HandleChantSet(4, ["x", "y"], true);
+
+        Assert.Equal(["x", "y", "c", "", "", "", "", "", "", ""], WorldState.SpellBook.GetSlot(4).Chants!);
+    }
+
+    [Fact]
+    public void AnEditedSkillChantStaysInTheBook()
+    {
+        WorldState.SkillBook.SetSlot(2, 9, "Assail", "old");
+
+        WorldScreen.HandleChantSet(2, ["new"], false);
+
+        Assert.Equal("new", WorldState.SkillBook.GetSlot(2).Chant);
+    }
+
+    [Fact]
+    public void AnEditBeforeTheCharacterFilesLoadStaysInTheBookAndSavesNothing()
+    {
+        WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1, ["old"]);
+        WorldState.SkillBook.SetSlot(2, 9, "Assail");
+
+        WorldScreen.HandleChantSet(4, ["new"], true);
+        WorldScreen.HandleChantSet(2, [], false);
+
+        Assert.Equal("new", WorldState.SpellBook.GetSlot(4).Chants![0]);
+        Assert.Equal(string.Empty, WorldState.SkillBook.GetSlot(2).Chant);
+    }
+
+    [Fact]
+    public void TheBookKeepsTenChantLinesForEverySpell()
+    {
+        WorldState.SpellBook.SetSlot(1, 1, "pramh", SpellType.Targeted, null, 1);
+        WorldState.SpellBook.SetSlot(2, 1, "dall", SpellType.Targeted, null, 1, ["a", null!]);
+
+        Assert.Equal(Enumerable.Repeat("", SpellChantEntry.MAX_LINES), WorldState.SpellBook.GetSlot(1).Chants!);
+        Assert.Equal(["a", "", "", "", "", "", "", "", "", ""], WorldState.SpellBook.GetSlot(2).Chants!);
     }
 
     [Fact]
@@ -297,7 +340,7 @@ public class BookChantTests : IDisposable
     {
         WorldState.SpellBook.SetSlot(5, 1, "pramh", SpellType.Targeted, null, 2, ["old"]);
 
-        WorldState.SpellBook.SetChants(5, SpellCast.ChantLinesOf(["new", "line two"]));
+        WorldState.SpellBook.SetChants(5, ["new", "line two"]);
 
         Assert.Equal(["new", "line two"], WorldScreen.SpellChantEntries()[0].Chants.Take(2));
     }

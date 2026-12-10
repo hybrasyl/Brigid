@@ -600,9 +600,9 @@ public sealed partial class WorldScreen
                 ? null
                 : new CastableView(
                     spell.AbilityName,
-                    AbilityNames.LevelText(spell.Name),
+                    AbilityList.LevelText(spell.CurrentLevel, spell.MaxLevel),
                     spell.Sprite,
-                    SpellCast.ChantLinesOf(spell.Chants),
+                    spell.Chants ?? [],
                     spell.CastLines);
         }
 
@@ -612,7 +612,7 @@ public sealed partial class WorldScreen
             ? null
             : new CastableView(
                 skill.AbilityName,
-                AbilityNames.LevelText(skill.Name),
+                AbilityList.LevelText(skill.CurrentLevel, skill.MaxLevel),
                 skill.Sprite,
                 [skill.Chant ?? string.Empty],
                 1);
@@ -645,12 +645,17 @@ public sealed partial class WorldScreen
                 ability.OnRightClick += s => ShowCastablePopup(ability is SpellSlot, s);
     }
 
-    //an edited chant goes to the book, then to the character file; the slot controls of the classic panels read the book
-    private void HandleChantSet(byte slot, string[] chantLines, bool isSpell)
+    /// <summary>
+    ///     An edited chant from the castable popup: it goes to the book, then to the character file; the slot controls of the
+    ///     classic panels read the book. The popup gives the lines that the spell casts; the lines after them keep their
+    ///     chants. The book holds the edit, so only the chant cache is old: a read of the file would put the old chants back
+    ///     when the save did not go through.
+    /// </summary>
+    internal static void HandleChantSet(byte slot, string[] chantLines, bool isSpell)
     {
         if (isSpell)
         {
-            var chants = SpellCast.ChantLinesOf(WorldState.SpellBook.GetSlot(slot).Chants);
+            var chants = SpellBook.ChantLinesOf(WorldState.SpellBook.GetSlot(slot).Chants);
             Array.Copy(chantLines, chants, Math.Min(chantLines.Length, chants.Length));
             WorldState.SpellBook.SetChants(slot, chants);
             SaveSpellChants();
@@ -660,7 +665,7 @@ public sealed partial class WorldScreen
             SaveSkillChants();
         }
 
-        WorldState.ReloadChants();
+        WorldState.InvalidateChantCache();
     }
 
     //--- cache / persistence helpers ---
@@ -749,9 +754,18 @@ public sealed partial class WorldScreen
             DataContext.LocalPlayerSettings.SaveExperience(WorldState.Attributes.SavedStarts());
     }
 
-    private static void SaveSkillChants() => DataContext.LocalPlayerSettings.SaveSkillChants(SkillChantEntries());
+    //before the character folder is open there is no file to save to
+    private static void SaveSkillChants()
+    {
+        if (DataContext.LocalPlayerSettings is { IsInitialized: true } settings)
+            settings.SaveSkillChants(SkillChantEntries());
+    }
 
-    private static void SaveSpellChants() => DataContext.LocalPlayerSettings.SaveSpellChants(SpellChantEntries());
+    private static void SaveSpellChants()
+    {
+        if (DataContext.LocalPlayerSettings is { IsInitialized: true } settings)
+            settings.SaveSpellChants(SpellChantEntries());
+    }
 
     /// <summary>The skill chants of the character file: one entry for each skill of the book, with its chant (BRIG-187).</summary>
     internal static List<SkillChantEntry> SkillChantEntries()
@@ -788,7 +802,7 @@ public sealed partial class WorldScreen
                     new SpellChantEntry
                     {
                         Name = spell.AbilityName,
-                        Chants = SpellCast.ChantLinesOf(spell.Chants)
+                        Chants = SpellBook.ChantLinesOf(spell.Chants)
                     });
         }
 
@@ -907,9 +921,7 @@ public sealed partial class WorldScreen
 
         if (Keybinds.Matches(e, CommandId.World_ToggleSocialStatus))
         {
-            ForceCloseOtherTogglePanels(Keys.R);
-            ToggleSocialStatusPicker();
-
+            UseStatusKey();
             e.Handled = true;
 
             return;
@@ -1489,10 +1501,8 @@ public sealed partial class WorldScreen
             var hoverEntity = GetEntityAtScreen(e.ScreenX, e.ScreenY);
 
             if (hoverEntity is not null && (hoverEntity.Id == Game.Connection.AislingId))
-            {
-                SelfProfileRequested = true;
-                Game.Connection.RequestSelfProfile();
-            } else
+                OpenOwnProfile();
+            else
                 HandleWorldClick(e.ScreenX, e.ScreenY);
 
             e.Handled = true;
@@ -1558,7 +1568,7 @@ public sealed partial class WorldScreen
                     else if (ClientSettings.EnableProfileClick)
                     {
                         if (entity.Id == Game.Connection.AislingId)
-                            RequestStatusBook(StatusBookTab.Equipment);
+                            OpenOwnProfile();
                         else
                             Game.Connection.ClickEntity(entity.Id);
                     }

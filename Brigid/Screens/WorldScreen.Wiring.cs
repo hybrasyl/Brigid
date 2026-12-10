@@ -753,6 +753,69 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
+    ///     A click on the player (Alt+click, or a click with the profile click on): on the new HUD the Details window, as a click
+    ///     on the player plate (D34; BRIG-156 D-E2), which asks for the self profile when it opens; on a classic HUD the
+    ///     status book.
+    /// </summary>
+    private void OpenOwnProfile()
+    {
+        if (WorldHud == MainHud)
+            MainHud.Windows.Open(HudWindows.Details);
+        else
+            RequestStatusBook(StatusBookTab.Equipment);
+    }
+
+    /// <summary>What the status key (R) does: the classic status picker, or the Community window with its Social tab.</summary>
+    internal enum StatusKeyUse
+    {
+        ClassicPicker,
+        OpenCommunity,
+        ShowSocialTab,
+        CloseCommunity
+    }
+
+    /// <summary>
+    ///     What R does (BRIG-156 D-E3). On the new HUD the status is on the Social tab of Community: R opens the window there,
+    ///     shows the Social tab when the window shows another tab, and closes the window that shows it. On a classic HUD R
+    ///     opens and closes the status picker.
+    /// </summary>
+    internal static StatusKeyUse StatusKeyUseOf(bool onNewHud, bool communityOpen, int shownTab)
+        => !onNewHud ? StatusKeyUse.ClassicPicker
+            : !communityOpen ? StatusKeyUse.OpenCommunity
+            : shownTab != CommunityWindowControl.SOCIAL ? StatusKeyUse.ShowSocialTab
+            : StatusKeyUse.CloseCommunity;
+
+    private void UseStatusKey()
+    {
+        var onNewHud = WorldHud == MainHud;
+        var communityOpen = onNewHud && MainHud.Windows.PanelFor(HudWindows.Community).Visible;
+
+        switch (StatusKeyUseOf(onNewHud, communityOpen, CommunityWindow.ShownTab))
+        {
+            case StatusKeyUse.ClassicPicker:
+                ForceCloseOtherTogglePanels(Keys.R);
+                ToggleSocialStatusPicker();
+
+                break;
+
+            case StatusKeyUse.OpenCommunity:
+                MainHud.Windows.Open(HudWindows.Community);
+
+                break;
+
+            case StatusKeyUse.ShowSocialTab:
+                CommunityWindow.Opened();
+
+                break;
+
+            case StatusKeyUse.CloseCommunity:
+                MainHud.Windows.Close(HudWindows.Community);
+
+                break;
+        }
+    }
+
+    /// <summary>
     ///     Shows <paramref name="toast" /> on the new HUD (BRIG-162). While a classic HUD shows, or when the player turned
     ///     toasts or the toast's source off, the text goes to the System chat tab, so the event is not lost.
     /// </summary>
