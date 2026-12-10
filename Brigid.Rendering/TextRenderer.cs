@@ -246,7 +246,7 @@ public static class TextRenderer
     /// <summary>The text with no {=x} color codes: the text of a copy to the clipboard, or of a chat line in a journal.</summary>
     public static string StripColorCodes(string text)
     {
-        if (string.IsNullOrEmpty(text))
+        if (string.IsNullOrEmpty(text) || !text.Contains("{=", StringComparison.Ordinal))
             return text;
 
         var sb = new System.Text.StringBuilder(text.Length);

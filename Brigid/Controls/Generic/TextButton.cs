@@ -47,10 +47,6 @@ public sealed class TextButton : ButtonBase
 
         Label = new UILabel
         {
-            X = 0,
-            Y = 0,
-            Width = width,
-            Height = height,
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -61,6 +57,7 @@ public sealed class TextButton : ButtonBase
             Visible = labelStyle == FontStyle.Regular
         };
 
+        PlaceLabel();
         AddChild(Label);
         RefreshVisual();
     }

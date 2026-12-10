@@ -177,7 +177,7 @@ internal sealed class HelpWindowControl : HudWindowContent
         var item = slot.Item;
 
         if (item.IsHeader)
-            row.Bind(item, $"{(item.Folded ? "+" : "-")} {item.Category}", selected: false, indent: HEADER_INDENT, role: ThemeRoles.TextTitle);
+            row.Bind(item, HudText.FoldHeader(item.Category, item.Folded), selected: false, indent: HEADER_INDENT, role: ThemeRoles.TextTitle);
         else
             row.Bind(item, item.Topic!.Title, ReferenceEquals(item.Topic, Selected), indent: TOPIC_INDENT);
     }

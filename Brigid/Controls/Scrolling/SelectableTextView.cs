@@ -67,6 +67,8 @@ public sealed class SelectableTextView : UIPanel
         Label.Width = Scroll.ContentWidth;
         Label.Height = Scroll.ContentHeight;
 
+        //the text wraps again at the new width; the same width changes nothing
+        Label.Text = Label.Text;
         Scroll.Sync();
     }
 

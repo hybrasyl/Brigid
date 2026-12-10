@@ -1,4 +1,5 @@
 #region
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
@@ -97,6 +98,9 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private Naming NamingMode;
     private bool IsOpen;
 
+    //the file name of the journal that a recording writes, or null (SetRecording)
+    private string? Recording;
+
     //the journal that shows, and why it does not show (it cannot be read), or null
     private string? Journal;
     private string? JournalProblem;
@@ -180,9 +184,6 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     /// <summary>The time of a new note; the tests replace it.</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
-
-    /// <summary>The file name of the journal that a recording writes, or null; the host sets it (<see cref="SetRecording" />).</summary>
-    internal string? Recording { get; private set; }
 
     internal DiaryStore? StoreShown => Store;
 
@@ -272,11 +273,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         Notes = [];
         Journal = null;
         ClearNote();
-
-        if (IsOpen)
-            Reload();
-        else
-            Refresh();
+        ReloadIfOpen();
     }
 
     /// <summary>
@@ -323,23 +320,29 @@ internal sealed class DiaryWindowControl : HudWindowContent
                 CancelNaming();
                 Mode = mode;
                 RefreshModeButton();
-
-                if (IsOpen)
-                    Reload();
-                else
-                    Refresh();
+                ReloadIfOpen();
             });
     }
 
     /// <summary>
     ///     The journal that a recording writes, or null when none records: it cannot be deleted, and the list shows it. A
-    ///     new recording shows in the list at once.
+    ///     new recording shows in the list at once. The text of a journal is read again only when it is the journal of
+    ///     the recording that starts or stops.
     /// </summary>
     public void SetRecording(string? journal)
     {
+        var readJournal = (Journal is not null) && ((Journal == Recording) || (Journal == journal));
         Recording = journal;
 
         if (IsOpen && (Mode == DiaryMode.Journals))
+            Reload(readJournal);
+        else
+            Refresh();
+    }
+
+    private void ReloadIfOpen()
+    {
+        if (IsOpen)
             Reload();
         else
             Refresh();
@@ -355,19 +358,22 @@ internal sealed class DiaryWindowControl : HudWindowContent
         ModeButton.TooltipLines = ButtonTooltip.Text(other);
     }
 
-    //the list again from the files; a journal or a note that is gone is replaced by the newest
-    private void Reload()
+    //the list again from the files; a journal or a note that is gone is replaced by the newest. The text of the journal
+    //is read again when readJournal is true, or when another journal shows
+    private void Reload(bool readJournal = true)
     {
         WithdrawQuestion();
 
         if (Mode == DiaryMode.Journals)
         {
+            var shown = Journal;
             Journals = Store?.Journals() ?? [];
 
             if (Journal is null || !Journals.Any(j => j.FileName == Journal))
                 Journal = Journals.Count > 0 ? Journals[0].FileName : null;
 
-            ShowJournal();
+            if (readJournal || (Journal != shown))
+                ShowJournal();
         } else
         {
             Notes = Store?.Notes() ?? [];
@@ -431,13 +437,17 @@ internal sealed class DiaryWindowControl : HudWindowContent
         NoteEdit.Box.Text = string.Empty;
     }
 
+    //true while a note shows that takes an edit (it was read, and it is not too long)
+    [MemberNotNullWhen(true, nameof(Note))]
+    private bool CanEdit => Note is not null && NoteProblem is null;
+
     //true while the note that shows has a change that is not saved
-    private bool HasChange => Note is not null && NoteProblem is null && (NoteEdit.Box.Text != EditStart);
+    private bool HasChange => CanEdit && (NoteEdit.Box.Text != EditStart);
 
     //saves the note that shows: its title, its author and a body. A failure shows the error line
     private bool SaveNote(string title, string body)
     {
-        if (Store is null || Note is null || NoteProblem is not null)
+        if (Store is null || !CanEdit)
             return false;
 
         if (!Store.SaveNote(Note, new NoteText(title, EditAuthor, body)))
@@ -483,13 +493,23 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private void Save()
     {
         if (SaveNote(EditTitle, NoteEdit.Box.Text))
+            AfterSave();
+    }
+
+    //the list shows the title of the note that shows, so a save reads the notes again only when the list does not have
+    //the note (its file was gone, and the save made it again)
+    private void AfterSave()
+    {
+        if (Notes.Any(n => n.FileName == Note))
+            Refresh();
+        else
             Reload();
     }
 
     //C: the box goes back to the text of the last save
     private void Discard()
     {
-        if (Note is null || NoteProblem is not null)
+        if (!CanEdit)
             return;
 
         ResetBox();
@@ -554,7 +574,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     private void StartNaming(Naming mode)
     {
-        if ((Mode != DiaryMode.Notes) || Store is null || ((mode == Naming.Rename) && (Note is null || NoteProblem is not null)))
+        if ((Mode != DiaryMode.Notes) || Store is null || ((mode == Naming.Rename) && !CanEdit))
             return;
 
         NamingMode = mode;
@@ -580,7 +600,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if (mode == Naming.Rename)
         {
             if ((name.Length > 0) && SaveNote(name, EditStart))
-                Reload();
+                AfterSave();
 
             return true;
         }
@@ -605,7 +625,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     private void CancelNaming()
     {
-        if (NamingMode == Naming.None && !NamePane.Visible)
+        if (NamingMode == Naming.None)
             return;
 
         NamingMode = Naming.None;
@@ -620,39 +640,21 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if (Store is not { } store)
             return;
 
-        if (Mode == DiaryMode.Journals)
-        {
-            if (Journal is not { } journal || (journal == Recording))
-                return;
+        var journals = Mode == DiaryMode.Journals;
 
-            Ask(
-                DELETE_TITLE,
-                "Delete this journal?",
-                () =>
-                {
-                    var deleted = store.DeleteJournal(journal);
-
-                    if (deleted && (Journal == journal))
-                        Journal = null;
-
-                    Reload();
-                    ShowFailure(deleted ? null : NOT_DELETED_LINE);
-                });
-
-            return;
-        }
-
-        if (Note is not { } note)
+        if ((journals ? Journal : Note) is not { } target || (journals && (target == Recording)))
             return;
 
         Ask(
             DELETE_TITLE,
-            "Delete this note?",
+            journals ? "Delete this journal?" : "Delete this note?",
             () =>
             {
-                var deleted = store.DeleteNote(note);
+                var deleted = journals ? store.DeleteJournal(target) : store.DeleteNote(target);
 
-                if (deleted && (Note == note))
+                if (deleted && journals && (Journal == target))
+                    Journal = null;
+                else if (deleted && !journals && (Note == target))
                     ClearNote();
 
                 Reload();
@@ -738,6 +740,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         var index = SelectedIndex();
         var selected = journals ? journal is not null : Note is not null;
         var canDelete = journals ? journal is not null && (journal.FileName != Recording) : selected;
+        var canEdit = !journals && CanEdit;
         var deleteTooltip = ButtonTooltip.Text(journals ? "Delete the journal" : "Delete the note");
 
         //the list tools, or the name field in their place
@@ -750,7 +753,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         }
 
         NewButton.SetEnabled(Store is not null);
-        RenameButton.SetEnabled(selected && (NoteProblem is null));
+        RenameButton.SetEnabled(canEdit);
         ListDeleteButton.SetEnabled(canDelete);
         ListDeleteButton.TooltipLines = deleteTooltip;
 
@@ -763,19 +766,19 @@ internal sealed class DiaryWindowControl : HudWindowContent
         NextButton.SetEnabled((index >= 0) && (index < Items.Count - 1));
         DeleteButton.SetEnabled(canDelete);
         DeleteButton.TooltipLines = deleteTooltip;
-        SaveButton.SetEnabled(selected && (NoteProblem is null));
-        DiscardButton.SetEnabled(selected && (NoteProblem is null));
+        SaveButton.SetEnabled(canEdit);
+        DiscardButton.SetEnabled(canEdit);
 
         var statusX = MainHudLayout.ToolAt(Layout.Toolbar, left).X;
         var statusRight = MainHudLayout.ToolFromRight(Layout.Toolbar, right - 1).X;
         Status.SetBounds(new Rectangle(statusX, Layout.Toolbar.Y, Math.Max(0, statusRight - statusX), Layout.Toolbar.Height));
     }
 
-    /// <summary>The date and time of a journal: the day, the month, the year, the hour and the minute.</summary>
-    internal static string DateTimeText(DateTime started) => started.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture);
+    //the date and time of a journal: the day, the month, the year, the hour and the minute
+    private static string DateTimeText(DateTime started) => started.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture);
 
-    /// <summary>The date of a note: the day, the month and the year.</summary>
-    internal static string DateText(DateTime written) => written.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+    //the date of a note: the day, the month and the year
+    private static string DateText(DateTime written) => written.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
     // ── layout ──
 

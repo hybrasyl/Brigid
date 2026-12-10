@@ -226,6 +226,40 @@ public sealed class DiaryWindowTests : IDisposable
         recording.Dispose();
 
         Assert.Equal(recording.FileName, window.JournalShown);
+        Assert.Equal("Start Recording...", window.JournalTextShown);
+    }
+
+    //a journal can be long: a recording that starts or stops reads again only the journal of that recording
+    [Fact]
+    public void ARecordingReadsAgainOnlyItsOwnJournal()
+    {
+        var older = Journal(Morning.AddDays(-1), "older");
+        var (_, window) = NewWindow();
+        ClickRow(window, "8 Dec 2026 08:30");
+        Assert.Equal(older, window.JournalShown);
+
+        var reads = 0;
+        var open = Store.OpenText;
+        Store.OpenText = path =>
+        {
+            reads++;
+
+            return open(path);
+        };
+
+        var recording = Store.StartRecording(Morning)!;
+        window.SetRecording(recording.FileName);
+        Assert.Equal(0, reads);
+        Assert.Equal(older, window.JournalShown);
+
+        ClickRow(window, "9 Dec 2026 08:30");
+        reads = 0;
+        recording.Write("Angelique: hello");
+        window.SetRecording(null);
+        recording.Dispose();
+
+        Assert.Equal(1, reads);
+        Assert.EndsWith("Angelique: hello", window.JournalTextShown);
     }
 
     [Fact]
@@ -423,6 +457,23 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.Equal(new NoteText("Plans", CHARACTER, "new text"), Read(note));
         Assert.Equal(string.Empty, window.StatusText);
+    }
+
+    //the list keeps the note that a save writes, and a note whose file was gone shows in the list again
+    [Fact]
+    public void ASaveOfANoteWhoseFileWasGoneShowsItInTheListAgain()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        File.Delete(NotePath(note));
+        window.Closed();
+        window.Opened();
+        Assert.Empty(window.ItemsShown);
+
+        window.EditField.Text = "new text";
+        Click(window, "save");
+
+        Assert.Equal(new DiaryItem(note, "Plans", false), Assert.Single(window.ItemsShown));
     }
 
     //a note of another character keeps its author at a save

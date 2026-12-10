@@ -81,21 +81,11 @@ public sealed class DiaryStore
     public IReadOnlyList<DiaryJournal> Journals()
     {
         List<DiaryJournal> journals = [];
-        List<string> files = [];
-        DataDiagnostics.Try(
-            () =>
-            {
-                if (Directory.Exists(Folder))
-                    files.AddRange(Directory.EnumerateFiles(Folder, "*" + JOURNAL_EXTENSION));
-            }, "list journals");
+        var prefix = FileNames.ToSafeName(Character);
 
-        foreach (var file in files)
-        {
-            var name = Path.GetFileName(file);
-
-            if (StartedOf(name, file) is { } started)
+        foreach (var (name, _, changed) in FilesIn(Folder, JOURNAL_EXTENSION, "list journals"))
+            if (StartedOf(name, prefix, changed) is { } started)
                 journals.Add(new DiaryJournal(name, started));
-        }
 
         journals.Sort((a, b) => b.Started != a.Started ? b.Started.CompareTo(a.Started) : string.CompareOrdinal(b.FileName, a.FileName));
 
@@ -135,10 +125,9 @@ public sealed class DiaryStore
 
     //the time that a journal started: the month, day, hour and minute of its name, in the year of the time that the file
     //changed, or the year before when that time is earlier (a recording that started in December and ended in January).
-    //Null for a file that is not a journal of this character
-    private DateTime? StartedOf(string name, string path)
+    //Null for a file that is not a journal of this character (its name does not start with the safe name, prefix)
+    private static DateTime? StartedOf(string name, string prefix, DateTime changed)
     {
-        var prefix = FileNames.ToSafeName(Character);
         var stamp = name.Length - JOURNAL_EXTENSION.Length - JOURNAL_NAME_FORMAT.Length;
 
         if ((stamp != prefix.Length) || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
@@ -150,9 +139,6 @@ public sealed class DiaryStore
         foreach (var c in digits)
             if (!char.IsAsciiDigit(c))
                 return null;
-
-        var changed = DateTime.Now;
-        DataDiagnostics.Try(() => changed = File.GetLastWriteTime(path), "journal time");
 
         for (var year = changed.Year; year >= changed.Year - 1; year--)
             if (DateTime.TryParseExact(
@@ -173,23 +159,14 @@ public sealed class DiaryStore
     public IReadOnlyList<DiaryNote> Notes()
     {
         List<DiaryNote> notes = [];
-        List<string> files = [];
-        DataDiagnostics.Try(
-            () =>
-            {
-                if (Directory.Exists(NotesFolder))
-                    files.AddRange(Directory.EnumerateFiles(NotesFolder, "*" + NOTE_EXTENSION));
-            }, "list notes");
 
-        foreach (var file in files)
+        foreach (var (name, path, changed) in FilesIn(NotesFolder, NOTE_EXTENSION, "list notes"))
         {
-            var name = Path.GetFileName(file);
-
             //the list reads each note to the end of its header, for its title and author only: a read that fails here does
             //not stop the save of a note that the player opened and read
             NoteText? head = null;
-            DataDiagnostics.Try(() => head = ReadHead(file), "read note title");
-            notes.Add(new DiaryNote(name, WrittenOf(name, file), head?.Title, head?.Author));
+            DataDiagnostics.Try(() => head = ReadHead(path), "read note title");
+            notes.Add(new DiaryNote(name, WrittenOf(name, changed), head?.Title, head?.Author));
         }
 
         //two notes of one second: the one with the number after its name is the newer, and a longer number is larger
@@ -255,11 +232,14 @@ public sealed class DiaryStore
     {
         var line = title.ReplaceLineEndings(" ").Trim();
 
-        if (line.Length > MAX_TITLE_LENGTH)
-            line = line[..(char.IsHighSurrogate(line[MAX_TITLE_LENGTH - 1]) ? MAX_TITLE_LENGTH - 1 : MAX_TITLE_LENGTH)].TrimEnd();
+        line = CutTo(line, MAX_TITLE_LENGTH).TrimEnd();
 
         return line.Length > 0 ? line : UNTITLED;
     }
+
+    //the text cut to max characters at most, with no half of a surrogate pair at its end
+    private static string CutTo(string text, int max)
+        => text.Length <= max ? text : text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
 
     /// <summary>
     ///     The parts of a note's text: the <c>title:</c> and <c>author:</c> lines at its top, then one empty line, then the
@@ -278,9 +258,9 @@ public sealed class DiaryStore
             var next = end < 0 ? text.Length : end + 1;
             var line = text.AsSpan(position, (end < 0 ? text.Length : end) - position).TrimEnd('\r');
 
-            if (line.StartsWith(TITLE_KEY, StringComparison.OrdinalIgnoreCase))
+            if (IsKey(line, TITLE_KEY))
                 title = line[TITLE_KEY.Length..].Trim().ToString();
-            else if (line.StartsWith(AUTHOR_KEY, StringComparison.OrdinalIgnoreCase))
+            else if (IsKey(line, AUTHOR_KEY))
                 author = line[AUTHOR_KEY.Length..].Trim().ToString();
             else
             {
@@ -308,11 +288,7 @@ public sealed class DiaryStore
         if (!string.IsNullOrWhiteSpace(text.Author))
             builder.Append(AUTHOR_KEY).Append(' ').Append(text.Author.ReplaceLineEndings(" ").Trim()).Append('\n');
 
-        var body = text.Body.Length > MAX_NOTE_LENGTH
-            ? text.Body[..(char.IsHighSurrogate(text.Body[MAX_NOTE_LENGTH - 1]) ? MAX_NOTE_LENGTH - 1 : MAX_NOTE_LENGTH)]
-            : text.Body;
-
-        return builder.Append('\n').Append(body).ToString();
+        return builder.Append('\n').Append(CutTo(text.Body, MAX_NOTE_LENGTH)).ToString();
     }
 
     //the first line with text, with no leading #, else empty
@@ -340,14 +316,28 @@ public sealed class DiaryStore
         {
             head.Append(line).Append('\n');
 
-            var isHeader = line.StartsWith(TITLE_KEY, StringComparison.OrdinalIgnoreCase)
-                           || line.StartsWith(AUTHOR_KEY, StringComparison.OrdinalIgnoreCase);
-
-            if (!isHeader && (line.Trim().Length > 0))
+            if (!IsKey(line, TITLE_KEY) && !IsKey(line, AUTHOR_KEY) && (line.Trim().Length > 0))
                 break;
         }
 
         return Parse(head.ToString());
+    }
+
+    private static bool IsKey(ReadOnlySpan<char> line, string key) => line.StartsWith(key, StringComparison.OrdinalIgnoreCase);
+
+    //the files of a folder with an extension: the name, the path and the time that the file changed. A folder that is
+    //absent, or that cannot be listed, gives none
+    private static List<(string Name, string Path, DateTime Changed)> FilesIn(string folder, string extension, string what)
+    {
+        List<(string, string, DateTime)> files = [];
+        DataDiagnostics.Try(
+            () =>
+            {
+                if (Directory.Exists(folder))
+                    files.AddRange(new DirectoryInfo(folder).EnumerateFiles("*" + extension).Select(file => (file.Name, file.FullName, file.LastWriteTime)));
+            }, what);
+
+        return files;
     }
 
     private string? ReadAll(string path, string what)
@@ -365,18 +355,14 @@ public sealed class DiaryStore
     }
 
     //the time in a note's name, else the time the file changed
-    private static DateTime WrittenOf(string name, string path)
+    private static DateTime WrittenOf(string name, DateTime changed)
     {
         var stem = Path.GetFileNameWithoutExtension(name);
 
-        if ((stem.Length >= NOTE_NAME_FORMAT.Length)
-            && DateTime.TryParseExact(stem[..NOTE_NAME_FORMAT.Length], NOTE_NAME_FORMAT, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
-            return time;
-
-        var written = DateTime.MinValue;
-        DataDiagnostics.Try(() => written = File.GetLastWriteTime(path), "note time");
-
-        return written;
+        return (stem.Length >= NOTE_NAME_FORMAT.Length)
+               && DateTime.TryParseExact(stem[..NOTE_NAME_FORMAT.Length], NOTE_NAME_FORMAT, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            ? time
+            : changed;
     }
 
     private static string? PathIn(string folder, string name) => LocalPlayerSettingsRepository.CombineBareName(folder, name);

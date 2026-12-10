@@ -203,7 +203,7 @@ internal sealed class EventRowControl : HudRow<EventRow>
         if (row.IsHeader)
         {
             Icon.Role = null;
-            TitleText.Text = $"{(row.Folded ? "+" : "-")} {EventStateArt.CircleName(row.Circle)}";
+            TitleText.Text = HudText.FoldHeader(EventStateArt.CircleName(row.Circle), row.Folded);
             DetailText.Text = string.Empty;
             TitleRole = ThemeRoles.TextTitle;
             TitleText.SetForegroundRole(TitleRole);
