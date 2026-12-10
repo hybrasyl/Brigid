@@ -1,6 +1,8 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.LobbyLogin;
 using Brigid.Controls.Scrolling;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Definitions;
 using Microsoft.Xna.Framework;
 using Brigid.Rendering;
@@ -63,4 +65,32 @@ public class TextButtonTests
         var label = view.Children.SelectMany(child => child is UIPanel panel ? panel.Children : [child]).OfType<UILabel>().Single();
         Assert.Equal(VerticalAlignment.Top, label.VerticalAlignment);
     }
+
+    // A wrapped label that holds one line draws on the single-line path, which centres it in the box; text that
+    // reads like a post (a paper, a scroll, a sign, an NPC's words, the server greeting) starts at the top.
+    [Fact]
+    public void ThePostTextsStartAtTheTop()
+    {
+        UIElement[] views =
+        [
+            new TextView().Scroll,
+            new DialogueTextView().Scroll,
+            new ServerGreetingControl()
+        ];
+
+        foreach (var view in views)
+        {
+            var wrapped = LabelsIn(view).Where(label => label.WordWrap).ToList();
+
+            Assert.NotEmpty(wrapped);
+            Assert.All(wrapped, label => Assert.Equal(VerticalAlignment.Top, label.VerticalAlignment));
+        }
+    }
+
+    private static IEnumerable<UILabel> LabelsIn(UIElement element) => element switch
+    {
+        UILabel label => [label],
+        UIPanel panel => panel.Children.SelectMany(LabelsIn),
+        _ => []
+    };
 }

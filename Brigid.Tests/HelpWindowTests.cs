@@ -6,6 +6,7 @@ using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Rendering.Markdown;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
@@ -181,6 +182,16 @@ public sealed class HelpWindowTests : IDisposable
 
         Assert.Equal("Keys", window.Selected!.Title);
         Assert.True(window.TopicView.Block.ContentHeight > 0);
+    }
+
+    // The topic text is smaller than the markdown default, and the headings scale with it.
+    [Fact]
+    public void ATopicDrawsSmallerThanTheMarkdownDefault()
+    {
+        var window = Bound(NewHud());
+
+        Assert.Equal(HelpWindowControl.TOPIC_TEXT_SIZE, window.TopicView.Block.TextSize);
+        Assert.True(HelpWindowControl.TOPIC_TEXT_SIZE < MarkdownLayoutEngine.BODY_SIZE);
     }
 
     [Fact]

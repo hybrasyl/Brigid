@@ -22,6 +22,9 @@ internal sealed class HelpWindowControl : HudWindowContent
     private const int TOPIC_INDENT = 10;
     private const string NO_MATCH = "No topic matches.";
 
+    /// <summary>The body size of a topic; the headings scale with it, so they are smaller too.</summary>
+    internal const int TOPIC_TEXT_SIZE = 12;
+
     private readonly IReadOnlyList<HelpTopic> Topics;
     private readonly HashSet<string> Folded = new(StringComparer.OrdinalIgnoreCase);
     private readonly InputSlotPane SearchPane;
@@ -56,7 +59,7 @@ internal sealed class HelpWindowControl : HudWindowContent
         NoMatch.Text = NO_MATCH;
         AddChild(NoMatch);
 
-        Viewer = new MarkdownScrollView { Name = "topic" };
+        Viewer = new MarkdownScrollView(textSize: TOPIC_TEXT_SIZE) { Name = "topic" };
         AddChild(Viewer);
 
         Selected = topics.FirstOrDefault();
