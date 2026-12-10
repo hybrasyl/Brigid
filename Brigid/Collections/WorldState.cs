@@ -1,5 +1,6 @@
 #region
 using Brigid.Data;
+using Brigid.Data.Repositories;
 using Brigid.Data.AssetPacks;
 using Brigid.Data.Models;
 using Brigid.Data.Utilities;
@@ -569,14 +570,26 @@ public static class WorldState
            || ((entity.Type == ClientEntityType.Creature) && (entity.CreatureType != CreatureType.WalkThrough));
 
     /// <summary>
-    ///     The chants that the player edited and the world screen saved: the cache holds them, so a slot that the server fills
-    ///     again (after a cast, or a swap) keeps them, also when the save did not go through.
+    ///     After an edit of a skill chant: the chant file's entries with the book's (<see cref="MergeChants{T}" />). The cache
+    ///     holds them, so a slot that the server fills again (after a use, or a swap) keeps the edit, also when the save did
+    ///     not go through. The world screen saves the list that this returns.
     /// </summary>
-    public static void KeepChants(List<SkillChantEntry> skills, List<SpellChantEntry> spells)
-    {
-        CachedSkillChants = skills;
-        CachedSpellChants = spells;
-    }
+    public static List<SkillChantEntry> KeepSkillChants(List<SkillChantEntry> book)
+        => CachedSkillChants = MergeChants(CachedSkillChants ?? FileOrNull(settings => settings.LoadSkillChants()), book, entry => entry.Name);
+
+    /// <summary>After an edit of a spell chant, as <see cref="KeepSkillChants" /> does.</summary>
+    public static List<SpellChantEntry> KeepSpellChants(List<SpellChantEntry> book)
+        => CachedSpellChants = MergeChants(CachedSpellChants ?? FileOrNull(settings => settings.LoadSpellChants()), book, entry => entry.Name);
+
+    /// <summary>
+    ///     The entries of the chant file with the entries of the book: an ability that the book does not hold now keeps its
+    ///     entry (a spell of an item that the player took off), and the book's entry replaces the file's entry of the same name.
+    /// </summary>
+    internal static List<T> MergeChants<T>(IReadOnlyList<T>? file, List<T> book, Func<T, string> nameOf)
+        => [.. (file ?? []).Where(entry => !book.Exists(held => nameOf(held).EqualsI(nameOf(entry)))), .. book];
+
+    private static T? FileOrNull<T>(Func<LocalPlayerSettingsRepository, T> load) where T : class
+        => DataContext.LocalPlayerSettings is { IsInitialized: true } settings ? load(settings) : null;
 
     /// <summary>
     ///     The chant of a skill in the chant file's entries, by the name that the server sends ("Assail (Lev:5/100)"). The

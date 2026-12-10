@@ -146,12 +146,46 @@ public class BookChantTests : IDisposable
     {
         WorldState.SpellBook.Clear();
         WorldState.SkillBook.Clear();
+        WorldState.InvalidateChantCache();
     }
 
     public void Dispose()
     {
         WorldState.SpellBook.Clear();
         WorldState.SkillBook.Clear();
+        WorldState.InvalidateChantCache();
+    }
+
+    [Fact]
+    public void AChantSaveKeepsTheEntriesOfAbilitiesThatTheBookDoesNotHold()
+    {
+        List<SkillChantEntry> file = [new() { Name = "Kick", Chant = "Hiya!" }, new() { Name = "Assail", Chant = "old" }];
+        List<SkillChantEntry> book = [new() { Name = "assail", Chant = "new" }];
+
+        var merged = WorldState.MergeChants(file, book, entry => entry.Name);
+
+        Assert.Equal(["Kick", "assail"], merged.Select(entry => entry.Name));
+        Assert.Equal(["Hiya!", "new"], merged.Select(entry => entry.Chant));
+    }
+
+    [Fact]
+    public void AChantSaveWithNoFileHasTheBookEntries()
+    {
+        List<SpellChantEntry> book = [new() { Name = "pramh" }];
+
+        Assert.Equal(["pramh"], WorldState.MergeChants(null, book, entry => entry.Name).Select(entry => entry.Name));
+    }
+
+    [Fact]
+    public void AnEditOfOneKindKeepsTheCachedChantsOfTheOtherKind()
+    {
+        WorldState.SkillBook.SetSlot(2, 9, "Assail", "Hah!");
+        WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1);
+        WorldState.KeepSkillChants([new SkillChantEntry { Name = "Kick", Chant = "Hiya!" }]);
+
+        WorldScreen.EditChants(4, ["new"], true, false);
+
+        Assert.Equal(["Kick"], WorldState.KeepSkillChants([]).Select(entry => entry.Name));
     }
 
     [Fact]

@@ -15,7 +15,8 @@ public enum SpellUse
 
 /// <summary>
 ///     A spell that the player casts, with the facts that the casting reads. They come from the spell book when the cast
-///     starts (BRIG-187), so a cast does not read a slot control of a HUD.
+///     starts (BRIG-187), so a cast does not read a slot control of a HUD. A chant edit while the spell waits for a target or
+///     chants applies from the next cast.
 /// </summary>
 public sealed record SpellCast(
     byte Slot,

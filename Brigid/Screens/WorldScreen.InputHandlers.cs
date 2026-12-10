@@ -681,21 +681,20 @@ public sealed partial class WorldScreen
     internal static void EditChants(byte slot, string[] chantLines, bool isSpell, bool canSave)
     {
         if (isSpell)
+        {
             WorldState.SpellBook.SetChants(slot, chantLines);
-        else
+            var spells = WorldState.KeepSpellChants(WorldState.SpellBook.ChantEntries());
+
+            if (canSave)
+                DataContext.LocalPlayerSettings.SaveSpellChants(spells);
+        } else
+        {
             WorldState.SkillBook.SetChant(slot, chantLines.Length > 0 ? chantLines[0] : string.Empty);
+            var skills = WorldState.KeepSkillChants(WorldState.SkillBook.ChantEntries());
 
-        var skills = WorldState.SkillBook.ChantEntries();
-        var spells = WorldState.SpellBook.ChantEntries();
-        WorldState.KeepChants(skills, spells);
-
-        if (!canSave)
-            return;
-
-        if (isSpell)
-            DataContext.LocalPlayerSettings.SaveSpellChants(spells);
-        else
-            DataContext.LocalPlayerSettings.SaveSkillChants(skills);
+            if (canSave)
+                DataContext.LocalPlayerSettings.SaveSkillChants(skills);
+        }
     }
 
     //--- cache / persistence helpers ---
@@ -736,6 +735,19 @@ public sealed partial class WorldScreen
         var lines = DataContext.LocalPlayerSettings.LoadPersonalViewPins();
         PersonalViewPinsSaveBlocked = lines is null;
         EquipmentWindow.SetPins(PersonalStats.Parse(lines ?? []));
+    }
+
+    //the chants of the character file go into the books once for this screen's character, as the hotbar: a read at each map
+    //change would put the file's chants over an edit whose save did not go through (BRIG-187)
+    private bool ChantsLoaded;
+
+    private void LoadChants()
+    {
+        if (ChantsLoaded)
+            return;
+
+        ChantsLoaded = true;
+        WorldState.ReloadChants();
     }
 
     //the hotbar, once for this screen's character, as the pins of Personal View (BRIG-146)
