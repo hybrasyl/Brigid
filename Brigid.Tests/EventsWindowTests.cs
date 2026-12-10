@@ -134,11 +134,13 @@ public sealed class EventsWindowTests : IDisposable
         window.BindRowsNow();
 
         Assert.False(window.EmptyShown);
-        var rows = window.Rows.Where(row => row.Visible).ToList();
+        var rows = window.Rows.Where(row => row.Visible).OrderBy(row => row.Y).ToList();
+        Assert.Equal(["- Circle 1", "Find the cat", "- Circle 2", "Slay a dragon"], rows.Select(row => row.TitleShown));
         Assert.Equal(
             ("Find the cat", "1 level range", ThemeRoles.IconEventCompleted, ThemeRoles.Text),
-            (rows[0].TitleShown, rows[0].DetailShown, rows[0].IconShown, rows[0].TitleRole));
-        Assert.Equal(("2 level range", ThemeRoles.IconEventUnavailable, ThemeRoles.TextDisabled), (rows[1].DetailShown, rows[1].IconShown, rows[1].TitleRole));
+            (rows[1].TitleShown, rows[1].DetailShown, rows[1].IconShown, rows[1].TitleRole));
+        Assert.Equal(("2 level range", ThemeRoles.IconEventUnavailable, ThemeRoles.TextDisabled), (rows[3].DetailShown, rows[3].IconShown, rows[3].TitleRole));
+        Assert.Equal((null, "", ThemeRoles.TextTitle), (rows[0].IconShown, rows[0].DetailShown, rows[0].TitleRole));
         UiAssert.NamedTree(window);
 
         events.Clear();
@@ -169,10 +171,10 @@ public sealed class EventsWindowTests : IDisposable
         events.Changed += () => changes++;
 
         attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { Level = 10 } });
-        Assert.Equal((0, EventState.Unavailable), (changes, window.RowsShown[0].State));
+        Assert.Equal((0, EventState.Unavailable), (changes, window.EventsShown.Single().State));
 
         attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { Level = 11 } });
-        Assert.Equal((1, EventState.Available), (changes, window.RowsShown[0].State));
+        Assert.Equal((1, EventState.Available), (changes, window.EventsShown.Single().State));
     }
 
     [Fact]
@@ -182,12 +184,41 @@ public sealed class EventsWindowTests : IDisposable
         events.SetMetadata([Entry("Find the cat")], [], BaseClass.Peasant, false);
         var window = NewWindow(events);
         window.BindRowsNow();
-        EventRow? clicked = null;
-        window.RowClicked += row => clicked = row;
+        (string Title, EventState State)? clicked = null;
+        window.RowClicked += (entry, state) => clicked = (entry.Title, state);
 
-        window.Rows.First(row => row.Visible).OnClick(new ClickEvent { Button = MouseButton.Left });
+        window.Rows.Single(row => row.TitleShown == "Find the cat").OnClick(new ClickEvent { Button = MouseButton.Left });
 
-        Assert.Equal(("Find the cat", EventState.Available), (clicked?.Entry.Title, clicked?.State));
+        Assert.Equal(("Find the cat", EventState.Available), clicked);
+    }
+
+    //a header for each circle, in circle order and the order of the files in each circle; a click on a header folds its
+    //events and raises no row, and a second click shows them again
+    [Fact]
+    public void ACircleHeaderFoldsItsEvents()
+    {
+        var events = new EventList(new PlayerAttributes());
+        events.SetMetadata([Entry("B", page: 2), Entry("A1", page: 1), Entry("M", page: 6), Entry("A2", page: 1)], [], BaseClass.Peasant, false);
+        var window = NewWindow(events);
+        window.BindRowsNow();
+        var clicks = 0;
+        window.RowClicked += (_, _) => clicks++;
+
+        string[] Titles() => [.. window.RowsShown.Select(row => row.IsHeader ? $"[{row.Circle}{(row.Folded ? "+" : "")}]" : row.Entry.Title)];
+
+        Assert.Equal(["[1]", "A1", "A2", "[2]", "B", "[6]", "M"], Titles());
+
+        window.Rows.Single(row => row.TitleShown == "- Circle 1").OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal(["[1+]", "[2]", "B", "[6]", "M"], Titles());
+        Assert.Equal(0, clicks);
+        window.BindRowsNow();
+        Assert.Contains(window.Rows, row => row.Visible && row.TitleShown == "+ Circle 1");
+        Assert.Contains(window.Rows, row => row.Visible && row.TitleShown == "- Master");
+
+        window.ToggleFold(1);
+
+        Assert.Equal(["[1]", "A1", "A2", "[2]", "B", "[6]", "M"], Titles());
     }
 
     [Fact]

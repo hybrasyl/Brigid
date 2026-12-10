@@ -1,4 +1,5 @@
 #region
+using System.Diagnostics.CodeAnalysis;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
@@ -12,9 +13,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The Events window of the new HUD (BRIG-211, D63): a compact panel with no button. On a retail server it lists the
-///     <c>SEvent</c> entries of <see cref="EventList" /> in the order of the files: the icon of the state
-///     (<see cref="EventStateArt" />), the title, and the circle line under it. A click on a row raises
-///     <see cref="RowClicked" />, and the world screen opens the details. A Hybrasyl server shows its world and seasonal
+///     <c>SEvent</c> entries of <see cref="EventList" /> under a header for each circle, in the order of the files: the
+///     icon of the state (<see cref="EventStateArt" />), the title, and the circle line under it. A click on a header folds
+///     or opens its circle; a click on an event raises <see cref="RowClicked" />, and the world screen opens the details. A Hybrasyl server shows its world and seasonal
 ///     events here, not the <c>SEvent</c> list; no packet sends them yet, so the window shows that it has no events.
 /// </summary>
 internal sealed class EventsWindowControl : HudWindowContent
@@ -25,6 +26,9 @@ internal sealed class EventsWindowControl : HudWindowContent
     private readonly EventList Events;
     private readonly bool ListsEntries;
     private readonly UILabel EmptyText;
+
+    //the circles that the player folded, for the session of the window
+    private readonly HashSet<int> Folded = [];
     private IReadOnlyList<EventRow> Shown = [];
     private VirtualizedListView<EventRow, EventRowControl>? List;
 
@@ -43,10 +47,23 @@ internal sealed class EventsWindowControl : HudWindowContent
         Events.Changed += Refresh;
     }
 
-    /// <summary>A click on a row: the world screen shows its details.</summary>
-    public event Action<EventRow>? RowClicked;
+    /// <summary>A click on an event: the world screen shows its details.</summary>
+    public event Action<EventMetadataEntry, EventState>? RowClicked;
 
+    /// <summary>The rows now: a header for each circle, and the events of each circle that is not folded.</summary>
     internal IReadOnlyList<EventRow> RowsShown => Shown;
+
+    /// <summary>The event rows now, with no header.</summary>
+    internal IEnumerable<EventRow> EventsShown => Shown.Where(row => !row.IsHeader);
+
+    /// <summary>Folds the events of a circle under its header, or shows them again.</summary>
+    public void ToggleFold(int circle)
+    {
+        if (!Folded.Remove(circle))
+            Folded.Add(circle);
+
+        Refresh();
+    }
 
     internal bool EmptyShown => EmptyText.Visible;
 
@@ -57,7 +74,7 @@ internal sealed class EventsWindowControl : HudWindowContent
     /// <summary>Builds the rows again from the entries and their states now.</summary>
     public void Refresh()
     {
-        Shown = ListsEntries ? [.. Events.Entries.Select(entry => new EventRow(entry, Events.StateOf(entry)))] : [];
+        Shown = ListsEntries ? RowsOf(Events, Folded) : [];
         List?.SetItems(Shown, resetScroll: false);
         EmptyText.Visible = Shown.Count == 0;
     }
@@ -84,10 +101,33 @@ internal sealed class EventsWindowControl : HudWindowContent
         Refresh();
     }
 
+    //the entries by circle, in the order of the files in each circle: a header, then the events unless it is folded
+    internal static IReadOnlyList<EventRow> RowsOf(EventList events, IReadOnlySet<int> folded)
+    {
+        var rows = new List<EventRow>();
+
+        foreach (var circle in events.Entries.GroupBy(entry => entry.Page).OrderBy(group => group.Key))
+        {
+            var isFolded = folded.Contains(circle.Key);
+            rows.Add(EventRow.Header(circle.Key, isFolded));
+
+            if (!isFolded)
+                rows.AddRange(circle.Select(entry => new EventRow(entry, events.StateOf(entry), circle.Key)));
+        }
+
+        return rows;
+    }
+
     private EventRowControl NewRow(int width, int index)
     {
         var row = new EventRowControl(width, ROW_HEIGHT) { Name = $"row_{index}" };
-        row.Clicked += clicked => RowClicked?.Invoke(clicked);
+        row.Clicked += clicked =>
+        {
+            if (clicked.IsHeader)
+                ToggleFold(clicked.Circle);
+            else
+                RowClicked?.Invoke(clicked.Entry, clicked.State);
+        };
 
         return row;
     }
@@ -99,12 +139,23 @@ internal sealed class EventsWindowControl : HudWindowContent
     }
 }
 
-/// <summary>A row of the Events window: an <c>SEvent</c> entry and its state for the player.</summary>
-internal sealed record EventRow(EventMetadataEntry Entry, EventState State);
+/// <summary>
+///     A row of the Events window: an <c>SEvent</c> entry and its state for the player, or the header of a circle (no
+///     entry), which shows whether the circle is folded.
+/// </summary>
+internal sealed record EventRow(EventMetadataEntry? Entry, EventState State, int Circle, bool Folded = false)
+{
+    [MemberNotNullWhen(false, nameof(Entry))]
+    public bool IsHeader => Entry is null;
+
+    /// <summary>The header of <paramref name="circle" />.</summary>
+    public static EventRow Header(int circle, bool folded) => new(null, EventState.Available, circle, folded);
+}
 
 /// <summary>
 ///     A row of the Events window: the 32 px icon of the state, the title over the detail line. An unavailable row shows its
-///     title in the disabled colour. The pointer on it fills it with the row hover colour; a click raises
+///     title in the disabled colour. A circle's header has no icon and no detail line: "-" or "+" (folded) and the name of
+///     the circle, in the title colour. The pointer on it fills it with the row hover colour; a click raises
 ///     <see cref="Clicked" />.
 /// </summary>
 internal sealed class EventRowControl : HudRow<EventRow>
@@ -148,6 +199,17 @@ internal sealed class EventRowControl : HudRow<EventRow>
     {
         if (!SetItem(row))
             return;
+
+        if (row.IsHeader)
+        {
+            Icon.Role = null;
+            TitleText.Text = $"{(row.Folded ? "+" : "-")} {EventStateArt.CircleName(row.Circle)}";
+            DetailText.Text = string.Empty;
+            TitleRole = ThemeRoles.TextTitle;
+            TitleText.SetForegroundRole(TitleRole);
+
+            return;
+        }
 
         Icon.Role = EventStateArt.IconRole(row.State);
         TitleText.Text = row.Entry.Title;

@@ -1085,7 +1085,7 @@ public sealed partial class WorldScreen
     private void WireEventsWindow(HudWindowHost windows)
     {
         EventsWindow = new EventsWindowControl(WorldState.Events, listsEntries: !OnHybrasyl);
-        EventsWindow.RowClicked += row => EventMetadataDetails.ShowEntry(row.Entry, row.State, WorldHud.ViewportBounds);
+        EventsWindow.RowClicked += (entry, state) => EventMetadataDetails.ShowEntry(entry, state, WorldHud.ViewportBounds);
 
         if (OnHybrasyl)
         {
