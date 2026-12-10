@@ -1131,20 +1131,24 @@ internal static class MainHudLayout
     public static Rectangle ToolFromRight(Rectangle toolbar, int index)
         => new(toolbar.Right - WINDOW_TOOL - index * (WINDOW_TOOL + WINDOW_TOOL_GAP), toolbar.Y, WINDOW_TOOL, WINDOW_TOOL);
 
-    //the Diary window (BRIG-155, BRIG-183): at the left, the "Journals" header, the row of the journal tools (+ and R at
-    //the left, D at the right; the name field takes their place while the player names a journal) and the journals. At the
-    //right, the toolbar over the note list, the note or its edit. A note row has the date and the title
+    //the Diary window (BRIG-155, BRIG-183), from the wireframe: at the left, the "Journals" or "Notes" header, the row of
+    //the list tools (+ and R at the left, D at the right; the name field takes their place while the player names a note)
+    //and the list. At the right, the toolbar, the info row (the date and time of a journal; the date, the author and the
+    //title of a note) and the body. The note info has a date column and an author column, and the title has the rest
     public const int DIARY_DATE_WIDTH = 82;
+    public const int DIARY_AUTHOR_WIDTH = 82;
 
     /// <summary>The parts of the Diary window in its content.</summary>
     public static DiaryLayout DiaryIn(int width, int height)
     {
-        var (_, toolbar, body) = ColumnAndToolbarIn(width, height);
+        var (_, toolbar, right) = ColumnAndToolbarIn(width, height);
         var header = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, WINDOW_TOOL);
         var tools = header with { Y = header.Bottom + WINDOW_GAP };
-        var journals = new Rectangle(0, tools.Bottom + WINDOW_GAP, WINDOW_COLUMN_WIDTH, Math.Max(0, height - tools.Bottom - WINDOW_GAP));
+        var list = new Rectangle(0, tools.Bottom + WINDOW_GAP, WINDOW_COLUMN_WIDTH, Math.Max(0, height - tools.Bottom - WINDOW_GAP));
+        var info = right with { Height = Math.Min(WINDOW_ROW, right.Height) };
+        var body = new Rectangle(right.X, info.Bottom, right.Width, Math.Max(0, right.Bottom - info.Bottom));
 
-        return new DiaryLayout(header, tools, journals, toolbar, body);
+        return new DiaryLayout(header, tools, list, toolbar, info, body);
     }
 
     /// <summary>The Send button, at the right end of the toolbar.</summary>
@@ -1470,7 +1474,7 @@ internal sealed record MailLayout(Rectangle Boxes, Rectangle Toolbar, Rectangle 
 internal sealed record MailReplyLayout(Rectangle Original, Rectangle Divider, Rectangle Bar, Rectangle Form);
 
 /// <summary>The parts of the Diary window in its content (<see cref="MainHudLayout.DiaryIn" />).</summary>
-internal sealed record DiaryLayout(Rectangle Header, Rectangle Tools, Rectangle Journals, Rectangle Toolbar, Rectangle Body);
+internal sealed record DiaryLayout(Rectangle Header, Rectangle Tools, Rectangle List, Rectangle Toolbar, Rectangle Info, Rectangle Body);
 
 /// <summary>The parts of the Help window in its content (<see cref="MainHudLayout.HelpIn" />).</summary>
 internal sealed record HelpLayout(Rectangle Search, Rectangle Clear, Rectangle Topics, Rectangle Topic);

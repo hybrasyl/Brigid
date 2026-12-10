@@ -6,6 +6,8 @@ using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.Generic;
+using Brigid.Data;
+using Brigid.Data.Repositories;
 using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Boards;
@@ -1158,13 +1160,22 @@ public sealed partial class WorldScreen
         WireDiaryWindow(windows);
     }
 
-    //the Diary window (BRIG-155, BRIG-183): its title button and the Mail window's put each in the place of the other.
-    //Start Journal in focused chat opens it on a new note. A delete asks first; the question closes with the window
+    //the Diary window (BRIG-155, BRIG-183): its title button and the Mail window's put each in the place of the other,
+    //and the N or J title button at the right end changes between the notes and the journals. Alt+J and Start Journal in
+    //focused chat start and stop the chat recording. A delete asks first; the question closes with the window
     private void WireDiaryWindow(HudWindowHost windows)
     {
         DiaryWindow = new DiaryWindowControl();
         windows.BindPanel(HudWindows.Diary, DiaryWindow, DiaryWindow.Opened, CloseDiaryWindow);
+        DiaryWindow.BindModeButton(windows.PanelFor(HudWindows.Diary).AddTitleTextButton("diary_mode", "N", ButtonTooltip.Text("Notes")));
         windows.LinkPanels(HudWindows.Mail, HudWindows.Diary);
+
+        Recorder = new JournalRecorder(WorldState.Chat);
+        Recorder.Changed += () =>
+        {
+            DiaryWindow.SetRecording(Recorder.Journal);
+            MainHud.ChatBox.ShowsRecording = Recorder.IsRecording;
+        };
 
         DiaryWindow.DeleteAsked += (question, delete) =>
         {
@@ -1192,7 +1203,7 @@ public sealed partial class WorldScreen
             DiaryConfirm.Hide();
         };
 
-        MainHud.ChatBox.JournalRequested += StartJournal;
+        MainHud.ChatBox.JournalToggled += ToggleRecording;
     }
 
     private void CloseDiaryWindow()
@@ -1202,11 +1213,11 @@ public sealed partial class WorldScreen
         DiaryConfirm.Hide();
     }
 
-    //Start Journal: the Diary opens, then shows a new note
-    private void StartJournal()
+    //Alt+J and Start Journal: the chat recording starts in a journal of the character that plays, or stops
+    private void ToggleRecording()
     {
-        MainHud.Windows.Open(HudWindows.Diary);
-        DiaryWindow.StartJournal();
+        if (DataContext.LocalPlayerSettings.IsInitialized)
+            Recorder.Toggle(new DiaryStore(DataContext.LocalPlayerSettings.CharacterFolder, WorldState.PlayerName));
     }
 
     private void CloseMailWindow()

@@ -856,6 +856,15 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //alt+j — start or stop the chat recording, on every HUD (BRIG-155)
+        if (Keybinds.Matches(e, CommandId.World_ToggleRecording))
+        {
+            ToggleRecording();
+            e.Handled = true;
+
+            return;
+        }
+
         //casting mode: escape cancels targeting
         if (CastingSystem.IsTargeting && (e.Key == Keys.Escape))
         {

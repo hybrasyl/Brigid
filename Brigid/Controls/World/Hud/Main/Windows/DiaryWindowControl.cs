@@ -9,31 +9,38 @@ using Microsoft.Xna.Framework;
 
 namespace Brigid.Controls.World.Hud.Main.Windows;
 
+/// <summary>The two modes of the Diary window: the chat recordings, and the player's notes.</summary>
+internal enum DiaryMode
+{
+    Journals,
+    Notes
+}
+
+/// <summary>One row of the Diary list: the file, the text of the row, and whether the file could not be read.</summary>
+internal sealed record DiaryItem(string FileName, string Text, bool Unreadable);
+
 /// <summary>
-///     The Diary window of the new HUD (BRIG-155, BRIG-183): the journals of the character, from its
-///     <see cref="JournalStore" />. At the left, the journals, with + (a new journal), R (rename) and D (delete); the name
-///     field takes the place of the tools while the player names a journal (Enter keeps the name, Escape or a press outside
-///     gives it up). At the right, the notes of the selected journal, the newest first, with the date and the title: a double
-///     click opens a note in view mode, &lt; and &gt; page the list, + makes a note and D deletes the selected note. In view
-///     mode, U goes back to the list, &lt; and &gt; go to the newer and the older note, E edits and D deletes. In edit mode, S
-///     saves and X gives up the changes. A delete asks first (<see cref="DeleteAsked" />).
+///     The Diary window of the new HUD (BRIG-155, BRIG-183), on the <see cref="DiaryStore" /> of the character. A title
+///     button (<see cref="BindModeButton" />) changes between the two modes.
 ///     <para>
-///         An action that leaves an edit other than X saves it: a close, a click on a journal, a new note or journal, Start
-///         Journal, the end of the session. A failed save keeps the edit, with the error line, so the typed text is not
-///         lost. A note that cannot be read, or that is longer than <see cref="JournalStore.MAX_NOTE_LENGTH" />, shows an
-///         error line, and E is disabled. A delete question that shows while the journals change is taken back
-///         (<see cref="DeleteWithdrawn" />).
+///         <b>Journals</b>: the chat recordings of Alt+J, the newest first. A click shows a journal at the right, read-only,
+///         under its date and time. &lt; and &gt; go to the previous and the next journal, and D deletes it. The journal of
+///         the recording that runs cannot be deleted.
 ///     </para>
+///     <para>
+///         <b>Notes</b>: the player's notes by title, the newest first. + makes a note: its name field takes the place of
+///         the list tools, and Enter makes the note (Escape or a press outside gives it up). R renames the note in the same
+///         field. A note shows under its date, its author and its title, in an edit box at all times; S saves it. An action
+///         that leaves a changed note saves it: another note, &lt; or &gt;, a new note, the other mode, a close, another
+///         character and the end of the session. A failed save keeps the text with the error line, and the action does not
+///         go on. A note that cannot be read, or that is longer than <see cref="DiaryStore.MAX_NOTE_LENGTH" />, shows an
+///         error line and takes no edit.
+///     </para>
+///     A delete asks first (<see cref="DeleteAsked" />); a change of the list while the question shows takes it back
+///     (<see cref="DeleteWithdrawn" />).
 /// </summary>
 internal sealed class DiaryWindowControl : HudWindowContent
 {
-    private enum DiaryView
-    {
-        List,
-        Read,
-        Edit
-    }
-
     private enum Naming
     {
         None,
@@ -41,67 +48,68 @@ internal sealed class DiaryWindowControl : HudWindowContent
         Rename
     }
 
-    internal const string DEFAULT_JOURNAL = "Journal";
-    internal const string UNREADABLE_LINE = "This note cannot be read, and it is not saved in this session.";
-    internal const string NOT_SAVED_LINE = "The note was not saved.";
+    internal const string UNREADABLE_JOURNAL_LINE = "This journal cannot be read.";
+    internal const string UNREADABLE_NOTE_LINE = "This note cannot be read, and it is not saved in this session.";
     internal const string TOO_LONG_LINE = "This note is longer than 32,000 characters. Edit it outside the client.";
-    internal const string JOURNAL_NOT_CHANGED_LINE = "The journal was not changed.";
-    internal const string NOTE_NOT_DELETED_LINE = "The note was not deleted.";
-    internal const string NO_JOURNAL_LINE = "No journal. + at the left makes one.";
-    internal const string NO_NOTE_LINE = "No note. + makes one.";
+    internal const string NOT_SAVED_LINE = "The note was not saved.";
+    internal const string NOT_CREATED_LINE = "The note was not made.";
+    internal const string NOT_DELETED_LINE = "It was not deleted.";
     internal const string UNREADABLE_TITLE = "(cannot be read)";
-
-    private static readonly Func<IReadOnlyList<TooltipLine>> PreviousPageTooltip = ButtonTooltip.Text("Previous page");
-    private static readonly Func<IReadOnlyList<TooltipLine>> NextPageTooltip = ButtonTooltip.Text("Next page");
-    private static readonly Func<IReadOnlyList<TooltipLine>> NewerNoteTooltip = ButtonTooltip.Text("Newer note");
-    private static readonly Func<IReadOnlyList<TooltipLine>> OlderNoteTooltip = ButtonTooltip.Text("Older note");
+    internal const string RECORDING_SUFFIX = " (recording)";
 
     private readonly UILabel Header;
-    private readonly TextButton NewJournalButton;
+    private readonly TextButton NewButton;
     private readonly TextButton RenameButton;
-    private readonly TextButton DeleteJournalButton;
+    private readonly TextButton ListDeleteButton;
     private readonly InputSlotPane NamePane;
     private readonly UITextBox NameBox;
 
-    private readonly TextButton UpButton;
     private readonly TextButton PrevButton;
     private readonly TextButton NextButton;
-    private readonly TextButton NewNoteButton;
-    private readonly TextButton EditButton;
     private readonly TextButton DeleteButton;
-    private readonly TextButton CancelButton;
     private readonly TextButton SaveButton;
     private readonly UILabel Status;
 
-    private readonly MarkdownScrollView Viewer;
+    private readonly UILabel JournalInfo;
+    private readonly UILabel NoteDate;
+    private readonly UILabel NoteAuthor;
+    private readonly UILabel NoteTitle;
+    private readonly SelectableTextView JournalText;
     private readonly InputSlotPane EditPane;
     private readonly ScrollingTextField NoteEdit;
 
-    private VirtualizedListView<string, HudTextRow<string>>? JournalList;
-    private VirtualizedListView<JournalNote, DiaryNoteRow>? NoteList;
+    private VirtualizedListView<DiaryItem, HudTextRow<DiaryItem>>? List;
     private DiaryLayout Layout = MainHudLayout.DiaryIn(0, 0);
+    private TextButton? ModeButton;
 
-    private JournalStore? Store;
+    private DiaryStore? Store;
 
-    //the store of another character, which waits while an edit that could not be saved shows (UseStore)
-    private JournalStore? PendingStore;
-    private IReadOnlyList<string> Journals = [];
-    private IReadOnlyList<JournalNote> Notes = [];
-    private DiaryView View = DiaryView.List;
+    //the store of another character, which waits while a changed note is not saved (UseStore)
+    private DiaryStore? PendingStore;
+    private IReadOnlyList<DiaryJournal> Journals = [];
+    private IReadOnlyList<DiaryNote> Notes = [];
+    private IReadOnlyList<DiaryItem> Items = [];
     private Naming NamingMode;
     private bool IsOpen;
 
-    //the note that shows or is edited, and the text that the edit started with; a new note has no file until S
+    //the journal that shows, and why it does not show (it cannot be read), or null
+    private string? Journal;
+    private string? JournalProblem;
+
+    //the note that shows: its title and author, and the body that the edit started with
     private string? Note;
-    private bool NoteIsNew;
+    private string EditTitle = string.Empty;
+    private string? EditAuthor;
+    private DateTime EditWritten;
     private string EditStart = string.Empty;
-    //why the note that shows cannot be edited (it cannot be read, or it is too long), or null
+
+    //why the note that shows takes no edit (it cannot be read, or it is too long), or null
     private string? NoteProblem;
 
-    //the error line of the last action that failed, until the view changes
+    //the error line of the last action that failed, until the selection changes
     private string? Failure;
 
-    //the number of the delete question that shows, or 0; a change of the journals takes the question back
+    //the number of the delete question that shows, or 0; a change of the list takes the question back
     private int Question;
     private int QuestionCount;
 
@@ -109,15 +117,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
     {
         Name = "diary_window";
 
-        Header = HudText.Label("journals_header", ThemeRoles.TextTitle);
-        Header.Text = "Journals";
+        Header = HudText.Label("list_header", ThemeRoles.TextTitle);
         AddChild(Header);
 
-        NewJournalButton = HudText.Tool(this, "new_journal", "+", "New journal", () => StartNaming(Naming.New));
-        RenameButton = HudText.Tool(this, "rename_journal", "R", "Rename the journal", () => StartNaming(Naming.Rename));
-        DeleteJournalButton = HudText.Tool(this, "delete_journal", "D", "Delete the journal", AskDeleteJournal);
+        NewButton = HudText.Tool(this, "new_note", "+", "New note", () => StartNaming(Naming.New));
+        RenameButton = HudText.Tool(this, "rename_note", "R", "Rename the note", () => StartNaming(Naming.Rename));
+        ListDeleteButton = HudText.Tool(this, "delete_selected", "D", "Delete", AskDelete);
 
-        NameBox = HudText.Field("journal_name", JournalStore.MAX_NAME_LENGTH);
+        NameBox = HudText.Field("note_name", DiaryStore.MAX_TITLE_LENGTH);
         NamePane = new InputSlotPane
         {
             Name = "name_pane",
@@ -129,22 +136,27 @@ internal sealed class DiaryWindowControl : HudWindowContent
         NamePane.AddChild(NameBox);
         AddChild(NamePane);
 
-        UpButton = HudText.Tool(this, "up", "U", "Back to the list", () => SetView(DiaryView.List));
-        PrevButton = HudText.Tool(this, "previous", "<", "Previous", () => Step(forward: false));
-        NextButton = HudText.Tool(this, "next", ">", "Next", () => Step(forward: true));
-        NewNoteButton = HudText.Tool(this, "new_note", "+", "New note", NewNote);
-        EditButton = HudText.Tool(this, "edit", "E", "Edit", Edit);
-        DeleteButton = HudText.Tool(this, "delete", "D", "Delete the note", AskDeleteNote);
-        CancelButton = HudText.Tool(this, "cancel", "X", "Give up the changes", CancelEdit);
-        SaveButton = HudText.Tool(this, "save", "S", "Save", Save);
+        PrevButton = HudText.Tool(this, "previous", "<", "Previous", () => Step(-1));
+        NextButton = HudText.Tool(this, "next", ">", "Next", () => Step(1));
+        DeleteButton = HudText.Tool(this, "delete", "D", "Delete", AskDelete);
+        SaveButton = HudText.Tool(this, "save", "S", "Save the note", Save);
 
-        Status = HudText.Label("status", ThemeRoles.TextDisabled, HorizontalAlignment.Center);
+        Status = HudText.Label("status", ThemeRoles.TextError, HorizontalAlignment.Center);
         AddChild(Status);
 
-        Viewer = new MarkdownScrollView { Name = "note" };
-        AddChild(Viewer);
+        JournalInfo = HudText.Label("journal_date", ThemeRoles.TextTitle);
+        NoteDate = HudText.Label("note_date", ThemeRoles.TextDisabled);
+        NoteAuthor = HudText.Label("note_author", ThemeRoles.TextDisabled);
+        NoteTitle = HudText.Label("note_title", ThemeRoles.TextTitle);
+        AddChild(JournalInfo);
+        AddChild(NoteDate);
+        AddChild(NoteAuthor);
+        AddChild(NoteTitle);
 
-        NoteEdit = new ScrollingTextField("note_text", "edit_scrollbar", JournalStore.MAX_NOTE_LENGTH);
+        JournalText = new SelectableTextView(Rectangle.Empty) { Name = "journal_text" };
+        AddChild(JournalText);
+
+        NoteEdit = new ScrollingTextField("note_text", "edit_scrollbar", DiaryStore.MAX_NOTE_LENGTH);
 
         //Escape and a press outside end the typing; the multi-line box keeps its Enter
         EditPane = new InputSlotPane { Name = "edit_pane", EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true };
@@ -152,28 +164,41 @@ internal sealed class DiaryWindowControl : HudWindowContent
         AddChild(EditPane);
         AddChild(NoteEdit.Bar);
 
-        SetView(DiaryView.List);
+        Refresh();
     }
 
     // ── state the host and the tests read ──
 
-    /// <summary>The selected journal, or null.</summary>
-    public string? Journal { get; private set; }
+    /// <summary>The mode that shows.</summary>
+    public DiaryMode Mode { get; private set; } = DiaryMode.Journals;
 
     /// <summary>The time of a new note; the tests replace it.</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
 
-    internal IReadOnlyList<string> JournalsShown => Journals;
+    /// <summary>The file name of the journal that a recording writes, or null; the host sets it (<see cref="SetRecording" />).</summary>
+    internal string? Recording { get; private set; }
 
-    internal IReadOnlyList<JournalNote> NotesShown => Notes;
+    internal DiaryStore? StoreShown => Store;
+
+    internal IReadOnlyList<DiaryItem> ItemsShown => Items;
+
+    internal string? JournalShown => Journal;
 
     internal string? NoteShown => Note;
 
-    internal bool ShowsList => View == DiaryView.List;
+    internal string HeaderText => Header.Text;
 
-    internal bool ShowsNote => View == DiaryView.Read;
+    internal string InfoText
+        => Mode == DiaryMode.Journals ? JournalInfo.Visible ? JournalInfo.Text : string.Empty
+            : NoteTitle.Visible ? $"{NoteDate.Text}|{NoteAuthor.Text}|{NoteTitle.Text}" : string.Empty;
 
-    internal bool ShowsEdit => View == DiaryView.Edit;
+    internal bool ShowsJournalText => JournalText.Visible;
+
+    internal string JournalTextShown => JournalText.Text;
+
+    internal int ListRowsVisible => List?.VisibleRows ?? 0;
+
+    internal bool ShowsNoteEdit => EditPane.Visible;
 
     internal bool ShowsNameField => NamePane.Visible;
 
@@ -183,27 +208,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     internal UITextBox EditField => NoteEdit.Box;
 
-    internal MarkdownScrollView NoteView => Viewer;
-
-    /// <summary>The tool buttons that show now: the toolbar, then the journal tools, each from the left.</summary>
+    /// <summary>The tool buttons that show now: the toolbar, then the list tools, each from the left.</summary>
     internal IEnumerable<TextButton> ToolsShown => Tools.Where(tool => tool.Visible).OrderBy(tool => tool.Y).ThenBy(tool => tool.X);
 
-    internal IEnumerable<HudTextRow<string>> JournalRows => JournalList?.Children.OfType<HudTextRow<string>>().Where(row => row.Visible) ?? [];
+    internal IEnumerable<HudTextRow<DiaryItem>> Rows => List?.Children.OfType<HudTextRow<DiaryItem>>().Where(row => row.Visible) ?? [];
 
-    internal VirtualizedListView<JournalNote, DiaryNoteRow>? NoteRows => NoteList;
+    internal void BindRowsNow() => List?.BindRowsNow();
 
-    internal void BindRowsNow()
-    {
-        JournalList?.BindRowsNow();
-        NoteList?.BindRowsNow();
-    }
-
-    private IEnumerable<TextButton> Tools
-        =>
-        [
-            NewJournalButton, RenameButton, DeleteJournalButton, UpButton, PrevButton, NextButton, NewNoteButton, EditButton,
-            DeleteButton, CancelButton, SaveButton
-        ];
+    private IEnumerable<TextButton> Tools => [NewButton, RenameButton, ListDeleteButton, PrevButton, NextButton, DeleteButton, SaveButton];
 
     /// <summary>
     ///     A delete asks the player first: the host shows the question, and runs the action on OK. The action deletes the
@@ -211,31 +223,34 @@ internal sealed class DiaryWindowControl : HudWindowContent
     /// </summary>
     public event Action<string, Action>? DeleteAsked;
 
-    /// <summary>The journals changed while a delete question showed: the host hides the question, whose target can be gone.</summary>
+    /// <summary>The list changed while a delete question showed: the host hides the question, whose target can be gone.</summary>
     public event Action? DeleteWithdrawn;
 
     // ── the store and the panel ──
 
     /// <summary>
-    ///     The journals of the character that plays now, in <paramref name="root" />. The world screen calls it at each
-    ///     display of the player; the same folder keeps its store, and with it the notes that could not be read.
+    ///     The Diary of the character that plays now: its folder and its name. The world screen calls it at each display of
+    ///     the player; the same folder and name keep their store, and with it the notes that could not be read.
     /// </summary>
-    public void UseJournals(string root)
+    public void UseDiary(string folder, string character)
     {
-        if (string.Equals(Store?.Root, root, StringComparison.Ordinal))
+        if (IsStore(Store, folder, character))
             PendingStore = null;
-        else if (!string.Equals(PendingStore?.Root, root, StringComparison.Ordinal))
-            UseStore(new JournalStore(root));
+        else if (!IsStore(PendingStore, folder, character))
+            UseStore(new DiaryStore(folder, character));
     }
 
+    private static bool IsStore(DiaryStore? store, string folder, string character)
+        => store is not null && string.Equals(store.Folder, folder, StringComparison.Ordinal) && string.Equals(store.Character, character, StringComparison.Ordinal);
+
     /// <summary>
-    ///     Uses <paramref name="store" />: an open edit saves in the old store, and the window starts again. When the save
-    ///     fails, the edit stays in the old store with its error line, and the window uses the new store when the edit ends
-    ///     (a save or X), so the typed text is not lost.
+    ///     Uses <paramref name="store" />: a changed note saves in the old store, and the window starts again. When the save
+    ///     fails, the note stays in the old store with its error line, and the window uses the new store when the note has no
+    ///     unsaved change (a save, or a delete), so the typed text is not lost.
     /// </summary>
-    internal void UseStore(JournalStore store)
+    internal void UseStore(DiaryStore store)
     {
-        if (!LeaveEdit())
+        if (!LeaveNote())
         {
             PendingStore = store;
 
@@ -244,24 +259,25 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
         PendingStore = null;
         CancelNaming();
-        WithdrawQuestion();
-
         Store = store;
+        Journals = [];
+        Notes = [];
         Journal = null;
-        Note = null;
-        SetView(DiaryView.List);
+        ClearNote();
 
         if (IsOpen)
             Reload();
+        else
+            Refresh();
     }
 
     /// <summary>
-    ///     Saves an open edit (the world screen at a logout, an exit or a lost connection). Returns false when the save
-    ///     failed; the edit then stays, with the error line.
+    ///     Saves a changed note (the world screen at a logout, an exit or a lost connection). Returns false when the save
+    ///     failed; the note then stays, with the error line.
     /// </summary>
-    public bool SaveEdit() => LeaveEdit();
+    public bool SaveEdit() => LeaveNote();
 
-    /// <summary>The panel opened: the journals show again, on the selected journal, else on the journal that changed last.</summary>
+    /// <summary>The panel opened: the list shows again, on the selected journal or note, else on the newest.</summary>
     public void Opened()
     {
         IsOpen = true;
@@ -269,312 +285,329 @@ internal sealed class DiaryWindowControl : HudWindowContent
     }
 
     /// <summary>
-    ///     The panel closed: an edit is saved, and the fields give up the keys. An edit whose save failed stays, with the
-    ///     error line, for the next open.
+    ///     The panel closed: a changed note is saved, and the fields give up the keys. A note whose save failed stays, with
+    ///     the error line, for the next open.
     /// </summary>
     public void Closed()
     {
         IsOpen = false;
         CancelNaming();
-
-        if (LeaveEdit())
-            SetView(DiaryView.List);
-        else
-            NoteEdit.Box.IsFocused = false;
+        LeaveNote();
+        NoteEdit.Box.IsFocused = false;
     }
 
     /// <summary>
-    ///     Start Journal in focused chat: a new note in edit mode, in the journal that changed last, or in a new journal
-    ///     "Journal" when there is none. The host opens the panel first.
+    ///     The title button that changes the mode: it shows the letter of the other mode (N or J), and a click changes to
+    ///     it.
     /// </summary>
-    public void StartJournal()
+    public void BindModeButton(TextButton button)
     {
-        if (Store is null || !LeaveEdit())
+        ModeButton = button;
+        button.Clicked += () => SetMode(Mode == DiaryMode.Journals ? DiaryMode.Notes : DiaryMode.Journals);
+        RefreshModeButton();
+    }
+
+    /// <summary>Shows <paramref name="mode" />. A changed note saves first; a failed save keeps the Notes mode.</summary>
+    public void SetMode(DiaryMode mode)
+    {
+        if ((mode == Mode) || !LeaveNote())
             return;
 
-        Journal = Store.LastChanged() ?? Store.CreateJournal(DEFAULT_JOURNAL);
-        NewNote();
+        CancelNaming();
+        Mode = mode;
+        RefreshModeButton();
+
+        if (IsOpen)
+            Reload();
+        else
+            Refresh();
     }
 
+    /// <summary>
+    ///     The journal that a recording writes, or null when none records: it cannot be deleted, and the list shows it. A
+    ///     new recording shows in the list at once.
+    /// </summary>
+    public void SetRecording(string? journal)
+    {
+        Recording = journal;
+
+        if (IsOpen && (Mode == DiaryMode.Journals))
+            Reload();
+        else
+            Refresh();
+    }
+
+    private void RefreshModeButton()
+    {
+        if (ModeButton is null)
+            return;
+
+        var other = Mode == DiaryMode.Journals ? "Notes" : "Journals";
+        ModeButton.SetText(other[..1]);
+        ModeButton.TooltipLines = ButtonTooltip.Text(other);
+    }
+
+    //the list again from the files; a journal or a note that is gone is replaced by the newest
     private void Reload()
     {
-        Journals = Store?.Journals() ?? [];
-
-        //an edit keeps its journal, so its save goes to the folder that the player sees
-        if ((View != DiaryView.Edit) && (Journal is null || !Journals.Contains(Journal, StringComparer.Ordinal)))
-            Journal = Store?.LastChanged();
-
-        JournalList?.SetItems(Journals, resetScroll: false);
-        LoadNotes();
-    }
-
-    private void LoadNotes()
-    {
         WithdrawQuestion();
-        Notes = Store is not null && Journal is not null ? Store.Notes(Journal) : [];
-        NoteList?.SetItems(Notes);
-        NoteList?.SetSelectedIndex(IndexOfNote());
-        JournalList?.Refresh();
-        RefreshActions();
+
+        if (Mode == DiaryMode.Journals)
+        {
+            Journals = Store?.Journals() ?? [];
+
+            if (Journal is null || !Journals.Any(j => j.FileName == Journal))
+                Journal = Journals.Count > 0 ? Journals[0].FileName : null;
+
+            ShowJournal();
+        } else
+        {
+            Notes = Store?.Notes() ?? [];
+
+            //a note that shows keeps its edit, also when its file is gone (it saves again at the next save)
+            if (Note is null)
+            {
+                if (Notes.Count > 0)
+                    LoadNote(Notes[0].FileName);
+            }
+        }
+
+        Refresh();
     }
-
-    private int IndexOfNote()
-    {
-        for (var i = 0; (Note is not null) && (i < Notes.Count); i++)
-            if (Notes[i].FileName == Note)
-                return i;
-
-        return -1;
-    }
-
-    //the note that the list selects, or null
-    private JournalNote? SelectedNote
-        => NoteList is { SelectedIndex: >= 0 } list && (list.SelectedIndex < Notes.Count) ? Notes[list.SelectedIndex] : null;
 
     // ── journals ──
 
-    private void SelectJournal(string journal)
+    private void ShowJournal()
     {
-        if (!LeaveEdit())
-            return;
-
-        CancelNaming();
-        Journal = journal;
-        Note = null;
-        SetView(DiaryView.List);
-        LoadNotes();
+        var text = Journal is not null ? Store?.ReadJournal(Journal) : null;
+        JournalProblem = Journal is not null && text is null ? UNREADABLE_JOURNAL_LINE : null;
+        JournalText.SetText(text is null ? string.Empty : text.ReplaceLineEndings("\n").Trim('\n'));
+        Failure = null;
     }
 
-    private void StartNaming(Naming mode)
-    {
-        if ((mode == Naming.Rename) && Journal is null)
-            return;
-
-        NamingMode = mode;
-        NameBox.Text = mode == Naming.Rename ? Journal! : string.Empty;
-        NameBox.CursorPosition = NameBox.Text.Length;
-        NameBox.ResetUndoHistory();
-        NamePane.Visible = true;
-        NameBox.IsFocused = true;
-        RefreshActions();
-    }
-
-    //Enter in the name field: a new journal, or the new name of the selected journal. An empty name gives up
-    private bool ConfirmName()
-    {
-        var name = NameBox.Text.Trim();
-        var mode = NamingMode;
-        CancelNaming();
-
-        if ((name.Length == 0) || Store is null || ((mode == Naming.New) && !LeaveEdit()))
-            return true;
-
-        var journal = mode == Naming.Rename && Journal is not null ? Store.RenameJournal(Journal, name) : Store.CreateJournal(name);
-
-        if (journal is not null)
-        {
-            if (mode == Naming.New)
-            {
-                Note = null;
-                SetView(DiaryView.List);
-            }
-
-            Journal = journal;
-        }
-
-        Reload();
-        ShowFailure(journal is null ? JOURNAL_NOT_CHANGED_LINE : null);
-
-        return true;
-    }
-
-    private void CancelNaming()
-    {
-        NamingMode = Naming.None;
-        NameBox.IsFocused = false;
-        NamePane.Visible = false;
-        RefreshActions();
-    }
-
-    private void AskDeleteJournal()
-    {
-        if (Journal is not { } journal || Store is not { } store)
-            return;
-
-        Ask(
-            $"Delete the journal \"{journal}\" and its notes?",
-            () =>
-            {
-                var deleted = store.DeleteJournal(journal);
-
-                if (deleted && (Journal == journal))
-                {
-                    Journal = null;
-                    Note = null;
-                    SetView(DiaryView.List);
-                }
-
-                Reload();
-                ShowFailure(deleted ? null : JOURNAL_NOT_CHANGED_LINE);
-            });
-    }
+    private DiaryJournal? JournalEntry => Journals.FirstOrDefault(j => j.FileName == Journal);
 
     // ── notes ──
 
-    private void OpenNote(int index)
+    private void LoadNote(string note)
     {
-        if (Store is null || Journal is null || (index < 0) || (index >= Notes.Count))
-            return;
+        Note = note;
+        Failure = null;
+        var text = Store?.ReadNote(note);
+        var entry = Notes.FirstOrDefault(n => n.FileName == note);
 
-        Note = Notes[index].FileName;
-        NoteIsNew = false;
-        var text = Store.ReadNote(Journal, Note);
-        NoteProblem = ProblemOf(text);
-        Viewer.SetMarkdown(text ?? string.Empty);
-        NoteList?.SetSelectedIndex(index);
-        SetView(DiaryView.Read);
-    }
+        EditWritten = entry?.Written ?? Now();
+        EditTitle = text?.Title ?? entry?.Title ?? UNREADABLE_TITLE;
+        EditAuthor = text?.Author;
+        NoteProblem = text is null ? UNREADABLE_NOTE_LINE : text.Body.Length > DiaryStore.MAX_NOTE_LENGTH ? TOO_LONG_LINE : null;
+        EditStart = NoteProblem is null ? text!.Body : string.Empty;
 
-    //< and >: the list pages; a note goes to the newer or the older note
-    private void Step(bool forward)
-    {
-        if (View == DiaryView.List)
-            NoteList?.PageBy(forward ? 1 : -1);
-        else if (View == DiaryView.Read)
-            OpenNote(IndexOfNote() + (forward ? 1 : -1));
-    }
-
-    private void NewNote()
-    {
-        if (Store is null || !LeaveEdit())
-            return;
-
-        Journal ??= Store.CreateJournal(DEFAULT_JOURNAL);
-
-        if (Journal is null)
-            return;
-
-        Note = Store.NewNoteName(Journal, Now());
-        NoteIsNew = true;
-        NoteProblem = null;
-        BeginEdit(string.Empty);
-        Reload();
-    }
-
-    //E reads the note again, so the edit starts from the file
-    private void Edit()
-    {
-        if ((View != DiaryView.Read) || NoteProblem is not null || Store is null || Journal is null || Note is null)
-            return;
-
-        var text = Store.ReadNote(Journal, Note);
-        NoteProblem = ProblemOf(text);
-
-        if (NoteProblem is null)
-            BeginEdit(text!);
-        else
-        {
-            Viewer.SetMarkdown(text ?? string.Empty);
-            RefreshActions();
-        }
-    }
-
-    //a note that cannot be read is not saved in this session; a save would cut the end of a note that is too long
-    private static string? ProblemOf(string? text)
-        => text is null ? UNREADABLE_LINE : text.Length > JournalStore.MAX_NOTE_LENGTH ? TOO_LONG_LINE : null;
-
-    private void BeginEdit(string text)
-    {
-        EditStart = text;
-        NoteEdit.Box.Text = text;
+        NoteEdit.Box.Text = EditStart;
         NoteEdit.Box.CursorPosition = 0;
         NoteEdit.Box.ScrollOffset = 0;
         NoteEdit.Box.ResetUndoHistory();
-        SetView(DiaryView.Edit);
-        NoteEdit.Box.IsFocused = true;
+        NoteEdit.Box.IsReadOnly = NoteProblem is not null;
     }
 
-    //S: the note saves and shows in view mode; a failed save keeps the edit, with the error line
-    private void Save()
+    private void ClearNote()
     {
-        if (View != DiaryView.Edit || Store is null || Journal is null || Note is null)
-            return;
-
-        if (!Store.SaveNote(Journal, Note, NoteEdit.Box.Text))
-        {
-            ShowFailure(NOT_SAVED_LINE);
-
-            return;
-        }
-
-        NoteIsNew = false;
-        Viewer.SetMarkdown(NoteEdit.Box.Text);
-        SetView(DiaryView.Read);
-        LoadNotes();
+        Note = null;
+        NoteProblem = null;
+        EditStart = string.Empty;
+        NoteEdit.Box.IsFocused = false;
+        NoteEdit.Box.Text = string.Empty;
     }
 
-    //X: the changes go; a new note that was never saved goes back to the list
-    private void CancelEdit()
+    //true while the note that shows has a change that is not saved
+    private bool HasChange => Note is not null && NoteProblem is null && (NoteEdit.Box.Text != EditStart);
+
+    //saves the note that shows: its title, its author and the text of the box. A failure shows the error line
+    private bool SaveNote(string title)
     {
-        if (View != DiaryView.Edit)
-            return;
+        if (Store is null || Note is null || NoteProblem is not null)
+            return false;
 
-        if (NoteIsNew)
-        {
-            Note = null;
-            NoteIsNew = false;
-            SetView(DiaryView.List);
-            LoadNotes();
-        } else
-            SetView(DiaryView.Read);
-    }
+        var body = NoteEdit.Box.Text;
 
-    //an edit that the player leaves other than with X saves: a close, a click on a journal, a new note or journal, Start
-    //Journal, another character, the end of the session. A failed save keeps the edit, with the error line, and returns
-    //false, so the action that leaves does not go on and the text is not lost
-    private bool LeaveEdit()
-    {
-        if ((View != DiaryView.Edit) || Store is null || Journal is null || Note is null)
-            return true;
-
-        var text = NoteEdit.Box.Text;
-
-        if ((text != EditStart) && !(NoteIsNew && string.IsNullOrWhiteSpace(text)) && !Store.SaveNote(Journal, Note, text))
+        if (!Store.SaveNote(Note, new NoteText(title, EditAuthor, body)))
         {
             ShowFailure(NOT_SAVED_LINE);
 
             return false;
         }
 
-        NoteIsNew = false;
-        SetView(DiaryView.List);
+        EditTitle = DiaryStore.CleanTitle(title);
+        EditStart = body;
+        Failure = null;
 
         return true;
     }
 
-    private void AskDeleteNote()
-    {
-        var note = View == DiaryView.Read ? Note : SelectedNote?.FileName;
+    //an action that leaves a changed note saves it first: another note, < or >, a new note, the other mode, a close,
+    //another character and the end of the session. A failed save keeps the note with the error line and returns false,
+    //so the action does not go on and the text is not lost
+    private bool LeaveNote() => !HasChange || SaveNote(EditTitle);
 
-        if (note is null || Journal is not { } journal || Store is not { } store)
+    //S: the note saves, also with no change (the file then matches the box)
+    private void Save()
+    {
+        if (SaveNote(EditTitle))
+            Reload();
+    }
+
+    // ── the list and the toolbar ──
+
+    private void SelectItem(DiaryItem item)
+    {
+        if (Mode == DiaryMode.Journals)
+        {
+            if (item.FileName == Journal)
+                return;
+
+            WithdrawQuestion();
+            Journal = item.FileName;
+            ShowJournal();
+        } else
+        {
+            if ((item.FileName == Note) || !LeaveNote())
+                return;
+
+            CancelNaming();
+            WithdrawQuestion();
+            LoadNote(item.FileName);
+        }
+
+        Refresh();
+    }
+
+    //< and >: the previous (newer) and the next (older) item of the list
+    private void Step(int delta)
+    {
+        var index = SelectedIndex() + delta;
+
+        if ((index >= 0) && (index < Items.Count))
+        {
+            SelectItem(Items[index]);
+            List?.EnsureVisible(index);
+        }
+    }
+
+    private int SelectedIndex()
+    {
+        var selected = Mode == DiaryMode.Journals ? Journal : Note;
+
+        for (var i = 0; (selected is not null) && (i < Items.Count); i++)
+            if (Items[i].FileName == selected)
+                return i;
+
+        return -1;
+    }
+
+    private void StartNaming(Naming mode)
+    {
+        if ((Mode != DiaryMode.Notes) || Store is null || ((mode == Naming.Rename) && (Note is null || NoteProblem is not null)))
+            return;
+
+        NamingMode = mode;
+        NameBox.Text = mode == Naming.Rename ? EditTitle : string.Empty;
+        NameBox.CursorPosition = NameBox.Text.Length;
+        NameBox.ResetUndoHistory();
+        NamePane.Visible = true;
+        NameBox.IsFocused = true;
+        Refresh();
+    }
+
+    //Enter in the name field: a new note with the name, or the new title of the note that shows. An empty rename gives up
+    private bool ConfirmName()
+    {
+        var name = NameBox.Text.Trim();
+        var mode = NamingMode;
+        CancelNaming();
+
+        if (Store is null)
+            return true;
+
+        if (mode == Naming.Rename)
+        {
+            if ((name.Length > 0) && SaveNote(name))
+                Reload();
+
+            return true;
+        }
+
+        if (!LeaveNote())
+            return true;
+
+        var note = Store.NewNoteName(Now());
+
+        if (!Store.SaveNote(note, new NoteText(name, Store.Character, string.Empty)))
+        {
+            ShowFailure(NOT_CREATED_LINE);
+
+            return true;
+        }
+
+        WithdrawQuestion();
+        Notes = Store.Notes();
+        LoadNote(note);
+        Refresh();
+        NoteEdit.Box.IsFocused = true;
+
+        return true;
+    }
+
+    private void CancelNaming()
+    {
+        if (NamingMode == Naming.None && !NamePane.Visible)
+            return;
+
+        NamingMode = Naming.None;
+        NameBox.IsFocused = false;
+        NamePane.Visible = false;
+        Refresh();
+    }
+
+    //D: the journal or the note that shows, after a question. The journal of the recording is not deleted
+    private void AskDelete()
+    {
+        if (Store is not { } store)
+            return;
+
+        if (Mode == DiaryMode.Journals)
+        {
+            if (Journal is not { } journal || (journal == Recording))
+                return;
+
+            Ask(
+                "Delete this journal?",
+                () =>
+                {
+                    var deleted = store.DeleteJournal(journal);
+
+                    if (deleted && (Journal == journal))
+                        Journal = null;
+
+                    Reload();
+                    ShowFailure(deleted ? null : NOT_DELETED_LINE);
+                });
+
+            return;
+        }
+
+        if (Note is not { } note)
             return;
 
         Ask(
             "Delete this note?",
             () =>
             {
-                var deleted = store.DeleteNote(journal, note);
+                var deleted = store.DeleteNote(note);
 
                 if (deleted && (Note == note))
-                {
-                    Note = null;
+                    ClearNote();
 
-                    if (View != DiaryView.List)
-                        SetView(DiaryView.List);
-                }
-
-                LoadNotes();
-                ShowFailure(deleted ? null : NOTE_NOT_DELETED_LINE);
+                Reload();
+                ShowFailure(deleted ? null : NOT_DELETED_LINE);
             });
     }
 
@@ -608,107 +641,90 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private void ShowFailure(string? line)
     {
         Failure = line;
-        RefreshActions();
+        Refresh();
     }
 
-    // ── views ──
+    // ── the view ──
 
-    private void SetView(DiaryView view)
+    //the list, the info row, the body, the tools of the mode and the status line from the state
+    private void Refresh()
     {
-        if ((View == DiaryView.Edit) && (view != DiaryView.Edit))
+        var journals = Mode == DiaryMode.Journals;
+        Header.Text = journals ? "Journals" : "Notes";
+
+        Items = journals
+            ? Journals.Select(j => new DiaryItem(j.FileName, DateTimeText(j.Started), false)).ToList()
+            : Notes.Select(n => new DiaryItem(n.FileName, n.FileName == Note ? EditTitle : n.Title ?? UNREADABLE_TITLE, n.Title is null)).ToList();
+        List?.SetItems(Items, resetScroll: false);
+
+        var journal = journals ? JournalEntry : null;
+        var note = !journals && (Note is not null);
+
+        JournalInfo.Visible = journal is not null;
+        JournalInfo.Text = journal is null ? string.Empty : DateTimeText(journal.Started) + (journal.FileName == Recording ? RECORDING_SUFFIX : string.Empty);
+        JournalText.Visible = journal is not null && JournalProblem is null;
+
+        NoteDate.Visible = NoteAuthor.Visible = NoteTitle.Visible = note;
+        NoteDate.Text = note ? DateText(EditWritten) : string.Empty;
+        NoteAuthor.Text = note ? EditAuthor ?? string.Empty : string.Empty;
+        NoteTitle.Text = note ? EditTitle : string.Empty;
+        EditPane.Visible = NoteEdit.Bar.Visible = note;
+
+        if (!note)
             NoteEdit.Box.IsFocused = false;
 
-        View = view;
-        Failure = null;
+        RefreshTools(journals, journal);
 
-        if (NoteList is not null)
-            NoteList.Visible = view == DiaryView.List;
-
-        Viewer.Visible = view == DiaryView.Read;
-        EditPane.Visible = view == DiaryView.Edit;
-        NoteEdit.Bar.Visible = view == DiaryView.Edit;
-        RefreshActions();
+        var line = Failure ?? (journals ? JournalProblem : NoteProblem);
+        Status.Text = line ?? string.Empty;
+        Status.Visible = line is not null;
     }
 
-    //the tools of the view, from the left and from the right, and the status line between them
-    private void RefreshActions()
+    private void RefreshTools(bool journals, DiaryJournal? journal)
     {
         foreach (var tool in Tools)
             tool.Visible = false;
 
-        //the journal tools, or the name field in their place
+        var index = SelectedIndex();
+        var selected = journals ? journal is not null : Note is not null;
+        var canDelete = journals ? journal is not null && (journal.FileName != Recording) : selected;
+        var deleteTooltip = ButtonTooltip.Text(journals ? "Delete the journal" : "Delete the note");
+
+        //the list tools, or the name field in their place
         if (NamingMode == Naming.None)
         {
-            HudText.PlaceTools(Layout.Tools, fromRight: false, NewJournalButton, RenameButton);
-            HudText.PlaceTools(Layout.Tools, fromRight: true, DeleteJournalButton);
+            if (!journals)
+                HudText.PlaceTools(Layout.Tools, fromRight: false, NewButton, RenameButton);
+
+            HudText.PlaceTools(Layout.Tools, fromRight: true, ListDeleteButton);
         }
 
-        NewJournalButton.SetEnabled(Store is not null);
-        RenameButton.SetEnabled(Journal is not null);
-        DeleteJournalButton.SetEnabled(Journal is not null);
+        NewButton.SetEnabled(Store is not null);
+        RenameButton.SetEnabled(selected && (NoteProblem is null));
+        ListDeleteButton.SetEnabled(canDelete);
+        ListDeleteButton.TooltipLines = deleteTooltip;
 
-        int left, right;
+        var left = HudText.PlaceTools(Layout.Toolbar, fromRight: false, PrevButton, NextButton);
+        var right = journals
+            ? HudText.PlaceTools(Layout.Toolbar, fromRight: true, DeleteButton)
+            : HudText.PlaceTools(Layout.Toolbar, fromRight: true, SaveButton, DeleteButton);
 
-        switch (View)
-        {
-            case DiaryView.List:
-                PrevButton.TooltipLines = PreviousPageTooltip;
-                NextButton.TooltipLines = NextPageTooltip;
-                left = PlaceLeft(PrevButton, NextButton);
-                right = PlaceRight(DeleteButton, NewNoteButton);
-                PrevButton.SetEnabled(true);
-                NextButton.SetEnabled(true);
-                NewNoteButton.SetEnabled(Store is not null);
-                DeleteButton.SetEnabled(SelectedNote is not null);
-
-                break;
-
-            case DiaryView.Read:
-            {
-                var index = IndexOfNote();
-                PrevButton.TooltipLines = NewerNoteTooltip;
-                NextButton.TooltipLines = OlderNoteTooltip;
-                left = PlaceLeft(UpButton, PrevButton, NextButton);
-                right = PlaceRight(DeleteButton, EditButton);
-                PrevButton.SetEnabled(index > 0);
-                NextButton.SetEnabled((index >= 0) && (index < Notes.Count - 1));
-                EditButton.SetEnabled(NoteProblem is null);
-                DeleteButton.SetEnabled(true);
-
-                break;
-            }
-
-            default:
-                left = PlaceLeft(CancelButton);
-                right = PlaceRight(SaveButton);
-
-                break;
-        }
-
-        var (text, role) = StatusLine();
-        Status.Text = text;
-        Status.SetForegroundRole(role);
-        Status.Visible = text.Length > 0;
+        PrevButton.SetEnabled(index > 0);
+        NextButton.SetEnabled((index >= 0) && (index < Items.Count - 1));
+        DeleteButton.SetEnabled(canDelete);
+        DeleteButton.TooltipLines = deleteTooltip;
+        SaveButton.SetEnabled(selected && (NoteProblem is null));
 
         var statusX = MainHudLayout.ToolAt(Layout.Toolbar, left).X;
-        var statusRight = right > 0 ? MainHudLayout.ToolFromRight(Layout.Toolbar, right - 1).X : Layout.Toolbar.Right;
+        var statusRight = MainHudLayout.ToolFromRight(Layout.Toolbar, right - 1).X;
         Status.SetBounds(new Rectangle(statusX, Layout.Toolbar.Y, Math.Max(0, statusRight - statusX), Layout.Toolbar.Height));
     }
 
-    private (string Text, string Role) StatusLine()
-        => View switch
-        {
-            _ when Failure is not null => (Failure, ThemeRoles.TextError),
-            DiaryView.Read when NoteProblem is not null => (NoteProblem, ThemeRoles.TextError),
-            DiaryView.List when Store is not null && Journal is null => (NO_JOURNAL_LINE, ThemeRoles.TextDisabled),
-            DiaryView.List when Journal is not null && (Notes.Count == 0) => (NO_NOTE_LINE, ThemeRoles.TextDisabled),
-            _ => (string.Empty, ThemeRoles.TextDisabled)
-        };
+    /// <summary>The date and time of a journal: the day, the month, the year, the hour and the minute.</summary>
+    internal static string DateTimeText(DateTime started) => started.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture);
 
-    private int PlaceLeft(params TextButton[] tools) => HudText.PlaceTools(Layout.Toolbar, fromRight: false, tools);
-
-    //the first tool is at the right end
-    private int PlaceRight(params TextButton[] tools) => HudText.PlaceTools(Layout.Toolbar, fromRight: true, tools);
+    /// <summary>The date of a note: the day, the month and the year.</summary>
+    internal static string DateText(DateTime written) => written.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
     // ── layout ──
 
@@ -722,7 +738,8 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
         if (EditPane.Visible)
             NoteEdit.Sync();
-        else if (PendingStore is { } store)
+
+        if (PendingStore is { } store && !HasChange)
             UseStore(store);
     }
 
@@ -733,118 +750,48 @@ internal sealed class DiaryWindowControl : HudWindowContent
         Header.SetBounds(Layout.Header);
         NamePane.SetBounds(Layout.Tools);
         NameBox.SetBounds(new Rectangle(0, 0, Layout.Tools.Width, Layout.Tools.Height));
-        Viewer.SetBounds(Layout.Body);
+
+        JournalInfo.SetBounds(Layout.Info);
+        var date = Layout.Info with { Width = Math.Min(MainHudLayout.DIARY_DATE_WIDTH, Layout.Info.Width) };
+        var author = new Rectangle(date.Right, Layout.Info.Y, Math.Min(MainHudLayout.DIARY_AUTHOR_WIDTH, Math.Max(0, Layout.Info.Right - date.Right)), Layout.Info.Height);
+        NoteDate.SetBounds(date);
+        NoteAuthor.SetBounds(author);
+        NoteTitle.SetBounds(new Rectangle(author.Right, Layout.Info.Y, Math.Max(0, Layout.Info.Right - author.Right), Layout.Info.Height));
+
+        JournalText.SetBounds(Layout.Body);
         EditPane.SetBounds(Layout.Body with { Width = Math.Max(0, Layout.Body.Width - ScrollBarControl.DEFAULT_WIDTH) });
         NoteEdit.Place(Layout.Body, Layout.Body.Location);
 
-        if (JournalList is not null)
-            JournalList.SetBounds(Layout.Journals);
+        if (List is not null)
+            List.SetBounds(Layout.List);
         else
         {
-            JournalList = new VirtualizedListView<string, HudTextRow<string>>(
-                Layout.Journals,
+            List = new VirtualizedListView<DiaryItem, HudTextRow<DiaryItem>>(
+                Layout.List,
                 MainHudLayout.WINDOW_ROW,
-                NewJournalRow,
+                NewRow,
                 (row, slot) =>
                 {
-                    var journal = slot.Kind == VirtualRowKind.Item ? slot.Item : null;
-                    row.Bind(journal, journal ?? string.Empty, journal is not null && (journal == Journal));
+                    var item = slot.Kind == VirtualRowKind.Item ? slot.Item : null;
+                    var selected = item is not null && (item.FileName == (Mode == DiaryMode.Journals ? Journal : Note));
+                    row.Bind(item, item?.Text ?? string.Empty, selected, role: item is { Unreadable: true } ? ThemeRoles.TextError : null);
                 })
             {
-                Name = "journals"
+                Name = "list"
             };
 
-            AddChild(JournalList);
-            JournalList.SetItems(Journals);
+            AddChild(List);
+            List.SetItems(Items);
         }
 
-        if (NoteList is not null)
-            NoteList.SetBounds(Layout.Body);
-        else
-        {
-            NoteList = new VirtualizedListView<JournalNote, DiaryNoteRow>(
-                Layout.Body,
-                MainHudLayout.WINDOW_ROW,
-                (w, i) => new DiaryNoteRow(w, MainHudLayout.WINDOW_ROW) { Name = $"note_{i}" },
-                (row, slot) => row.Bind(slot.Kind == VirtualRowKind.Item ? slot.Item : null, slot.Selected))
-            {
-                Name = "notes",
-                Selectable = true,
-                Visible = View == DiaryView.List
-            };
-
-            NoteList.SelectionChanged += _ => RefreshActions();
-            NoteList.ItemActivated += OpenNote;
-            AddChild(NoteList);
-            NoteList.SetItems(Notes);
-            NoteList.SetSelectedIndex(IndexOfNote());
-        }
-
-        RefreshActions();
+        Refresh();
     }
 
-    private HudTextRow<string> NewJournalRow(int width, int index)
+    private HudTextRow<DiaryItem> NewRow(int width, int index)
     {
-        var row = new HudTextRow<string>(width, MainHudLayout.WINDOW_ROW) { Name = $"journal_{index}" };
-        row.Clicked += SelectJournal;
+        var row = new HudTextRow<DiaryItem>(width, MainHudLayout.WINDOW_ROW) { Name = $"row_{index}" };
+        row.Clicked += SelectItem;
 
         return row;
     }
-}
-
-/// <summary>
-///     A note row of the Diary window: the date and the title. A note that cannot be read shows its title in the error
-///     colour. The row lets the mouse through to its list, which selects it and opens it on a double click.
-/// </summary>
-internal sealed class DiaryNoteRow : UIPanel
-{
-    private const int PAD = 4;
-
-    private readonly UILabel DateLabel;
-    private readonly UILabel TitleLabel;
-
-    public DiaryNoteRow(int width, int height)
-    {
-        Width = width;
-        Height = height;
-        Visible = false;
-        IsPassThrough = true;
-
-        DateLabel = HudText.Label("date", ThemeRoles.TextDisabled);
-        DateLabel.SetBounds(new Rectangle(PAD, 0, MainHudLayout.DIARY_DATE_WIDTH, height));
-        AddChild(DateLabel);
-
-        var titleX = DateLabel.X + DateLabel.Width;
-        TitleLabel = HudText.Label("title", ThemeRoles.Text);
-        TitleLabel.SetBounds(new Rectangle(titleX, 0, Math.Max(0, width - titleX - PAD), height));
-        AddChild(TitleLabel);
-    }
-
-    public JournalNote? Note { get; private set; }
-
-    public bool IsSelected { get; private set; }
-
-    internal string DateShown => DateLabel.Text;
-
-    internal string TitleShown => TitleLabel.Text;
-
-    protected internal override Color? DrawnBackgroundColor => IsSelected ? ThemeColor(ThemeRoles.RowSelected) : null;
-
-    /// <summary>Shows a note, or hides the row for null.</summary>
-    public void Bind(JournalNote? note, bool selected)
-    {
-        Note = note;
-        Visible = note is not null;
-        IsSelected = selected;
-
-        if (note is null)
-            return;
-
-        DateLabel.Text = DateText(note.Written);
-        TitleLabel.Text = note.Title ?? DiaryWindowControl.UNREADABLE_TITLE;
-        TitleLabel.SetForegroundRole(note.Title is null ? ThemeRoles.TextError : selected ? ThemeRoles.TextSelected : ThemeRoles.Text);
-    }
-
-    /// <summary>The date of a note row: the day, the month and the year.</summary>
-    internal static string DateText(DateTime written) => written.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 }

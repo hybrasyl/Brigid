@@ -26,6 +26,7 @@ public sealed class SelectableTextView : UIPanel
 
         Scroll = new ScrollView
         {
+            Name = "scroll",
             X = 0,
             Y = 0,
             Width = bounds.Width,
@@ -34,6 +35,7 @@ public sealed class SelectableTextView : UIPanel
 
         Label = new UILabel
         {
+            Name = "text",
             X = 0,
             Y = 0,
             Width = Scroll.ContentWidth,
@@ -67,6 +69,9 @@ public sealed class SelectableTextView : UIPanel
 
         Scroll.Sync();
     }
+
+    /// <summary>The text that shows.</summary>
+    public string Text => Label.Text;
 
     /// <summary>Replaces the text, re-derives the scroll metrics, and returns to the top.</summary>
     public void SetText(string text, Color? color = null)

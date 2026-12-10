@@ -48,8 +48,8 @@ public sealed class LocalPlayerSettingsRepository
     public string MacroPath => Path.Combine(PlayerDirectory, MACRO_FILE);
     public string PersonalViewPath => Path.Combine(ServerDirectory, PERSONAL_VIEW_FILE);
 
-    /// <summary>The folder of the character's journals (BRIG-155): one folder for each journal, one file for each note.</summary>
-    public string JournalsPath => Path.Combine(PlayerDirectory, JournalStore.FOLDER);
+    /// <summary>The character folder: it holds the journals and the notes of the Diary (BRIG-155, <see cref="DiaryStore" />).</summary>
+    public string CharacterFolder => PlayerDirectory;
 
     /// <summary>
     ///     Joins a file name to the character folder. Returns false before Initialize, and for a name that is not a
@@ -333,7 +333,7 @@ public sealed class LocalPlayerSettingsRepository
     internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what)
         => WriteThroughTemp(path, temp => File.WriteAllLines(temp, lines), what);
 
-    //as above, for a text that is one file (a journal note, BRIG-155)
+    //as above, for a text that is one file (a Diary note, BRIG-155)
     internal static bool WriteTextThroughTemp(string path, string text, string what)
         => WriteThroughTemp(path, temp => File.WriteAllText(temp, text), what);
 

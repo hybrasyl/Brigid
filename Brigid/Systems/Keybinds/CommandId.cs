@@ -116,6 +116,9 @@ public enum CommandId
     /// <summary>No default key — the Help window of the new HUD (BRIG-153); the classic HUDs show the hotkey help. F1 stays the help merchant.</summary>
     World_ToggleHelp,
 
+    /// <summary>Alt+J — start or stop the chat recording to a journal, as on retail (BRIG-155).</summary>
+    World_ToggleRecording,
+
     /// <summary>` — unequip weapon and shield.</summary>
     World_UnequipWeaponShield,
 

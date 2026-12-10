@@ -828,31 +828,6 @@ public class UITextBox : UIElement
         return position + 1;
     }
 
-    /// <summary>
-    ///     Strips {=x} color codes from text for clipboard operations.
-    /// </summary>
-    private static string StripColorCodes(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return text;
-
-        var sb = new System.Text.StringBuilder(text.Length);
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (TextRenderer.IsColorCode(text, i))
-            {
-                i += 2;
-
-                continue;
-            }
-
-            sb.Append(text[i]);
-        }
-
-        return sb.ToString();
-    }
-
     private int GetLineForPosition(int position)
     {
         for (var i = LineStarts.Count - 1; i >= 0; i--)
@@ -1492,7 +1467,7 @@ public class UITextBox : UIElement
 
             case CommandId.Editor_Copy when HasSelection:
             {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
+                var clipboardText = IsMasked ? new string('*', SelectionLength) : TextRenderer.StripColorCodes(SelectedText);
                 Clipboard.SetText(clipboardText);
                 e.Handled = true;
 
@@ -1501,7 +1476,7 @@ public class UITextBox : UIElement
 
             case CommandId.Editor_Cut when HasSelection && !IsReadOnly:
             {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
+                var clipboardText = IsMasked ? new string('*', SelectionLength) : TextRenderer.StripColorCodes(SelectedText);
                 e.Handled = true;
 
                 //keep the selection when the clipboard refused it, so a cut never loses text

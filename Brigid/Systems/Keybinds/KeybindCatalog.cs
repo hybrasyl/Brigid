@@ -90,6 +90,7 @@ public static class KeybindCatalog
         new(CommandId.World_Whisper, "Whisper", KeybindSection.Chat),
         new(CommandId.World_ChatScrollUp, "Scroll Chat Up", KeybindSection.Chat),
         new(CommandId.World_ChatScrollDown, "Scroll Chat Down", KeybindSection.Chat),
+        new(CommandId.World_ToggleRecording, "Start/Stop Journal", KeybindSection.Chat),
         new(CommandId.World_IgnoreList, "Ignore List", KeybindSection.Chat),
 
         new(CommandId.World_Assail, "Assail", KeybindSection.Actions),

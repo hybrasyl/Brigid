@@ -105,7 +105,7 @@ public sealed class ThemedModalLayoutTests : IDisposable
         Assert.True(panel.IsThemed);
         Assert.Equal(new Rectangle(HudPanel.PADDING, HudPanel.PADDING + 16, 624 - 2 * HudPanel.PADDING, 339 - 2 * HudPanel.PADDING - 16), panel.ContentBounds);
         Assert.Equal(panel.ContentBounds, window.Bounds);
-        Assert.True(window.NoteRows!.VisibleRows > 0);
+        Assert.True(window.ListRowsVisible > 0);
 
         foreach (var child in window.Children.Where(child => child.Visible))
             Assert.True(child.X >= 0 && child.Y >= 0 && child.X + child.Width <= window.Width && child.Y + child.Height <= window.Height, $"{child.Name} lies outside the window");

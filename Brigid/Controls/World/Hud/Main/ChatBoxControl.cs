@@ -107,16 +107,16 @@ public sealed class ChatBoxControl : UIPanel
         MaxButton.RightClicked += ResetPlace;
         AddChild(MaxButton);
 
-        //the buttons at the right of the bottom row of focused chat: Emotes, Start Journal (a new note in the Diary window,
-        //BRIG-155) and Windowed
+        //the buttons at the right of the bottom row of focused chat: Emotes, Start Journal (the chat recording of Alt+J,
+        //BRIG-155; it shows pressed while it records) and Windowed
         FocusedButtons =
         [
             FocusedButton("emotes", ThemeRoles.IconChatEmotes, ButtonTooltip.Text("Emotes")),
-            FocusedButton("start_journal", ThemeRoles.IconChatJournal, ButtonTooltip.Text("Start a journal note")),
+            FocusedButton("start_journal", ThemeRoles.IconChatJournal, HudTooltip.WithKey(() => ShowsRecording ? "Stop Journal" : "Start Journal", CommandId.World_ToggleRecording)),
             FocusedButton("windowed", ThemeRoles.IconChatWindowed, HudTooltip.WithKey(() => "Windowed chat", CommandId.World_FocusedChat))
         ];
         FocusedButtons[0].Clicked += () => EmotesRequested?.Invoke(FocusedButtons[0]);
-        FocusedButtons[1].Clicked += () => JournalRequested?.Invoke();
+        FocusedButtons[1].Clicked += () => JournalToggled?.Invoke();
         FocusedButtons[2].Clicked += () => WindowedRequested?.Invoke();
 
         View = new ChatLogView(log, MainHudLayout.ChatLog, MainHudLayout.FocusedChatLog.Height);
@@ -211,8 +211,15 @@ public sealed class ChatBoxControl : UIPanel
     /// <summary>The Emotes button of focused chat: the world screen opens the emote menu over the button.</summary>
     public event Action<UIElement>? EmotesRequested;
 
-    /// <summary>The Start Journal button of focused chat: the world screen opens the Diary window on a new note.</summary>
-    public event Action? JournalRequested;
+    /// <summary>The Start Journal button of focused chat: the world screen starts or stops the chat recording.</summary>
+    public event Action? JournalToggled;
+
+    /// <summary>True while the chat recording runs: the Start Journal button shows pressed, and its tooltip says Stop Journal.</summary>
+    public bool ShowsRecording
+    {
+        get => FocusedButtons[1].IsSelected;
+        set => FocusedButtons[1].IsSelected = value;
+    }
 
     /// <summary>A drag moved the windowed box to a new place on the screen; the world screen saves it.</summary>
     public event Action<Point>? Moved;

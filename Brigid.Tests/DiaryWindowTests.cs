@@ -14,25 +14,27 @@ using Xunit;
 
 namespace Brigid.Tests;
 
-// BRIG-155, BRIG-183: the Diary window of the new HUD. The journals at the left, with + R D; the notes of a journal at the
-// right, the newest first; a note in view mode and in edit mode; the delete questions; Start Journal.
+// BRIG-155, BRIG-183: the Diary window of the new HUD. The Journals mode lists the chat recordings and shows one,
+// read-only; the Notes mode lists the player's notes, with + R D, and shows one in an edit box at all times, with S. An
+// action that leaves a changed note saves it, and a failed save keeps it. A delete asks first.
 [Collection("FontEngine")]
 public sealed class DiaryWindowTests : IDisposable
 {
+    private const string CHARACTER = "Angelique";
     private static readonly DateTime Morning = new(2026, 12, 9, 8, 30, 15);
 
     private readonly string Root = Path.Combine(Path.GetTempPath(), "brigid-diary-" + Guid.NewGuid().ToString("N"));
 
-    //the journals of another character
+    //the folder of another character
     private string OtherRoot => Root + "-other";
     private readonly List<UIElement> Owned = [];
     private readonly List<(string Question, Action Delete)> Asked = [];
-    private readonly JournalStore Store;
+    private readonly DiaryStore Store;
 
     public DiaryWindowTests()
     {
         FontEngine.Initialize(0);
-        Store = new JournalStore(Root);
+        Store = new DiaryStore(Root, CHARACTER);
     }
 
     public void Dispose()
@@ -40,17 +42,16 @@ public sealed class DiaryWindowTests : IDisposable
         foreach (var owned in Owned)
             owned.Dispose();
 
-        if (Directory.Exists(Root))
-            Directory.Delete(Root, true);
-        else if (File.Exists(Root))
-            File.Delete(Root);
-
-        if (Directory.Exists(OtherRoot))
-            Directory.Delete(OtherRoot, true);
+        foreach (var root in new[] { Root, OtherRoot })
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+            else if (File.Exists(root))
+                File.Delete(root);
+        }
     }
 
-
-    private (MainHudControl Hud, DiaryWindowControl Window) NewWindow(bool open = true)
+    private (MainHudControl Hud, DiaryWindowControl Window) NewWindow(DiaryMode mode = DiaryMode.Journals, bool open = true)
     {
         var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
@@ -58,6 +59,7 @@ public sealed class DiaryWindowTests : IDisposable
         var window = new DiaryWindowControl { Now = () => Morning };
         window.DeleteAsked += (question, delete) => Asked.Add((question, delete));
         window.UseStore(Store);
+        window.SetMode(mode);
         hud.Windows.BindPanel(HudWindows.Diary, window, window.Opened, window.Closed);
 
         if (open)
@@ -66,15 +68,36 @@ public sealed class DiaryWindowTests : IDisposable
         return (hud, window);
     }
 
-    private string Save(string journal, DateTime time, string text)
+    private string Journal(DateTime started, string text)
     {
-        var note = Store.NewNoteName(journal, time);
-        Assert.True(Store.SaveNote(journal, note, text));
+        Directory.CreateDirectory(Root);
+        var name = Store.JournalNameAt(started);
+        File.WriteAllText(Path.Combine(Root, name), text);
+        File.SetLastWriteTime(Path.Combine(Root, name), started.AddMinutes(5));
+
+        return name;
+    }
+
+    private string Note(DateTime time, string title, string body)
+    {
+        var note = Store.NewNoteName(time);
+        Assert.True(Store.SaveNote(note, new NoteText(title, CHARACTER, body)));
 
         return note;
     }
 
-    private string Read(string journal, string note) => File.ReadAllText(Path.Combine(Root, journal, note));
+    private string NotePath(string note) => Path.Combine(Root, DiaryStore.NOTES_FOLDER, note);
+
+    private NoteText Read(string note) => DiaryStore.Parse(File.ReadAllText(NotePath(note)));
+
+    //a save of the note fails: a folder has the name of its file. Returns the action that makes the saves work again
+    private Action MakeSaveFail(string note)
+    {
+        File.Delete(NotePath(note));
+        Directory.CreateDirectory(NotePath(note));
+
+        return () => Directory.Delete(NotePath(note));
+    }
 
     private static void Click(UIElement element) => element.OnClick(new ClickEvent { Button = MouseButton.Left });
 
@@ -85,588 +108,179 @@ public sealed class DiaryWindowTests : IDisposable
         Click(button);
     }
 
+    private static bool Enabled(DiaryWindowControl window, string tool) => window.FindChild<TextButton>(tool)!.Enabled;
+
+    private static void ClickRow(DiaryWindowControl window, string text)
+    {
+        window.BindRowsNow();
+        Click(window.Rows.Single(row => row.TextShown == text));
+    }
+
     private static string[] ToolNames(DiaryWindowControl window) => window.ToolsShown.Select(tool => tool.Name).ToArray();
 
     private static void Press(UIElement element, Keys key) => element.OnKeyDown(new KeyDownEvent { Key = key });
 
-    //a double click on note row index of the list
-    private static void OpenNote(DiaryWindowControl window, int index)
+    private static void Name(DiaryWindowControl window, string name)
     {
-        var list = window.NoteRows!;
-        list.BindRowsNow();
-        var row = list.Children.OfType<DiaryNoteRow>().OrderBy(row => row.Y).ElementAt(index);
-        list.OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left, ScreenX = row.ScreenX + 4, ScreenY = row.ScreenY + 4 });
-    }
-
-    private static void SelectNote(DiaryWindowControl window, int index)
-    {
-        var list = window.NoteRows!;
-        list.BindRowsNow();
-        var row = list.Children.OfType<DiaryNoteRow>().OrderBy(row => row.Y).ElementAt(index);
-        list.OnClick(new ClickEvent { Button = MouseButton.Left, ScreenX = row.ScreenX + 4, ScreenY = row.ScreenY + 4 });
-    }
-
-    [Fact]
-    public void TheWindowOpensOnTheJournalThatChangedLastWithItsNotesTheNewestFirst()
-    {
-        Save("Home", Morning, "# Chores");
-        Save("Trip", Morning, "# Day one");
-        Save("Trip", Morning.AddDays(1), "# Day two");
-        Directory.SetLastWriteTimeUtc(Path.Combine(Root, "Home"), Morning);
-        Directory.SetLastWriteTimeUtc(Path.Combine(Root, "Trip"), Morning.AddDays(3));
-
-        var (_, window) = NewWindow();
-        window.BindRowsNow();
-
-        Assert.Equal("Trip", window.Journal);
-        Assert.Equal(["Home", "Trip"], window.JournalRows.OrderBy(row => row.Y).Select(row => row.TextShown));
-        Assert.Equal(["Trip"], window.JournalRows.Where(row => row.IsSelected).Select(row => row.TextShown));
-
-        var rows = window.NoteRows!.Children.OfType<DiaryNoteRow>().Where(row => row.Visible).OrderBy(row => row.Y).ToList();
-        Assert.Equal(["Day two", "Day one"], rows.Select(row => row.TitleShown));
-        Assert.Equal(["10 Dec 2026", "9 Dec 2026"], rows.Select(row => row.DateShown));
-        Assert.True(window.ShowsList);
-        Assert.Equal(["previous", "next", "new_note", "delete", "new_journal", "rename_journal", "delete_journal"], ToolNames(window));
-    }
-
-    [Fact]
-    public void WithNoJournalTheListSaysHowToMakeOne()
-    {
-        var (_, window) = NewWindow();
-
-        Assert.Null(window.Journal);
-        Assert.Equal(DiaryWindowControl.NO_JOURNAL_LINE, window.StatusText);
-        Assert.False(window.FindChild<TextButton>("rename_journal")!.Enabled);
-        Assert.False(window.FindChild<TextButton>("delete_journal")!.Enabled);
-    }
-
-    [Fact]
-    public void PlusNamesANewJournalAndEnterMakesIt()
-    {
-        var (_, window) = NewWindow();
-
-        Click(window, "new_journal");
-
-        Assert.True(window.ShowsNameField);
-        Assert.True(window.NameField.IsFocused);
-        Assert.DoesNotContain("new_journal", ToolNames(window));
-
-        window.NameField.Text = "Trip";
+        window.NameField.Text = name;
         Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Enter);
-
-        Assert.False(window.ShowsNameField);
-        Assert.False(window.NameField.IsFocused);
-        Assert.Equal("Trip", window.Journal);
-        Assert.Equal(["Trip"], Store.Journals());
-        Assert.Equal(DiaryWindowControl.NO_NOTE_LINE, window.StatusText);
     }
 
+    // ── journals ──
+
     [Fact]
-    public void EscapeGivesUpTheName()
+    public void TheJournalsListTheNewestFirstAndTheNewestShows()
     {
+        Journal(Morning.AddDays(-1), "\r\nStart Recording...\r\n\r\nolder");
+        Journal(Morning, "\r\nStart Recording...\r\n\r\nAngelique: hello\r\nEnd Recording...\r\n");
+
         var (_, window) = NewWindow();
 
-        Click(window, "new_journal");
-        window.NameField.Text = "Trip";
-        Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Escape);
-        window.Update(new GameTime());
-
-        Assert.False(window.ShowsNameField);
-        Assert.Contains("new_journal", ToolNames(window));
-        Assert.Empty(Store.Journals());
+        Assert.Equal("Journals", window.HeaderText);
+        Assert.Equal(["9 Dec 2026 08:30", "8 Dec 2026 08:30"], window.ItemsShown.Select(item => item.Text));
+        Assert.Equal("Angelique12090830.txt", window.JournalShown);
+        Assert.Equal("9 Dec 2026 08:30", window.InfoText);
+        Assert.True(window.ShowsJournalText);
+        Assert.False(window.ShowsNoteEdit);
+        Assert.Equal("Start Recording...\n\nAngelique: hello\nEnd Recording...", window.JournalTextShown);
+        Assert.Equal(["previous", "next", "delete", "delete_selected"], ToolNames(window));
+        Assert.Equal(string.Empty, window.StatusText);
     }
 
     [Fact]
-    public void AnEmptyNameMakesNoJournal()
+    public void AClickOnAJournalShowsIt()
     {
+        Journal(Morning.AddDays(-1), "older");
+        Journal(Morning, "newer");
         var (_, window) = NewWindow();
 
-        Click(window, "new_journal");
-        window.NameField.Text = "   ";
-        Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Enter);
+        ClickRow(window, "8 Dec 2026 08:30");
 
-        Assert.Empty(Store.Journals());
-        Assert.False(window.ShowsNameField);
+        Assert.Equal("Angelique12080830.txt", window.JournalShown);
+        Assert.Equal("older", window.JournalTextShown);
     }
 
     [Fact]
-    public void RRenamesTheSelectedJournal()
+    public void TheArrowsGoToTheNewerAndTheOlderJournal()
     {
-        var note = Save("Trip", Morning, "# Day one");
+        Journal(Morning.AddDays(-1), "older");
+        Journal(Morning, "newer");
         var (_, window) = NewWindow();
 
-        Click(window, "rename_journal");
-        Assert.Equal("Trip", window.NameField.Text);
-
-        window.NameField.Text = "Voyage";
-        Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Enter);
-
-        Assert.Equal("Voyage", window.Journal);
-        Assert.Equal(["Voyage"], Store.Journals());
-        Assert.Equal("# Day one", Read("Voyage", note));
-        Assert.Equal(["Day one"], window.NotesShown.Select(n => n.Title));
-    }
-
-    [Fact]
-    public void DAsksAndTheAnswerDeletesTheJournal()
-    {
-        Save("Trip", Morning, "# Day one");
-        var (_, window) = NewWindow();
-
-        Click(window, "delete_journal");
-
-        var (question, delete) = Assert.Single(Asked);
-        Assert.Equal("Delete the journal \"Trip\" and its notes?", question);
-        Assert.Equal(["Trip"], Store.Journals());
-
-        delete();
-
-        Assert.Empty(Store.Journals());
-        Assert.Null(window.Journal);
-        Assert.Empty(window.NotesShown);
-    }
-
-    [Fact]
-    public void AClickOnAJournalShowsItsNotes()
-    {
-        Save("Home", Morning, "# Chores");
-        Save("Trip", Morning, "# Day one");
-        var (_, window) = NewWindow();
-        window.BindRowsNow();
-
-        Click(window.JournalRows.Single(row => row.TextShown == "Home"));
-
-        Assert.Equal("Home", window.Journal);
-        Assert.Equal(["Chores"], window.NotesShown.Select(n => n.Title));
-    }
-
-    [Fact]
-    public void ADoubleClickOpensANoteInViewModeAndEEditsIt()
-    {
-        Save("Trip", Morning, "# Day one\nThe road.");
-        var (_, window) = NewWindow();
-
-        OpenNote(window, 0);
-
-        Assert.True(window.ShowsNote);
-        Assert.Equal(["Day one", "The road."], window.NoteView.Block.Layout!.Spans.Select(span => span.Text));
-        Assert.Equal(["up", "previous", "next", "edit", "delete", "new_journal", "rename_journal", "delete_journal"], ToolNames(window));
-
-        Click(window, "edit");
-
-        Assert.True(window.ShowsEdit);
-        Assert.Equal("# Day one\nThe road.", window.EditField.Text);
-        Assert.True(window.EditField.IsFocused);
-        Assert.Equal(JournalStore.MAX_NOTE_LENGTH, window.EditField.MaxLength);
-        Assert.Equal(["cancel", "save", "new_journal", "rename_journal", "delete_journal"], ToolNames(window));
-    }
-
-    [Fact]
-    public void SSavesTheNoteAndShowsItInViewMode()
-    {
-        var note = Save("Trip", Morning, "# Day one");
-        var (_, window) = NewWindow();
-        OpenNote(window, 0);
-        Click(window, "edit");
-
-        window.EditField.Text = "# Day one, again";
-        Click(window, "save");
-
-        Assert.True(window.ShowsNote);
-        Assert.False(window.EditField.IsFocused);
-        Assert.Equal("# Day one, again", Read("Trip", note));
-        Assert.Equal(["Day one, again"], window.NotesShown.Select(n => n.Title));
-    }
-
-    [Fact]
-    public void XGivesUpTheChanges()
-    {
-        var note = Save("Trip", Morning, "# Day one");
-        var (_, window) = NewWindow();
-        OpenNote(window, 0);
-        Click(window, "edit");
-
-        window.EditField.Text = "Changed";
-        Click(window, "cancel");
-
-        Assert.True(window.ShowsNote);
-        Assert.Equal("# Day one", Read("Trip", note));
-    }
-
-    [Fact]
-    public void PlusMakesANewNoteInEditModeThatSHasSaved()
-    {
-        Store.CreateJournal("Trip");
-        var (_, window) = NewWindow();
-
-        Click(window, "new_note");
-
-        Assert.True(window.ShowsEdit);
-        Assert.Equal(string.Empty, window.EditField.Text);
-        Assert.True(window.EditField.IsFocused);
-        Assert.Empty(Store.Notes("Trip"));
-
-        window.EditField.Text = "# New";
-        Click(window, "save");
-
-        Assert.Equal("# New", Read("Trip", "20261209-083015.md"));
-        Assert.True(window.ShowsNote);
-        Assert.Equal("20261209-083015.md", window.NoteShown);
-    }
-
-    [Fact]
-    public void XOnANewNoteGoesBackToTheListWithNoFile()
-    {
-        Store.CreateJournal("Trip");
-        var (_, window) = NewWindow();
-
-        Click(window, "new_note");
-        window.EditField.Text = "Draft";
-        Click(window, "cancel");
-
-        Assert.True(window.ShowsList);
-        Assert.Empty(Store.Notes("Trip"));
-    }
-
-    [Fact]
-    public void ACloseDuringAnEditSavesTheEdit()
-    {
-        var note = Save("Trip", Morning, "# Day one");
-        var (hud, window) = NewWindow();
-        OpenNote(window, 0);
-        Click(window, "edit");
-        window.EditField.Text = "# Kept";
-
-        hud.Windows.Close(HudWindows.Diary);
-
-        Assert.Equal("# Kept", Read("Trip", note));
-        Assert.False(window.EditField.IsFocused);
-        Assert.True(window.ShowsList);
-    }
-
-    [Fact]
-    public void ACloseOfANewNoteWithNoTextMakesNoFile()
-    {
-        Store.CreateJournal("Trip");
-        var (hud, window) = NewWindow();
-        Click(window, "new_note");
-        window.EditField.Text = " \n ";
-
-        hud.Windows.Close(HudWindows.Diary);
-
-        Assert.Empty(Store.Notes("Trip"));
-    }
-
-    [Fact]
-    public void TheArrowsOfANoteGoToTheNewerAndTheOlderNote()
-    {
-        Save("Trip", Morning, "# One");
-        Save("Trip", Morning.AddDays(1), "# Two");
-        Save("Trip", Morning.AddDays(2), "# Three");
-        var (_, window) = NewWindow();
-
-        OpenNote(window, 0);
-        Assert.False(window.FindChild<TextButton>("previous")!.Enabled);
-
+        Assert.False(Enabled(window, "previous"));
         Click(window, "next");
-        Assert.Equal("20261210-083015.md", window.NoteShown);
 
-        Click(window, "next");
-        Assert.Equal("20261209-083015.md", window.NoteShown);
-        Assert.False(window.FindChild<TextButton>("next")!.Enabled);
+        Assert.Equal("older", window.JournalTextShown);
+        Assert.False(Enabled(window, "next"));
 
         Click(window, "previous");
-        Assert.Equal("20261210-083015.md", window.NoteShown);
 
-        Click(window, "up");
-        Assert.True(window.ShowsList);
+        Assert.Equal("newer", window.JournalTextShown);
     }
 
-    [Fact]
-    public void DAsksAndTheAnswerDeletesTheSelectedNote()
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("delete_selected")]
+    public void DAsksAndTheAnswerDeletesTheJournal(string tool)
     {
-        Save("Trip", Morning, "# One");
-        var two = Save("Trip", Morning.AddDays(1), "# Two");
+        var older = Journal(Morning.AddDays(-1), "older");
+        var newer = Journal(Morning, "newer");
         var (_, window) = NewWindow();
 
-        Assert.False(window.FindChild<TextButton>("delete")!.Enabled);
-        SelectNote(window, 0);
-        Click(window, "delete");
+        Click(window, tool);
 
-        var (question, delete) = Assert.Single(Asked);
-        Assert.Equal("Delete this note?", question);
+        Assert.Equal("Delete this journal?", Asked.Single().Question);
+        Assert.True(File.Exists(Path.Combine(Root, newer)));
 
-        delete();
-
-        Assert.False(File.Exists(Path.Combine(Root, "Trip", two)));
-        Assert.Equal(["One"], window.NotesShown.Select(n => n.Title));
-    }
-
-    [Fact]
-    public void DOnAnOpenNoteDeletesItAndGoesBackToTheList()
-    {
-        Save("Trip", Morning, "# One");
-        var (_, window) = NewWindow();
-        OpenNote(window, 0);
-
-        Click(window, "delete");
         Asked.Single().Delete();
 
-        Assert.True(window.ShowsList);
-        Assert.Empty(window.NotesShown);
+        Assert.False(File.Exists(Path.Combine(Root, newer)));
+        Assert.Equal(older, window.JournalShown);
     }
 
     [Fact]
-    public void ANoteThatCannotBeReadShowsTheErrorLineAndCannotBeEdited()
+    public void TheJournalOfTheRecordingShowsItAndCannotBeDeleted()
     {
-        var note = Save("Trip", Morning, "# Kept");
+        var journal = Journal(Morning, "lines");
+        var (_, window) = NewWindow();
+
+        window.SetRecording(journal);
+
+        Assert.Equal("9 Dec 2026 08:30" + DiaryWindowControl.RECORDING_SUFFIX, window.InfoText);
+        Assert.False(Enabled(window, "delete"));
+        Assert.False(Enabled(window, "delete_selected"));
+
+        window.SetRecording(null);
+
+        Assert.True(Enabled(window, "delete"));
+    }
+
+    [Fact]
+    public void ANewRecordingShowsInTheListAtOnce()
+    {
+        var (_, window) = NewWindow();
+        Assert.Empty(window.ItemsShown);
+
+        var recording = Store.StartRecording(Morning)!;
+        window.SetRecording(recording.FileName);
+        recording.Stop();
+
+        Assert.Equal(recording.FileName, window.JournalShown);
+    }
+
+    [Fact]
+    public void AJournalThatCannotBeReadShowsTheErrorLine()
+    {
+        Journal(Morning, "lines");
         Store.OpenText = _ => throw new IOException("locked");
+
         var (_, window) = NewWindow();
-        window.BindRowsNow();
 
-        var row = window.NoteRows!.Children.OfType<DiaryNoteRow>().First(r => r.Visible);
-        Assert.Equal(DiaryWindowControl.UNREADABLE_TITLE, row.TitleShown);
-
-        OpenNote(window, 0);
-
-        Assert.True(window.ShowsNote);
-        Assert.Equal(DiaryWindowControl.UNREADABLE_LINE, window.StatusText);
-        Assert.False(window.FindChild<TextButton>("edit")!.Enabled);
-        Assert.True(window.FindChild<TextButton>("delete")!.Enabled);
-        Assert.Equal("# Kept", Read("Trip", note));
+        Assert.Equal(DiaryWindowControl.UNREADABLE_JOURNAL_LINE, window.StatusText);
+        Assert.False(window.ShowsJournalText);
     }
 
+    //no "No journal" line: the tooltips say what each button does
     [Fact]
-    public void AFailedSaveKeepsTheEditWithTheErrorLine()
-    {
-        var note = Save("Trip", Morning, "# Day one");
-        var (_, window) = NewWindow();
-        OpenNote(window, 0);
-        Click(window, "edit");
-
-        //the note could not be read since the edit started, so the store refuses the save
-        Store.OpenText = _ => throw new IOException("locked");
-        Store.ReadNote("Trip", note);
-        window.EditField.Text = "Changed";
-        Click(window, "save");
-
-        Assert.True(window.ShowsEdit);
-        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
-        Assert.Equal("# Day one", Read("Trip", note));
-    }
-
-    [Fact]
-    public void StartJournalWithNoJournalMakesTheJournalJournalAndANewNote()
+    public void WithNoJournalTheWindowShowsNoLine()
     {
         var (_, window) = NewWindow();
 
-        window.StartJournal();
-
-        Assert.Equal([DiaryWindowControl.DEFAULT_JOURNAL], Store.Journals());
-        Assert.Equal(DiaryWindowControl.DEFAULT_JOURNAL, window.Journal);
-        Assert.True(window.ShowsEdit);
-        Assert.True(window.EditField.IsFocused);
+        Assert.Empty(window.ItemsShown);
+        Assert.Equal(string.Empty, window.StatusText);
+        Assert.Equal(string.Empty, window.InfoText);
+        Assert.False(Enabled(window, "delete"));
     }
 
+    // ── the mode ──
+
     [Fact]
-    public void StartJournalUsesTheJournalThatChangedLast()
+    public void TheModeButtonChangesBetweenTheJournalsAndTheNotes()
     {
-        Save("Home", Morning, "# Chores");
-        Save("Trip", Morning, "# Day one");
-        Directory.SetLastWriteTimeUtc(Path.Combine(Root, "Home"), Morning.AddDays(3));
-        Directory.SetLastWriteTimeUtc(Path.Combine(Root, "Trip"), Morning);
+        Note(Morning, "Plans", "Go north.");
         var (_, window) = NewWindow();
-        window.BindRowsNow();
-        Click(window.JournalRows.Single(row => row.TextShown == "Trip"));
+        var button = new TextButton("?", 16, 16);
+        window.BindModeButton(button);
 
-        window.StartJournal();
+        Assert.Equal("N", button.Text);
+        Click(button);
 
-        Assert.Equal("Home", window.Journal);
-        Assert.True(window.ShowsEdit);
-    }
+        Assert.Equal(DiaryMode.Notes, window.Mode);
+        Assert.Equal("J", button.Text);
+        Assert.Equal("Notes", window.HeaderText);
+        Assert.Equal(["Plans"], window.ItemsShown.Select(item => item.Text));
+        Assert.Equal(["previous", "next", "delete", "save", "new_note", "rename_note", "delete_selected"], ToolNames(window));
 
-    //the note could not be read since the edit started, so the store refuses its save
-    private void MakeSaveFail(string journal, string note)
-    {
-        Store.OpenText = _ => throw new IOException("locked");
-        Store.ReadNote(journal, note);
-        Store.OpenText = File.OpenText;
-    }
+        Click(button);
 
-    private (MainHudControl Hud, DiaryWindowControl Window, string Note) EditFirstNote(string text)
-    {
-        var note = Save("Trip", Morning, "# Day one");
-
-        //a journal made before the edit changed earlier, so the window opens on "Trip"
-        foreach (var journal in Store.Journals().Where(journal => journal != "Trip"))
-            Directory.SetLastWriteTimeUtc(Path.Combine(Root, journal), Morning.AddDays(-1));
-
-        var (hud, window) = NewWindow();
-        OpenNote(window, 0);
-        Click(window, "edit");
-        window.EditField.Text = text;
-
-        return (hud, window, note);
-    }
-
-    [Fact]
-    public void AClickOnAJournalDuringAnEditSavesTheEdit()
-    {
-        Store.CreateJournal("Home");
-        var (_, window, note) = EditFirstNote("# Saved");
-        window.BindRowsNow();
-
-        Click(window.JournalRows.Single(row => row.TextShown == "Home"));
-
-        Assert.Equal("# Saved", Read("Trip", note));
-        Assert.Equal("Home", window.Journal);
-        Assert.True(window.ShowsList);
-    }
-
-    [Fact]
-    public void AFailedSaveOnAJournalClickKeepsTheEdit()
-    {
-        Store.CreateJournal("Home");
-        var (_, window, note) = EditFirstNote("# Typed");
-        MakeSaveFail("Trip", note);
-        window.BindRowsNow();
-
-        Click(window.JournalRows.Single(row => row.TextShown == "Home"));
-
-        Assert.True(window.ShowsEdit);
-        Assert.Equal("Trip", window.Journal);
-        Assert.Equal("# Typed", window.EditField.Text);
-        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
-    }
-
-    [Fact]
-    public void AFailedSaveOnACloseKeepsTheEditForTheNextOpen()
-    {
-        var (hud, window, note) = EditFirstNote("# Typed");
-        MakeSaveFail("Trip", note);
-
-        hud.Windows.Close(HudWindows.Diary);
-
-        Assert.False(window.EditField.IsFocused);
-
-        hud.Windows.Open(HudWindows.Diary);
-
-        Assert.True(window.ShowsEdit);
-        Assert.Equal("Trip", window.Journal);
-        Assert.Equal("# Typed", window.EditField.Text);
-        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
-        Assert.Equal("# Day one", Read("Trip", note));
-    }
-
-    //the folder of the journal went while the edit waited: the edit keeps its journal, and S makes the folder again
-    [Fact]
-    public void AnEditThatWaitsKeepsItsJournal()
-    {
-        var (hud, window, note) = EditFirstNote("# Typed");
-        MakeSaveFail("Trip", note);
-        hud.Windows.Close(HudWindows.Diary);
-        Directory.Delete(Path.Combine(Root, "Trip"), true);
-        Store.CreateJournal("Home");
-
-        hud.Windows.Open(HudWindows.Diary);
-
-        Assert.True(window.ShowsEdit);
-        Assert.Equal("Trip", window.Journal);
-    }
-
-    [Fact]
-    public void SaveEditSavesAnOpenEditAtTheEndOfTheSession()
-    {
-        var (_, window, note) = EditFirstNote("# Kept at the logout");
-
-        Assert.True(window.SaveEdit());
-
-        Assert.Equal("# Kept at the logout", Read("Trip", note));
-    }
-
-    [Fact]
-    public void AnotherCharacterSavesTheOpenEditInTheOldJournals()
-    {
-        var (_, window, note) = EditFirstNote("# Kept");
-        var other = new JournalStore(OtherRoot);
-
-        window.UseStore(other);
-
-        Assert.Equal("# Kept", Read("Trip", note));
-        Assert.True(window.ShowsList);
-    }
-
-    [Fact]
-    public void AChangeOfTheJournalsTakesBackTheDeleteQuestion()
-    {
-        Save("Trip", Morning, "# Day one");
-        var (_, window) = NewWindow();
-        var withdrawn = 0;
-        window.DeleteWithdrawn += () => withdrawn++;
-
-        Click(window, "delete_journal");
-        Click(window, "rename_journal");
-        window.NameField.Text = "Voyage";
-        Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Enter);
-        Store.CreateJournal("Trip");
-
-        //the answer to the old question comes late: it deletes nothing
-        Asked.Single().Delete();
-
-        Assert.Equal(1, withdrawn);
-        Assert.Equal(["Trip", "Voyage"], Store.Journals());
-    }
-
-    [Fact]
-    public void ANoteThatIsTooLongCannotBeEdited()
-    {
-        var note = Save("Trip", Morning, new string('x', 10));
-        File.WriteAllText(Path.Combine(Root, "Trip", note), new string('x', JournalStore.MAX_NOTE_LENGTH + 1));
-        var (_, window) = NewWindow();
-
-        OpenNote(window, 0);
-
-        Assert.Equal(DiaryWindowControl.TOO_LONG_LINE, window.StatusText);
-        Assert.False(window.FindChild<TextButton>("edit")!.Enabled);
-    }
-
-    [Fact]
-    public void AJournalThatCannotBeMadeShowsTheErrorLine()
-    {
-        //the folder of the journals is a file, so no journal can be made in it
-        File.WriteAllText(Root, "not a folder");
-        var (_, window) = NewWindow();
-
-        Click(window, "new_journal");
-        window.NameField.Text = "Trip";
-        Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Enter);
-
-        Assert.Null(window.Journal);
-        Assert.Equal(DiaryWindowControl.JOURNAL_NOT_CHANGED_LINE, window.StatusText);
-    }
-
-    [Fact]
-    public void TheStartJournalButtonOfFocusedChatAsksForTheDiary()
-    {
-        var (hud, _) = NewWindow(open: false);
-        hud.SetChatFocused(true);
-        var asked = 0;
-        hud.ChatBox.JournalRequested += () => asked++;
-
-        var button = hud.ChatBox.FocusedChatButtons[1];
-        Assert.Equal("start_journal", button.Name);
-        Assert.True(button.Enabled);
-
-        button.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
-        button.OnClick(new ClickEvent { Button = MouseButton.Left });
-
-        Assert.Equal(1, asked);
+        Assert.Equal(DiaryMode.Journals, window.Mode);
+        Assert.Equal("N", button.Text);
     }
 
     [Fact]
     public void TheMailAndTheDiaryChangePlacesThroughTheirTitleButtons()
     {
-        var (hud, window) = NewWindow(open: false);
+        var (hud, _) = NewWindow(open: false);
         hud.Windows.LinkPanels(HudWindows.Mail, HudWindows.Diary);
         hud.Windows.Open(HudWindows.Mail);
 
@@ -680,109 +294,456 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.True(hud.Windows.PanelFor(HudWindows.Mail).Visible);
         Assert.False(hud.Windows.PanelFor(HudWindows.Diary).Visible);
-        Assert.True(window.ShowsList);
     }
 
+    // ── notes ──
+
     [Fact]
-    public void AnotherCharacterShowsItsOwnJournalsOnTheJournalThatChangedLast()
+    public void TheNotesListTheNewestFirstAndTheNewestShowsInTheEdit()
     {
-        Save("Trip", Morning, "# Day one");
-        var (_, window) = NewWindow();
-        Assert.Equal("Trip", window.Journal);
+        Note(Morning.AddDays(-1), "Older", "old text");
+        Note(Morning, "Plans", "Go north.");
 
-        //the other character also has a journal "Trip", but its journal "Home" changed last
-        var other = new JournalStore(OtherRoot);
-        other.CreateJournal("Trip");
-        other.CreateJournal("Home");
-        Directory.SetLastWriteTimeUtc(Path.Combine(other.Root, "Trip"), Morning);
-        Directory.SetLastWriteTimeUtc(Path.Combine(other.Root, "Home"), Morning.AddDays(1));
+        var (_, window) = NewWindow(DiaryMode.Notes);
 
-        window.UseStore(other);
-
-        Assert.Equal("Home", window.Journal);
-        Assert.Equal(["Home", "Trip"], window.JournalsShown);
+        Assert.Equal(["Plans", "Older"], window.ItemsShown.Select(item => item.Text));
+        Assert.Equal("20261209-083015.md", window.NoteShown);
+        Assert.Equal("9 Dec 2026|Angelique|Plans", window.InfoText);
+        Assert.True(window.ShowsNoteEdit);
+        Assert.False(window.ShowsJournalText);
+        Assert.Equal("Go north.", window.EditField.Text);
+        Assert.False(window.EditField.IsReadOnly);
     }
 
-    //a new size changes the journal and note lists in place, with the rows that fit the new height
     [Fact]
-    public void TheListsFollowANewSize()
+    public void PlusNamesANewNoteAndEnterMakesIt()
+    {
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Click(window, "new_note");
+
+        Assert.True(window.ShowsNameField);
+        Assert.True(window.NameField.IsFocused);
+        Assert.DoesNotContain("new_note", ToolNames(window));
+
+        Name(window, "Shopping");
+
+        Assert.False(window.ShowsNameField);
+        Assert.Equal("20261209-083015.md", window.NoteShown);
+        Assert.Equal(new NoteText("Shopping", CHARACTER, string.Empty), Read(window.NoteShown!));
+        Assert.Equal(["Shopping"], window.ItemsShown.Select(item => item.Text));
+        Assert.True(window.EditField.IsFocused);
+    }
+
+    [Fact]
+    public void AnEmptyNameMakesAnUntitledNote()
+    {
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Click(window, "new_note");
+        Name(window, "   ");
+
+        Assert.Equal(DiaryStore.UNTITLED, Read(window.NoteShown!).Title);
+    }
+
+    [Fact]
+    public void EscapeGivesUpTheName()
+    {
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Click(window, "new_note");
+        Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Escape);
+        window.Update(new GameTime());
+
+        Assert.False(window.ShowsNameField);
+        Assert.Empty(Store.Notes());
+    }
+
+    [Fact]
+    public void PlusSavesTheChangedNoteFirst()
+    {
+        var note = Note(Morning.AddDays(-1), "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "typed";
+
+        Click(window, "new_note");
+        Name(window, "Next");
+
+        Assert.Equal("typed", Read(note).Body);
+        Assert.Equal(["Next", "Plans"], window.ItemsShown.Select(item => item.Text));
+    }
+
+    [Fact]
+    public void RRenamesTheNoteInPlaceAndKeepsItsText()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "typed";
+
+        Click(window, "rename_note");
+
+        Assert.Equal("Plans", window.NameField.Text);
+
+        Name(window, "Routes");
+
+        Assert.Equal(new NoteText("Routes", CHARACTER, "typed"), Read(note));
+        Assert.Equal(["Routes"], window.ItemsShown.Select(item => item.Text));
+        Assert.Equal("9 Dec 2026|Angelique|Routes", window.InfoText);
+    }
+
+    [Fact]
+    public void AnEmptyRenameKeepsTheTitle()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Click(window, "rename_note");
+        Name(window, " ");
+
+        Assert.Equal("Plans", Read(note).Title);
+    }
+
+    [Fact]
+    public void SSavesTheNote()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "new text";
+
+        Click(window, "save");
+
+        Assert.Equal(new NoteText("Plans", CHARACTER, "new text"), Read(note));
+        Assert.Equal(string.Empty, window.StatusText);
+    }
+
+    //a note of another character keeps its author at a save
+    [Fact]
+    public void ASaveKeepsTheAuthor()
+    {
+        var note = Store.NewNoteName(Morning);
+        Store.SaveNote(note, new NoteText("Shared", "Bob", "old"));
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "new";
+
+        Click(window, "save");
+
+        Assert.Equal("Bob", Read(note).Author);
+        Assert.Equal("9 Dec 2026|Bob|Shared", window.InfoText);
+    }
+
+    [Fact]
+    public void AClickOnAnotherNoteSavesTheChange()
+    {
+        var older = Note(Morning.AddDays(-1), "Older", "old text");
+        var newer = Note(Morning, "Plans", "Go north.");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "Go south.";
+
+        ClickRow(window, "Older");
+
+        Assert.Equal("Go south.", Read(newer).Body);
+        Assert.Equal(older, window.NoteShown);
+        Assert.Equal("old text", window.EditField.Text);
+    }
+
+    [Fact]
+    public void TheArrowsSaveTheChangeAndGoToTheOlderAndTheNewerNote()
+    {
+        var older = Note(Morning.AddDays(-1), "Older", "old text");
+        var newer = Note(Morning, "Plans", "Go north.");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "changed";
+
+        Assert.False(Enabled(window, "previous"));
+        Click(window, "next");
+
+        Assert.Equal("changed", Read(newer).Body);
+        Assert.Equal(older, window.NoteShown);
+
+        Click(window, "previous");
+
+        Assert.Equal(newer, window.NoteShown);
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("delete_selected")]
+    public void DAsksAndTheAnswerDeletesTheNote(string tool)
+    {
+        var older = Note(Morning.AddDays(-1), "Older", "old text");
+        var newer = Note(Morning, "Plans", "Go north.");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "a change that goes with the note";
+
+        Click(window, tool);
+
+        Assert.Equal("Delete this note?", Asked.Single().Question);
+
+        Asked.Single().Delete();
+
+        Assert.False(File.Exists(NotePath(newer)));
+        Assert.Equal(older, window.NoteShown);
+        Assert.Equal("old text", window.EditField.Text);
+    }
+
+    [Fact]
+    public void AChangeOfTheNoteTakesBackTheDeleteQuestion()
+    {
+        var older = Note(Morning.AddDays(-1), "Older", "old text");
+        var newer = Note(Morning, "Plans", "Go north.");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var withdrawn = 0;
+        window.DeleteWithdrawn += () => withdrawn++;
+
+        Click(window, "delete");
+        ClickRow(window, "Older");
+
+        //the answer to the old question comes late: it deletes nothing
+        Asked.Single().Delete();
+
+        Assert.Equal(1, withdrawn);
+        Assert.True(File.Exists(NotePath(newer)));
+        Assert.True(File.Exists(NotePath(older)));
+    }
+
+    [Fact]
+    public void ACloseSavesTheChange()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (hud, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "kept";
+
+        hud.Windows.Close(HudWindows.Diary);
+
+        Assert.Equal("kept", Read(note).Body);
+    }
+
+    [Fact]
+    public void TheOtherModeSavesTheChange()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "kept";
+
+        window.SetMode(DiaryMode.Journals);
+
+        Assert.Equal("kept", Read(note).Body);
+        Assert.Equal(DiaryMode.Journals, window.Mode);
+    }
+
+    [Fact]
+    public void SaveEditSavesTheChangeAtTheEndOfTheSession()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "kept at the logout";
+
+        Assert.True(window.SaveEdit());
+        Assert.Equal("kept at the logout", Read(note).Body);
+    }
+
+    [Fact]
+    public void AFailedSaveKeepsTheTextWithTheErrorLine()
+    {
+        var older = Note(Morning.AddDays(-1), "Older", "old text");
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        MakeSaveFail(note);
+        window.EditField.Text = "typed";
+
+        ClickRow(window, "Older");
+
+        Assert.Equal(note, window.NoteShown);
+        Assert.Equal("typed", window.EditField.Text);
+        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
+
+        window.SetMode(DiaryMode.Journals);
+
+        Assert.Equal(DiaryMode.Notes, window.Mode);
+        Assert.False(window.SaveEdit());
+        Assert.NotEqual(older, window.NoteShown);
+    }
+
+    [Fact]
+    public void AFailedSaveOnACloseKeepsTheTextForTheNextOpen()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (hud, window) = NewWindow(DiaryMode.Notes);
+        var undo = MakeSaveFail(note);
+        window.EditField.Text = "typed";
+
+        hud.Windows.Close(HudWindows.Diary);
+        hud.Windows.Open(HudWindows.Diary);
+
+        Assert.Equal("typed", window.EditField.Text);
+
+        undo();
+        Click(window, "save");
+
+        Assert.Equal("typed", Read(note).Body);
+        Assert.Equal(string.Empty, window.StatusText);
+    }
+
+    [Fact]
+    public void ANoteThatCannotBeReadShowsTheErrorLineAndTakesNoEdit()
+    {
+        var note = Note(Morning, "Plans", "old");
+        Store.OpenText = _ => throw new IOException("locked");
+
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Assert.Equal(DiaryWindowControl.UNREADABLE_NOTE_LINE, window.StatusText);
+        Assert.Equal(DiaryWindowControl.UNREADABLE_TITLE, window.ItemsShown.Single().Text);
+        Assert.True(window.ItemsShown.Single().Unreadable);
+        Assert.True(window.EditField.IsReadOnly);
+        Assert.False(Enabled(window, "save"));
+        Assert.False(Enabled(window, "rename_note"));
+        Assert.True(Enabled(window, "delete"));
+
+        Store.OpenText = File.OpenText;
+        window.SetMode(DiaryMode.Journals);
+        window.SetMode(DiaryMode.Notes);
+
+        Assert.Equal("old", Read(note).Body);
+    }
+
+    [Fact]
+    public void ANoteThatIsTooLongTakesNoEdit()
+    {
+        Directory.CreateDirectory(Path.Combine(Root, DiaryStore.NOTES_FOLDER));
+        File.WriteAllText(NotePath("20261209-083015.md"), "title: Long\n\n" + new string('x', DiaryStore.MAX_NOTE_LENGTH + 1));
+
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Assert.Equal(DiaryWindowControl.TOO_LONG_LINE, window.StatusText);
+        Assert.True(window.EditField.IsReadOnly);
+        Assert.False(Enabled(window, "save"));
+    }
+
+    [Fact]
+    public void ANoteThatCannotBeMadeShowsTheErrorLine()
+    {
+        //the folder of the notes is a file, so no note can be made in it
+        Directory.CreateDirectory(Root);
+        File.WriteAllText(Path.Combine(Root, DiaryStore.NOTES_FOLDER), "not a folder");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Click(window, "new_note");
+        Name(window, "Trip");
+
+        Assert.Null(window.NoteShown);
+        Assert.Equal(DiaryWindowControl.NOT_CREATED_LINE, window.StatusText);
+    }
+
+    // ── another character ──
+
+    [Fact]
+    public void AnotherCharacterSavesTheChangeInTheOldNotesAndShowsItsOwn()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var other = new DiaryStore(OtherRoot, "Bob");
+        other.SaveNote(other.NewNoteName(Morning), new NoteText("Bob's", "Bob", "his"));
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "kept";
+
+        window.UseDiary(OtherRoot, "Bob");
+
+        Assert.Equal("kept", Read(note).Body);
+        Assert.Equal(["Bob's"], window.ItemsShown.Select(item => item.Text));
+        Assert.Equal("his", window.EditField.Text);
+    }
+
+    //another character while the note cannot be saved: the note stays with its error line, and the other Diary comes
+    //when the note has no change that is not saved
+    [Fact]
+    public void AnotherCharacterWaitsForANoteThatCouldNotBeSaved()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var other = new DiaryStore(OtherRoot, "Bob");
+        other.SaveNote(other.NewNoteName(Morning), new NoteText("Bob's", "Bob", "his"));
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var undo = MakeSaveFail(note);
+        window.EditField.Text = "typed";
+
+        window.UseDiary(OtherRoot, "Bob");
+        window.Update(new GameTime());
+
+        Assert.Equal(note, window.NoteShown);
+        Assert.Equal("typed", window.EditField.Text);
+        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
+        Assert.Same(Store, window.StoreShown);
+
+        //an update does not try the save again: the player saves
+        undo();
+        window.Update(new GameTime());
+
+        Assert.Same(Store, window.StoreShown);
+        Assert.False(File.Exists(NotePath(note)));
+
+        Click(window, "save");
+        window.Update(new GameTime());
+
+        Assert.Equal("typed", Read(note).Body);
+        Assert.Equal(["Bob's"], window.ItemsShown.Select(item => item.Text));
+    }
+
+    [Fact]
+    public void TheSameCharacterAgainEndsTheWait()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var undo = MakeSaveFail(note);
+        window.EditField.Text = "typed";
+
+        window.UseDiary(OtherRoot, "Bob");
+        window.UseDiary(Root, CHARACTER);
+        undo();
+        Click(window, "save");
+        window.Update(new GameTime());
+
+        Assert.Same(Store, window.StoreShown);
+    }
+
+    // ── the layout ──
+
+    //a new size changes the list in place, with the rows that fit the new height
+    [Fact]
+    public void TheListFollowsANewSize()
     {
         var (_, window) = NewWindow();
         var size = window.Bounds;
-        var journals = window.FindChild<UIElement>("journals")!;
-        var notes = window.FindChild<UIElement>("notes")!;
-        var (journalHeight, noteHeight) = (journals.Height, notes.Height);
+        var list = window.FindChild<UIElement>("list")!;
+        var height = list.Height;
 
         window.SetBounds(size with { Height = size.Height + 100 });
 
-        Assert.Same(journals, window.FindChild<UIElement>("journals"));
-        Assert.Same(notes, window.FindChild<UIElement>("notes"));
-        Assert.Equal(journalHeight + 100, journals.Height);
-        Assert.Equal(noteHeight + 100, notes.Height);
+        Assert.Same(list, window.FindChild<UIElement>("list"));
+        Assert.Equal(height + 100, list.Height);
     }
 
-    //the edit fills the body: the box in its slot pane, and the bar at the right of the pane; the bar follows the lines
+    //the edit fills the body under the info row: the box in its slot pane, and the bar at the right of the pane
     [Fact]
     public void TheEditFillsTheBodyWithItsBarAtTheRight()
     {
-        var (_, window, _) = EditFirstNote(string.Join("\n", Enumerable.Range(1, 80)));
+        Note(Morning, "Plans", string.Join("\n", Enumerable.Range(1, 80)));
+        var (_, window) = NewWindow(DiaryMode.Notes);
         var pane = window.FindChild<UIElement>("edit_pane")!;
         var bar = window.FindChild<ScrollBarControl>("edit_scrollbar")!;
+        var title = window.FindChild<UILabel>("note_title")!;
 
         window.Update(new GameTime());
 
+        Assert.Equal(title.Y + title.Height, pane.Y);
         Assert.Equal(new Rectangle(0, 0, pane.Width, pane.Height), window.EditField.Bounds);
         Assert.Equal(new Rectangle(pane.X + pane.Width, pane.Y, ScrollBarControl.DEFAULT_WIDTH, pane.Height), bar.Bounds);
         Assert.True(bar.MaxValue > 0);
     }
 
-    //another character while the edit cannot be saved: the edit stays in the old journals with its error line, and the
-    //new journals come when the edit ends
     [Fact]
-    public void AnotherCharacterWaitsForAnEditThatCouldNotBeSaved()
+    public void EveryChildHasAUniqueName()
     {
-        var (_, window, note) = EditFirstNote("# Typed");
-        MakeSaveFail("Trip", note);
-        Directory.CreateDirectory(Path.Combine(OtherRoot, "Other"));
-        Directory.CreateDirectory(Path.Combine(OtherRoot, "Second"));
+        var (_, window) = NewWindow();
 
-        window.UseJournals(OtherRoot);
-        window.Update(new GameTime());
-
-        Assert.True(window.ShowsEdit);
-        Assert.Equal("Trip", window.Journal);
-        Assert.Equal("# Typed", window.EditField.Text);
-        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
-
-        Click(window, "cancel");
-        window.Update(new GameTime());
-
-        Assert.True(window.ShowsList);
-        Assert.Equal(["Other", "Second"], window.JournalsShown);
-
-        //the wait ended: the next update does not start the window again
-        var picked = window.Journal == "Other" ? "Second" : "Other";
-        window.BindRowsNow();
-        Click(window.JournalRows.Single(row => row.TextShown == picked));
-        window.Update(new GameTime());
-
-        Assert.Equal(picked, window.Journal);
-    }
-
-    //the player came back to the character of the edit before it ended: the other journals do not come
-    [Fact]
-    public void TheSameCharacterAgainEndsTheWait()
-    {
-        var (_, window, note) = EditFirstNote("# Typed");
-        MakeSaveFail("Trip", note);
-        Directory.CreateDirectory(Path.Combine(OtherRoot, "Other"));
-
-        window.UseJournals(OtherRoot);
-        window.UseJournals(Root);
-        Click(window, "cancel");
-        window.Update(new GameTime());
-
-        Assert.Contains("Trip", window.JournalsShown);
-        Assert.DoesNotContain("Other", window.JournalsShown);
+        UiAssert.NamedTree(window);
     }
 }

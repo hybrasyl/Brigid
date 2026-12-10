@@ -270,6 +270,7 @@ public sealed partial class WorldScreen : IScreen
     private HelpWindowControl HelpWindow = null!;
     private MailWindowControl MailWindow = null!;
     private DiaryWindowControl DiaryWindow = null!;
+    private JournalRecorder Recorder = null!;
     private OkPopupMessageControl DiaryConfirm = null!;
     private Action? PendingDiaryAction;
 
@@ -928,8 +929,9 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
-        //an open edit of a journal note saves, as at a close of the Diary window
+        //a changed Diary note saves, as at a close of the Diary window, and the chat recording stops with its end line
         DiaryWindow.SaveEdit();
+        Recorder.Stop();
 
         WorldState.Hotbar.Changed -= SaveHotbar;
         WorldState.Social.Changed -= OnSocialChanged;
