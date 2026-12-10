@@ -134,6 +134,7 @@ internal sealed class DialogueTextView : IScrollSource
         {
             Name = name,
             WordWrap = true,
+            VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false
         };
         label.SetForegroundRole(ThemeRoles.Text);

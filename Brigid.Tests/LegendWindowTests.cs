@@ -262,4 +262,19 @@ public class LegendWindowTests : IDisposable
 
         Assert.Equal(["details_panel"], hud.Windows.Panels.Where(panel => panel.LinkButton is not null).Select(panel => panel.Name));
     }
+
+    //a new size changes the list in place: the same list, with the rows that fit the new height
+    [Fact]
+    public void TheListFollowsANewSize()
+    {
+        var (window, _, _) = NewWindow(Warrior);
+        var list = window.ListView!;
+        var rows = list.VisibleRows;
+
+        window.SetBounds(new Rectangle(0, 0, CONTENT_WIDTH, CONTENT_HEIGHT + 100));
+
+        Assert.Same(list, window.ListView);
+        Assert.Equal(CONTENT_HEIGHT + 100, list.Height);
+        Assert.True(list.VisibleRows > rows);
+    }
 }

@@ -585,9 +585,13 @@ public sealed class InputDispatcher : IDisposable
     /// </summary>
     internal void EndTypingOnPressOutside(int x, int y)
     {
-        if (ExplicitFocusElement is UITextBox { Parent: InputSlotPane { EndsTypingOnPressOutside: true } } box && !box.ContainsPoint(x, y))
+        if (ExplicitFocusElement is UITextBox box && EndsTypingOnPressOutside(box) && !box.ContainsPoint(x, y))
             box.IsFocused = false;
     }
+
+    //a field of a window of the new HUD: its pane ends the typing on a press outside it
+    private static bool EndsTypingOnPressOutside(UIElement element)
+        => element is UITextBox { Parent: InputSlotPane { EndsTypingOnPressOutside: true } };
 
     /// <summary>
     ///     Closes the popups that a press at (<paramref name="x" />, <paramref name="y" />) is outside: the visible stack
@@ -935,14 +939,16 @@ public sealed class InputDispatcher : IDisposable
 
     /// <summary>
     ///     Mouse blocking. With <see cref="EnforceModals" />, a mouse event outside the <see cref="TopModal" /> is consumed.
-    ///     When a visible textbox has explicit focus, a mouse event outside the panel that contains it is also consumed.
+    ///     When a visible textbox has explicit focus, a mouse event outside the panel that contains it is also consumed,
+    ///     unless the box is a field of a new HUD window: a press outside it ends the typing first
+    ///     (<see cref="EndTypingOnPressOutside" />), so the hover, the tooltips and the wheel outside it stay.
     /// </summary>
     internal bool IsMouseBlocked(int mouseX, int mouseY)
     {
         if (IsOutsideTopModal(mouseX, mouseY))
             return true;
 
-        if (ExplicitFocusElement is null || !IsEffectivelyVisible(ExplicitFocusElement))
+        if (ExplicitFocusElement is null || !IsEffectivelyVisible(ExplicitFocusElement) || EndsTypingOnPressOutside(ExplicitFocusElement))
             return false;
 
         var containingPanel = FindContainingStackEntry(ExplicitFocusElement) ?? ExplicitFocusElement.Parent;

@@ -10,28 +10,16 @@ using Microsoft.Xna.Framework.Input;
 namespace Brigid.Controls.World.Popups;
 
 /// <summary>
-///     Display-only town map overlay. When a <c>town_maps</c> .datf pack provides a full-panel image for the current
-///     map it is drawn as-is (no marker); otherwise it falls back to the legacy composite built from
+///     Display-only town map overlay of the classic HUDs. When a <c>town_maps</c> .datf pack provides a full-panel image for
+///     the current map it is drawn as-is (no marker); otherwise it falls back to the legacy composite built from
 ///     <c>national.dat</c> assets — the national map background with an animated player marker. Triggered by T key or
-///     HUD button, dismissed by Escape, T, or any click.
+///     HUD button, dismissed by Escape, T, or any click. The new HUD shows the Map window instead (BRIG-202), which puts the
+///     marker on a pack image too.
 /// </summary>
 public sealed class TownMapControl : UIPanel
 {
-    private const int FRAME_WIDTH = 568;
-    private const int FRAME_HEIGHT = 406;
-    private const float MARKER_FRAME_INTERVAL = 0.083f;
-
-    /// <summary>
-    ///     One line of <c>_tcoord.txt</c>. <see cref="X" /> is the town image's left offset in the frame, and
-    ///     <see cref="ImageX" /> is that offset as a positive number. The file writes the sign three ways for the same
-    ///     meaning: <c>-74,71</c>, <c>- 74,71</c> (a space after the minus) and <c>120 101</c> (no sign).
-    /// </summary>
-    internal readonly record struct TownMapEntry(int MapId, int X, int Y, int TileWidth, int TileHeight)
-    {
-        public int ImageX => Math.Abs(X);
-    }
-
-    private List<TownMapEntry>? CoordEntries;
+    private const int FRAME_WIDTH = TownMapCoords.FRAME_WIDTH;
+    private const int FRAME_HEIGHT = TownMapCoords.FRAME_HEIGHT;
 
     //uiimage children — created on show, removed on hide
     private UIImage? BackgroundImage;
@@ -46,7 +34,7 @@ public sealed class TownMapControl : UIPanel
     //marker animation + projection state
     private int MarkerFrame;
     private float MarkerTimer;
-    private TownMapEntry ActiveEntry;
+    private TownMapProjection? Projection;
 
     //click-to-dismiss tracking (requires down then up)
     private bool MouseDownReceived;
@@ -69,8 +57,8 @@ public sealed class TownMapControl : UIPanel
     public void Show(short mapId, int playerTileX, int playerTileY)
     {
         //modern path: a town_maps .datf pack supplies a complete, pre-composited full-panel image (frame + art +
-        //name baked in). Draw it in place of the legacy national.dat five-layer composite. No player marker — a full
-        //interactive town map is a later redesign. Authored at 568x406 so a native 1:1 draw fills the panel.
+        //name baked in). Draw it in place of the legacy national.dat five-layer composite, with no player marker; the Map
+        //window of the new HUD has the marker. Authored at 568x406 so a native 1:1 draw fills the panel.
         var modernTexture = UiRenderer.Instance?.GetTownMapImage(mapId);
 
         if (modernTexture is not null)
@@ -80,27 +68,12 @@ public sealed class TownMapControl : UIPanel
             return;
         }
 
-        EnsureCoordsParsed();
-
-        //find matching entry
-        var entryIndex = -1;
-
-        for (var i = 0; i < CoordEntries!.Count; i++)
-            if (CoordEntries[i].MapId == mapId)
-            {
-                entryIndex = i;
-
-                break;
-            }
-
-        if (entryIndex < 0)
+        if (TownMapCoords.Find(mapId) is not { } entry)
             return;
 
         //check that the town spf exists before committing to show
         if (!DatArchives.National.TryGetValue($"_t{mapId}.spf", out _))
             return;
-
-        var entry = CoordEntries[entryIndex];
 
         //clear previous children
         ClearLayers();
@@ -118,7 +91,7 @@ public sealed class TownMapControl : UIPanel
         {
             //center horizontally within the frame, position in lower area
             IconBarImage.X = (FRAME_WIDTH - IconBarImage.Width) / 2;
-            IconBarImage.Y = 301;
+            IconBarImage.Y = TownMapCoords.ICON_BAR_Y;
             AddChild(IconBarImage);
         }
 
@@ -138,15 +111,15 @@ public sealed class TownMapControl : UIPanel
         if (NameLabelImage is not null)
         {
             NameLabelImage.X = (FRAME_WIDTH - NameLabelImage.Width) / 2;
-            NameLabelImage.Y = 24;
+            NameLabelImage.Y = TownMapCoords.NAME_Y;
             AddChild(NameLabelImage);
         }
 
         //layer 5: player position marker
-        ActiveEntry = entry;
-        MarkerFrames = LoadEpfMarkerFrames("tmuser.epf");
+        Projection = TownImageLayer is null ? null : TownMapProjection.Legacy(entry, TownImageLayer.Width, TownImageLayer.Height);
+        MarkerFrames = TownMapMarker.LoadFrames();
 
-        if (MarkerFrames is not null && TownImageLayer is not null)
+        if (MarkerFrames is { Length: > 0 } && TownImageLayer is not null)
         {
             MarkerImage = new UIImage
             {
@@ -174,9 +147,8 @@ public sealed class TownMapControl : UIPanel
     {
         ClearLayers();
 
-        //ActiveEntry stays default and MarkerImage/MarkerFrames stay null — the modern path has no player marker, so
-        //Update's marker animation and UpdateMarkerPosition both null-guard out. A full interactive town map (marker
-        //included) is a later redesign; do not wire the legacy projection math against a full-panel image.
+        //Projection, MarkerImage and MarkerFrames stay null (ClearLayers) — this path has no player marker, so Update's
+        //marker animation and UpdateMarkerPosition both null-guard out.
         TownImageLayer = new UIImage
         {
             Texture = texture,
@@ -250,13 +222,15 @@ public sealed class TownMapControl : UIPanel
         //animate player marker
         MarkerTimer += (float)gameTime.ElapsedGameTime.TotalSeconds;
 
-        if (MarkerTimer >= MARKER_FRAME_INTERVAL)
+        if (MarkerTimer >= TownMapMarker.FRAME_SECONDS)
         {
-            MarkerTimer -= MARKER_FRAME_INTERVAL;
-            MarkerFrame = (MarkerFrame + 1) % 7;
+            MarkerTimer -= TownMapMarker.FRAME_SECONDS;
 
-            if (MarkerImage is not null && MarkerFrames is not null)
+            if (MarkerImage is not null && MarkerFrames is { Length: > 0 })
+            {
+                MarkerFrame = (MarkerFrame + 1) % MarkerFrames.Length;
                 MarkerImage.Texture = MarkerFrames[MarkerFrame];
+            }
         }
 
         base.Update(gameTime);
@@ -274,126 +248,18 @@ public sealed class TownMapControl : UIPanel
             Height = texture.Height
         };
     }
-
-    private static Texture2D[]? LoadEpfMarkerFrames(string fileName)
-    {
-        var frameCount = DataContext.UserControls.GetNationalEpfFrameCount(fileName);
-
-        if (frameCount == 0)
-            return null;
-
-        var frames = new Texture2D[frameCount];
-
-        for (var i = 0; i < frameCount; i++)
-            frames[i] = UiRenderer.Instance!.GetNationalEpfTexture(fileName, i);
-
-        return frames;
-    }
-    #endregion
-
-    #region Coordinate Parsing
-    private void EnsureCoordsParsed()
-    {
-        if (CoordEntries is not null)
-            return;
-
-        CoordEntries = [];
-
-        if (!DatArchives.National.TryGetValue("_tcoord.txt", out var entry))
-            return;
-
-        var text = System.Text.Encoding.GetEncoding(949).GetString(entry.ToSpan());
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-        foreach (var line in lines)
-            if (ParseCoordLine(line) is { } coords)
-                CoordEntries.Add(coords);
-    }
-
-    /// <summary>Parses one <c>_tcoord.txt</c> line: map id, x, y, tile width, tile height. Returns null for a line with fewer numbers.</summary>
-    internal static TownMapEntry? ParseCoordLine(string line)
-    {
-        var numbers = ExtractNumbers(line);
-
-        if (numbers.Count < 5)
-            return null;
-
-        return new TownMapEntry(
-            numbers[0],
-            numbers[1],
-            numbers[2],
-            numbers[3],
-            numbers[4]);
-    }
-
-    private static List<int> ExtractNumbers(string line)
-    {
-        var numbers = new List<int>();
-        var i = 0;
-
-        while (i < line.Length)
-        {
-            if (!char.IsDigit(line[i]) && (line[i] != '-'))
-            {
-                i++;
-
-                continue;
-            }
-
-            var start = i;
-
-            if (line[i] == '-')
-            {
-                if (((i + 1) < line.Length) && char.IsDigit(line[i + 1]))
-                    i++;
-                else
-                {
-                    i++;
-
-                    continue;
-                }
-            }
-
-            while ((i < line.Length) && char.IsDigit(line[i]))
-                i++;
-
-            if (int.TryParse(line.AsSpan(start, i - start), out var value))
-                numbers.Add(value);
-        }
-
-        return numbers;
-    }
     #endregion
 
     #region Marker Projection
+    //the projection gives the top corner of the player's tile in the frame, where the marker's point goes
     private void UpdateMarkerPosition(int playerTileX, int playerTileY)
     {
-        if (MarkerImage is null || TownImageLayer is null)
+        if (MarkerImage is null || Projection is not { } projection)
             return;
 
-        var imgX = TownImageLayer.X;
-        var imgY = TownImageLayer.Y;
-        var imgW = TownImageLayer.Width;
-        var imgH = TownImageLayer.Height;
-        var tileW = ActiveEntry.TileWidth;
-        var tileH = ActiveEntry.TileHeight;
-        var totalTiles = tileW + tileH;
-
-        if (totalTiles == 0)
-            return;
-
-        var pivotX = (imgW * tileH) / totalTiles + imgX;
-
-        var pixelX = ((imgX - 1 + imgW - pivotX) * playerTileX) / tileW
-                     + pivotX
-                     + ((imgX - pivotX) * playerTileY) / tileH;
-
-        var pixelY = (((imgH * tileW) / totalTiles) * playerTileX) / tileW
-                     + imgY
-                     + (((imgH * tileH) / totalTiles) * playerTileY) / tileH;
-
-        MarkerImage.X = pixelX - 6;
-        MarkerImage.Y = pixelY - 19;
+        var (x, y) = projection.Project(playerTileX, playerTileY);
+        MarkerImage.X = (int)x - TownMapMarker.POINT_X;
+        MarkerImage.Y = (int)y - TownMapMarker.POINT_Y;
     }
     #endregion
 
@@ -407,6 +273,7 @@ public sealed class TownMapControl : UIPanel
         NameLabelImage = null;
         MarkerImage = null;
         MarkerFrames = null;
+        Projection = null;
 
         //null out textures before clearing so uiimage.dispose doesn't try to release cached textures
         foreach (var child in Children)

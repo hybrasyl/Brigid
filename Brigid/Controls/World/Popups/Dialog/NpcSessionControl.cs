@@ -177,6 +177,7 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
             Width = textRect.Width,
             Height = 3 * TextRenderer.CHAR_HEIGHT + 2,
             WordWrap = true,
+            VerticalAlignment = VerticalAlignment.Top,
             ForegroundColor = TextColors.Default
         };
 

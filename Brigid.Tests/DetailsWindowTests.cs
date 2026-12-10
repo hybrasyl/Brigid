@@ -550,13 +550,10 @@ public class DetailsWindowTests : IDisposable
     }
 
     [Fact]
-    public void GOpensAndClosesTheDetailsWindowWhichHasNoButton()
+    public void GOpensAndClosesTheDetailsWindow()
     {
         var hud = NewHud();
         bool Open() => hud.Windows.PanelFor(HudWindows.Details).Visible;
-
-        Assert.DoesNotContain(HudWindows.Details, HudWindows.All);
-        Assert.Null(hud.FindChild<UIElement>("details"));
 
         hud.HandleTabActivation(HudTab.Stats, false);
         Assert.True(Open());

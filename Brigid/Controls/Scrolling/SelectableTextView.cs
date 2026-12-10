@@ -26,6 +26,7 @@ public sealed class SelectableTextView : UIPanel
 
         Scroll = new ScrollView
         {
+            Name = "scroll",
             X = 0,
             Y = 0,
             Width = bounds.Width,
@@ -34,6 +35,7 @@ public sealed class SelectableTextView : UIPanel
 
         Label = new UILabel
         {
+            Name = "text",
             X = 0,
             Y = 0,
             Width = Scroll.ContentWidth,
@@ -41,6 +43,7 @@ public sealed class SelectableTextView : UIPanel
             PaddingLeft = 0,
             PaddingRight = 2,
             PaddingTop = 0,
+            VerticalAlignment = VerticalAlignment.Top,
             WordWrap = true,
             ForegroundColor = TextColors.Default,
             IsSelectable = true
@@ -64,6 +67,25 @@ public sealed class SelectableTextView : UIPanel
         Label.Width = Scroll.ContentWidth;
         Label.Height = Scroll.ContentHeight;
 
+        //the text wraps again at the new width; the same width changes nothing
+        Label.Text = Label.Text;
+        Scroll.Sync();
+    }
+
+    /// <summary>The text that shows.</summary>
+    public string Text => Label.Text;
+
+    /// <summary>The area of the text, in the coordinates of the parent: the view with no scroll bar.</summary>
+    public Rectangle TextBounds => new(X, Y, Scroll.ContentWidth, Height);
+
+    /// <summary>Keeps the text <paramref name="inset" /> pixels inside each edge of <see cref="TextBounds" />: a view in a slot.</summary>
+    public void SetTextInset(int inset)
+    {
+        Label.PaddingLeft = inset;
+        Label.PaddingRight = inset;
+        Label.PaddingTop = inset;
+        Label.PaddingBottom = inset;
+        Label.Text = Label.Text;
         Scroll.Sync();
     }
 

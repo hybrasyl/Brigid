@@ -338,13 +338,14 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     /// <summary>
     ///     Shows the weight, the gold and the mail state of <paramref name="attrs" /> on the top bar, and its health and mana
-    ///     in their meters.
+    ///     in their meters. The Mail button shows the unread mail.
     /// </summary>
     internal void ShowAttributes(PlayerAttributes attrs)
     {
         TopBar.SetWeight(attrs.CurrentWeight, attrs.MaxWeight);
         TopBar.SetGold(attrs.Gold);
         TopBar.SetMail(attrs.HasMail, attrs.HasParcel);
+        Windows.ButtonOf(HudWindows.Mail).IsMarked = attrs.HasUnreadMail;
         ShowMeter(HealthBar, attrs.CurrentHp, attrs.MaxHp);
         ShowMeter(ManaBar, attrs.CurrentMp, attrs.MaxMp);
 
@@ -495,18 +496,4 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     public UIButton? TownMapButton => null;
     public UIButton? UsersButton => null;
     #endregion
-
-    //a line of the bottom area in the theme's divider colour: under the effect bar, and between the hotbar row and the
-    //button row
-    private sealed class DividerLine : UIPanel
-    {
-        public DividerLine(Rectangle bounds)
-        {
-            SetBounds(bounds);
-            BackgroundColor = DialogPalette.Divider;
-            IsHitTestVisible = false;
-        }
-
-        protected internal override Color? DrawnBackgroundColor => ThemeColor(ThemeRoles.Divider);
-    }
 }

@@ -23,7 +23,7 @@ namespace Brigid.Controls.World.Popups.Boards;
 ///         compose undo reset are all preserved from the panels this replaces.
 ///     </para>
 /// </summary>
-public sealed class BoardsModalControl : CenteredModalPanel
+internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
 {
     /// <summary>Which pane the modal is currently showing.</summary>
     private enum BoardView
@@ -229,14 +229,20 @@ public sealed class BoardsModalControl : CenteredModalPanel
 
     // ── host entry points ──
 
-    /// <summary>Shows the board index (the reply to a board-list request).</summary>
-    public void ShowBoardIndex(List<(ushort BoardId, string Name)> boards)
+    /// <summary>Shows the board index (the reply to a board-list request). The modal always shows it.</summary>
+    public bool ShowBoardIndex(List<(ushort BoardId, string Name)> boards)
     {
+        //with no boards the modal stays closed
+        if (boards.Count == 0)
+            return false;
+
         IsMail = false;
         IndexBoards = boards;
         IndexPane.SetBoards(boards);
         SetView(BoardView.Index);
         Show();
+
+        return true;
     }
 
     /// <summary>Shows a board's (or the mailbox's) first page of posts.</summary>
@@ -270,30 +276,14 @@ public sealed class BoardsModalControl : CenteredModalPanel
     ///     Shows a single post. The family and board come from the caller, not from whatever the post list last
     ///     held — the server can push a post with no list ever having been shown.
     /// </summary>
-    public void ShowPost(
-        ushort boardId,
-        bool isMail,
-        short postId,
-        string author,
-        int month,
-        int day,
-        string subject,
-        string message,
-        bool enablePrev)
+    public void ShowPost(ushort boardId, bool isMail, BoardPost post)
     {
         IsMail = isMail;
         ActiveBoardId = boardId;
 
-        ReadPane.SetPost(
-            postId,
-            author,
-            month,
-            day,
-            subject,
-            message,
-            enablePrev);
+        ReadPane.SetPost(post);
 
-        SetTitle(subject);
+        SetTitle(post.Subject);
         SetView(BoardView.Read);
         Show();
     }

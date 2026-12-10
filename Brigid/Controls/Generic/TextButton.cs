@@ -47,10 +47,6 @@ public sealed class TextButton : ButtonBase
 
         Label = new UILabel
         {
-            X = 0,
-            Y = 0,
-            Width = width,
-            Height = height,
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -61,6 +57,7 @@ public sealed class TextButton : ButtonBase
             Visible = labelStyle == FontStyle.Regular
         };
 
+        PlaceLabel();
         AddChild(Label);
         RefreshVisual();
     }
@@ -87,9 +84,39 @@ public sealed class TextButton : ButtonBase
         var color = Label.DrawnForegroundColor;
         var textWidth = TextRenderer.MeasureWidth(text, LabelStyle);
         var x = ScreenX + (Width - textWidth) / 2;
-        var y = ScreenY + (Height - TextRenderer.CHAR_HEIGHT) / 2;
+        var y = ScreenY + TextDrop + (Height - TextRenderer.CHAR_HEIGHT) / 2;
 
         FontEngine.Instance.DrawLine(spriteBatch, text, new Vector2(x, y), color, ClipRect, style: LabelStyle);
+    }
+
+    /// <summary>Places the button; the text keeps the whole button, so a wider button shows a longer text.</summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        PlaceLabel();
+    }
+
+    /// <summary>
+    ///     Pixels that the text draws lower than the centre of the button. A small button whose text is one glyph uses it: the
+    ///     text cell centres the ink of letters with descenders, so a glyph that is high in its face (a caret) touches the top
+    ///     border.
+    /// </summary>
+    public int TextDrop
+    {
+        get;
+        set
+        {
+            field = value;
+            PlaceLabel();
+        }
+    }
+
+    //the label has the button's size, moved down by the drop; the button's clip trims the part under its bottom
+    private void PlaceLabel()
+    {
+        Label.Y = TextDrop;
+        Label.Width = Width;
+        Label.Height = Height;
     }
 
     //the flat border is part of the look: the outline, or the divider colour while disabled

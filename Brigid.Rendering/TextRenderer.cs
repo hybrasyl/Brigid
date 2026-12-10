@@ -243,6 +243,29 @@ public static class TextRenderer
     public static bool IsColorCode(string text, int i)
         => ((i + 2) < text.Length) && (text[i] == '{') && (text[i + 1] == '=') && LegendPalette.GetTextColor(text[i + 2]).HasValue;
 
+    /// <summary>The text with no {=x} color codes: the text of a copy to the clipboard, or of a chat line in a journal.</summary>
+    public static string StripColorCodes(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("{=", StringComparison.Ordinal))
+            return text;
+
+        var sb = new System.Text.StringBuilder(text.Length);
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (IsColorCode(text, i))
+            {
+                i += 2;
+
+                continue;
+            }
+
+            sb.Append(text[i]);
+        }
+
+        return sb.ToString();
+    }
+
     /// <summary>
     ///     Measures the pixel width of a text string. Skips {=x} color codes (zero visual width). Adds the same
     ///     <see cref="RunAdvance" /> for each color run that the draw moves the pen by, so a caret placed with this

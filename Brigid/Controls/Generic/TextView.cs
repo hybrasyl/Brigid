@@ -25,6 +25,7 @@ internal sealed class TextView
         {
             Name = "message",
             WordWrap = true,
+            VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false
         };
         Label.SetForegroundRole(ThemeRoles.Text);

@@ -36,6 +36,11 @@ public sealed class GameClientTimeoutsCollection;
 [CollectionDefinition("InputBuffer", DisableParallelization = true)]
 public sealed class InputBufferCollection;
 
+// Keybinds is static: SetBinding and ResetAll change its overrides. The tests that change them run alone: in this
+// collection, or in another collection that runs alone.
+[CollectionDefinition("Keybinds", DisableParallelization = true)]
+public sealed class KeybindsCollection;
+
 // UITextBox keeps one static FocusedTextBox, and a focused box removes the focus from any other.
 // InputDispatcher.Instance is static too, and an open DropDown writes to it. The tests that focus a text box or use the
 // dispatcher run alone.

@@ -78,6 +78,9 @@ public static class WorldState
     /// <summary>The activity log of the session, which the Details window shows (BRIG-151). It reads its own sources.</summary>
     public static ActivityLog Activity { get; } = new(Attributes, SelfProfile);
 
+    /// <summary>The <c>SEvent</c> entries of the Events window and the facts that decide their states (BRIG-211).</summary>
+    public static EventList Events { get; } = new(Attributes);
+
     /// <summary>
     ///     Authoritative bulletin board / mail state.
     /// </summary>
@@ -354,6 +357,7 @@ public static class WorldState
         Attributes.Clear();
         SelfProfile.Clear();
         Activity.Clear();
+        Events.Clear();
         Chat.Clear();
         Board.CloseSession();
         Group.ResetAll();

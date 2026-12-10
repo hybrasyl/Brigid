@@ -158,6 +158,7 @@ public sealed class SelfProfileEquipmentTab : PrefabPanel
         {
             PortraitTextLabel.WordWrap = true;
             PortraitTextLabel.ForegroundColor = Color.White;
+            PortraitTextLabel.VerticalAlignment = VerticalAlignment.Top;
         }
 
         //emoticon status areas

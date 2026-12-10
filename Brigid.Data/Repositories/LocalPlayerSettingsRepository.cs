@@ -48,6 +48,9 @@ public sealed class LocalPlayerSettingsRepository
     public string MacroPath => Path.Combine(PlayerDirectory, MACRO_FILE);
     public string PersonalViewPath => Path.Combine(ServerDirectory, PERSONAL_VIEW_FILE);
 
+    /// <summary>The character folder: it holds the journals and the notes of the Diary (BRIG-155, <see cref="DiaryStore" />).</summary>
+    public string CharacterFolder => PlayerDirectory;
+
     /// <summary>
     ///     Joins a file name to the character folder. Returns false before Initialize, and for a name that is not a
     ///     bare, cross-platform file name (see <see cref="FileNames.IsSafeName" />). A caller can pass a server-sent
@@ -328,13 +331,20 @@ public sealed class LocalPlayerSettingsRepository
     //the hotbar saves at each change, also at each wheel notch: the lines go to a file beside the target, which then
     //replaces it, so a crash or a write that fails part way keeps the old file. Returns false on a failure
     internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what)
+        => WriteThroughTemp(path, temp => File.WriteAllLines(temp, lines), what);
+
+    //as above, for a text that is one file (a Diary note, BRIG-155)
+    internal static bool WriteTextThroughTemp(string path, string text, string what)
+        => WriteThroughTemp(path, temp => File.WriteAllText(temp, text), what);
+
+    private static bool WriteThroughTemp(string path, Action<string> write, string what)
     {
         var temp = path + TEMP_SUFFIX;
 
         if (DataDiagnostics.Try(
                 () =>
                 {
-                    File.WriteAllLines(temp, lines);
+                    write(temp);
                     File.Move(temp, path, overwrite: true);
                 }, what))
             return true;

@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Data.Models;
+using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 #endregion
@@ -248,51 +249,9 @@ public sealed class SelfProfileEventMetadataTab : PrefabPanel
         RefreshColumn(RightRows, rightEntries, RightModel.Offset);
     }
 
+    //the rules of the Events window of the new HUD, so both show the same state (BRIG-211)
     private EventState ResolveEventState(EventMetadataEntry entry)
-    {
-        //completed: player has a legend mark with key matching this event's id
-        if (!string.IsNullOrEmpty(entry.Id) && CompletedEventIds.Contains(entry.Id))
-            return EventState.Completed;
-
-        var attrs = WorldState.Attributes.Current;
-        var playerLevel = attrs?.Level ?? 1;
-
-        //derive player's circle from level; master flag overrides to circle 6
-        var playerCircle = EnableMasterQuests
-            ? 6
-            : playerLevel switch
-            {
-                >= 99 => 5,
-                >= 71 => 4,
-                >= 41 => 3,
-                >= 11 => 2,
-                _     => 1
-            };
-
-        //check qualifying circles — player's circle must be in the list
-        if (!string.IsNullOrEmpty(entry.QualifyingCircles))
-        {
-            var circleChar = (char)('0' + playerCircle);
-
-            if (!entry.QualifyingCircles.Contains(circleChar))
-                return EventState.Unavailable;
-        }
-
-        //check qualifying classes — player's class must be in the list
-        if (!string.IsNullOrEmpty(entry.QualifyingClasses))
-        {
-            var classChar = (char)('0' + (int)BaseClass);
-
-            if (!entry.QualifyingClasses.Contains(classChar))
-                return EventState.Unavailable;
-        }
-
-        //check prerequisite event — must be completed
-        if (!string.IsNullOrEmpty(entry.PreRequisiteId) && !CompletedEventIds.Contains(entry.PreRequisiteId))
-            return EventState.Unavailable;
-
-        return EventState.Available;
-    }
+        => EventList.Resolve(entry, CompletedEventIds, WorldState.Attributes.Current?.Level ?? 1, BaseClass, EnableMasterQuests);
 
     /// <summary>
     ///     Sets the event entries from parsed metadata, distributed into display slots.

@@ -11,7 +11,8 @@ namespace Brigid.Controls.Generic;
 /// <summary>
 ///     A primitive that shows markdown: it lays the text out with <see cref="MarkdownLayoutEngine" /> at its own width and
 ///     replays the layout, clipped to its bounds and moved up by <see cref="ScrollY" />. It owns no frame and no scroll bar,
-///     so a host puts it in whatever frame it has. <see cref="MarkdownView" />, the menu alerts and the Story view use it.
+///     so a host puts it in whatever frame it has. <see cref="MarkdownScrollView" /> (in <see cref="MarkdownView" /> and the
+///     Help window), the menu alerts and the Story view use it.
 ///     <para>
 ///         The layout is made again when the width or <see cref="FontEngine.Generation" /> changes, from
 ///         <see cref="Update" />, and <see cref="LaidOut" /> then tells the host, which can resize its frame or its

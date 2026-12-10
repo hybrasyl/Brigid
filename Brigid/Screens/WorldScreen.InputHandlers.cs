@@ -147,17 +147,24 @@ public sealed partial class WorldScreen
             PauseMenu.Show();
     }
 
-    //w: the boards and the mail
+    //w: the boards and the mail; on the new hud the Mail window on the Inbox
     private void ToggleBoards()
     {
+        if (WorldHud == MainHud)
+        {
+            MainHud.Windows.Toggle(HudWindows.Mail);
+
+            return;
+        }
+
         ForceCloseOtherTogglePanels(Keys.W);
 
-        if (IsAnyBoardPanelVisible())
+        if (BoardsModal.Visible)
             WorldState.Board.CloseSession();
         else
         {
             WorldHud.BulletinButton?.IsSelected = true;
-            OpenMail();
+            RequestBoardList();
         }
     }
 
@@ -183,13 +190,26 @@ public sealed partial class WorldScreen
         }
     }
 
-    //t: the town map
+    //t: the town map, or the Map window on the new HUD
     private void ToggleTownMap()
     {
-        if (TownMapControl.Visible)
+        if (WorldHud == MainHud)
+            MainHud.Windows.Toggle(HudWindows.Map);
+        else if (TownMapControl.Visible)
             TownMapControl.Hide();
         else if (WorldState.GetPlayerEntity() is { } player)
             TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);
+    }
+
+    //the help key (no default key): the Help window on the new HUD, or the hotkey help on a classic HUD
+    private void ToggleHelp()
+    {
+        if (WorldHud == MainHud)
+            MainHud.Windows.Toggle(HudWindows.Help);
+        else if (HotkeyHelp.Visible)
+            HotkeyHelp.Hide();
+        else
+            HotkeyHelp.Show();
     }
 
     //y: the group window at its members tab, or Group Recruitment on the new HUD
@@ -836,6 +856,15 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //alt+j — start or stop the chat recording, on every HUD (BRIG-155)
+        if (Keybinds.Matches(e, CommandId.World_ToggleRecording))
+        {
+            ToggleRecording();
+            e.Handled = true;
+
+            return;
+        }
+
         //casting mode: escape cancels targeting
         if (CastingSystem.IsTargeting && (e.Key == Keys.Escape))
         {
@@ -1114,7 +1143,11 @@ public sealed partial class WorldScreen
         //f7 — board list
         if (Keybinds.Matches(e, CommandId.World_BoardList))
         {
-            Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
+            if (WorldHud == MainHud)
+                OpenMailOn(MailOpenTarget.FirstBoard);
+            else
+                RequestBoardList();
+
             e.Handled = true;
 
             return;
@@ -1179,6 +1212,15 @@ public sealed partial class WorldScreen
         if ((WorldHud == MainHud) && Keybinds.Matches(e, CommandId.World_FocusedChat))
         {
             MainHud.SetChatFocused(!MainHud.IsChatFocused);
+            e.Handled = true;
+
+            return;
+        }
+
+        //no default key — the Help window of the new hud, or the hotkey help of a classic hud (BRIG-153)
+        if (Keybinds.Matches(e, CommandId.World_ToggleHelp))
+        {
+            ToggleHelp();
             e.Handled = true;
 
             return;

@@ -21,9 +21,8 @@ namespace Brigid.Controls.World.Popups.Boards;
 ///         <c>ROW_OFFSET_X/Y</c> art nudge. The subject runs to the pane edge and is clipped there.
 ///     </para>
 ///     <para>
-///         Retail-style scroll-back paging is preserved verbatim: reaching the oldest loaded row raises
-///         <see cref="LoadMoreRequested" /> with the oldest post id, and <see cref="AppendEntries" /> keeps paging
-///         alive only while a batch brings at least one genuinely new post.
+///         The posts and the retail scroll-back paging are a <see cref="BoardPostList" />, which the Mail window of the new
+///         HUD also uses: reaching the oldest loaded row raises <see cref="LoadMoreRequested" /> with the oldest post id.
 ///     </para>
 /// </summary>
 internal sealed class PostListPane : UIPanel
@@ -33,23 +32,22 @@ internal sealed class PostListPane : UIPanel
     private const int ROW_INSET_X = 4;
 
     private readonly UILabel HeaderLabel;
+    private readonly bool ShowsPostId;
     private readonly VirtualizedListView<MailEntry, PostRowView> ListView;
 
-    private List<MailEntry> Entries = [];
-    private bool LoadingMore;
-    private bool MoreMayExist;
+    private readonly BoardPostList List = new();
+
+    /// <summary>The posts of the list, newest first.</summary>
+    internal IReadOnlyList<MailEntry> Entries => List.Posts;
 
     /// <summary>The board this list is showing. Mail is just the board whose id the server hands back.</summary>
-    public ushort BoardId { get; private set; }
-
-    //board 0 is the mailbox, so a default-valued BoardId is indistinguishable from a real one — track the bind.
-    private bool Bound;
+    public ushort BoardId => List.BoardId;
 
     /// <summary>Whether this pane has been bound to <paramref name="boardId" />'s posts at least once.</summary>
-    public bool IsShowing(ushort boardId) => Bound && (BoardId == boardId);
+    public bool IsShowing(ushort boardId) => List.IsShowing(boardId);
 
     /// <summary>True when this is the player's mailbox rather than a public bulletin board.</summary>
-    public bool IsMail { get; private set; }
+    public bool IsMail => List.IsMail;
 
     /// <summary>Whether a row is selected — gates the modal's View/Reply/Delete/Hilight actions.</summary>
     public bool HasSelection => TrySelected(out _);
@@ -69,18 +67,18 @@ internal sealed class PostListPane : UIPanel
     /// </summary>
     public event LoadMorePostsHandler? LoadMoreRequested;
 
-    public PostListPane(Rectangle pane)
+    /// <param name="pane">The bounds of the pane.</param>
+    /// <param name="showsPostId">
+    ///     False for the Mail window of the new HUD: a row shows the date, the author and the subject, and no post id.
+    /// </param>
+    public PostListPane(Rectangle pane, bool showsPostId = true)
     {
-        X = pane.X;
-        Y = pane.Y;
-        Width = pane.Width;
-        Height = pane.Height;
+        ShowsPostId = showsPostId;
 
         HeaderLabel = new UILabel
         {
             X = ROW_INSET_X,
             Y = 0,
-            Width = pane.Width - ROW_INSET_X,
             Height = HEADER_H,
             PaddingLeft = 0,
             PaddingTop = 0,
@@ -91,12 +89,13 @@ internal sealed class PostListPane : UIPanel
         AddChild(HeaderLabel);
 
         ListView = new VirtualizedListView<MailEntry, PostRowView>(
-            new Rectangle(0, HEADER_H, pane.Width, pane.Height - HEADER_H),
+            ListIn(pane),
             ROW_HEIGHT,
-            (w, i) => new PostRowView(w) { Name = $"Post{i}" },
+            (w, i) => new PostRowView(w, ShowsPostId) { Name = $"Post{i}" },
             BindRow,
             ROW_INSET_X)
         {
+            Name = "post_rows",
             Selectable = true
         };
 
@@ -109,9 +108,25 @@ internal sealed class PostListPane : UIPanel
         };
 
         ListView.ReachedEnd += MaybeRequestOlder;
-
         AddChild(ListView);
+        SetBounds(pane);
     }
+
+    /// <summary>Places the pane: the header, and the list below it, which keeps its posts, scroll and selection.</summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        HeaderLabel.Width = Math.Max(0, bounds.Width - ROW_INSET_X);
+        ListView.SetBounds(ListIn(bounds));
+    }
+
+    private static Rectangle ListIn(Rectangle pane) => new(0, HEADER_H, pane.Width, Math.Max(0, pane.Height - HEADER_H));
+
+    /// <summary>The rows of the list, for the tests.</summary>
+    internal IEnumerable<UIElement> Rows => ListView.Children.Where(child => child.Name.StartsWith("Post", StringComparison.Ordinal));
+
+    /// <summary>Binds the rows now, as the next draw does.</summary>
+    internal void BindRowsNow() => ListView.BindRowsNow();
 
     private bool TrySelected(out int index)
     {
@@ -135,17 +150,8 @@ internal sealed class PostListPane : UIPanel
     /// <summary>Replaces the list with a board's first page.</summary>
     public void SetPosts(ushort boardId, List<MailEntry> entries, bool isMail, string header)
     {
-        BoardId = boardId;
-        Bound = true;
-        IsMail = isMail;
-        //copy: the pane mutates this list (append/remove), and the caller's may be ViewModel-owned.
-        Entries = [..entries];
-        SortNewestFirst();
+        List.Set(boardId, entries, isMail);
         HeaderLabel.Text = header;
-
-        //a full first page means the server may have older posts behind it.
-        MoreMayExist = entries.Count >= BoardProtocol.PageSize;
-        LoadingMore = false;
 
         ListView.SetItems(Entries);
         ListView.SetSelectedIndex(-1);
@@ -155,54 +161,24 @@ internal sealed class PostListPane : UIPanel
     /// <summary>Appends a scroll-back page, de-duplicated against the posts already held.</summary>
     public void AppendEntries(List<MailEntry> entries)
     {
-        LoadingMore = false;
-
-        //dedupe against posts we already hold: a server that ignores the paging cursor (Hybrasyl drops navOffset
-        //and re-sends the same set) or a final overlapping batch must not append duplicate rows or re-arm paging
-        //forever.
-        var existingIds = new HashSet<short>(Entries.Select(e => e.PostId));
-        var added = 0;
-
-        foreach (var entry in entries)
-            if (existingIds.Add(entry.PostId))
-            {
-                Entries.Add(entry);
-                added++;
-            }
-
-        if (added > 0)
-            SortNewestFirst();
-
-        //keep paging while a batch brings at least one genuinely new post. retail's paged response is inclusive of
-        //the cursor post, so a full page always overlaps by one — gating on "a full page of new" would stop after a
-        //single fetch. a batch that adds nothing new means we reached the oldest post (or the server does not page).
-        MoreMayExist = added > 0;
-
+        List.Append(entries);
         ListView.Refresh();
     }
 
-    //boards render newest-first: PostId increases with recency (the retail open asks for startPostId=short.MaxValue,
-    //"the most recent"). Sorting descending also keeps Entries[^1] the OLDEST held post — the cursor MaybeRequestOlder
-    //sends to page further back. Ids are unique (deduped), so the order is total.
-    private void SortNewestFirst() => Entries.Sort(static (a, b) => b.PostId.CompareTo(a.PostId));
-
     /// <summary>Clears the in-flight paging flag without appending (a reply that arrived after the user left).</summary>
-    public void CancelPaging() => LoadingMore = false;
+    public void CancelPaging() => List.CancelPaging();
 
     /// <summary>
     ///     Whether a page request for <paramref name="boardId" /> is in flight. Qualified by board so an in-flight
     ///     request on one board can never claim another board's reply — the legacy panels got this from having a
     ///     separate flag per family.
     /// </summary>
-    public bool IsPagingFor(ushort boardId) => LoadingMore && Bound && (BoardId == boardId);
+    public bool IsPagingFor(ushort boardId) => List.IsPagingFor(boardId);
 
     private void MaybeRequestOlder()
     {
-        if (!MoreMayExist || LoadingMore || (Entries.Count == 0))
-            return;
-
-        LoadingMore = true;
-        LoadMoreRequested?.Invoke(Entries[^1].PostId);
+        if (List.TryRequestOlder() is { } cursor)
+            LoadMoreRequested?.Invoke(cursor);
     }
 
     /// <summary>Activates the selected post (the modal's View action).</summary>
@@ -213,17 +189,28 @@ internal sealed class PostListPane : UIPanel
     }
 
     /// <summary>The selected post's id, or null when nothing is selected.</summary>
-    public short? SelectedPostId => TrySelected(out var index) ? Entries[index].PostId : null;
+    public short? SelectedPostId => SelectedPost?.PostId;
+
+    /// <summary>The selected post, or null when nothing is selected.</summary>
+    public MailEntry? SelectedPost => TrySelected(out var index) ? Entries[index] : null;
+
+    /// <summary>
+    ///     The page buttons of the Mail window: the list scrolls by the rows that show. A page down at the end asks for the
+    ///     older posts, also when the list has no scroll (a first page that fits).
+    /// </summary>
+    public void Page(bool down)
+    {
+        var moved = ListView.PageBy(down ? 1 : -1);
+
+        if (down && !moved)
+            MaybeRequestOlder();
+    }
 
     /// <summary>Removes a post by id and re-clamps the selection.</summary>
     public void RemoveEntry(short postId)
     {
-        var index = Entries.FindIndex(e => e.PostId == postId);
-
-        if (index < 0)
+        if (!List.Remove(postId))
             return;
-
-        Entries.RemoveAt(index);
 
         if (ListView.SelectedIndex >= Entries.Count)
             ListView.SetSelectedIndex(Entries.Count - 1);
@@ -235,14 +222,8 @@ internal sealed class PostListPane : UIPanel
     /// <summary>Flips a post's highlighted flag (the GM Hilight action, after the server confirms).</summary>
     public void ToggleHighlight(short postId)
     {
-        var index = Entries.FindIndex(e => e.PostId == postId);
-
-        if (index < 0)
-            return;
-
-        var entry = Entries[index];
-        Entries[index] = entry with { IsHighlighted = !entry.IsHighlighted };
-        ListView.Refresh();
+        if (List.ToggleHighlight(postId))
+            ListView.Refresh();
     }
 
     /// <summary>Moves the selection by <paramref name="delta" /> rows, keeping it on screen.</summary>
@@ -269,7 +250,7 @@ internal sealed class PostListPane : UIPanel
         protected internal override Color? DrawnBackgroundColor
             => BackgroundColor is { } fill ? ThemeColor(ThemeRoles.RowSelected, fill) : null;
 
-        public PostRowView(int width)
+        public PostRowView(int width, bool showsPostId)
         {
             Width = width;
             Height = ROW_HEIGHT;
@@ -280,13 +261,25 @@ internal sealed class PostListPane : UIPanel
             //mouse selection silently no-ops on post rows (they are panels) while it works on the plain-label index.
             IsPassThrough = true;
 
-            var authorX = ID_W + COLUMN_GAP;
-            var dateX = authorX + AUTHOR_W + COLUMN_GAP;
-            var subjectX = dateX + DATE_W + COLUMN_GAP;
+            //the modal's order is the id, the author and the date; the Mail window's is the date and the author, with no id
+            int authorX, dateX, subjectX;
 
-            IdLabel = AddColumn(0, ID_W, HorizontalAlignment.Right);
+            if (showsPostId)
+            {
+                authorX = ID_W + COLUMN_GAP;
+                dateX = authorX + AUTHOR_W + COLUMN_GAP;
+                subjectX = dateX + DATE_W + COLUMN_GAP;
+            } else
+            {
+                dateX = 0;
+                authorX = DATE_W + COLUMN_GAP;
+                subjectX = authorX + AUTHOR_W + COLUMN_GAP;
+            }
+
+            IdLabel = AddColumn(0, showsPostId ? ID_W : 0, HorizontalAlignment.Right);
+            IdLabel.Visible = showsPostId;
             AuthorLabel = AddColumn(authorX, AUTHOR_W, HorizontalAlignment.Left);
-            DateLabel = AddColumn(dateX, DATE_W, HorizontalAlignment.Right);
+            DateLabel = AddColumn(dateX, DATE_W, showsPostId ? HorizontalAlignment.Right : HorizontalAlignment.Left);
 
             //the subject is the final column and runs to the pane edge, where the label's clip trims it — so the
             //cutoff tracks the control rectangle exactly, independent of font size.
@@ -329,7 +322,7 @@ internal sealed class PostListPane : UIPanel
         {
             IdLabel.Text = entry.PostId.ToString();
             AuthorLabel.Text = entry.Author;
-            DateLabel.Text = $"{entry.Month}/{entry.Day}";
+            DateLabel.Text = BoardText.Date(entry.Month, entry.Day);
             SubjectLabel.Text = entry.Subject;
 
             //the wire Highlight bit is dual-purpose: the GM "Hilight" affordance on public boards and the
@@ -345,7 +338,7 @@ internal sealed class PostListPane : UIPanel
                 if (selected)
                     label.ForegroundColor = BoardPalette.SelectedText;
                 else if (entry.IsHighlighted)
-                    label.ForegroundColor = Color.Yellow;
+                    label.ForegroundColor = DialogPalette.Unread;
                 else
                     label.SetForegroundRole(ThemeRoles.Text);
             }

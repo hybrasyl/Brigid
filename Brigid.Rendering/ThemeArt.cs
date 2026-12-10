@@ -388,6 +388,24 @@ public static class ThemeArt
     }
 
     /// <summary>
+    ///     Scales all of <paramref name="image" /> to <paramref name="width" /> × <paramref name="height" />, as a part with the
+    ///     stretch fit: the halving steps of <see cref="Reduce" />, then one linear draw. The town map of the Map window uses it
+    ///     (BRIG-202). Null when SkiaSharp cannot make a surface of that size.
+    /// </summary>
+    internal static SKImage? Scale(SKImage image, int width, int height)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+
+        if (surface is null)
+            return null;
+
+        surface.Canvas.Clear(SKColors.Transparent);
+        DrawFitted(surface.Canvas, image, UiThemeFit.Stretch, width, height, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+
+        return surface.Snapshot();
+    }
+
+    /// <summary>
     ///     Halves the image until the remaining scale on each axis is 0.5 or more. A bilinear sample at exactly half size
     ///     averages each 2×2 block, so the steps filter the image like a box filter, and the last draw does not skip
     ///     source pixels. Returns null when no step is necessary. The out values are the scale of the result relative to

@@ -101,19 +101,20 @@ internal sealed class LegendWindowControl : HudWindowContent
         base.Dispose();
     }
 
-    //the list keeps a pool of rows for its height, so a new size makes a new list
     protected override void LayOut(int width, int height)
     {
-        EmptyText.SetBounds(new Rectangle(0, 0, width, height));
-
-        if ((List is not null) && (List.Width == width) && (List.Height == height))
-            return;
+        var bounds = new Rectangle(0, 0, width, height);
+        EmptyText.SetBounds(bounds);
 
         if (List is not null)
-            RemoveChild(List.Name);
+        {
+            List.SetBounds(bounds);
+
+            return;
+        }
 
         List = new VirtualizedListView<LegendMarkEntry, LegendMarkRow>(
-            new Rectangle(0, 0, width, height),
+            bounds,
             ROW_HEIGHT,
             (rowWidth, index) => new LegendMarkRow(rowWidth, ROW_HEIGHT) { Name = $"row_{index}" },
             BindRow)

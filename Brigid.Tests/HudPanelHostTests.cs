@@ -14,6 +14,60 @@ public class HudPanelHostTests
 {
     private const HudPanelSize COMPACT = HudPanelSize.Compact;
     private const HudPanelSize LARGE = HudPanelSize.Large;
+    private const HudPanelSize LARGE_MAXIMIZABLE = HudPanelSize.LargeMaximizable;
+
+    //BRIG-153: a (H) panel opens at the large place; its maximize gives it the full screen and back, and a close, another
+    //open or a replace forgets it
+    [Fact]
+    public void AnHPanelMaximizesAndForgetsItAtAClose()
+    {
+        var host = new HudPanelHost();
+
+        host.Open("help", LARGE_MAXIMIZABLE);
+        Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("help"));
+        Assert.False(host.ToggleMaximized("map"));
+
+        Assert.True(host.ToggleMaximized("help"));
+        Assert.Equal(MainHudLayout.Screen, host.PlaceOf("help"));
+
+        Assert.True(host.ToggleMaximized("help"));
+        Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("help"));
+
+        host.ToggleMaximized("help");
+        host.Close("help");
+        Assert.False(host.Maximized);
+        host.Open("help", LARGE_MAXIMIZABLE);
+        Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("help"));
+
+        host.ToggleMaximized("help");
+        host.Open("abilities", COMPACT);
+        Assert.False(host.Maximized);
+        Assert.Null(host.PlaceOf("help"));
+
+        host.Open("help", LARGE_MAXIMIZABLE);
+        host.ToggleMaximized("help");
+        Assert.True(host.CloseAll());
+        Assert.False(host.Maximized);
+    }
+
+    //only a (H) panel fills the screen: a large panel, and a large panel that takes the place of a (H) panel, do not
+    [Fact]
+    public void OnlyAnHPanelMaximizes()
+    {
+        var host = new HudPanelHost();
+
+        host.Open("map", LARGE);
+        Assert.False(host.ToggleMaximized("map"));
+        Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("map"));
+
+        host.Open("help", LARGE_MAXIMIZABLE);
+        host.ToggleMaximized("help");
+        host.Replace("help", "legend", LARGE);
+
+        Assert.False(host.Maximized);
+        Assert.False(host.ToggleMaximized("legend"));
+        Assert.Equal(MainHudLayout.LargePanel, host.PlaceOf("legend"));
+    }
 
     [Fact]
     public void OneCompactPanelIsOnTheRight()

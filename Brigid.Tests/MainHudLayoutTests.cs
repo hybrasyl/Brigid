@@ -110,16 +110,29 @@ public class MainHudLayoutTests
         var buttons = Enumerable.Range(0, count).Select(i => MainHudLayout.WindowButtonAt(i, count)).ToList();
 
         Assert.All(buttons, button => Assert.True(MainHudLayout.WindowButtons.Contains(button), button.ToString()));
-        Assert.All(buttons, button => Assert.Equal(18, button.Width));
-        Assert.Equal(MainHudLayout.WindowButtons.Right - 6, buttons[^1].Right);
+        Assert.All(buttons, button => Assert.Equal(new Point(16, 24), button.Size));
+        Assert.Equal(MainHudLayout.WindowButtons.Right, buttons[^1].Right);
 
         for (var i = 1; i < count; i++)
-            Assert.Equal(30, buttons[i].X - buttons[i - 1].X);
+            Assert.Equal(18, buttons[i].X - buttons[i - 1].X);
 
         //the row lays itself out again for another count, and the list fits it
         Assert.Equal(buttons[^1], MainHudLayout.WindowButtonAt(9, 10));
         Assert.True(HudWindows.All.Length <= MainHudLayout.MaxWindowButtons);
         Assert.True(MainHudLayout.WindowButtons.Contains(MainHudLayout.WindowButtonAt(0, MainHudLayout.MaxWindowButtons)));
+        Assert.False(MainHudLayout.WindowButtons.Contains(MainHudLayout.WindowButtonAt(0, MainHudLayout.MaxWindowButtons + 1)));
+    }
+
+    //the row of D44 and D62: 16 buttons of 16 by 24 on an 18 px pitch, from x 350 to the right edge of the world, on the
+    //line of the player plate
+    [Fact]
+    public void TheSixteenButtonsOfTheMockupStartAtX350()
+    {
+        var count = HudWindows.All.Length;
+
+        Assert.Equal(16, count);
+        Assert.Equal(new Rectangle(350, MainHudLayout.PlayerPlate.Y, 16, 24), MainHudLayout.WindowButtonAt(0, count));
+        Assert.Equal(MainHudLayout.World.Right, MainHudLayout.WindowButtonAt(count - 1, count).Right);
     }
 
     [Fact]

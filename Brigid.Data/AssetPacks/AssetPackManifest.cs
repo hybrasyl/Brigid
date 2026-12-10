@@ -118,8 +118,9 @@ public sealed class AssetPackCoverageEntry
 
     /// <summary>
     ///     The members that this class does not name. For <c>ambient_sounds</c>, each member name is an ambient id and
-    ///     its value is the entry for that id (for example <c>"1": { "loop": false }</c>). Other content types do not
-    ///     read these members.
+    ///     its value is the entry for that id (for example <c>"1": { "loop": false }</c>). For <c>town_maps</c>, each member
+    ///     name is a map id and its value can declare the map's projection (BRIG-202). Other content types do not read these
+    ///     members.
     /// </summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? OtherMembers { get; init; }

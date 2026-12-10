@@ -152,6 +152,13 @@ public class UIPanel : UIElement
         return null;
     }
 
+    /// <summary>Removes <paramref name="child" /> from this panel and disposes it. A child of another panel is not changed.</summary>
+    public void RemoveChild(UIElement child)
+    {
+        if (Children.Remove(child))
+            child.Dispose();
+    }
+
     public void RemoveChild(string name)
     {
         for (var i = Children.Count - 1; i >= 0; i--)

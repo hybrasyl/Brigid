@@ -88,6 +88,9 @@ internal static class MainHudLayout
     public static readonly Rectangle RightEdge = new(World.Right, World.Top, EDGE, World.Height);
     public static readonly Rectangle BottomArea = new(0, World.Bottom, SCREEN_WIDTH, SCREEN_HEIGHT - World.Bottom);
 
+    /// <summary>The full screen: the place of a maximized (H) panel (BRIG-153, D45).</summary>
+    public static readonly Rectangle Screen = new(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
     /// <summary>A large panel: the world area less the inset.</summary>
     public static readonly Rectangle LargePanel = new(
         World.X + PANEL_INSET,
@@ -984,12 +987,12 @@ internal static class MainHudLayout
     /// <summary>The row of window buttons, right-aligned; the space at its left is for the pet plate (BRIG-4).</summary>
     public static readonly Rectangle WindowButtons = new(260, BottomArea.Top + 70, World.Right - 260, 24);
 
-    //a window button is a small symbol (D29); the symbol size is a placeholder that the layout step can change
-    private const int WINDOW_BUTTON = 18;
-    private const int WINDOW_BUTTON_PITCH = 30;
+    //a window button is 16 by 24 on an 18 px pitch, with no label (D44): 16 buttons from x 350 to the right edge of the world
+    private const int WINDOW_BUTTON_WIDTH = 16;
+    private const int WINDOW_BUTTON_PITCH = 18;
 
     /// <summary>The number of window buttons that the row holds.</summary>
-    public static readonly int MaxWindowButtons = WindowButtons.Width / WINDOW_BUTTON_PITCH;
+    public static readonly int MaxWindowButtons = (WindowButtons.Width - WINDOW_BUTTON_WIDTH) / WINDOW_BUTTON_PITCH + 1;
 
     /// <summary>
     ///     Window button <paramref name="index" /> of <paramref name="count" />, in the row: the row is right-aligned, so it
@@ -997,10 +1000,10 @@ internal static class MainHudLayout
     /// </summary>
     public static Rectangle WindowButtonAt(int index, int count)
         => new(
-            WindowButtons.Right - (count - index) * WINDOW_BUTTON_PITCH + (WINDOW_BUTTON_PITCH - WINDOW_BUTTON) / 2,
-            WindowButtons.Y + (WindowButtons.Height - WINDOW_BUTTON) / 2,
-            WINDOW_BUTTON,
-            WINDOW_BUTTON);
+            WindowButtons.Right - (count - 1 - index) * WINDOW_BUTTON_PITCH - WINDOW_BUTTON_WIDTH,
+            WindowButtons.Y,
+            WINDOW_BUTTON_WIDTH,
+            WindowButtons.Height);
 
     //the experience bar keeps a gap above the bottom edge of the window, so it does not touch the window frame
     private const int EXPERIENCE_HEIGHT = 11;
@@ -1023,6 +1026,164 @@ internal static class MainHudLayout
 
     /// <summary>Effect slot <paramref name="index" />, in the bar.</summary>
     public static Rectangle EffectSlotAt(int index) => new(EffectPad + index * EFFECT_PITCH, EffectPad, EFFECT_SLOT, EFFECT_SLOT);
+
+    /// <summary>The width of a title button that names a linked window (the Events and Quests buttons, BRIG-211), from the wireframe.</summary>
+    public const int TITLE_LINK_WIDTH = 42;
+
+    /// <summary>The width of the mode button of the Diary window, at the left of its title row: it holds "Journal".</summary>
+    public const int DIARY_MODE_WIDTH = 48;
+
+    //the placeholder windows (BRIG-152, D58 to D60), in their content, from the wireframes: the boxes of the layout with no
+    //data yet. A box can have a header row
+    public const int PLACEHOLDER_HEADER = 18;
+    private const int MASTERY_COLUMN = 120;
+    private const int MASTERY_GAP = 2;
+    private const int ACHIEVEMENT_CATEGORIES = 100;
+    private const int ACHIEVEMENT_GAP = 4;
+    private const int QUEST_TRACKED = 60;
+    private const int QUEST_GAP = 2;
+
+    /// <summary>The Path, Subpath and Mastery columns of the Mastery window (D60).</summary>
+    public static IReadOnlyList<Rectangle> MasteryIn(int width, int height)
+    {
+        var path = new Rectangle(0, 0, MASTERY_COLUMN, height);
+        var subpath = path with { X = path.Right + MASTERY_GAP };
+        var tiers = new Rectangle(subpath.Right + MASTERY_GAP, 0, width - subpath.Right - MASTERY_GAP, height);
+
+        return [path, subpath, tiers];
+    }
+
+    /// <summary>The categories and the achievements of the Achievements window (D58).</summary>
+    public static IReadOnlyList<Rectangle> AchievementsIn(int width, int height)
+    {
+        var categories = new Rectangle(0, 0, ACHIEVEMENT_CATEGORIES, height);
+
+        return [categories, new Rectangle(categories.Right + ACHIEVEMENT_GAP, 0, width - categories.Right - ACHIEVEMENT_GAP, height)];
+    }
+
+    //the Map window (BRIG-202, D53): the map area, and the legend at the right, from the wireframe; the legend's header
+    //is a box header of PLACEHOLDER_HEADER
+    public const int MAP_LEGEND_WIDTH = 158;
+    private const int MAP_GAP = 4;
+
+    //the space between the map area's border and the image
+    public const int MAP_IMAGE_INSET = 2;
+
+    /// <summary>The map area and the legend of the Map window.</summary>
+    public static IReadOnlyList<Rectangle> MapIn(int width, int height)
+    {
+        var legend = new Rectangle(width - MAP_LEGEND_WIDTH, 0, MAP_LEGEND_WIDTH, height);
+
+        return [new Rectangle(0, 0, legend.X - MAP_GAP, height), legend];
+    }
+
+    //the Help window (BRIG-153, D45): the search box with its clear button, the topic list under it, and the topic at the
+    //right, from the wireframe
+    public const int HELP_TOPICS_WIDTH = 120;
+    public const int HELP_SEARCH_HEIGHT = 18;
+    public const int HELP_ROW = 16;
+    private const int HELP_GAP = 4;
+    private const int HELP_CLEAR_GAP = 2;
+
+    /// <summary>The parts of the Help window in its content; the topic takes the width and the height that the panel gives.</summary>
+    public static HelpLayout HelpIn(int width, int height)
+    {
+        var clear = new Rectangle(HELP_TOPICS_WIDTH - HELP_SEARCH_HEIGHT, 0, HELP_SEARCH_HEIGHT, HELP_SEARCH_HEIGHT);
+        var search = new Rectangle(0, 0, clear.X - HELP_CLEAR_GAP, HELP_SEARCH_HEIGHT);
+        var list = new Rectangle(0, HELP_SEARCH_HEIGHT + HELP_GAP, HELP_TOPICS_WIDTH, Math.Max(0, height - HELP_SEARCH_HEIGHT - HELP_GAP));
+        var topic = new Rectangle(HELP_TOPICS_WIDTH + HELP_GAP, 0, Math.Max(0, width - HELP_TOPICS_WIDTH - HELP_GAP), height);
+
+        return new HelpLayout(search, clear, list, topic);
+    }
+
+    //the windows of a left column and a toolbar over a body (BRIG-155: Mail and Diary), from the wireframe: the column of
+    //WINDOW_COLUMN_WIDTH at the left, and the toolbar of WINDOW_TOOL buttons over the body at the right. The list rows of
+    //both are WINDOW_ROW high. A reply of the Mail window shows its original over a divider, and the reply bar over the form
+    public const int WINDOW_COLUMN_WIDTH = 110;
+    public const int WINDOW_ROW = 18;
+    public const int WINDOW_TOOL = 16;
+    public const int MAIL_SEND_WIDTH = 40;
+    public const int MAIL_ORIGINAL_HEIGHT = 122;
+    private const int WINDOW_GAP = 4;
+    private const int WINDOW_TOOL_GAP = 2;
+
+    //the left column, and the toolbar over the body at its right
+    private static (Rectangle Column, Rectangle Toolbar, Rectangle Body) ColumnAndToolbarIn(int width, int height)
+    {
+        var column = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, height);
+        var right = column.Right + WINDOW_GAP;
+        var toolbar = new Rectangle(right, 0, Math.Max(0, width - right), WINDOW_TOOL);
+        var body = new Rectangle(right, toolbar.Bottom + WINDOW_GAP, toolbar.Width, Math.Max(0, height - toolbar.Bottom - WINDOW_GAP));
+
+        return (column, toolbar, body);
+    }
+
+    /// <summary>The parts of the Mail window in its content.</summary>
+    public static MailLayout MailIn(int width, int height)
+    {
+        var (boxes, toolbar, body) = ColumnAndToolbarIn(width, height);
+
+        return new MailLayout(boxes, toolbar, body);
+    }
+
+    /// <summary>Tool button <paramref name="index" /> of the toolbar, from the left.</summary>
+    public static Rectangle ToolAt(Rectangle toolbar, int index)
+        => new(toolbar.X + index * (WINDOW_TOOL + WINDOW_TOOL_GAP), toolbar.Y, WINDOW_TOOL, WINDOW_TOOL);
+
+    /// <summary>Tool button <paramref name="index" /> of the toolbar, from the right.</summary>
+    public static Rectangle ToolFromRight(Rectangle toolbar, int index)
+        => new(toolbar.Right - WINDOW_TOOL - index * (WINDOW_TOOL + WINDOW_TOOL_GAP), toolbar.Y, WINDOW_TOOL, WINDOW_TOOL);
+
+    //the Diary window (BRIG-155, BRIG-183), from the wireframe: at the left, the "Journals" or "Notes" header, the row of
+    //the list tools (+ and R at the left, D at the right; the name field takes their place while the player names a note)
+    //and the list. At the right, the toolbar, the info row (the date and time of a journal; the date, the author and the
+    //title of a note) and the body. The note info has a date column and an author column, and the title has the rest
+    public const int DIARY_DATE_WIDTH = 82;
+    public const int DIARY_AUTHOR_WIDTH = 82;
+
+    /// <summary>The parts of the Diary window in its content.</summary>
+    public static DiaryLayout DiaryIn(int width, int height)
+    {
+        var (_, toolbar, right) = ColumnAndToolbarIn(width, height);
+        var header = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, WINDOW_TOOL);
+        var tools = header with { Y = header.Bottom + WINDOW_GAP };
+        var list = new Rectangle(0, tools.Bottom + WINDOW_GAP, WINDOW_COLUMN_WIDTH, Math.Max(0, height - tools.Bottom - WINDOW_GAP));
+        var info = right with { Height = Math.Min(WINDOW_ROW, right.Height) };
+        var body = new Rectangle(right.X, info.Bottom, right.Width, Math.Max(0, right.Bottom - info.Bottom));
+
+        return new DiaryLayout(header, tools, list, toolbar, info, body);
+    }
+
+    /// <summary>The Send button, at the right end of the toolbar.</summary>
+    public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, toolbar.Y, MAIL_SEND_WIDTH, WINDOW_TOOL);
+
+    /// <summary>
+    ///     The parts of a reply or a new post in the toolbar and the body of <paramref name="layout" />. With the original, the
+    ///     original takes the toolbar's row and its height, then a divider, then the reply bar above the form. With no
+    ///     original, the bar is the toolbar and the form takes the body.
+    /// </summary>
+    public static MailReplyLayout MailReplyIn(MailLayout layout, bool showsOriginal)
+    {
+        var (toolbar, body) = (layout.Toolbar, layout.Body);
+
+        if (!showsOriginal)
+            return new MailReplyLayout(Rectangle.Empty, Rectangle.Empty, toolbar, body);
+
+        var original = new Rectangle(toolbar.X, toolbar.Y, toolbar.Width, Math.Min(MAIL_ORIGINAL_HEIGHT, Math.Max(0, body.Bottom - toolbar.Y)));
+        var divider = new Rectangle(toolbar.X, original.Bottom + WINDOW_GAP, toolbar.Width, 1);
+        var bar = toolbar with { Y = divider.Bottom + WINDOW_GAP };
+        var formTop = bar.Bottom + WINDOW_GAP;
+
+        return new MailReplyLayout(original, divider, bar, new Rectangle(body.X, formTop, body.Width, Math.Max(0, body.Bottom - formTop)));
+    }
+
+    /// <summary>Tracked and the quests by category of the Quest Log (D59): Tracked has its least height while it is empty.</summary>
+    public static IReadOnlyList<Rectangle> QuestLogIn(int width, int height)
+    {
+        var tracked = new Rectangle(0, 0, width, QUEST_TRACKED);
+
+        return [tracked, new Rectangle(0, tracked.Bottom + QUEST_GAP, width, height - tracked.Bottom - QUEST_GAP)];
+    }
 }
 
 /// <summary>The parts of the Abilities window in its content (<see cref="MainHudLayout.AbilitiesIn" />).</summary>
@@ -1305,3 +1466,18 @@ internal sealed record ChatBoxLayout(
     Rectangle Log,
     int LineArea,
     IReadOnlyList<Rectangle> Buttons);
+
+/// <summary>The parts of the Mail window in its content (<see cref="MainHudLayout.MailIn" />).</summary>
+internal sealed record MailLayout(Rectangle Boxes, Rectangle Toolbar, Rectangle Body);
+
+/// <summary>
+///     The parts of a reply or a new post in the Mail window (<see cref="MainHudLayout.MailReplyIn" />): the original and
+///     the divider under it (empty with no original), the bar of X, ^ and Send, and the form.
+/// </summary>
+internal sealed record MailReplyLayout(Rectangle Original, Rectangle Divider, Rectangle Bar, Rectangle Form);
+
+/// <summary>The parts of the Diary window in its content (<see cref="MainHudLayout.DiaryIn" />).</summary>
+internal sealed record DiaryLayout(Rectangle Header, Rectangle Tools, Rectangle List, Rectangle Toolbar, Rectangle Info, Rectangle Body);
+
+/// <summary>The parts of the Help window in its content (<see cref="MainHudLayout.HelpIn" />).</summary>
+internal sealed record HelpLayout(Rectangle Search, Rectangle Clear, Rectangle Topics, Rectangle Topic);

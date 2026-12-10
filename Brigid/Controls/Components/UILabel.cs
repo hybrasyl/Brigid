@@ -518,31 +518,6 @@ public class UILabel : UIElement
         return position + 1;
     }
 
-    /// <summary>
-    ///     Strips {=x} color codes from text for clipboard operations.
-    /// </summary>
-    private static string StripColorCodes(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return text;
-
-        var sb = new System.Text.StringBuilder(text.Length);
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (TextRenderer.IsColorCode(text, i))
-            {
-                i += 2;
-
-                continue;
-            }
-
-            sb.Append(text[i]);
-        }
-
-        return sb.ToString();
-    }
-
     private int HitTestSingleLine(int mouseX)
     {
         var innerX = ScreenX + PaddingLeft;
@@ -820,7 +795,7 @@ public class UILabel : UIElement
                 return true;
 
             case CommandId.Read_Copy when HasSelection:
-                Clipboard.SetText(StripColorCodes(PlainText[SelectionStart..Math.Min(SelectionEnd, PlainText.Length)]));
+                Clipboard.SetText(TextRenderer.StripColorCodes(PlainText[SelectionStart..Math.Min(SelectionEnd, PlainText.Length)]));
                 e.Handled = true;
 
                 return true;

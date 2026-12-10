@@ -146,6 +146,7 @@ public sealed partial class WorldScreen : IScreen
     private ushort CurrentMapCheckSum;
     private MapFlags CurrentMapFlags;
     private short CurrentMapId;
+    private string CurrentMapName = string.Empty;
 
     private DarknessRenderer DarknessRenderer = null!;
     private WeatherRenderer WeatherRenderer = null!;
@@ -264,6 +265,23 @@ public sealed partial class WorldScreen : IScreen
     private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
     private CommunityWindowControl CommunityWindow = null!;
+    private EventsWindowControl EventsWindow = null!;
+    private MapWindowControl MapWindow = null!;
+    private HelpWindowControl HelpWindow = null!;
+    private MailWindowControl MailWindow = null!;
+    private DiaryWindowControl DiaryWindow = null!;
+    private JournalRecorder Recorder = null!;
+    private OkPopupMessageControl DiaryConfirm = null!;
+    private Action? PendingDiaryAction;
+
+    //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
+    private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
+
+    //the board view that sent the last board request, so its reply does not open the other hud's view
+    private readonly BoardReplyRoute BoardReplies = new();
+
+    //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
+    private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
     private InspectWindowControl InspectWindow = null!;
     private LegendWindowControl LegendWindow = null!;
     private GroupRecruitmentWindowControl GroupRecruitment = null!;
@@ -507,6 +525,11 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 11,
             Name = "DeleteConfirm"
         };
+        DiaryConfirm = new OkPopupMessageControl("Delete", showCancel: true)
+        {
+            ZIndex = 11,
+            Name = "DiaryConfirm"
+        };
         BoardResponsePopup = new OkPopupMessageControl("Boards")
         {
             ZIndex = 11,
@@ -714,6 +737,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(ItemAmount);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
+        Root.AddChild(DiaryConfirm);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);
@@ -775,6 +799,10 @@ public sealed partial class WorldScreen : IScreen
         mutate();
         Keybinds.Save();
         OptionsModal.RefreshKeybinds();
+
+        //an open Help window shows its topic again, so the keys topic shows the new key
+        if (MainHud.Windows.PanelFor(HudWindows.Help).Visible)
+            HelpWindow.ShowAgain();
     }
 
     /// <inheritdoc />
@@ -900,6 +928,10 @@ public sealed partial class WorldScreen : IScreen
 
         if (HotbarUnsaved)
             SaveHotbar();
+
+        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops
+        DiaryWindow.SaveEdit();
+        Recorder.Stop();
 
         WorldState.Hotbar.Changed -= SaveHotbar;
         WorldState.Social.Changed -= OnSocialChanged;
