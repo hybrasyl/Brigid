@@ -193,12 +193,13 @@ public sealed class EventsWindowTests : IDisposable
     }
 
     //a header for each circle, in circle order and the order of the files in each circle; a click on a header folds its
-    //events and raises no row, and a second click shows them again
+    //events and raises no row, and a second click shows them again. Each page from the first Master page is in the one
+    //Master circle
     [Fact]
     public void ACircleHeaderFoldsItsEvents()
     {
         var events = new EventList(new PlayerAttributes());
-        events.SetMetadata([Entry("B", page: 2), Entry("A1", page: 1), Entry("M", page: 6), Entry("A2", page: 1)], [], BaseClass.Peasant, false);
+        events.SetMetadata([Entry("B", page: 2), Entry("A1", page: 1), Entry("M", page: 6), Entry("A2", page: 1), Entry("M2", page: 8)], [], BaseClass.Peasant, false);
         var window = NewWindow(events);
         window.BindRowsNow();
         var clicks = 0;
@@ -206,19 +207,20 @@ public sealed class EventsWindowTests : IDisposable
 
         string[] Titles() => [.. window.RowsShown.Select(row => row.IsHeader ? $"[{row.Circle}{(row.Folded ? "+" : "")}]" : row.Entry.Title)];
 
-        Assert.Equal(["[1]", "A1", "A2", "[2]", "B", "[6]", "M"], Titles());
+        Assert.Equal(["[1]", "A1", "A2", "[2]", "B", "[6]", "M", "M2"], Titles());
 
         window.Rows.Single(row => row.TitleShown == "- Circle 1").OnClick(new ClickEvent { Button = MouseButton.Left });
 
-        Assert.Equal(["[1+]", "[2]", "B", "[6]", "M"], Titles());
+        Assert.Equal(["[1+]", "[2]", "B", "[6]", "M", "M2"], Titles());
         Assert.Equal(0, clicks);
         window.BindRowsNow();
         Assert.Contains(window.Rows, row => row.Visible && row.TitleShown == "+ Circle 1");
         Assert.Contains(window.Rows, row => row.Visible && row.TitleShown == "- Master");
 
         window.ToggleFold(1);
+        window.ToggleFold(6);
 
-        Assert.Equal(["[1]", "A1", "A2", "[2]", "B", "[6]", "M"], Titles());
+        Assert.Equal(["[1]", "A1", "A2", "[2]", "B", "[6+]"], Titles());
     }
 
     [Fact]

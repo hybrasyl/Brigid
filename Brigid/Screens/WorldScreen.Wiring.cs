@@ -1168,7 +1168,13 @@ public sealed partial class WorldScreen
     {
         DiaryWindow = new DiaryWindowControl();
         windows.BindPanel(HudWindows.Diary, DiaryWindow, DiaryWindow.Opened, CloseDiaryWindow);
-        DiaryWindow.BindModeButton(windows.PanelFor(HudWindows.Diary).AddTitleTextButton("diary_mode", "N", ButtonTooltip.Text("Notes")));
+        DiaryWindow.BindModeButton(
+            windows.PanelFor(HudWindows.Diary).AddTitleTextButton("diary_mode", "Note", ButtonTooltip.Text("Notes"), atLeft: true, width: MainHudLayout.DIARY_MODE_WIDTH));
+        DiaryWindow.MailRequested += (subject, body) =>
+        {
+            MailWindow.OpenWithDraft(subject, body);
+            windows.Switch(HudWindows.Diary, HudWindows.Mail);
+        };
         windows.LinkPanels(HudWindows.Mail, HudWindows.Diary);
 
         Recorder = new JournalRecorder(WorldState.Chat);

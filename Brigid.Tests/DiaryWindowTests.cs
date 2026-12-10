@@ -143,7 +143,7 @@ public sealed class DiaryWindowTests : IDisposable
         Assert.True(window.ShowsJournalText);
         Assert.False(window.ShowsNoteEdit);
         Assert.Equal("Start Recording...\n\nAngelique: hello\nBob\" hi", window.JournalTextShown);
-        Assert.Equal(["previous", "next", "delete", "delete_selected"], ToolNames(window));
+        Assert.Equal(["previous", "next", "send_mail", "delete", "delete_selected"], ToolNames(window));
         Assert.Equal(string.Empty, window.StatusText);
     }
 
@@ -272,6 +272,7 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.Equal(DiaryWindowControl.UNREADABLE_JOURNAL_LINE, window.StatusText);
         Assert.False(window.ShowsJournalText);
+        Assert.False(Enabled(window, "send_mail"));
     }
 
     //no "No journal" line: the tooltips say what each button does
@@ -296,19 +297,19 @@ public sealed class DiaryWindowTests : IDisposable
         var button = new TextButton("?", 16, 16);
         window.BindModeButton(button);
 
-        Assert.Equal("N", button.Text);
+        Assert.Equal("Note", button.Text);
         Click(button);
 
         Assert.Equal(DiaryMode.Notes, window.Mode);
-        Assert.Equal("J", button.Text);
+        Assert.Equal("Journal", button.Text);
         Assert.Equal("Notes", window.HeaderText);
         Assert.Equal(["Plans"], window.ItemsShown.Select(item => item.Text));
-        Assert.Equal(["previous", "next", "delete", "discard", "save", "new_note", "rename_note", "delete_selected"], ToolNames(window));
+        Assert.Equal(["previous", "next", "send_mail", "delete", "discard", "save", "new_note", "rename_note", "delete_selected"], ToolNames(window));
 
         Click(button);
 
         Assert.Equal(DiaryMode.Journals, window.Mode);
-        Assert.Equal("N", button.Text);
+        Assert.Equal("Note", button.Text);
     }
 
     [Fact]
@@ -328,6 +329,53 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.True(hud.Windows.PanelFor(HudWindows.Mail).Visible);
         Assert.False(hud.Windows.PanelFor(HudWindows.Diary).Visible);
+    }
+
+    //the mode button is at the left of the title row, and its longer word fits it
+    [Fact]
+    public void TheModeButtonHoldsItsWord()
+        => Assert.True(TextRenderer.MeasureWidth("Journal") <= MainHudLayout.DIARY_MODE_WIDTH - 4);
+
+    // ── mail ──
+
+    [Fact]
+    public void MSendsTheJournalThatShowsByMail()
+    {
+        Journal(Morning, "\r\nStart Recording...\r\n\r\nAngelique: hello");
+        var (_, window) = NewWindow();
+        List<(string Subject, string Body)> mailed = [];
+        window.MailRequested += (subject, body) => mailed.Add((subject, body));
+
+        Click(window, "send_mail");
+
+        Assert.Equal([("Journal 9 Dec 2026 08:30", "Start Recording...\n\nAngelique: hello")], mailed);
+    }
+
+    //the note goes with the text that shows, also a change that is not saved; the note keeps the change
+    [Fact]
+    public void MSendsTheNoteThatShowsWithItsChange()
+    {
+        var note = Note(Morning, "Plans", "Go north.");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        List<(string Subject, string Body)> mailed = [];
+        window.MailRequested += (subject, body) => mailed.Add((subject, body));
+        window.EditField.Text = "Go south.";
+
+        Click(window, "send_mail");
+
+        Assert.Equal([("Plans", "Go south.")], mailed);
+        Assert.Equal("Go south.", window.EditField.Text);
+        Assert.Equal("Go north.", Read(note).Body);
+    }
+
+    [Fact]
+    public void MIsNotEnabledWithNothingToSend()
+    {
+        var (_, window) = NewWindow();
+        Assert.False(Enabled(window, "send_mail"));
+
+        window.SetMode(DiaryMode.Notes);
+        Assert.False(Enabled(window, "send_mail"));
     }
 
     // ── notes ──
@@ -714,6 +762,7 @@ public sealed class DiaryWindowTests : IDisposable
         Assert.True(window.EditField.IsReadOnly);
         Assert.False(Enabled(window, "save"));
         Assert.False(Enabled(window, "rename_note"));
+        Assert.False(Enabled(window, "send_mail"));
         Assert.True(Enabled(window, "delete"));
 
         Store.OpenText = File.OpenText;

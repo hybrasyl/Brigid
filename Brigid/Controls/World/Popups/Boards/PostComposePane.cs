@@ -24,7 +24,7 @@ internal sealed class PostComposePane : UIPanel
     private const int LABEL_W = 64;
     private const int RECIPIENT_MAX_LENGTH = 24;
     private const int SUBJECT_MAX_LENGTH = BoardText.SUBJECT_MAX_LENGTH;
-    private const int BODY_MAX_LENGTH = 10000;
+    internal const int BODY_MAX_LENGTH = 10000;
     private const int SUBJECT_Y = FIELD_H + FIELD_GAP;
     private const int BODY_TOP = SUBJECT_Y + FIELD_H + FIELD_GAP;
 
@@ -137,9 +137,10 @@ internal sealed class PostComposePane : UIPanel
     /// <summary>
     ///     Resets the pane for a fresh compose. The first row is the mail recipient — editable for a new mail,
     ///     locked when <paramref name="party" /> pre-fills a reply — or, for a board post, the read-only author
-    ///     display the legacy compose panel showed.
+    ///     display the legacy compose panel showed. A <paramref name="body" /> (a Diary note or journal sent by mail) is cut
+    ///     to the most characters of a body.
     /// </summary>
-    public void Reset(bool isMail, string? party, string subject = "")
+    public void Reset(bool isMail, string? party, string subject = "", string body = "")
     {
         IsMail = isMail;
 
@@ -158,7 +159,7 @@ internal sealed class PostComposePane : UIPanel
 
         SubjectBox.Text = subject;
 
-        BodyField.Box.Text = string.Empty;
+        BodyField.Box.Text = body.Length <= BODY_MAX_LENGTH ? body : body[..(char.IsHighSurrogate(body[BODY_MAX_LENGTH - 1]) ? BODY_MAX_LENGTH - 1 : BODY_MAX_LENGTH)];
         BodyField.Box.ScrollOffset = 0;
         BodyField.Box.CursorPosition = 0;
 

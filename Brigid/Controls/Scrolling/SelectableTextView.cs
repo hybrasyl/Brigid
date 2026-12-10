@@ -75,6 +75,20 @@ public sealed class SelectableTextView : UIPanel
     /// <summary>The text that shows.</summary>
     public string Text => Label.Text;
 
+    /// <summary>The area of the text, in the coordinates of the parent: the view with no scroll bar.</summary>
+    public Rectangle TextBounds => new(X, Y, Scroll.ContentWidth, Height);
+
+    /// <summary>Keeps the text <paramref name="inset" /> pixels inside each edge of <see cref="TextBounds" />: a view in a slot.</summary>
+    public void SetTextInset(int inset)
+    {
+        Label.PaddingLeft = inset;
+        Label.PaddingRight = inset;
+        Label.PaddingTop = inset;
+        Label.PaddingBottom = inset;
+        Label.Text = Label.Text;
+        Scroll.Sync();
+    }
+
     /// <summary>Replaces the text, re-derives the scroll metrics, and returns to the top.</summary>
     public void SetText(string text, Color? color = null)
     {

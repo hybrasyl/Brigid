@@ -10,6 +10,7 @@ using Brigid.Models;
 using Brigid.Rendering;
 using Brigid.ViewModel;
 using DALib.Networking.Packets.Server;
+using Microsoft.Xna.Framework;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -91,6 +92,96 @@ public sealed class MailWindowTests : IDisposable
 
         Assert.True(hud.Windows.PanelFor(HudWindows.Mail).Visible);
         Assert.Equal(["list", "board 0"], Sent);
+    }
+
+    //the M of the Diary: the window opens on the Inbox, then shows a new mail with the subject and the body; the next list
+    //of the Inbox shows the list
+    [Fact]
+    public void ADraftOpensANewMailWhenTheInboxShows()
+    {
+        var (hud, window) = NewWindow();
+
+        window.OpenWithDraft("Plans", "Go north.");
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        Assert.Equal(["list", "board 0"], Sent);
+        Assert.False(window.ShowsForm);
+
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.True(window.ShowsForm);
+        Assert.Equal("New Mail", window.FormTitleText);
+        Assert.Equal(string.Empty, window.Form.Recipient);
+        Assert.Equal("Plans", window.Form.Subject);
+        Assert.Equal("Go north.", window.Form.Body);
+
+        Click(Tool(window, "cancel"));
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.True(window.ShowsList);
+    }
+
+    [Fact]
+    public void ADraftWaitsForTheInboxNotABoard()
+    {
+        var (hud, window) = NewWindow();
+        window.OpenWithDraft("Plans", "Go north.");
+        hud.Windows.Open(HudWindows.Mail);
+
+        window.ShowPostList(3, "Temuair", [Entry(7)], isMail: false, allowHighlight: false);
+        Assert.False(window.ShowsForm);
+
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+        Assert.True(window.ShowsForm);
+    }
+
+    [Fact]
+    public void ACloseDropsTheDraft()
+    {
+        var (hud, window) = NewWindow();
+        window.OpenWithDraft("Plans", "Go north.");
+        hud.Windows.Open(HudWindows.Mail);
+        hud.Windows.Close(HudWindows.Mail);
+        hud.Windows.Open(HudWindows.Mail);
+
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.True(window.ShowsList);
+    }
+
+    //a long journal is cut to the most characters of a mail body, and the form shows what goes
+    [Fact]
+    public void ALongDraftIsCutToTheMostOfABody()
+    {
+        var (hud, window) = NewWindow();
+        window.OpenWithDraft("Journal", new string('a', PostComposePane.BODY_MAX_LENGTH + 5));
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.Equal(PostComposePane.BODY_MAX_LENGTH, window.Form.Body.Length);
+    }
+
+    //the author, the date, the subject and the body of the read view show in slots, as the fields of the reply form do,
+    //with a space between the slots of the header; the Boards modal keeps its lines with no slots
+    [Fact]
+    public void TheReadViewShowsItsPartsInSlots()
+    {
+        var pane = new PostReadPane(new Rectangle(0, 0, 400, 200), slots: true);
+        Owned.Add(pane);
+        var slots = pane.SlotsShown.ToList();
+
+        Assert.Equal(4, slots.Count);
+        Assert.Equal(new Rectangle(0, 0, PostReadPane.SLOT_AUTHOR_W, 16), slots[0]);
+        Assert.Equal(new Rectangle(slots[0].Right + PostReadPane.SLOT_GAP, 0, PostReadPane.SLOT_DATE_W, 16), slots[1]);
+        Assert.Equal(slots[1].Right + PostReadPane.SLOT_GAP, slots[2].X);
+        Assert.Equal(400, slots[2].Right);
+        Assert.True(slots[3].Y > slots[0].Bottom);
+        Assert.Equal(200, slots[3].Bottom);
+        Assert.True(slots[3].Right < 400);
+
+        var plain = new PostReadPane(new Rectangle(0, 0, 400, 200));
+        Owned.Add(plain);
+        Assert.Empty(plain.SlotsShown);
     }
 
     //before the first board comes, no box is selected: the Outbox, with no board id, is not the box of no board

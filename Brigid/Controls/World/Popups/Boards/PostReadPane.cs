@@ -3,6 +3,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Scrolling;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 #endregion
 
 namespace Brigid.Controls.World.Popups.Boards;
@@ -11,6 +12,11 @@ namespace Brigid.Controls.World.Popups.Boards;
 ///     The read view for one post — the single pane replacing both <c>ArticleReadControl</c> (<c>_narti</c>) and
 ///     <c>MailReadControl</c> (<c>_nmailr</c>), which differed only by a Reply button the modal now owns. A header
 ///     line (author · date · subject) over a scrollable body. The subject and the body are both selectable.
+///     <para>
+///         With slots (the Mail window of the new HUD), the author, the date, the subject and the body each show in an input
+///         slot, as the fields of the reply form do. The date takes a wider slot than the author, because it will also show
+///         the deoch and the sun or the moon.
+///     </para>
 /// </summary>
 internal sealed class PostReadPane : UIPanel
 {
@@ -23,10 +29,17 @@ internal sealed class PostReadPane : UIPanel
     private const int SUBJECT_X = DATE_X + DATE_W + COLUMN_GAP;
     private const int BODY_TOP = HEADER_H + HEADER_GAP;
 
+    //with slots: the widths of the author and the date slots, the space between the slots, and the text inset in a slot
+    internal const int SLOT_AUTHOR_W = 128;
+    internal const int SLOT_DATE_W = 96;
+    internal const int SLOT_GAP = 4;
+    internal const int SLOT_INSET = 3;
+
     private readonly UILabel AuthorLabel;
     private readonly UILabel DateLabel;
     private readonly UILabel SubjectLabel;
     private readonly SelectableTextView Body;
+    private readonly bool Slots;
 
     //the subject and the body are each selectable; keys go to the one pressed last, and only that one keeps a selection
     private bool SubjectHasKeys;
@@ -43,17 +56,26 @@ internal sealed class PostReadPane : UIPanel
     /// <summary>Whether a previous (newer) post exists — gates the modal's Prev action.</summary>
     public bool EnablePrev => Current?.EnablePrev ?? false;
 
-    public PostReadPane(Rectangle pane)
+    public PostReadPane(Rectangle pane, bool slots = false)
     {
-        AuthorLabel = AddHeader(0, AUTHOR_W, ThemeRoles.TextTitle, DialogPalette.Title);
-        DateLabel = AddHeader(DATE_X, DATE_W, ThemeRoles.TextTitle, DialogPalette.Title);
-        SubjectLabel = AddHeader(SUBJECT_X, 0, ThemeRoles.Text, LegendColors.White);
+        Slots = slots;
+        AuthorLabel = AddHeader(0, slots ? SLOT_AUTHOR_W : AUTHOR_W, ThemeRoles.TextTitle, DialogPalette.Title);
+        DateLabel = AddHeader(DateX, slots ? SLOT_DATE_W : DATE_W, ThemeRoles.TextTitle, DialogPalette.Title);
+        SubjectLabel = AddHeader(SubjectX, 0, ThemeRoles.Text, LegendColors.White);
+
+        if (slots)
+            DateLabel.HorizontalAlignment = HorizontalAlignment.Center;
+
         SubjectLabel.IsSelectable = true;
         SubjectLabel.IsHitTestVisible = true;
         SubjectLabel.SelectionPressed += OnSubjectPressed;
 
-        Body = new SelectableTextView(BodyIn(pane.Width, pane.Height));
+        Body = new SelectableTextView(BodyIn(pane.Width, pane.Height)) { Name = "body" };
         Body.SelectionPressed += OnBodyPressed;
+
+        if (slots)
+            Body.SetTextInset(SLOT_INSET);
+
         AddChild(Body);
 
         SetBounds(pane);
@@ -63,8 +85,30 @@ internal sealed class PostReadPane : UIPanel
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);
-        SubjectLabel.Width = Math.Max(0, bounds.Width - SUBJECT_X);
+        SubjectLabel.Width = Math.Max(0, bounds.Width - SubjectX);
         Body.SetBounds(BodyIn(bounds.Width, bounds.Height));
+    }
+
+    private int DateX => Slots ? SLOT_AUTHOR_W + SLOT_GAP : DATE_X;
+
+    private int SubjectX => Slots ? DateX + SLOT_DATE_W + SLOT_GAP : SUBJECT_X;
+
+    /// <summary>The slots that show, in this pane: the author, the date, the subject and the body (beside its bar). None without slots.</summary>
+    internal IEnumerable<Rectangle> SlotsShown
+        => Slots ? [AuthorLabel.Bounds, DateLabel.Bounds, SubjectLabel.Bounds, Body.TextBounds] : [];
+
+    public override void Draw(SpriteBatch spriteBatch)
+    {
+        if (!Visible)
+            return;
+
+        //the slots draw behind the text, before base.Draw, which would refresh the clip only after them
+        UpdateClipRect();
+
+        foreach (var slot in SlotsShown)
+            DrawSlotBox(spriteBatch, slot with { X = ScreenX + slot.X, Y = ScreenY + slot.Y }, ThemeRoles.InputSlot);
+
+        base.Draw(spriteBatch);
     }
 
     private static Rectangle BodyIn(int width, int height) => new(0, BODY_TOP, width, Math.Max(0, height - BODY_TOP));
@@ -89,8 +133,8 @@ internal sealed class PostReadPane : UIPanel
             Y = 0,
             Width = width,
             Height = HEADER_H,
-            PaddingLeft = 0,
-            PaddingRight = 0,
+            PaddingLeft = Slots ? SLOT_INSET : 0,
+            PaddingRight = Slots ? SLOT_INSET : 0,
             PaddingTop = 0,
             VerticalAlignment = VerticalAlignment.Center,
             ShrinkToFit = false,

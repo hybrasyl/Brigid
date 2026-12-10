@@ -98,6 +98,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     //R in the list asks for the post, and the reply opens when that post comes
     private short? ReplyWhenShown;
 
+    //a new mail that waits for the Inbox to show (OpenWithDraft): its subject and its body
+    private (string Subject, string Body)? Draft;
+
     //the post that the form replies to, or null for a new post; the player can hide it
     private BoardPost? Original;
     private bool OriginalHidden;
@@ -115,10 +118,10 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         ListPane.LoadMoreRequested += id => LoadMoreRequested?.Invoke(id);
         AddChild(ListPane);
 
-        ReadPane = new PostReadPane(Rectangle.Empty) { Name = "post" };
+        ReadPane = new PostReadPane(Rectangle.Empty, slots: true) { Name = "post" };
         AddChild(ReadPane);
 
-        OriginalPane = new PostReadPane(Rectangle.Empty) { Name = "original" };
+        OriginalPane = new PostReadPane(Rectangle.Empty, slots: true) { Name = "original" };
         AddChild(OriginalPane);
 
         ComposePane = new PostComposePane(Rectangle.Empty, hudWindow: true) { Name = "form" };
@@ -224,6 +227,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         Boxed = BoxState.None;
         Target = MailOpenTarget.None;
         ReplyWhenShown = null;
+        Draft = null;
         SetView(MailView.List);
         BoxList?.Refresh();
     }
@@ -233,6 +237,19 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     {
         Target = target;
         GoToTarget();
+    }
+
+    /// <summary>
+    ///     Opens a new mail with <paramref name="subject" /> and <paramref name="body" /> (the M of the Diary window), when the
+    ///     Inbox shows: the host opens the window after the call, or the window is open. The recipient is empty.
+    /// </summary>
+    public void OpenWithDraft(string subject, string body)
+    {
+        Draft = (subject, body);
+        Target = MailOpenTarget.Inbox;
+
+        if (IsOpen)
+            GoToTarget();
     }
 
     //the target box now, or when the board list comes
@@ -308,6 +325,12 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         SetView(MailView.List);
         BoxList?.Refresh();
         OpenRequested?.Invoke();
+
+        if (isMail && Draft is { } draft)
+        {
+            Draft = null;
+            ShowForm(null, draft.Subject, draft.Body);
+        }
     }
 
     public void AppendPosts(List<MailEntry> posts) => ListPane.AppendEntries(posts);
@@ -490,9 +513,10 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     /// <summary>
     ///     Opens the form: a reply to <paramref name="original" />, or a new post or mail for null. The reply's subject is
-    ///     "Re: " and the original's; a mail reply goes to the original's author.
+    ///     "Re: " and the original's; a mail reply goes to the original's author. A new mail can start with a
+    ///     <paramref name="subject" /> and a <paramref name="body" /> (<see cref="OpenWithDraft" />).
     /// </summary>
-    private void ShowForm(BoardPost? original)
+    private void ShowForm(BoardPost? original, string subject = "", string body = "")
     {
         //X goes back to the view that the form opened from
         if (View != MailView.Compose)
@@ -505,7 +529,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
             FormTitle.Text = "Reply";
         } else
         {
-            ComposePane.Reset(IsMail, IsMail ? null : PlayerName());
+            ComposePane.Reset(IsMail, IsMail ? null : PlayerName(), subject, body);
             FormTitle.Text = IsMail ? "New Mail" : "New Post";
         }
 

@@ -106,7 +106,7 @@ internal sealed class EventsWindowControl : HudWindowContent
     {
         var rows = new List<EventRow>();
 
-        foreach (var circle in events.Entries.GroupBy(entry => entry.Page).OrderBy(group => group.Key))
+        foreach (var circle in events.Entries.GroupBy(entry => EventStateArt.CircleOf(entry.Page)).OrderBy(group => group.Key))
         {
             var isFolded = folded.Contains(circle.Key);
             rows.Add(EventRow.Header(circle.Key, isFolded));

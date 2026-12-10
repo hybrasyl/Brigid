@@ -22,7 +22,8 @@ internal sealed record DiaryItem(string FileName, string Text, bool Unreadable);
 
 /// <summary>
 ///     The Diary window of the new HUD (BRIG-155, BRIG-183), on the <see cref="DiaryStore" /> of the character. A title
-///     button (<see cref="BindModeButton" />) changes between the two modes.
+///     button at the left (<see cref="BindModeButton" />) changes between the two modes. M sends the journal or the note
+///     that shows by mail (<see cref="MailRequested" />), with the text that shows.
 ///     <para>
 ///         <b>Journals</b>: the chat recordings of Alt+J, the newest first. A click shows a journal at the right, read-only,
 ///         under its date and time. &lt; and &gt; go to the previous and the next journal, and D deletes it. The journal of
@@ -61,6 +62,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     internal const string SAVE_TITLE = "Save Changes";
     internal const string SAVE_QUESTION = "Save the changes to this note?";
     internal const string DELETE_TITLE = "Delete";
+    internal const string JOURNAL_SUBJECT = "Journal ";
 
     private readonly UILabel Header;
     private readonly TextButton NewButton;
@@ -74,6 +76,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private readonly TextButton DeleteButton;
     private readonly TextButton SaveButton;
     private readonly TextButton DiscardButton;
+    private readonly TextButton MailButton;
     private readonly UILabel Status;
 
     private readonly UILabel JournalInfo;
@@ -150,6 +153,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         DeleteButton = HudText.Tool(this, "delete", "D", "Delete", AskDelete);
         SaveButton = HudText.Tool(this, "save", "S", "Save the changes", Save);
         DiscardButton = HudText.Tool(this, "discard", "C", "Discard the changes", Discard);
+        MailButton = HudText.Tool(this, "send_mail", "M", "Send by mail", SendByMail);
 
         Status = HudText.Label("status", ThemeRoles.TextError, HorizontalAlignment.Center);
         AddChild(Status);
@@ -223,7 +227,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     internal void BindRowsNow() => List?.BindRowsNow();
 
     private IEnumerable<TextButton> Tools
-        => [NewButton, RenameButton, ListDeleteButton, PrevButton, NextButton, DeleteButton, DiscardButton, SaveButton];
+        => [NewButton, RenameButton, ListDeleteButton, PrevButton, NextButton, MailButton, DeleteButton, DiscardButton, SaveButton];
 
     /// <summary>
     ///     A delete, and an action that leaves a changed note, ask the player first: the host shows the title and the
@@ -234,6 +238,9 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     /// <summary>The list changed while a question showed: the host hides the question, whose target can be gone.</summary>
     public event Action? QuestionWithdrawn;
+
+    /// <summary>M: the host opens a new mail with the subject and the body (the title and the text of the note that shows, or the date and the text of the journal).</summary>
+    public event Action<string, string>? MailRequested;
 
     // ── the store and the panel ──
 
@@ -298,8 +305,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     }
 
     /// <summary>
-    ///     The title button that changes the mode: it shows the letter of the other mode (N or J), and a click changes to
-    ///     it.
+    ///     The title button that changes the mode: it shows the other mode (Note or Journal), and a click changes to it.
     /// </summary>
     public void BindModeButton(TextButton button)
     {
@@ -353,9 +359,9 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if (ModeButton is null)
             return;
 
-        var other = Mode == DiaryMode.Journals ? "Notes" : "Journals";
-        ModeButton.SetText(other[..1]);
-        ModeButton.TooltipLines = ButtonTooltip.Text(other);
+        var notes = Mode == DiaryMode.Journals;
+        ModeButton.SetText(notes ? "Note" : "Journal");
+        ModeButton.TooltipLines = ButtonTooltip.Text(notes ? "Notes" : "Journals");
     }
 
     //the list again from the files; a journal or a note that is gone is replaced by the newest. The text of the journal
@@ -504,6 +510,17 @@ internal sealed class DiaryWindowControl : HudWindowContent
             Refresh();
         else
             Reload();
+    }
+
+    //M: the journal or the note that shows, with the text that shows (also a change of a note that is not saved)
+    private void SendByMail()
+    {
+        if (Mode == DiaryMode.Journals)
+        {
+            if (JournalEntry is { } journal && (JournalProblem is null))
+                MailRequested?.Invoke(JOURNAL_SUBJECT + DateTimeText(journal.Started), JournalText.Text);
+        } else if (CanEdit)
+            MailRequested?.Invoke(EditTitle, NoteEdit.Box.Text);
     }
 
     //C: the box goes back to the text of the last save
@@ -759,13 +776,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
         var left = HudText.PlaceTools(Layout.Toolbar, fromRight: false, PrevButton, NextButton);
         var right = journals
-            ? HudText.PlaceTools(Layout.Toolbar, fromRight: true, DeleteButton)
-            : HudText.PlaceTools(Layout.Toolbar, fromRight: true, SaveButton, DiscardButton, DeleteButton);
+            ? HudText.PlaceTools(Layout.Toolbar, fromRight: true, DeleteButton, MailButton)
+            : HudText.PlaceTools(Layout.Toolbar, fromRight: true, SaveButton, DiscardButton, DeleteButton, MailButton);
 
         PrevButton.SetEnabled(index > 0);
         NextButton.SetEnabled((index >= 0) && (index < Items.Count - 1));
         DeleteButton.SetEnabled(canDelete);
         DeleteButton.TooltipLines = deleteTooltip;
+        MailButton.SetEnabled(journals ? journal is not null && (JournalProblem is null) : canEdit);
         SaveButton.SetEnabled(canEdit);
         DiscardButton.SetEnabled(canEdit);
 

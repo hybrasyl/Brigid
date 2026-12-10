@@ -16,6 +16,9 @@ internal static class EventStateArt
     /// <summary>The circle line of an entry on <paramref name="page" />, as the status book shows it.</summary>
     public static string CircleText(int page) => page >= MASTER_PAGE ? "master" : $"{page} level range";
 
+    /// <summary>The circle of an entry on <paramref name="page" />: the page, and one Master circle for each page from the first Master page.</summary>
+    public static int CircleOf(int page) => Math.Min(page, MASTER_PAGE);
+
     /// <summary>The name of the circle of <paramref name="page" /> in the header of the Events window.</summary>
     public static string CircleName(int page) => page >= MASTER_PAGE ? "Master" : $"Circle {page}";
 
