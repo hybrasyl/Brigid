@@ -929,7 +929,7 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
-        //a changed Diary note saves, as at a close of the Diary window, and the chat recording stops with its end line
+        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops
         DiaryWindow.SaveEdit();
         Recorder.Stop();
 

@@ -383,15 +383,14 @@ public sealed class DiaryStore
 }
 
 /// <summary>
-///     A chat recording that writes its journal (<see cref="DiaryStore.StartRecording" />), in the retail format: the line
-///     <c>Start Recording...</c>, each chat line after a line break, and the line <c>End Recording...</c>, with CRLF line
-///     breaks. Each line is written to the file at once, so a crash keeps the lines before it.
+///     A chat recording that writes its journal (<see cref="DiaryStore.StartRecording" />), in the format of the retail
+///     journals: the line <c>Start Recording...</c>, then each chat line after a line break, with CRLF line breaks. A stop
+///     writes no end line. Each line is written to the file at once, so a crash keeps the lines before it.
 /// </summary>
 public sealed class JournalRecording : IDisposable
 {
     private const string NEW_LINE = "\r\n";
     private const string START_LINE = "Start Recording...";
-    private const string END_LINE = "End Recording...";
 
     private StreamWriter? Writer;
 
@@ -411,18 +410,6 @@ public sealed class JournalRecording : IDisposable
 
     /// <summary>Writes one chat line. Returns false when the write failed; the recording is then closed.</summary>
     public bool Write(string line) => WriteRaw(NEW_LINE + line.ReplaceLineEndings(" "));
-
-    /// <summary>Writes the end line and closes the journal. Returns false when the end line could not be written.</summary>
-    public bool Stop()
-    {
-        if (Writer is null)
-            return false;
-
-        var written = WriteRaw(NEW_LINE + END_LINE + NEW_LINE);
-        Dispose();
-
-        return written;
-    }
 
     public void Dispose()
     {

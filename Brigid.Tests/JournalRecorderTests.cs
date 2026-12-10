@@ -61,7 +61,7 @@ public sealed class JournalRecorderTests : IDisposable
 
         Assert.False(Recorder.IsRecording);
         Assert.Null(Recorder.Journal);
-        Assert.Equal("\r\nStart Recording...\r\n\r\nAngelique: hello\r\nBob\" hi\r\nEnd Recording...\r\n", JournalText());
+        Assert.Equal("\r\nStart Recording...\r\n\r\nAngelique: hello\r\nBob\" hi", JournalText());
         Assert.Equal([JournalRecorder.STARTED_LINE, "You feel better.", JournalRecorder.STOPPED_LINE], SystemLines());
         Assert.Equal(2, Changes);
     }
@@ -131,7 +131,7 @@ public sealed class JournalRecorderTests : IDisposable
 
         Recorder.StopIfNotIn(Root + "-other");
         Assert.False(Recorder.IsRecording);
-        Assert.EndsWith("End Recording...\r\n", JournalText());
+        Assert.Equal([JournalRecorder.STARTED_LINE, JournalRecorder.STOPPED_LINE], SystemLines());
     }
 
     [Fact]

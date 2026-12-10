@@ -223,14 +223,12 @@ public sealed class DiaryStoreTests : IDisposable
             Assert.Equal("Angelique12090830.txt", recording.FileName);
             Assert.True(recording.Write("Angelique: hello"));
             Assert.True(recording.Write("Bob\" waves"));
-            Assert.True(recording.Stop());
-            Assert.False(recording.IsOpen);
         }
 
         var bytes = File.ReadAllBytes(Path.Combine(Root, "Angelique12090830.txt"));
 
         Assert.Equal(
-            "\r\nStart Recording...\r\n\r\nAngelique: hello\r\nBob\" waves\r\nEnd Recording...\r\n",
+            "\r\nStart Recording...\r\n\r\nAngelique: hello\r\nBob\" waves",
             Encoding.UTF8.GetString(bytes));
         Assert.False(bytes.Take(3).SequenceEqual(Encoding.UTF8.Preamble.ToArray()));
     }
@@ -239,13 +237,13 @@ public sealed class DiaryStoreTests : IDisposable
     [Fact]
     public void ASecondRecordingInTheSameMinuteAppends()
     {
-        Store.StartRecording(Morning)!.Stop();
+        Store.StartRecording(Morning)!.Dispose();
         var second = Store.StartRecording(Morning)!;
         second.Write("again");
-        second.Stop();
+        second.Dispose();
 
         Assert.Equal(
-            "\r\nStart Recording...\r\n\r\nEnd Recording...\r\n\r\nStart Recording...\r\n\r\nagain\r\nEnd Recording...\r\n",
+            "\r\nStart Recording...\r\n\r\nStart Recording...\r\n\r\nagain",
             File.ReadAllText(Path.Combine(Root, "Angelique12090830.txt")));
     }
 
@@ -257,7 +255,8 @@ public sealed class DiaryStoreTests : IDisposable
 
         Assert.Equal("\r\nStart Recording...\r\n\r\nline", Store.ReadJournal(recording.FileName));
 
-        recording.Stop();
+        recording.Dispose();
+        Assert.False(recording.IsOpen);
     }
 
     [Fact]
@@ -265,9 +264,9 @@ public sealed class DiaryStoreTests : IDisposable
     {
         var recording = Store.StartRecording(Morning)!;
         recording.Write("one\ntwo");
-        recording.Stop();
+        recording.Dispose();
 
-        Assert.Contains("\r\none two\r\n", File.ReadAllText(Path.Combine(Root, recording.FileName)));
+        Assert.EndsWith("\r\none two", File.ReadAllText(Path.Combine(Root, recording.FileName)));
     }
 
     [Fact]

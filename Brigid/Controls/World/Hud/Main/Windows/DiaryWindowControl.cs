@@ -30,14 +30,15 @@ internal sealed record DiaryItem(string FileName, string Text, bool Unreadable);
 ///     <para>
 ///         <b>Notes</b>: the player's notes by title, the newest first. + makes a note: its name field takes the place of
 ///         the list tools, and Enter makes the note (Escape or a press outside gives it up). R renames the note in the same
-///         field. A note shows under its date, its author and its title, in an edit box at all times; S saves it. An action
-///         that leaves a changed note saves it: another note, &lt; or &gt;, a new note, the other mode, a close, another
-///         character and the end of the session. A failed save keeps the text with the error line, and the action does not
-///         go on. A note that cannot be read, or that is longer than <see cref="DiaryStore.MAX_NOTE_LENGTH" />, shows an
-///         error line and takes no edit.
+///         field; a rename saves the title only. A note shows under its date, its author and its title, in an edit box at
+///         all times; S saves the changes, and C discards them. Another note, &lt; or &gt;, + and the other mode ask first
+///         when the note has changes: OK saves them and goes on, and Cancel stays on the note. A close keeps the changes for
+///         the next open. Another character and the end of the session save them, because nothing can ask then. A failed
+///         save keeps the text with the error line, and the action does not go on. A note that cannot be read, or that is
+///         longer than <see cref="DiaryStore.MAX_NOTE_LENGTH" />, shows an error line and takes no edit.
 ///     </para>
-///     A delete asks first (<see cref="DeleteAsked" />); a change of the list while the question shows takes it back
-///     (<see cref="DeleteWithdrawn" />).
+///     A delete and a save ask first (<see cref="Asked" />); a change of the list while the question shows takes it back
+///     (<see cref="QuestionWithdrawn" />).
 /// </summary>
 internal sealed class DiaryWindowControl : HudWindowContent
 {
@@ -56,6 +57,9 @@ internal sealed class DiaryWindowControl : HudWindowContent
     internal const string NOT_DELETED_LINE = "It was not deleted.";
     internal const string UNREADABLE_TITLE = "(cannot be read)";
     internal const string RECORDING_SUFFIX = " (recording)";
+    internal const string SAVE_TITLE = "Save Changes";
+    internal const string SAVE_QUESTION = "Save the changes to this note?";
+    internal const string DELETE_TITLE = "Delete";
 
     private readonly UILabel Header;
     private readonly TextButton NewButton;
@@ -68,6 +72,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private readonly TextButton NextButton;
     private readonly TextButton DeleteButton;
     private readonly TextButton SaveButton;
+    private readonly TextButton DiscardButton;
     private readonly UILabel Status;
 
     private readonly UILabel JournalInfo;
@@ -120,7 +125,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         Header = HudText.Label("list_header", ThemeRoles.TextTitle);
         AddChild(Header);
 
-        NewButton = HudText.Tool(this, "new_note", "+", "New note", () => StartNaming(Naming.New));
+        NewButton = HudText.Tool(this, "new_note", "+", "New note", () => LeaveThen(() => StartNaming(Naming.New)));
         RenameButton = HudText.Tool(this, "rename_note", "R", "Rename the note", () => StartNaming(Naming.Rename));
         ListDeleteButton = HudText.Tool(this, "delete_selected", "D", "Delete", AskDelete);
 
@@ -139,7 +144,8 @@ internal sealed class DiaryWindowControl : HudWindowContent
         PrevButton = HudText.Tool(this, "previous", "<", "Previous", () => Step(-1));
         NextButton = HudText.Tool(this, "next", ">", "Next", () => Step(1));
         DeleteButton = HudText.Tool(this, "delete", "D", "Delete", AskDelete);
-        SaveButton = HudText.Tool(this, "save", "S", "Save the note", Save);
+        SaveButton = HudText.Tool(this, "save", "S", "Save the changes", Save);
+        DiscardButton = HudText.Tool(this, "discard", "C", "Discard the changes", Discard);
 
         Status = HudText.Label("status", ThemeRoles.TextError, HorizontalAlignment.Center);
         AddChild(Status);
@@ -215,16 +221,18 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
     internal void BindRowsNow() => List?.BindRowsNow();
 
-    private IEnumerable<TextButton> Tools => [NewButton, RenameButton, ListDeleteButton, PrevButton, NextButton, DeleteButton, SaveButton];
+    private IEnumerable<TextButton> Tools
+        => [NewButton, RenameButton, ListDeleteButton, PrevButton, NextButton, DeleteButton, DiscardButton, SaveButton];
 
     /// <summary>
-    ///     A delete asks the player first: the host shows the question, and runs the action on OK. The action deletes the
-    ///     journal or the note that was selected when the player asked.
+    ///     A delete, and an action that leaves a changed note, ask the player first: the host shows the title and the
+    ///     question, and runs the action on OK. A delete deletes the journal or the note that was selected when the player
+    ///     asked; a save saves the note, then goes on.
     /// </summary>
-    public event Action<string, Action>? DeleteAsked;
+    public event Action<string, string, Action>? Asked;
 
-    /// <summary>The list changed while a delete question showed: the host hides the question, whose target can be gone.</summary>
-    public event Action? DeleteWithdrawn;
+    /// <summary>The list changed while a question showed: the host hides the question, whose target can be gone.</summary>
+    public event Action? QuestionWithdrawn;
 
     // ── the store and the panel ──
 
@@ -284,15 +292,11 @@ internal sealed class DiaryWindowControl : HudWindowContent
         Reload();
     }
 
-    /// <summary>
-    ///     The panel closed: a changed note is saved, and the fields give up the keys. A note whose save failed stays, with
-    ///     the error line, for the next open.
-    /// </summary>
+    /// <summary>The panel closed: the fields give up the keys, and a changed note keeps its changes for the next open.</summary>
     public void Closed()
     {
         IsOpen = false;
         CancelNaming();
-        LeaveNote();
         NoteEdit.Box.IsFocused = false;
     }
 
@@ -307,20 +311,24 @@ internal sealed class DiaryWindowControl : HudWindowContent
         RefreshModeButton();
     }
 
-    /// <summary>Shows <paramref name="mode" />. A changed note saves first; a failed save keeps the Notes mode.</summary>
+    /// <summary>Shows <paramref name="mode" />. A changed note asks first (<see cref="LeaveThen" />).</summary>
     public void SetMode(DiaryMode mode)
     {
-        if ((mode == Mode) || !LeaveNote())
+        if (mode == Mode)
             return;
 
-        CancelNaming();
-        Mode = mode;
-        RefreshModeButton();
+        LeaveThen(
+            () =>
+            {
+                CancelNaming();
+                Mode = mode;
+                RefreshModeButton();
 
-        if (IsOpen)
-            Reload();
-        else
-            Refresh();
+                if (IsOpen)
+                    Reload();
+                else
+                    Refresh();
+            });
     }
 
     /// <summary>
@@ -401,12 +409,17 @@ internal sealed class DiaryWindowControl : HudWindowContent
         EditAuthor = text?.Author;
         NoteProblem = text is null ? UNREADABLE_NOTE_LINE : text.Body.Length > DiaryStore.MAX_NOTE_LENGTH ? TOO_LONG_LINE : null;
         EditStart = NoteProblem is null ? text!.Body : string.Empty;
+        ResetBox();
+        NoteEdit.Box.IsReadOnly = NoteProblem is not null;
+    }
 
+    //the box shows the text of the last save, from its top, with no undo
+    private void ResetBox()
+    {
         NoteEdit.Box.Text = EditStart;
         NoteEdit.Box.CursorPosition = 0;
         NoteEdit.Box.ScrollOffset = 0;
         NoteEdit.Box.ResetUndoHistory();
-        NoteEdit.Box.IsReadOnly = NoteProblem is not null;
     }
 
     private void ClearNote()
@@ -421,13 +434,11 @@ internal sealed class DiaryWindowControl : HudWindowContent
     //true while the note that shows has a change that is not saved
     private bool HasChange => Note is not null && NoteProblem is null && (NoteEdit.Box.Text != EditStart);
 
-    //saves the note that shows: its title, its author and the text of the box. A failure shows the error line
-    private bool SaveNote(string title)
+    //saves the note that shows: its title, its author and a body. A failure shows the error line
+    private bool SaveNote(string title, string body)
     {
         if (Store is null || Note is null || NoteProblem is not null)
             return false;
-
-        var body = NoteEdit.Box.Text;
 
         if (!Store.SaveNote(Note, new NoteText(title, EditAuthor, body)))
         {
@@ -443,16 +454,47 @@ internal sealed class DiaryWindowControl : HudWindowContent
         return true;
     }
 
-    //an action that leaves a changed note saves it first: another note, < or >, a new note, the other mode, a close,
-    //another character and the end of the session. A failed save keeps the note with the error line and returns false,
-    //so the action does not go on and the text is not lost
-    private bool LeaveNote() => !HasChange || SaveNote(EditTitle);
+    //another character and the end of the session save a changed note, because nothing can ask then. A failed save keeps
+    //the note with the error line and returns false, so the text is not lost
+    private bool LeaveNote() => !HasChange || SaveNote(EditTitle, NoteEdit.Box.Text);
+
+    //another note, < or >, + and the other mode: with no change, the action goes on; with changes, the player is asked
+    //first. OK saves them and goes on (a failed save shows the error line and stops), and Cancel stays on the note
+    private void LeaveThen(Action next)
+    {
+        if (!HasChange)
+        {
+            next();
+
+            return;
+        }
+
+        Ask(
+            SAVE_TITLE,
+            SAVE_QUESTION,
+            () =>
+            {
+                if (SaveNote(EditTitle, NoteEdit.Box.Text))
+                    next();
+            });
+    }
 
     //S: the note saves, also with no change (the file then matches the box)
     private void Save()
     {
-        if (SaveNote(EditTitle))
+        if (SaveNote(EditTitle, NoteEdit.Box.Text))
             Reload();
+    }
+
+    //C: the box goes back to the text of the last save
+    private void Discard()
+    {
+        if (Note is null || NoteProblem is not null)
+            return;
+
+        ResetBox();
+        Failure = null;
+        Refresh();
     }
 
     // ── the list and the toolbar ──
@@ -469,12 +511,19 @@ internal sealed class DiaryWindowControl : HudWindowContent
             ShowJournal();
         } else
         {
-            if ((item.FileName == Note) || !LeaveNote())
+            if (item.FileName == Note)
                 return;
 
-            CancelNaming();
-            WithdrawQuestion();
-            LoadNote(item.FileName);
+            LeaveThen(
+                () =>
+                {
+                    CancelNaming();
+                    WithdrawQuestion();
+                    LoadNote(item.FileName);
+                    Refresh();
+                });
+
+            return;
         }
 
         Refresh();
@@ -527,16 +576,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if (Store is null)
             return true;
 
+        //a rename saves the title with the text of the last save, so the changes in the box stay changes
         if (mode == Naming.Rename)
         {
-            if ((name.Length > 0) && SaveNote(name))
+            if ((name.Length > 0) && SaveNote(name, EditStart))
                 Reload();
 
             return true;
         }
-
-        if (!LeaveNote())
-            return true;
 
         var note = Store.NewNoteName(Now());
 
@@ -579,6 +626,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
                 return;
 
             Ask(
+                DELETE_TITLE,
                 "Delete this journal?",
                 () =>
                 {
@@ -598,6 +646,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
             return;
 
         Ask(
+            DELETE_TITLE,
             "Delete this note?",
             () =>
             {
@@ -611,13 +660,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
             });
     }
 
-    //the host shows the question; the answer acts only while the question is the one that shows, so a delete never acts
+    //the host shows the question; the answer acts only while the question is the one that shows, so an answer never acts
     //on a journal or a note that changed after the player asked
-    private void Ask(string question, Action delete)
+    private void Ask(string title, string question, Action ok)
     {
         var number = Question = ++QuestionCount;
 
-        DeleteAsked?.Invoke(
+        Asked?.Invoke(
+            title,
             question,
             () =>
             {
@@ -625,7 +675,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
                     return;
 
                 Question = 0;
-                delete();
+                ok();
             });
     }
 
@@ -635,7 +685,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
             return;
 
         Question = 0;
-        DeleteWithdrawn?.Invoke();
+        QuestionWithdrawn?.Invoke();
     }
 
     private void ShowFailure(string? line)
@@ -707,13 +757,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
         var left = HudText.PlaceTools(Layout.Toolbar, fromRight: false, PrevButton, NextButton);
         var right = journals
             ? HudText.PlaceTools(Layout.Toolbar, fromRight: true, DeleteButton)
-            : HudText.PlaceTools(Layout.Toolbar, fromRight: true, SaveButton, DeleteButton);
+            : HudText.PlaceTools(Layout.Toolbar, fromRight: true, SaveButton, DiscardButton, DeleteButton);
 
         PrevButton.SetEnabled(index > 0);
         NextButton.SetEnabled((index >= 0) && (index < Items.Count - 1));
         DeleteButton.SetEnabled(canDelete);
         DeleteButton.TooltipLines = deleteTooltip;
         SaveButton.SetEnabled(selected && (NoteProblem is null));
+        DiscardButton.SetEnabled(selected && (NoteProblem is null));
 
         var statusX = MainHudLayout.ToolAt(Layout.Toolbar, left).X;
         var statusRight = MainHudLayout.ToolFromRight(Layout.Toolbar, right - 1).X;

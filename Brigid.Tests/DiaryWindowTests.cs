@@ -15,8 +15,8 @@ using Xunit;
 namespace Brigid.Tests;
 
 // BRIG-155, BRIG-183: the Diary window of the new HUD. The Journals mode lists the chat recordings and shows one,
-// read-only; the Notes mode lists the player's notes, with + R D, and shows one in an edit box at all times, with S. An
-// action that leaves a changed note saves it, and a failed save keeps it. A delete asks first.
+// read-only; the Notes mode lists the player's notes, with + R D, and shows one in an edit box at all times, with S and
+// C. An action that leaves a changed note asks to save it first, and a failed save keeps it. A delete asks first.
 [Collection("FontEngine")]
 public sealed class DiaryWindowTests : IDisposable
 {
@@ -28,7 +28,7 @@ public sealed class DiaryWindowTests : IDisposable
     //the folder of another character
     private string OtherRoot => Root + "-other";
     private readonly List<UIElement> Owned = [];
-    private readonly List<(string Question, Action Delete)> Asked = [];
+    private readonly List<(string Title, string Question, Action Ok)> Asked = [];
     private readonly DiaryStore Store;
 
     public DiaryWindowTests()
@@ -57,7 +57,7 @@ public sealed class DiaryWindowTests : IDisposable
         Owned.Add(hud);
 
         var window = new DiaryWindowControl { Now = () => Morning };
-        window.DeleteAsked += (question, delete) => Asked.Add((question, delete));
+        window.Asked += (title, question, ok) => Asked.Add((title, question, ok));
         window.UseStore(Store);
         window.SetMode(mode);
         hud.Windows.BindPanel(HudWindows.Diary, window, window.Opened, window.Closed);
@@ -132,7 +132,7 @@ public sealed class DiaryWindowTests : IDisposable
     public void TheJournalsListTheNewestFirstAndTheNewestShows()
     {
         Journal(Morning.AddDays(-1), "\r\nStart Recording...\r\n\r\nolder");
-        Journal(Morning, "\r\nStart Recording...\r\n\r\nAngelique: hello\r\nEnd Recording...\r\n");
+        Journal(Morning, "\r\nStart Recording...\r\n\r\nAngelique: hello\r\nBob\" hi");
 
         var (_, window) = NewWindow();
 
@@ -142,7 +142,7 @@ public sealed class DiaryWindowTests : IDisposable
         Assert.Equal("9 Dec 2026 08:30", window.InfoText);
         Assert.True(window.ShowsJournalText);
         Assert.False(window.ShowsNoteEdit);
-        Assert.Equal("Start Recording...\n\nAngelique: hello\nEnd Recording...", window.JournalTextShown);
+        Assert.Equal("Start Recording...\n\nAngelique: hello\nBob\" hi", window.JournalTextShown);
         Assert.Equal(["previous", "next", "delete", "delete_selected"], ToolNames(window));
         Assert.Equal(string.Empty, window.StatusText);
     }
@@ -189,10 +189,10 @@ public sealed class DiaryWindowTests : IDisposable
 
         Click(window, tool);
 
-        Assert.Equal("Delete this journal?", Asked.Single().Question);
+        Assert.Equal(("Delete", "Delete this journal?"), (Asked.Single().Title, Asked.Single().Question));
         Assert.True(File.Exists(Path.Combine(Root, newer)));
 
-        Asked.Single().Delete();
+        Asked.Single().Ok();
 
         Assert.False(File.Exists(Path.Combine(Root, newer)));
         Assert.Equal(older, window.JournalShown);
@@ -223,7 +223,7 @@ public sealed class DiaryWindowTests : IDisposable
 
         var recording = Store.StartRecording(Morning)!;
         window.SetRecording(recording.FileName);
-        recording.Stop();
+        recording.Dispose();
 
         Assert.Equal(recording.FileName, window.JournalShown);
     }
@@ -269,7 +269,7 @@ public sealed class DiaryWindowTests : IDisposable
         Assert.Equal("J", button.Text);
         Assert.Equal("Notes", window.HeaderText);
         Assert.Equal(["Plans"], window.ItemsShown.Select(item => item.Text));
-        Assert.Equal(["previous", "next", "delete", "save", "new_note", "rename_note", "delete_selected"], ToolNames(window));
+        Assert.Equal(["previous", "next", "delete", "discard", "save", "new_note", "rename_note", "delete_selected"], ToolNames(window));
 
         Click(button);
 
@@ -360,13 +360,21 @@ public sealed class DiaryWindowTests : IDisposable
     }
 
     [Fact]
-    public void PlusSavesTheChangedNoteFirst()
+    public void PlusAsksToSaveTheChangedNoteFirst()
     {
         var note = Note(Morning.AddDays(-1), "Plans", "old");
         var (_, window) = NewWindow(DiaryMode.Notes);
         window.EditField.Text = "typed";
 
         Click(window, "new_note");
+
+        Assert.False(window.ShowsNameField);
+        Assert.Equal((DiaryWindowControl.SAVE_TITLE, DiaryWindowControl.SAVE_QUESTION), (Asked.Single().Title, Asked.Single().Question));
+
+        Asked.Single().Ok();
+
+        Assert.True(window.ShowsNameField);
+
         Name(window, "Next");
 
         Assert.Equal("typed", Read(note).Body);
@@ -374,7 +382,7 @@ public sealed class DiaryWindowTests : IDisposable
     }
 
     [Fact]
-    public void RRenamesTheNoteInPlaceAndKeepsItsText()
+    public void RRenamesTheNoteInPlaceAndSavesTheTitleOnly()
     {
         var note = Note(Morning, "Plans", "old");
         var (_, window) = NewWindow(DiaryMode.Notes);
@@ -386,7 +394,8 @@ public sealed class DiaryWindowTests : IDisposable
 
         Name(window, "Routes");
 
-        Assert.Equal(new NoteText("Routes", CHARACTER, "typed"), Read(note));
+        Assert.Equal(new NoteText("Routes", CHARACTER, "old"), Read(note));
+        Assert.Equal("typed", window.EditField.Text);
         Assert.Equal(["Routes"], window.ItemsShown.Select(item => item.Text));
         Assert.Equal("9 Dec 2026|Angelique|Routes", window.InfoText);
     }
@@ -432,7 +441,7 @@ public sealed class DiaryWindowTests : IDisposable
     }
 
     [Fact]
-    public void AClickOnAnotherNoteSavesTheChange()
+    public void AClickOnAnotherNoteAsksAndOkSavesTheChange()
     {
         var older = Note(Morning.AddDays(-1), "Older", "old text");
         var newer = Note(Morning, "Plans", "Go north.");
@@ -441,13 +450,18 @@ public sealed class DiaryWindowTests : IDisposable
 
         ClickRow(window, "Older");
 
+        Assert.Equal(newer, window.NoteShown);
+        Assert.Equal("Go north.", Read(newer).Body);
+
+        Asked.Single().Ok();
+
         Assert.Equal("Go south.", Read(newer).Body);
         Assert.Equal(older, window.NoteShown);
         Assert.Equal("old text", window.EditField.Text);
     }
 
     [Fact]
-    public void TheArrowsSaveTheChangeAndGoToTheOlderAndTheNewerNote()
+    public void TheArrowsAskToSaveTheChangeAndGoToTheOlderAndTheNewerNote()
     {
         var older = Note(Morning.AddDays(-1), "Older", "old text");
         var newer = Note(Morning, "Plans", "Go north.");
@@ -456,6 +470,7 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.False(Enabled(window, "previous"));
         Click(window, "next");
+        Asked.Single().Ok();
 
         Assert.Equal("changed", Read(newer).Body);
         Assert.Equal(older, window.NoteShown);
@@ -479,7 +494,7 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.Equal("Delete this note?", Asked.Single().Question);
 
-        Asked.Single().Delete();
+        Asked.Single().Ok();
 
         Assert.False(File.Exists(NotePath(newer)));
         Assert.Equal(older, window.NoteShown);
@@ -493,13 +508,13 @@ public sealed class DiaryWindowTests : IDisposable
         var newer = Note(Morning, "Plans", "Go north.");
         var (_, window) = NewWindow(DiaryMode.Notes);
         var withdrawn = 0;
-        window.DeleteWithdrawn += () => withdrawn++;
+        window.QuestionWithdrawn += () => withdrawn++;
 
         Click(window, "delete");
         ClickRow(window, "Older");
 
         //the answer to the old question comes late: it deletes nothing
-        Asked.Single().Delete();
+        Asked.Single().Ok();
 
         Assert.Equal(1, withdrawn);
         Assert.True(File.Exists(NotePath(newer)));
@@ -507,7 +522,7 @@ public sealed class DiaryWindowTests : IDisposable
     }
 
     [Fact]
-    public void ACloseSavesTheChange()
+    public void ACloseKeepsTheChangeForTheNextOpen()
     {
         var note = Note(Morning, "Plans", "old");
         var (hud, window) = NewWindow(DiaryMode.Notes);
@@ -515,17 +530,63 @@ public sealed class DiaryWindowTests : IDisposable
 
         hud.Windows.Close(HudWindows.Diary);
 
-        Assert.Equal("kept", Read(note).Body);
+        Assert.Equal("old", Read(note).Body);
+        Assert.Empty(Asked);
+
+        hud.Windows.Open(HudWindows.Diary);
+
+        Assert.Equal("kept", window.EditField.Text);
     }
 
     [Fact]
-    public void TheOtherModeSavesTheChange()
+    public void CancelStaysOnTheChangedNote()
+    {
+        Note(Morning.AddDays(-1), "Older", "old text");
+        var newer = Note(Morning, "Plans", "Go north.");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "typed";
+
+        ClickRow(window, "Older");
+        window.SetMode(DiaryMode.Journals);
+
+        //the host hides a question that is not answered; nothing goes on
+        Assert.Equal(2, Asked.Count);
+        Assert.Equal(newer, window.NoteShown);
+        Assert.Equal(DiaryMode.Notes, window.Mode);
+        Assert.Equal("typed", window.EditField.Text);
+        Assert.Equal("Go north.", Read(newer).Body);
+    }
+
+    [Fact]
+    public void CDiscardsTheChanges()
+    {
+        var note = Note(Morning, "Plans", "Go north.");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "typed";
+
+        Click(window, "discard");
+
+        Assert.Equal("Go north.", window.EditField.Text);
+        Assert.Equal("Go north.", Read(note).Body);
+
+        window.SetMode(DiaryMode.Journals);
+
+        Assert.Empty(Asked);
+        Assert.Equal(DiaryMode.Journals, window.Mode);
+    }
+
+    [Fact]
+    public void TheOtherModeAsksToSaveTheChange()
     {
         var note = Note(Morning, "Plans", "old");
         var (_, window) = NewWindow(DiaryMode.Notes);
         window.EditField.Text = "kept";
 
         window.SetMode(DiaryMode.Journals);
+
+        Assert.Equal(DiaryMode.Notes, window.Mode);
+
+        Asked.Single().Ok();
 
         Assert.Equal("kept", Read(note).Body);
         Assert.Equal(DiaryMode.Journals, window.Mode);
@@ -552,12 +613,14 @@ public sealed class DiaryWindowTests : IDisposable
         window.EditField.Text = "typed";
 
         ClickRow(window, "Older");
+        Asked.Single().Ok();
 
         Assert.Equal(note, window.NoteShown);
         Assert.Equal("typed", window.EditField.Text);
         Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
 
         window.SetMode(DiaryMode.Journals);
+        Asked.Last().Ok();
 
         Assert.Equal(DiaryMode.Notes, window.Mode);
         Assert.False(window.SaveEdit());
@@ -565,17 +628,19 @@ public sealed class DiaryWindowTests : IDisposable
     }
 
     [Fact]
-    public void AFailedSaveOnACloseKeepsTheTextForTheNextOpen()
+    public void AFailedSaveKeepsTheTextAndItsErrorLineOverAClose()
     {
         var note = Note(Morning, "Plans", "old");
         var (hud, window) = NewWindow(DiaryMode.Notes);
         var undo = MakeSaveFail(note);
         window.EditField.Text = "typed";
 
+        Click(window, "save");
         hud.Windows.Close(HudWindows.Diary);
         hud.Windows.Open(HudWindows.Diary);
 
         Assert.Equal("typed", window.EditField.Text);
+        Assert.Equal(DiaryWindowControl.NOT_SAVED_LINE, window.StatusText);
 
         undo();
         Click(window, "save");

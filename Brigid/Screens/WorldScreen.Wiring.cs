@@ -1162,7 +1162,8 @@ public sealed partial class WorldScreen
 
     //the Diary window (BRIG-155, BRIG-183): its title button and the Mail window's put each in the place of the other,
     //and the N or J title button at the right end changes between the notes and the journals. Alt+J and Start Journal in
-    //focused chat start and stop the chat recording. A delete asks first; the question closes with the window
+    //focused chat start and stop the chat recording. A delete, and a leave of a changed note, ask first; the question
+    //closes with the window
     private void WireDiaryWindow(HudWindowHost windows)
     {
         DiaryWindow = new DiaryWindowControl();
@@ -1177,13 +1178,13 @@ public sealed partial class WorldScreen
             MainHud.ChatBox.ShowsRecording = Recorder.IsRecording;
         };
 
-        DiaryWindow.DeleteAsked += (question, delete) =>
+        DiaryWindow.Asked += (title, question, ok) =>
         {
-            PendingDiaryAction = delete;
-            DiaryConfirm.Show(question);
+            PendingDiaryAction = ok;
+            DiaryConfirm.Show(title, question);
         };
 
-        DiaryWindow.DeleteWithdrawn += () =>
+        DiaryWindow.QuestionWithdrawn += () =>
         {
             PendingDiaryAction = null;
             DiaryConfirm.Hide();
@@ -1191,10 +1192,10 @@ public sealed partial class WorldScreen
 
         DiaryConfirm.OnOk += () =>
         {
-            var delete = PendingDiaryAction;
+            var ok = PendingDiaryAction;
             PendingDiaryAction = null;
             DiaryConfirm.Hide();
-            delete?.Invoke();
+            ok?.Invoke();
         };
 
         DiaryConfirm.OnCancel += () =>

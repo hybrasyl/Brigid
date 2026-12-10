@@ -80,14 +80,15 @@ internal sealed class JournalRecorder
         Changed?.Invoke();
     }
 
-    /// <summary>Stops the recording, with the end line in the journal. Does nothing when no recording runs.</summary>
+    /// <summary>Stops the recording and closes its journal. Does nothing when no recording runs.</summary>
     public void Stop()
     {
         if (Recording is not { } recording)
             return;
 
         Close();
-        Chat.Add(ChatChannel.System, recording.Stop() ? STOPPED_LINE : FAILED_LINE, TextColors.System);
+        recording.Dispose();
+        Chat.Add(ChatChannel.System, STOPPED_LINE, TextColors.System);
         Changed?.Invoke();
     }
 
