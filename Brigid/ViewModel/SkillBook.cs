@@ -167,6 +167,20 @@ public sealed class SkillBook
     }
 
     /// <summary>
+    ///     Sets the chant of the skill in a 1-based slot; an empty slot does not change. Fires <see cref="SlotChanged" />.
+    /// </summary>
+    public void SetChant(byte slot, string chant)
+    {
+        var index = slot - 1;
+
+        if ((index is < 0 or >= MAX_SLOTS) || !Slots[index].IsOccupied)
+            return;
+
+        Slots[index] = Slots[index] with { Chant = chant };
+        SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>
     ///     Fired when a specific slot's data changes (added, updated, or cleared). Argument is the 1-based slot number.
     /// </summary>
     public event SlotChangedHandler? SlotChanged;
