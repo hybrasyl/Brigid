@@ -11,8 +11,8 @@ namespace Brigid.Controls.Generic;
 ///     Modern-flat scrollbar drawn entirely from primitives (no sprite assets). Supports vertical (up/down) and
 ///     horizontal (left/right) orientations. Fixed 16px arrow buttons at each end, a recessed track groove, and a
 ///     <b>proportional</b> thumb sized to the visible fraction of the content. 5 hit zones: decrement arrow, page
-///     decrement, thumb (draggable), page increment, increment arrow. The public surface (Value/MaxValue/TotalItems/
-///     VisibleItems/Orientation/OnValueChanged) is unchanged from the legacy sprite version — Value is item-granular.
+///     decrement, thumb (draggable), page increment, increment arrow. Value is item-granular. The client reads no
+///     legacy art for the bar (BRIG-217): an arrow that the theme does not have is a flat triangle in a box.
 ///     <para>
 ///         A themed vertical bar draws the <c>ui_theme</c> parts <c>scrollbar.track</c>, <c>scrollbar.thumb</c> (with
 ///         <c>.hover</c> and <c>.pressed</c>), <c>scrollbar.up</c> and <c>scrollbar.down</c> (with <c>.pressed</c>). A themed
@@ -30,6 +30,9 @@ public sealed class ScrollBarControl : UIElement
     private const int MIN_THUMB = 16;
     private const int ARROW_PAD = 4;
 
+    //the base of the flat arrow: the button less 4 px at each edge, less 1 px so that the base is an odd length
+    private const int ARROW_GLYPH_WIDTH = ARROW_SIZE - 2 * ARROW_PAD - 1;
+
     //the themed thumb sits inside the track frame, this far from each long edge
     private const int THEMED_THUMB_INSET = 2;
 
@@ -37,8 +40,7 @@ public sealed class ScrollBarControl : UIElement
     private const float REPEAT_INITIAL_MS = 400f;
     private const float REPEAT_INTERVAL_MS = 50f;
 
-    //── modern-flat palette (tune during run-through) ──
-    //── wood palette, sourced from the HUD wood tone (#966946 base) — no cool greys ──
+    //── the flat look: a wood palette from the HUD wood tone (#966946), with no cool greys ──
     private static readonly Color TrackColor = new(32, 22, 16, 235);        //#201610 — dark warm recess
     private static readonly Color TrackBorderColor = new(150, 105, 70, 255); //#966946 — wood outline
     private static readonly Color ThumbIdleColor = new(128, 90, 60, 255);   //#805A3C
@@ -48,22 +50,6 @@ public sealed class ScrollBarControl : UIElement
     private static readonly Color ArrowHoverColor = new(224, 195, 152, 255); //#E0C398
     private static readonly Color ArrowPressColor = new(150, 105, 70, 255);  //#966946
     private static readonly Color DisabledColor = new(92, 65, 48, 255);      //#5C4130 — muted dark wood
-
-    //── legacy sprite cover (temporary) ──
-    //Draw real scroll.epf art over the primitive scaffold until the primitive look is finalized. Flip UseSprites to
-    //false to see the pure-primitive rendering. scroll.epf frame order: left(0,1), right(2,3), up(4,5), down(6,7),
-    //thumb(8), track(9) — each arrow pair is [normal, depressed]. The track stays primitive; the thumb sprite is
-    //stretched to the proportional thumb size.
-    private static readonly bool UseSprites = true;
-    private const string SCROLL_EPF = "scroll.epf";
-    private const int FRAME_LEFT_NORMAL = 0;
-    private const int FRAME_LEFT_ACTIVE = 1;
-    private const int FRAME_RIGHT_NORMAL = 2;
-    private const int FRAME_RIGHT_ACTIVE = 3;
-    private const int FRAME_UP_NORMAL = 4;
-    private const int FRAME_UP_ACTIVE = 5;
-    private const int FRAME_DOWN_NORMAL = 6;
-    private const int FRAME_DOWN_ACTIVE = 7;
 
     private ScrollZone ActiveZone = ScrollZone.None;
     private ScrollZone HoveredZone = ScrollZone.None;
@@ -140,38 +126,32 @@ public sealed class ScrollBarControl : UIElement
         DrawBorderClipped(spriteBatch, thumbRect, TrackBorderColor);
     }
 
-    //depressed art only on an actual press; a disabled (non-scrollable) bar keeps the normal art so it doesn't read as
-    //permanently pushed in
+    //the pressed part only on an actual press; a disabled (non-scrollable) bar keeps the normal look, so that it does not
+    //read as pushed in
     private void DrawArrowButton(SpriteBatch spriteBatch, Rectangle button, ScrollZone zone)
     {
         var decrement = zone == ScrollZone.DecArrow;
-        var pressed = ActiveZone == zone;
-
-        var (role, normal) = ArrowRoles(IsHorizontal, decrement, pressed);
+        var (role, normal) = ArrowRoles(IsHorizontal, decrement, ActiveZone == zone);
 
         if (TryDrawThemePart(spriteBatch, role, button, normal))
             return;
 
-        if (!UseSprites)
-        {
-            var dir = IsHorizontal ? (decrement ? ArrowDir.Left : ArrowDir.Right) : (decrement ? ArrowDir.Up : ArrowDir.Down);
+        var box = FlatArrowBox(button, IsHorizontal, decrement);
 
-            DrawArrow(spriteBatch, button, dir, ArrowColor(zone));
+        DrawRectClipped(spriteBatch, box, ArrowBoxColor(zone));
+        DrawBorderClipped(spriteBatch, box, TrackBorderColor);
 
-            return;
-        }
-
-        //legacy scroll.epf arrow over the primitive scaffold
-        var frame = (IsHorizontal, decrement) switch
-        {
-            (true, true) => pressed ? FRAME_LEFT_ACTIVE : FRAME_LEFT_NORMAL,
-            (true, false) => pressed ? FRAME_RIGHT_ACTIVE : FRAME_RIGHT_NORMAL,
-            (false, true) => pressed ? FRAME_UP_ACTIVE : FRAME_UP_NORMAL,
-            (false, false) => pressed ? FRAME_DOWN_ACTIVE : FRAME_DOWN_NORMAL
-        };
-
-        DrawTexture(spriteBatch, GetFrame(frame), new Vector2(button.X, button.Y), Color.White);
+        DrawArrowClipped(spriteBatch, button, ArrowDirOf(IsHorizontal, decrement), ARROW_GLYPH_WIDTH, ArrowColor(zone));
     }
+
+    /// <summary>
+    ///     The box of a flat arrow button. It goes 1 px into the track, so that its border is on the border of the track:
+    ///     one line between the two, not two lines. Internal for the tests.
+    /// </summary>
+    internal static Rectangle FlatArrowBox(Rectangle button, bool horizontal, bool decrement)
+        => horizontal
+            ? new Rectangle(decrement ? button.X : button.X - 1, button.Y, button.Width + 1, button.Height)
+            : new Rectangle(button.X, decrement ? button.Y : button.Y - 1, button.Width, button.Height + 1);
 
     /// <summary>The theme part of the track. Internal for the tests.</summary>
     internal static string TrackRole(bool horizontal) => horizontal ? ThemeRoles.ScrollHTrack : ThemeRoles.ScrollTrack;
@@ -200,7 +180,11 @@ public sealed class ScrollBarControl : UIElement
             (false, false) => (pressed ? ThemeRoles.ScrollDownPressed : ThemeRoles.ScrollDown, ThemeRoles.ScrollDown)
         };
 
-    private static Texture2D GetFrame(int index) => UiRenderer.Instance!.GetEpfTexture(SCROLL_EPF, index);
+    /// <summary>The direction of an arrow: the decrement arrow points left or up. Internal for the tests.</summary>
+    internal static ArrowDirection ArrowDirOf(bool horizontal, bool decrement)
+        => horizontal
+            ? decrement ? ArrowDirection.Left : ArrowDirection.Right
+            : decrement ? ArrowDirection.Up : ArrowDirection.Down;
 
     //builds a bounds rect from a main-axis position/size; the cross axis is the fixed 16px strip
     private Rectangle MainRect(int mainPos, int mainSize)
@@ -257,48 +241,25 @@ public sealed class ScrollBarControl : UIElement
         return HoveredZone == zone ? ArrowHoverColor : ArrowIdleColor;
     }
 
+    //the flat arrow box takes the colours of the thumb, so that it reads as a button; a bar with nothing to scroll shows
+    //the box in the colour of the track
+    private Color ArrowBoxColor(ScrollZone zone)
+    {
+        if (!Scrollable)
+            return TrackColor;
+
+        if (ActiveZone == zone)
+            return ThumbPressColor;
+
+        return HoveredZone == zone ? ThumbHoverColor : ThumbIdleColor;
+    }
+
     private Color ThumbColor()
     {
         if ((ActiveZone == ScrollZone.Thumb) || Dragging)
             return ThumbPressColor;
 
         return HoveredZone == ScrollZone.Thumb ? ThumbHoverColor : ThumbIdleColor;
-    }
-
-    //filled triangle drawn as stacked 1px bars inside a padded glyph box; apex points in the given direction
-    private void DrawArrow(SpriteBatch spriteBatch, Rectangle button, ArrowDir dir, Color color)
-    {
-        var gx = button.X + ARROW_PAD;
-        var gy = button.Y + ARROW_PAD;
-        var gw = button.Width - (2 * ARROW_PAD);
-        var gh = button.Height - (2 * ARROW_PAD);
-
-        if ((gw <= 0) || (gh <= 0))
-            return;
-
-        if (dir is ArrowDir.Up or ArrowDir.Down)
-        {
-            var cx = gx + (gw / 2);
-
-            for (var r = 0; r < gh; r++)
-            {
-                var t = gh > 1 ? (float)(dir == ArrowDir.Up ? r : gh - 1 - r) / (gh - 1) : 1f;
-                var half = (int)(t * (gw / 2f));
-
-                DrawRectClipped(spriteBatch, new Rectangle(cx - half, gy + r, (half * 2) + 1, 1), color);
-            }
-        } else
-        {
-            var cy = gy + (gh / 2);
-
-            for (var c = 0; c < gw; c++)
-            {
-                var t = gw > 1 ? (float)(dir == ArrowDir.Left ? c : gw - 1 - c) / (gw - 1) : 1f;
-                var half = (int)(t * (gh / 2f));
-
-                DrawRectClipped(spriteBatch, new Rectangle(gx + c, cy - half, 1, (half * 2) + 1), color);
-            }
-        }
     }
 
     public override void Update(GameTime gameTime)
@@ -451,14 +412,6 @@ public sealed class ScrollBarControl : UIElement
         HoveredZone = ScrollZone.None;
         RepeatTimer = 0;
         RepeatPrimed = false;
-    }
-
-    private enum ArrowDir
-    {
-        Up,
-        Down,
-        Left,
-        Right
     }
 
     private enum ScrollZone

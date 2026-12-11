@@ -482,7 +482,7 @@ mouse.epf
   Palette:    gui 3
 
 scroll.epf
-  Loaded by:  ScrollBarControl.cs:43  (TextureConverter.LoadEpfTextures)
+  Loaded by:  (none — the ScrollBarControl arrows are the scrollbar.* theme parts, else a flat triangle, BRIG-217)
   Purpose:    Scrollbar frames — up arrow, down arrow, thumb
   Palette:    gui 0
 

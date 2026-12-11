@@ -1,5 +1,7 @@
+using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Rendering;
+using Microsoft.Xna.Framework;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -35,4 +37,22 @@ public class ScrollBarThemeRoleTests
     [InlineData(false, false, true, ThemeRoles.ScrollDownPressed, ThemeRoles.ScrollDown)]
     public void AnArrowTakesThePartOfItsOrientationAndEnd(bool horizontal, bool decrement, bool pressed, string role, string normal)
         => Assert.Equal((role, normal), ScrollBarControl.ArrowRoles(horizontal, decrement, pressed));
+
+    // BRIG-217: with no theme part, an arrow is the flat arrow (ArrowGlyph) in a box.
+    [Theory]
+    [InlineData(true, true, ArrowDirection.Left)]
+    [InlineData(true, false, ArrowDirection.Right)]
+    [InlineData(false, true, ArrowDirection.Up)]
+    [InlineData(false, false, ArrowDirection.Down)]
+    public void TheDecrementArrowPointsLeftOrUp(bool horizontal, bool decrement, ArrowDirection direction)
+        => Assert.Equal(direction, ScrollBarControl.ArrowDirOf(horizontal, decrement));
+
+    //the box goes 1 px into the track, so its border lies on the border of the track
+    [Theory]
+    [InlineData(false, true, 0, 0, 16, 17)]
+    [InlineData(false, false, 0, -1, 16, 17)]
+    [InlineData(true, true, 0, 0, 17, 16)]
+    [InlineData(true, false, -1, 0, 17, 16)]
+    public void TheFlatBoxSharesItsBorderWithTheTrack(bool horizontal, bool decrement, int x, int y, int width, int height)
+        => Assert.Equal(new Rectangle(x, y, width, height), ScrollBarControl.FlatArrowBox(new Rectangle(0, 0, 16, 16), horizontal, decrement));
 }

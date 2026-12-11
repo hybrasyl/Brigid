@@ -477,6 +477,20 @@ public abstract class UIElement : IDisposable
     }
 
     /// <summary>
+    ///     Draws the flat arrow (<see cref="ArrowGlyph" />) centred in a box, clipped to this element's ClipRect.
+    ///     <paramref name="width" /> is the length of the base, an odd number of pixels.
+    /// </summary>
+    protected void DrawArrowClipped(SpriteBatch spriteBatch, Rectangle box, ArrowDirection direction, int width, Color color)
+    {
+        Span<Rectangle> bars = stackalloc Rectangle[ArrowGlyph.Depth(width)];
+
+        ArrowGlyph.Write(box, direction, width, bars);
+
+        foreach (var bar in bars)
+            DrawRectClipped(spriteBatch, bar, color);
+    }
+
+    /// <summary>
     ///     Draws single-line text clipped to this element's ClipRect.
     /// </summary>
     /// <param name="size">Glyph pixel size, or null for the default.</param>
