@@ -1,0 +1,196 @@
+#region
+using System.Net;
+using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
+using Brigid.Controls.LobbyLogin;
+using Brigid.Definitions;
+using Brigid.Rendering;
+using DALib.Networking.Packets.Server;
+using Microsoft.Xna.Framework.Input;
+using Xunit;
+#endregion
+
+namespace Brigid.Tests;
+
+/// <summary>
+///     BRIG-217: the lobby server list is a themed primitive modal made with no game data. It has a row for each server
+///     with the name and the description, fits its height to the rows up to a cap, and selects the first server. A click
+///     on a row or Enter picks the server; Up and Down move the selection; Cancel and Escape cancel; a hide by the screen
+///     is quiet.
+/// </summary>
+[Collection("FontEngine")]
+public class ServerSelectTests
+{
+    public ServerSelectTests() => FontEngine.Initialize(0);
+
+    private static ServerEntry Server(byte id, string name) => new() { Id = id, Name = name, IpAddress = IPAddress.Loopback, Port = 2610 };
+
+    private static ServerSelectControl ListOf(params ServerEntry[] servers)
+    {
+        var list = new ServerSelectControl();
+        list.SetServers(servers);
+        list.Show();
+        list.List.BindRowsNow();
+
+        return list;
+    }
+
+    private static ServerSelectControl.ServerRow Row(ServerSelectControl list, int index)
+        => list.List.FindChild<ServerSelectControl.ServerRow>($"row{index}")!;
+
+    [Fact]
+    public void TheListIsAThemedModal()
+    {
+        var list = new ServerSelectControl();
+
+        Assert.True(list.IsModal);
+        Assert.Equal(true, list.UseTheme);
+        Assert.False(list.Visible);
+    }
+
+    [Fact]
+    public void EveryChildHasAUniqueName() => UiAssert.NamedTree(ListOf(Server(1, "Temuair;The main world"), Server(2, "Test;A test world")));
+
+    [Fact]
+    public void EachRowShowsTheNameAndTheDescription()
+    {
+        var list = ListOf(Server(1, "Temuair;The main world"), Server(2, "Test"));
+
+        Assert.Equal("Temuair", Row(list, 0).ServerName);
+        Assert.Equal("The main world", Row(list, 0).Description);
+        Assert.Equal("Test", Row(list, 1).ServerName);
+        Assert.Equal(string.Empty, Row(list, 1).Description);
+        Assert.Equal(2, list.List.VisibleRows);
+    }
+
+    [Fact]
+    public void TheHeightFitsTheRowsUpToTheCap()
+    {
+        var two = ListOf(Server(1, "A"), Server(2, "B"));
+        var three = ListOf(Server(1, "A"), Server(2, "B"), Server(3, "C"));
+        var many = ListOf(Enumerable.Range(1, 30).Select(i => Server((byte)i, $"S{i}")).ToArray());
+        var cap = ListOf(Enumerable.Range(1, ServerSelectControl.MAX_ROWS).Select(i => Server((byte)i, $"S{i}")).ToArray());
+
+        Assert.Equal(ServerSelectControl.ROW_H, three.Height - two.Height);
+        Assert.Equal(cap.Height, many.Height);
+        Assert.Equal(ServerSelectControl.MAX_ROWS, many.List.VisibleRows);
+        Assert.True(many.Height <= 480);
+    }
+
+    [Fact]
+    public void TheFirstServerIsSelected()
+    {
+        var list = ListOf(Server(1, "A"), Server(2, "B"));
+
+        Assert.Equal(0, list.SelectedIndex);
+        Assert.True(Row(list, 0).IsSelected);
+        Assert.False(Row(list, 1).IsSelected);
+    }
+
+    [Fact]
+    public void AClickOnARowPicksItsServer()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+        byte? picked = null;
+        list.OnServerSelected += id => picked = id;
+
+        Row(list, 1).OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal((byte)7, picked);
+        Assert.False(list.Visible);
+    }
+
+    [Fact]
+    public void ARightClickPicksNothing()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+        var picked = 0;
+        list.OnServerSelected += _ => picked++;
+
+        Row(list, 1).OnClick(new ClickEvent { Button = MouseButton.Right });
+
+        Assert.Equal(0, picked);
+        Assert.True(list.Visible);
+    }
+
+    [Fact]
+    public void UpAndDownMoveTheSelectionAndEnterPicksIt()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"), Server(9, "C"));
+        byte? picked = null;
+        list.OnServerSelected += id => picked = id;
+
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
+        Assert.Equal(2, list.SelectedIndex);
+
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Up });
+        Assert.Equal(1, list.SelectedIndex);
+
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal((byte)7, picked);
+        Assert.False(list.Visible);
+    }
+
+    [Fact]
+    public void AltEnterPicksNothing()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+        var picked = 0;
+        list.OnServerSelected += _ => picked++;
+
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Enter, Modifiers = KeyModifiers.Alt });
+
+        Assert.Equal(0, picked);
+        Assert.True(list.Visible);
+    }
+
+    [Fact]
+    public void EscapeAndCancelCancel()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+        var cancelled = 0;
+        var picked = 0;
+        list.Cancelled += () => cancelled++;
+        list.OnServerSelected += _ => picked++;
+
+        var e = new KeyDownEvent { Key = Keys.Escape };
+        list.OnKeyDown(e);
+
+        Assert.True(e.Handled);
+        Assert.False(list.Visible);
+        Assert.Equal(1, cancelled);
+
+        list.Show();
+        list.CancelButton.OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.False(list.Visible);
+        Assert.Equal(2, cancelled);
+        Assert.Equal(0, picked);
+    }
+
+    //the screen hides the list when the connection goes, which is not a cancel by the player
+    [Fact]
+    public void AHideByTheScreenIsQuiet()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+        var cancelled = 0;
+        list.Cancelled += () => cancelled++;
+
+        list.Hide();
+
+        Assert.False(list.Visible);
+        Assert.Equal(0, cancelled);
+    }
+
+    [Fact]
+    public void TheListHasNoCloseButton()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+
+        Assert.False(list.FindChild<TextButton>("close")!.Visible);
+        Assert.True(list.CancelButton.Visible);
+    }
+}

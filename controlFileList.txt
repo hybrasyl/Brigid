@@ -75,8 +75,8 @@ _nlogin.txt
     _nbtn.epf/.spf      — OK/Cancel button frames
 
 _nsvr.txt
-  Class:    ServerSelectControl : PrefabPanel
-  File:     Controls/LobbyLogin/ServerSelectControl.cs
+  Class:    (retired) — replaced by ServerSelectControl, a themed CenteredModalPanel (BRIG-217)
+  File:     Controls/LobbyLogin/ServerSelectControl.cs (primitive, no prefab)
   Purpose:  Server selection list — server name/description rows
   Images referenced by controls:
     _nsvr.epf/.spf      — Anchor background
@@ -673,14 +673,13 @@ msg.tbl
 # SECTION 5: SUMMARY — QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Control .txt files:        44 total (27 retired — see the (retired) markers in Section 1)
-#   Login flow:              _nsvr
+# Control .txt files:        44 total (28 retired — see the (retired) markers in Section 1)
 #   Main HUD:                _nbk_s, _nstatus
 #   Self-profile tabs:       _nui, _nui_eq, _nui_sk, _nui_dr, _nui_ev, _nui_al, _nui_fm
 #   Popups/dialogs:          lnpcd, _nhotkem, _nhotkey
 #   Retired (primitive now): _nmoney, litemex, _nui_ske, _nui_eve, _nbdlist, _narlist, _narti, _nartin, _nmaill, _nmailr, _nmails, lssbook,
 #                            _noptdlg, _nmacro, _nsett, _nfriend, _nstart, _nlogin, _ncreate, _nagree, _npw, _nexch,
-#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nloadm
+#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nloadm, _nsvr
 #   HUD sub-controls:        lback, lemot, _nusers
 #   Loading:                 _nload
 #

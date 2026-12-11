@@ -181,6 +181,9 @@ public sealed class LobbyLoginScreen : IScreen
 
         ServerSelectControl.OnServerSelected += OnServerSelected;
 
+        //with no server the lobby cannot go on, so a cancel closes the connection, and the offline alert offers Reconnect
+        ServerSelectControl.Cancelled += () => Game.Connection.Disconnect();
+
         LobbyLoginPopupMessage = new OkPopupMessageControl("Notification")
         {
             ZIndex = 1,
@@ -310,7 +313,7 @@ public sealed class LobbyLoginScreen : IScreen
         if (ServerListPending && !AnyFormOpen)
         {
             ServerListPending = false;
-            ServerSelectControl.Visible = true;
+            ServerSelectControl.Show();
         }
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
@@ -627,8 +630,6 @@ public sealed class LobbyLoginScreen : IScreen
 
     private void OnServerSelected(byte serverId)
     {
-        ServerSelectControl.Visible = false;
-
         var server = ServerList.FirstOrDefault(s => s.Id == serverId);
 
         if (server is not null)
@@ -716,7 +717,7 @@ public sealed class LobbyLoginScreen : IScreen
         LobbyReady = false;
         Greeting.Hide();
         ServerListPending = false;
-        ServerSelectControl.Visible = false;
+        ServerSelectControl.Hide();
         Menu.SetCovered(false);
         Menu.Alerts.Add(MenuAlerts.Offline(BeginLobbyConnect));
     }
@@ -748,7 +749,7 @@ public sealed class LobbyLoginScreen : IScreen
             if (AnyFormOpen)
                 ServerListPending = true;
             else
-                ServerSelectControl.Visible = true;
+                ServerSelectControl.Show();
         } else if (servers.Count > 0)
         {
             //auto-select the first (or only) server — the ServerName assignment refreshes the window title via its event
@@ -994,8 +995,8 @@ public sealed class LobbyLoginScreen : IScreen
     #endregion
 
     /// <summary>
-    ///     Root panel for LobbyLoginScreen. Handles Enter-to-repeat and ServerSelect Escape dismiss
-    ///     at the root level when no focused sub-panel claims keyboard input. A key that a panel on the control stack
+    ///     Root panel for LobbyLoginScreen. Handles Alt+Enter and Enter-to-repeat at the root level when no focused
+    ///     sub-panel claims keyboard input. A key that a panel on the control stack
     ///     does not handle bubbles up to here, so Enter repeats only while the stack is empty: no form, greeting,
     ///     prompt, About or Story is open.
     /// </summary>
@@ -1025,17 +1026,6 @@ public sealed class LobbyLoginScreen : IScreen
                 && !Screen.Menu.IsWaitingForGreeting)
             {
                 button.PerformClick();
-                e.Handled = true;
-
-                return;
-            }
-
-            //escape — close the server list when it is visible and nothing else claims focus. With no server the lobby
-            //cannot go on, so the connection closes, and the offline alert offers Reconnect
-            if ((e.Key == Keys.Escape) && Screen.ServerSelectControl.Visible)
-            {
-                Screen.ServerSelectControl.Visible = false;
-                Screen.Game.Connection.Disconnect();
                 e.Handled = true;
             }
         }
