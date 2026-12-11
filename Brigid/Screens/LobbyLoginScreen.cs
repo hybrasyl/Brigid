@@ -78,13 +78,14 @@ public sealed class LobbyLoginScreen : IScreen
     private InsecureConnectionPromptControl InsecurePrompt = null!;
 
     private IList<ServerEntry> ServerList = [];
-    private ServerSelectControl ServerSelectControl = null!;
+    private WorldSelectControl WorldList = null!;
 
-    //the Servers window of the Servers icon, its Add form and the confirmation of a remove (BRIG-218)
-    private ServerSelectControl ServersWindow = null!;
-    private AddServerFormControl AddServerForm = null!;
-    private OkPopupMessageControl RemoveServerPrompt = null!;
-    private SavedServer? ServerToRemove;
+    //the Servers window of the Servers icon, with its Add form and its remove prompt (BRIG-218)
+    private SavedServersFlow SavedServers = null!;
+
+    //a greeting that arrived while the Servers window, its form or its prompt was open; it shows when they close, so
+    //that it is not under them and does not take their keys
+    private string? PendingGreeting;
 
     //a saved server that the player picked; the next frame makes it the lobby server and connects to it
     private SavedServer? PendingServerChange;
@@ -152,7 +153,7 @@ public sealed class LobbyLoginScreen : IScreen
         //the display face of the theme too, before the first draw of the new controls
         ThemeArt.EnsureThemeFonts();
 
-        ServerSelectControl = new ServerSelectControl();
+        WorldList = new WorldSelectControl();
 
         Menu = new MainMenuControl();
         Menu.ContinueButton.Clicked += OnContinueClicked;
@@ -184,7 +185,7 @@ public sealed class LobbyLoginScreen : IScreen
         Greeting.VisibilityChanged += visible => Menu.SetCovered(visible);
 
         //the server list covers the menu too. When it closes before the greeting, the menu waits for the greeting again
-        ServerSelectControl.VisibilityChanged += visible =>
+        WorldList.VisibilityChanged += visible =>
         {
             if (visible)
                 Menu.SetCovered(true);
@@ -206,32 +207,14 @@ public sealed class LobbyLoginScreen : IScreen
         PasswordForm.OnOk += OnPasswordChangeOkClicked;
         PasswordForm.OnCancel += OnPasswordChangeCancelClicked;
 
-        ServerSelectControl.OnServerSelected += OnServerSelected;
+        WorldList.OnServerSelected += OnServerSelected;
 
-        ServersWindow = new ServerSelectControl(ServerListView.Servers);
-        ServersWindow.ServerChosen += server => PendingServerChange = server;
-        ServersWindow.AddRequested += () => AddServerForm.Show();
-        ServersWindow.RemoveRequested += AskToRemoveServer;
-        Menu.ServersButton.Clicked += () => ShowServersWindow();
-
-        AddServerForm = new AddServerFormControl();
-        AddServerForm.OnOk += OnAddServerOk;
-        AddServerForm.OnCancel += () => AddServerForm.Hide();
-
-        RemoveServerPrompt = new OkPopupMessageControl("Remove Server", showCancel: true)
-        {
-            Name = "removeserver",
-            ZIndex = 1
-        };
-        RemoveServerPrompt.OnOk += OnRemoveServerConfirmed;
-        RemoveServerPrompt.OnCancel += () =>
-        {
-            ServerToRemove = null;
-            RemoveServerPrompt.Hide();
-        };
+        SavedServers = new SavedServersFlow(server => GlobalSettings.IsLobbyServer(server.Host, server.Port), LauncherConfig.Save);
+        SavedServers.ServerChosen += server => PendingServerChange = server;
+        Menu.ServersButton.Clicked += () => SavedServers.Show();
 
         //with no server the lobby cannot go on, so a cancel closes the connection, and the offline alert offers Reconnect
-        ServerSelectControl.Cancelled += () => Game.Connection.Disconnect();
+        WorldList.Cancelled += () => Game.Connection.Disconnect();
 
         LobbyLoginPopupMessage = new OkPopupMessageControl("Notification")
         {
@@ -259,10 +242,8 @@ public sealed class LobbyLoginScreen : IScreen
         Root.AddChild(Menu);
         Root.AddChild(Greeting);
         Root.AddChild(LoginForm);
-        Root.AddChild(ServerSelectControl);
-        Root.AddChild(ServersWindow);
-        Root.AddChild(AddServerForm);
-        Root.AddChild(RemoveServerPrompt);
+        Root.AddChild(WorldList);
+        SavedServers.AddTo(Root);
         Root.AddChild(Creator);
         Root.AddChild(PasswordForm);
         Root.AddChild(LobbyLoginPopupMessage);
@@ -339,9 +320,9 @@ public sealed class LobbyLoginScreen : IScreen
         }
 
         //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
-        //for the theme when they are made. The change waits while the lobby connects or a form or a message is open, so
-        //that the rebuild does not drop them
-        if (PendingThemeChange && !ThemeChangeWaits(LobbyReady, Game.Connection.State, AnyFormOpen || LobbyLoginPopupMessage.Visible))
+        //for the theme when they are made. The change waits while the lobby connects or a panel is on the control stack
+        //(a form, a message, the Servers window), so that the rebuild does not drop them
+        if (PendingThemeChange && !ThemeChangeWaits(LobbyReady, Game.Connection.State, Game.Dispatcher.ControlStackCount > 0))
         {
             PendingThemeChange = false;
             ClientSettings.UiTheme = PendingTheme;
@@ -355,9 +336,6 @@ public sealed class LobbyLoginScreen : IScreen
             }
         }
 
-        //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
-        //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
-        //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
         //a saved server from the Servers window becomes the lobby server, and a new lobby connects to it, as a server
         //change from Config does (BRIG-105)
         if (PendingServerChange is { } chosen)
@@ -374,6 +352,9 @@ public sealed class LobbyLoginScreen : IScreen
             }
         }
 
+        //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
+        //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
+        //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
         if (PendingConfigSwitch)
         {
             PendingConfigSwitch = false;
@@ -396,10 +377,16 @@ public sealed class LobbyLoginScreen : IScreen
 
         StopWaitsThatTimedOut();
 
+        if ((PendingGreeting is { } greeting) && !SavedServers.IsOpen)
+        {
+            PendingGreeting = null;
+            Greeting.Show(greeting);
+        }
+
         if (ServerListPending && !ListMustWait)
         {
             ServerListPending = false;
-            ServerSelectControl.Show();
+            WorldList.Show();
         }
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
@@ -487,7 +474,7 @@ public sealed class LobbyLoginScreen : IScreen
     //lobby connects again), a prompt, a message, the About text (which is not modal) or the Story. The list goes on the
     //control stack, so over such a panel it would take the keys and the clicks that the panel waits for. The insecure
     //connection prompt opens at the connection, before the server table comes
-    private bool ListMustWait => Game.Dispatcher.TopControl is { Visible: true } top && (top != ServerSelectControl);
+    private bool ListMustWait => Game.Dispatcher.TopControl is { Visible: true } top && (top != WorldList);
 
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;
@@ -743,7 +730,7 @@ public sealed class LobbyLoginScreen : IScreen
         => lobbyReady && (state == ConnectionState.Login) ? LobbyStart.ReturningFromConfig : LobbyStart.Fresh;
 
     /// <summary>
-    ///     True while a theme change must wait: a form or a message is open (<paramref name="busy" />), or the lobby is
+    ///     True while a theme change must wait: a panel is on the control stack (<paramref name="busy" />), or the lobby is
     ///     connecting and is not ready, so that a rebuild would drop the connection and show the greeting again. Internal
     ///     for the tests.
     /// </summary>
@@ -763,9 +750,9 @@ public sealed class LobbyLoginScreen : IScreen
     /// </summary>
     private void ShowTestServerList()
     {
-        if (Root!.FindChild<ServerSelectControl>(TEST_SERVER_LIST) is not { } list)
+        if (Root!.FindChild<WorldSelectControl>(TEST_SERVER_LIST) is not { } list)
         {
-            list = new ServerSelectControl { Name = TEST_SERVER_LIST, ZIndex = 2 };
+            list = new WorldSelectControl { Name = TEST_SERVER_LIST, ZIndex = 2 };
             list.OnServerSelected += id => NoticeDebugLog.Write($"[test server list] picked world {id}; nothing is sent");
             list.Cancelled += () => NoticeDebugLog.Write("[test server list] cancelled; the connection stays");
             Root.AddChild(list);
@@ -780,7 +767,7 @@ public sealed class LobbyLoginScreen : IScreen
     {
         string[] named = ["Temuair;The main world", "Medenia;A second world", "Test;A world for tests"];
 
-        return Enumerable.Range(1, ServerSelectControl.MAX_ROWS + 4)
+        return Enumerable.Range(1, ServerListModal.MAX_ROWS + 4)
                          .Select(i => new ServerEntry
                          {
                              Id = (byte)i,
@@ -789,46 +776,6 @@ public sealed class LobbyLoginScreen : IScreen
                              Port = 2610
                          })
                          .ToList();
-    }
-
-    /// <summary>The <c>host:port</c> of the lobby server now, which the Servers window marks as current.</summary>
-    private static string CurrentServerKey => $"{GlobalSettings.LobbyHost}:{GlobalSettings.LobbyPort}";
-
-    private void ShowServersWindow(string? selectKey = null) => ServersWindow.ShowServers(LauncherConfig.Servers, CurrentServerKey, selectKey);
-
-    //Add saves the server and selects it in the window; it does not connect. A wrong entry shows its error in the form
-    private void OnAddServerOk()
-    {
-        if (!AddServerForm.TryRead(out var server, out var error))
-        {
-            AddServerForm.ShowError(error);
-
-            return;
-        }
-
-        var saved = LauncherConfig.AddServer(server.Host, server.Port, server.Name);
-        LauncherConfig.Save();
-        AddServerForm.Hide();
-        ShowServersWindow(saved.Key);
-    }
-
-    private void AskToRemoveServer(SavedServer server)
-    {
-        ServerToRemove = server;
-        RemoveServerPrompt.Show($"Remove {server.Display} from the saved servers?");
-    }
-
-    private void OnRemoveServerConfirmed()
-    {
-        RemoveServerPrompt.Hide();
-
-        if (ServerToRemove is not { } server)
-            return;
-
-        ServerToRemove = null;
-        LauncherConfig.RemoveServer(server);
-        LauncherConfig.Save();
-        ShowServersWindow();
     }
 
     private void OnServerSelected(byte serverId)
@@ -918,9 +865,10 @@ public sealed class LobbyLoginScreen : IScreen
             return;
 
         LobbyReady = false;
+        PendingGreeting = null;
         Greeting.Hide();
         ServerListPending = false;
-        ServerSelectControl.Hide();
+        WorldList.Hide();
         Menu.SetCovered(false);
         Menu.Alerts.Add(MenuAlerts.Offline(BeginLobbyConnect));
     }
@@ -946,13 +894,13 @@ public sealed class LobbyLoginScreen : IScreen
         //whenever more than one server is advertised, else auto-select the only one
         if (servers.Count > 1)
         {
-            ServerSelectControl.SetServers(servers);
+            WorldList.SetServers(servers);
 
             //the list does not show over a form or a prompt (ListMustWait)
             if (ListMustWait)
                 ServerListPending = true;
             else
-                ServerSelectControl.Show();
+                WorldList.Show();
         } else if (servers.Count > 0)
         {
             //auto-select the first (or only) server — the ServerName assignment refreshes the window title via its event
@@ -1120,6 +1068,14 @@ public sealed class LobbyLoginScreen : IScreen
             NoticeDebugLog.Write($"  !!! the greeting does not decompress, so no greeting to show: {ex.Message}");
             Menu.Alerts.Add(MenuAlerts.GreetingUnreadable());
             LobbyReady = true;
+
+            return;
+        }
+
+        if (SavedServers.IsOpen)
+        {
+            NoticeDebugLog.Write("  the Servers window is open, so the greeting waits for it to close");
+            PendingGreeting = noticeText;
 
             return;
         }

@@ -14,21 +14,21 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-217: the lobby server list is a themed primitive modal made with no game data. It has a row for each server
+///     BRIG-217: the lobby's list of worlds is a themed primitive modal made with no game data. It has a row for each server
 ///     with the name and the description, fits its height to the rows up to a cap, and selects the first server. A click
 ///     on a row or Enter picks the server; Up and Down move the selection; Cancel and Escape cancel; a hide by the screen
 ///     is quiet.
 /// </summary>
 [Collection("FontEngine")]
-public class ServerSelectTests
+public class WorldSelectTests
 {
-    public ServerSelectTests() => FontEngine.Initialize(0);
+    public WorldSelectTests() => FontEngine.Initialize(0);
 
     private static ServerEntry Server(byte id, string name) => new() { Id = id, Name = name, IpAddress = IPAddress.Loopback, Port = 2610 };
 
-    private static ServerSelectControl ListOf(params ServerEntry[] servers)
+    private static WorldSelectControl ListOf(params ServerEntry[] servers)
     {
-        var list = new ServerSelectControl();
+        var list = new WorldSelectControl();
         list.SetServers(servers);
         list.Show();
         list.List.BindRowsNow();
@@ -36,13 +36,13 @@ public class ServerSelectTests
         return list;
     }
 
-    private static ServerSelectControl.ServerRow Row(ServerSelectControl list, int index)
-        => list.List.FindChild<ServerSelectControl.ServerRow>($"row{index}")!;
+    private static ServerListModal.ServerRow Row(WorldSelectControl list, int index)
+        => list.List.FindChild<ServerListModal.ServerRow>($"row{index}")!;
 
     [Fact]
     public void TheListIsAThemedModal()
     {
-        var list = new ServerSelectControl();
+        var list = new WorldSelectControl();
 
         Assert.True(list.IsModal);
         Assert.Equal(true, list.UseTheme);
@@ -58,9 +58,9 @@ public class ServerSelectTests
         var list = ListOf(Server(1, "Temuair;The main world"), Server(2, "Test"));
 
         Assert.Equal("Temuair", Row(list, 0).ServerName);
-        Assert.Equal("The main world", Row(list, 0).Description);
+        Assert.Equal("The main world", Row(list, 0).Detail);
         Assert.Equal("Test", Row(list, 1).ServerName);
-        Assert.Equal(string.Empty, Row(list, 1).Description);
+        Assert.Equal(string.Empty, Row(list, 1).Detail);
         Assert.Equal(2, list.List.VisibleRows);
     }
 
@@ -70,11 +70,11 @@ public class ServerSelectTests
         var two = ListOf(Server(1, "A"), Server(2, "B"));
         var three = ListOf(Server(1, "A"), Server(2, "B"), Server(3, "C"));
         var many = ListOf(Enumerable.Range(1, 30).Select(i => Server((byte)i, $"S{i}")).ToArray());
-        var cap = ListOf(Enumerable.Range(1, ServerSelectControl.MAX_ROWS).Select(i => Server((byte)i, $"S{i}")).ToArray());
+        var cap = ListOf(Enumerable.Range(1, ServerListModal.MAX_ROWS).Select(i => Server((byte)i, $"S{i}")).ToArray());
 
-        Assert.Equal(ServerSelectControl.ROW_H, three.Height - two.Height);
+        Assert.Equal(ServerListModal.ROW_H, three.Height - two.Height);
         Assert.Equal(cap.Height, many.Height);
-        Assert.Equal(ServerSelectControl.MAX_ROWS, many.List.VisibleRows);
+        Assert.Equal(ServerListModal.MAX_ROWS, many.List.VisibleRows);
         Assert.True(many.Height <= 480);
     }
 
@@ -227,10 +227,10 @@ public class ServerSelectTests
         var servers = LobbyLoginScreen.TestServers();
         var list = ListOf(servers.ToArray());
 
-        Assert.True(servers.Count > ServerSelectControl.MAX_ROWS);
+        Assert.True(servers.Count > ServerListModal.MAX_ROWS);
         Assert.Equal(servers.Count, servers.Select(server => server.Id).Distinct().Count());
         Assert.Equal("Temuair", Row(list, 0).ServerName);
-        Assert.Equal("The main world", Row(list, 0).Description);
+        Assert.Equal("The main world", Row(list, 0).Detail);
     }
 
     [Fact]

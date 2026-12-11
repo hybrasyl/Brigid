@@ -8,23 +8,20 @@ namespace Brigid.Controls.LobbyLogin;
 /// <summary>
 ///     The form that adds a lobby server to the saved servers, from the Servers window (BRIG-218). It has a name, a host and
 ///     a port; the name is optional, and an empty port is the default port 2610. Add raises <see cref="LobbyFormPanel.OnOk" />:
-///     the screen reads <see cref="TryRead" />, and shows its error in the status line or saves the server. The form sends
-///     nothing to a server, so it never waits.
+///     <see cref="SavedServersFlow" /> reads <see cref="TryRead" />, and shows its error in the status line or saves the
+///     server. The form sends nothing to a server, so it never waits.
 /// </summary>
 public sealed class AddServerFormControl : LobbyFormPanel
 {
     private const int PANEL_W = 300;
     private const int PANEL_H = 186;
 
-    private const int NAME_LENGTH = 32;
+    //the name column of the Servers window is narrow; a longer name draws tighter, then clips
+    private const int NAME_LENGTH = 24;
 
-    //the longest DNS name
-    private const int HOST_LENGTH = 253;
+    //the longest DNS name, with a trailing dot
+    private const int HOST_LENGTH = 254;
     private const int PORT_LENGTH = 5;
-
-    internal const string NO_HOST = "Type the host of the server.";
-    internal const string BAD_HOST = "The host is not a valid host name or address.";
-    internal const string BAD_PORT = "The port is a number from 1 to 65535.";
 
     private readonly InputSlotPane Fields;
 
@@ -67,50 +64,7 @@ public sealed class AddServerFormControl : LobbyFormPanel
         SetFieldWidths(content.Width);
     }
 
-    /// <summary>Reads the fields: the server to add, or the error that the status line shows.</summary>
-    public bool TryRead(out ServerEntry server, out string error) => TryRead(NameField.Text, HostField.Text, PortField.Text, out server, out error);
-
-    /// <summary>
-    ///     The rules of a server entry: a host that is a valid DNS name or IP address, and a port from 1 to 65535, or empty for
-    ///     the default port. The name is trimmed, and an empty name is none.
-    /// </summary>
-    internal static bool TryRead(string name, string host, string port, out ServerEntry server, out string error)
-    {
-        server = new ServerEntry();
-        host = host.Trim();
-        port = port.Trim();
-
-        if (host.Length == 0)
-        {
-            error = NO_HOST;
-
-            return false;
-        }
-
-        if (Uri.CheckHostName(host) == UriHostNameType.Unknown)
-        {
-            error = BAD_HOST;
-
-            return false;
-        }
-
-        var portNumber = LauncherConfig.DEFAULT_PORT;
-
-        if ((port.Length > 0) && !(int.TryParse(port, out portNumber) && portNumber is >= 1 and <= 65535))
-        {
-            error = BAD_PORT;
-
-            return false;
-        }
-
-        server = new ServerEntry
-        {
-            Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
-            Host = host,
-            Port = portNumber
-        };
-        error = string.Empty;
-
-        return true;
-    }
+    /// <summary>Reads the fields through the rules of <see cref="ServerEntry.TryCreate" />: the server, or the error.</summary>
+    public bool TryRead(out ServerEntry server, out string error)
+        => ServerEntry.TryCreate(NameField.Text, HostField.Text, PortField.Text, out server, out error);
 }

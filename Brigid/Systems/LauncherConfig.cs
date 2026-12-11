@@ -1,4 +1,5 @@
 #region
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Brigid.Data;
@@ -21,6 +22,77 @@ public sealed class ServerEntry
 
     [JsonIgnore]
     public string Display => string.IsNullOrWhiteSpace(Name) ? $"{Host}:{Port}" : $"{Name} ({Host}:{Port})";
+
+    internal const string NO_HOST = "Type the host of the server.";
+    internal const string BAD_HOST = "The host is not a valid host name or address.";
+    internal const string BAD_PORT = "The port is a number from 1 to 65535.";
+
+    /// <summary>
+    ///     True when this server is <paramref name="host" />:<paramref name="port" />: the one rule of the same server
+    ///     (<c>GlobalSettings.IsSameServer</c>, no letter case and no outer spaces in the host).
+    /// </summary>
+    public bool IsSame(string host, int port) => GlobalSettings.IsSameServer(Host, Port, host, port);
+
+    /// <summary>
+    ///     The rules of a server that the player types (BRIG-218): a host that is a valid DNS name or IP address, and a port
+    ///     from 1 to 65535, or empty for <see cref="LauncherConfig.DEFAULT_PORT" />. The host loses its outer spaces, one
+    ///     trailing dot (<c>da0.kru.com.</c> is <c>da0.kru.com</c>) and the brackets of an IPv6 address, so that one server
+    ///     has one form. The name is trimmed, and an empty name is none. On false, <paramref name="error" /> says what is
+    ///     wrong.
+    /// </summary>
+    public static bool TryCreate(string? name, string? host, string? port, out ServerEntry server, out string error)
+    {
+        server = new ServerEntry();
+        var cleanHost = NormalizeHost(host);
+        var cleanPort = port?.Trim() ?? string.Empty;
+
+        if (cleanHost.Length == 0)
+        {
+            error = NO_HOST;
+
+            return false;
+        }
+
+        if (Uri.CheckHostName(cleanHost) == UriHostNameType.Unknown)
+        {
+            error = BAD_HOST;
+
+            return false;
+        }
+
+        var portNumber = LauncherConfig.DEFAULT_PORT;
+
+        if ((cleanPort.Length > 0)
+            && !(int.TryParse(cleanPort, NumberStyles.None, CultureInfo.InvariantCulture, out portNumber) && portNumber is >= 1 and <= 65535))
+        {
+            error = BAD_PORT;
+
+            return false;
+        }
+
+        server = new ServerEntry
+        {
+            Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
+            Host = cleanHost,
+            Port = portNumber
+        };
+        error = string.Empty;
+
+        return true;
+    }
+
+    private static string NormalizeHost(string? host)
+    {
+        var clean = host?.Trim() ?? string.Empty;
+
+        if (clean.EndsWith('.'))
+            clean = clean[..^1];
+
+        if (clean.StartsWith('[') && clean.EndsWith(']'))
+            clean = clean[1..^1];
+
+        return clean;
+    }
 }
 
 /// <summary>
@@ -192,25 +264,35 @@ public static class LauncherConfig
     ///     not change: the Servers window adds a server, and only a pick of it changes the lobby server (BRIG-218).
     /// </summary>
     public static ServerEntry AddServer(string host, int port, string? name)
-    {
-        var key = $"{host}:{port}";
-        var existing = Servers.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
+        => AddServer(new ServerEntry { Host = host, Port = port, Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim() });
 
-        if (existing is not null)
+    /// <summary>Adds <paramref name="server" />, or returns the saved one with the same <c>host:port</c>. The selection does not change.</summary>
+    public static ServerEntry AddServer(ServerEntry server)
+    {
+        if (FindServer(server.Host, server.Port) is { } existing)
             return existing;
 
-        existing = new ServerEntry { Host = host, Port = port, Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim() };
-        Servers.Add(existing);
+        Servers.Add(server);
 
-        return existing;
+        return server;
     }
 
-    public static void RemoveServer(ServerEntry entry)
+    /// <summary>The saved server that is <paramref name="host" />:<paramref name="port" />, or null.</summary>
+    public static ServerEntry? FindServer(string host, int port) => Servers.FirstOrDefault(s => s.IsSame(host, port));
+
+    /// <summary>
+    ///     Removes a server. When it was the saved selection, the selection moves to <paramref name="fallback" /> when that is
+    ///     saved (the Servers window gives the current lobby server), else to the first server.
+    /// </summary>
+    public static void RemoveServer(ServerEntry entry, ServerEntry? fallback = null)
     {
         Servers.Remove(entry);
 
-        if (SelectedServer == entry.Key)
-            SelectedServer = Servers.Count > 0 ? Servers[0].Key : null;
+        if (SelectedServer != entry.Key)
+            return;
+
+        SelectedServer = fallback is not null && Servers.Contains(fallback) ? fallback.Key
+            : Servers.Count > 0 ? Servers[0].Key : null;
     }
 
     private sealed class Model
