@@ -72,12 +72,9 @@ public class ProgressBarControlTests
     public void TheGapsOfTheSegmentsAreAtEvenFractionsOfTheWidth()
     {
         var bounds = new Rectangle(4, 472, 632, 8);
-        var gaps = ProgressBarControl.GapsIn(bounds, 20).ToList();
 
-        Assert.Equal(19, gaps.Count);
-        Assert.Equal(4 + 32, gaps[0]);
-        Assert.Equal(4 + 316, gaps[9]);
-        Assert.Equal(4 + 600, gaps[^1]);
-        Assert.Empty(ProgressBarControl.GapsIn(bounds, 1));
+        Assert.Equal(4 + 32, ProgressBarControl.GapAt(bounds, 1, 20));
+        Assert.Equal(4 + 316, ProgressBarControl.GapAt(bounds, 10, 20));
+        Assert.Equal(4 + 600, ProgressBarControl.GapAt(bounds, 19, 20));
     }
 }

@@ -60,8 +60,7 @@ public sealed class IconButton : ButtonBase
     protected override bool TakesEveryPress => true;
 
     protected internal override Color? DrawnBackgroundColor
-        => ShowsPressed ? DialogPalette.ButtonPressFill
-            : Enabled && Hovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
+        => DialogPalette.ButtonFill(ShowsPressed, Enabled && Hovered);
 
     //the flat border is part of the look: the outline, or the divider colour while disabled
     protected internal override Color? DrawnBorderColor

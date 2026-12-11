@@ -251,35 +251,28 @@ public sealed class UiTheme
     //a hotspot is a point in art pixels, so it has the limit of a slice inset
     private static bool TryParseHotspot(JsonElement element, out SKPointI hotspot)
     {
-        hotspot = default;
-
-        if ((element.ValueKind != JsonValueKind.Array) || (element.GetArrayLength() != 2))
-            return false;
-
         Span<int> values = stackalloc int[2];
-        var i = 0;
+        var parsed = TryParseInsets(element, values);
+        hotspot = parsed ? new SKPointI(values[0], values[1]) : default;
 
-        foreach (var item in element.EnumerateArray())
-        {
-            if ((item.ValueKind != JsonValueKind.Number) || !item.TryGetInt32(out var value) || (value < 0) || (value > MAX_SLICE))
-                return false;
-
-            values[i++] = value;
-        }
-
-        hotspot = new SKPointI(values[0], values[1]);
-
-        return true;
+        return parsed;
     }
 
     private static bool TryParseSlice(JsonElement element, out SKRectI slice)
     {
-        slice = default;
+        Span<int> values = stackalloc int[4];
+        var parsed = TryParseInsets(element, values);
+        slice = parsed ? new SKRectI(values[0], values[1], values[2], values[3]) : default;
 
-        if ((element.ValueKind != JsonValueKind.Array) || (element.GetArrayLength() != 4))
+        return parsed;
+    }
+
+    //an array of exactly values.Length whole numbers, each from 0 to MAX_SLICE art pixels
+    private static bool TryParseInsets(JsonElement element, Span<int> values)
+    {
+        if ((element.ValueKind != JsonValueKind.Array) || (element.GetArrayLength() != values.Length))
             return false;
 
-        Span<int> values = stackalloc int[4];
         var i = 0;
 
         foreach (var item in element.EnumerateArray())
@@ -289,8 +282,6 @@ public sealed class UiTheme
 
             values[i++] = value;
         }
-
-        slice = new SKRectI(values[0], values[1], values[2], values[3]);
 
         return true;
     }

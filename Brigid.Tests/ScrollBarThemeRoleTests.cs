@@ -71,6 +71,6 @@ public class ScrollBarThemeRoleTests
             _ => DialogPalette.ButtonIdleFill
         };
 
-        Assert.Equal(expected, ScrollBarControl.ButtonFill(pressed, hovered));
+        Assert.Equal(expected, DialogPalette.ButtonFill(pressed, hovered));
     }
 }

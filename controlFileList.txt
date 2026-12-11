@@ -438,16 +438,15 @@ _nusers.txt
 # ── Loading Screens ────────────────────────────────────────────────────────────
 
 _nload.txt
-  Class:    LoadingBar : PrefabPanel
-  File:     Controls/World/ViewPort/LoadingBar.cs
+  Class:    (retired) — the LoadingBar class was never constructed and is removed; MapLoadingBar is the one loading window (BRIG-217)
+  File:     (none)
   Purpose:  Generic loading screen with progress bar
   Controls: Noname (anchor bg), Head (start-cap slot), Body (fill slot),
             Tail (end-cap slot) — the Head/Body/Tail rects position the bar
             pieces in the art's recessed groove (panel 310x87; bar row y=44).
   Images referenced by controls:
     _nload.epf/.spf      — Anchor background
-  Also manually loads:
-    _nloadb0.spf         — Loading bar start cap (TextureConverter.LoadSpfTexture)
+    _nloadb0.spf         — Loading bar start cap
     _nloadb1.spf         — Loading bar fill segment (tiled)
     _nloadb2.spf         — Loading bar end cap
 
@@ -581,17 +580,17 @@ _nusersb.spf
   Palette:    Embedded
 
 _nloadb0.spf
-  Loaded by:  LoadingBar.cs:31  (TextureConverter.LoadSpfTexture)
+  Loaded by:  (none — the loading window is MapLoadingBar, a primitive, BRIG-217)
   Purpose:    Loading bar start cap
   Palette:    Embedded
 
 _nloadb1.spf
-  Loaded by:  LoadingBar.cs:32  (TextureConverter.LoadSpfTexture)
+  Loaded by:  (none — the loading window is MapLoadingBar, a primitive, BRIG-217)
   Purpose:    Loading bar fill segment (tiled horizontally)
   Palette:    Embedded
 
 _nloadb2.spf
-  Loaded by:  LoadingBar.cs:33  (TextureConverter.LoadSpfTexture)
+  Loaded by:  (none — the loading window is MapLoadingBar, a primitive, BRIG-217)
   Purpose:    Loading bar end cap
   Palette:    Embedded
 
@@ -673,18 +672,17 @@ msg.tbl
 # SECTION 5: SUMMARY — QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Control .txt files:        44 total (28 retired — see the (retired) markers in Section 1)
+# Control .txt files:        44 total (29 retired — see the (retired) markers in Section 1)
 #   Main HUD:                _nbk_s, _nstatus
 #   Self-profile tabs:       _nui, _nui_eq, _nui_sk, _nui_dr, _nui_ev, _nui_al, _nui_fm
 #   Popups/dialogs:          lnpcd, _nhotkem, _nhotkey
 #   Retired (primitive now): _nmoney, litemex, _nui_ske, _nui_eve, _nbdlist, _narlist, _narti, _nartin, _nmaill, _nmailr, _nmails, lssbook,
 #                            _noptdlg, _nmacro, _nsett, _nfriend, _nstart, _nlogin, _ncreate, _nagree, _npw, _nexch,
-#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nloadm, _nsvr
+#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nload, _nloadm, _nsvr
 #   HUD sub-controls:        lback, lemot, _nusers
-#   Loading:                 _nload
 #
-# Standalone EPF files:      9 loaded (mouse, scroll, dlgframe, spelled, emot000, legends, skill001, skill003, spell001); butt001, popupbox and woodbk are catalogued but no longer loaded
-# Standalone SPF files:      15 (_nchatbk, _ninvs3, _nui_tb1, _nui_nat, _nemots, _nsettb, _nusersb, _nloadb0/1/2, DlgBack2, _nhk_bk, _nhk_m, _nhke00-13)
+# Standalone EPF files:      7 loaded (dlgframe, spelled, emot000, legends, skill001, skill003, spell001); butt001, popupbox, woodbk, mouse and scroll are catalogued but no longer loaded
+# Standalone SPF files:      11 loaded (_nchatbk, _ninvs3, _nui_tb1, _nui_nat, _nemots, _nsettb, _nusersb, DlgBack2, _nhk_bk, _nhk_m, _nhke00-13); _nloadb0/1/2 are catalogued but no longer loaded
 # Palette files:             2  (gui multi-palette, gui06)
 # Data files:                1  (msg.tbl)
 # Field image pairs:         Dynamic (field###.epf + field###.pal, server-driven)

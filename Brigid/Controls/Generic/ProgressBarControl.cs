@@ -44,7 +44,6 @@ public class ProgressBarControl : UIPanel
         FlatFill = flatFill;
         BorderRole = borderRole;
         BackgroundColor = flatTrack;
-        BorderColor = DialogPalette.ForRole(borderRole);
         IsHitTestVisible = false;
     }
 
@@ -92,14 +91,11 @@ public class ProgressBarControl : UIPanel
     internal static Rectangle FlatFillArea(Rectangle bounds) => new(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2);
 
     /// <summary>
-    ///     The x of each gap between <paramref name="segments" /> segments of <paramref name="area" />, a 1 px line at the end
-    ///     of each segment but the last. The segments share the width, and the gaps are at its even fractions.
+    ///     The x of gap <paramref name="index" /> (from 1 to <paramref name="segments" /> - 1) between the segments of
+    ///     <paramref name="area" />, a 1 px line at the end of each segment but the last. The segments share the width, and the
+    ///     gaps are at its even fractions.
     /// </summary>
-    internal static IEnumerable<int> GapsIn(Rectangle area, int segments)
-    {
-        for (var i = 1; i < segments; i++)
-            yield return area.X + (int)MathF.Round((float)area.Width * i / segments);
-    }
+    internal static int GapAt(Rectangle area, int index, int segments) => area.X + (int)MathF.Round((float)area.Width * index / segments);
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
@@ -120,7 +116,12 @@ public class ProgressBarControl : UIPanel
         if (fill.Width > 0)
             DrawRectClipped(spriteBatch, fill, FlatFill ?? ThemeColor(ThemeRoles.TextSelected));
 
-        foreach (var x in GapsIn(area, Segments))
-            DrawRectClipped(spriteBatch, new Rectangle(x, area.Y, 1, area.Height), DrawnBorderColor!.Value);
+        if (Segments <= 1)
+            return;
+
+        var gap = ThemeColor(BorderRole);
+
+        for (var i = 1; i < Segments; i++)
+            DrawRectClipped(spriteBatch, new Rectangle(GapAt(area, i, Segments), area.Y, 1, area.Height), gap);
     }
 }

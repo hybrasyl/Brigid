@@ -25,10 +25,10 @@ namespace Brigid.Rendering;
 public static class CursorArt
 {
     /// <summary>The size of Brigid's own cursor images, in logical px.</summary>
-    public const int BUILT_IN_SIZE = 16;
+    internal const int BUILT_IN_SIZE = 16;
 
     /// <summary>The largest theme cursor, in logical px on each axis. A larger part is not used.</summary>
-    public const int MAX_SIZE = 64;
+    internal const int MAX_SIZE = 64;
 
     //the hotspot of each built-in image, in logical px: the tip of the pointer and the tip of the index finger. These are
     //points of the SVG sources in Resources/BuiltIn/src, which have a 16-unit grid; a test checks them against the PNGs
@@ -113,10 +113,10 @@ public static class CursorArt
         if ((size.X > MAX_SIZE) || (size.Y > MAX_SIZE))
             return Unusable(role, $"is {size.X} by {size.Y} logical px; the largest cursor is {MAX_SIZE} by {MAX_SIZE}");
 
-        if (ReadAlpha(image) is not { } alpha)
+        if (!TryScanImage(image, out var found))
             return Unusable(role, "does not decode");
 
-        if (ScanHotspot(alpha, image.Width) is not { } scanned)
+        if (found is not { } scanned)
             return Unusable(role, "has no visible pixel");
 
         var hotspot = part.Hotspot is { } given
@@ -226,18 +226,21 @@ public static class CursorArt
         return null;
     }
 
-    //one byte of alpha for each pixel of the image, row by row, or null when the pixels do not decode
-    private static byte[]? ReadAlpha(SKImage image)
+    //the ScanHotspot of the image's alpha; false when the pixels do not decode
+    private static bool TryScanImage(SKImage image, out SKPointI? hotspot)
     {
+        hotspot = null;
         var info = new SKImageInfo(image.Width, image.Height, SKColorType.Alpha8, SKAlphaType.Premul);
 
         using var bitmap = new SKBitmap(info);
         using var pixmap = bitmap.PeekPixels();
 
         if (!image.ReadPixels(pixmap, 0, 0))
-            return null;
+            return false;
 
-        return bitmap.GetPixelSpan().ToArray();
+        hotspot = ScanHotspot(bitmap.GetPixelSpan(), image.Width);
+
+        return true;
     }
 
     private static int RoundHalfUp(float value) => (int)MathF.Floor(value + 0.5f);

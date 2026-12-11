@@ -90,6 +90,12 @@ public static class InputBuffer
     /// </summary>
     public static Vector2 PointerPosition => new(ToVirtual(RawMouseX, VirtualScaleX), ToVirtual(RawMouseY, VirtualScaleY));
 
+    /// <summary>
+    ///     True while the pointer is in the game window. Outside it, <see cref="PointerPosition" /> keeps the last position in
+    ///     the window, so the drawn cursor does not show (BRIG-217). Refreshed on every <see cref="Update" />.
+    /// </summary>
+    public static bool PointerInWindow { get; private set; } = true;
+
     //single point where raw window pixels → virtual 640×480 coords. called from the
     //MouseX/MouseY getters and from the per-event coordinate capture in the SDL
     //watcher — must always use the same transform so polled and event positions agree.
@@ -270,6 +276,7 @@ public static class InputBuffer
         //top of this method guarantees this reflects every OS event up to now, so
         //MouseX / MouseY always show the true end-state of the cursor this frame.
         _ = Sdl.SDL_GetMouseState(out RawMouseX, out RawMouseY);
+        PointerInWindow = Sdl.SDL_GetMouseFocus() != 0;
     }
 
     /// <summary>

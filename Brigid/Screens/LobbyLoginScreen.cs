@@ -397,11 +397,11 @@ public sealed class LobbyLoginScreen : IScreen
     #region Button Handlers
     private bool AnyFormOpen => LoginForm.Visible || PasswordForm.Visible || Creator.Visible;
 
-    //the server list waits for a form (a form that timed out stays open while the lobby connects again), and for a prompt
-    //or a message: the list goes on the control stack, so over a prompt it would take the keys and the clicks that the
-    //prompt waits for. The insecure connection prompt opens at the connection, before the server table comes
-    private bool ListMustWait
-        => AnyFormOpen || TrustPrompt.Visible || InsecurePrompt.Visible || LobbyLoginPopupMessage.Visible;
+    //the server list waits for every other panel on the control stack: a form (a form that timed out stays open while the
+    //lobby connects again), a prompt, a message, the About text (which is not modal) or the Story. The list goes on the
+    //control stack, so over such a panel it would take the keys and the clicks that the panel waits for. The insecure
+    //connection prompt opens at the connection, before the server table comes
+    private bool ListMustWait => Game.Dispatcher.TopControl is { Visible: true } top && (top != ServerSelectControl);
 
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;

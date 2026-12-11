@@ -13,17 +13,17 @@ namespace Brigid.Controls.World.ViewPort;
 public sealed class MapLoadingBar : FramePanel
 {
     //the size of the legacy _nloadm panel
-    internal const int PANEL_W = 310;
-    internal const int PANEL_H = 87;
+    private const int PANEL_W = 310;
+    private const int PANEL_H = 87;
 
     //the title and the bar, centred as one block; the 23 px margin is the legacy margin of the bar, which clears a themed border
     internal const int MARGIN = 23;
-    internal const int TITLE_H = 24;
-    internal const int TITLE_SIZE = 16;
-    internal const int BAR_H = 10;
-    internal const int GAP = 7;
-    internal const int TITLE_Y = (PANEL_H - (TITLE_H + GAP + BAR_H)) / 2;
-    internal const int BAR_Y = TITLE_Y + TITLE_H + GAP;
+    private const int TITLE_H = 24;
+    private const int TITLE_SIZE = 16;
+    private const int BAR_H = 10;
+    private const int GAP = 7;
+    private const int TITLE_Y = (PANEL_H - (TITLE_H + GAP + BAR_H)) / 2;
+    private const int BAR_Y = TITLE_Y + TITLE_H + GAP;
 
     //cosmetic fill pacing. the visible wait during a world transfer is the network reconnect, which has no
     //real per-unit progress, so the bar eases asymptotically toward a sub-full cap to convey "working". the

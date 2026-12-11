@@ -110,7 +110,7 @@ public sealed class ScrollBarControl : UIElement
         if (TryDrawThemePart(spriteBatch, role, inset, normal))
             return;
 
-        DrawRectClipped(spriteBatch, thumbRect, ButtonFill((ActiveZone == ScrollZone.Thumb) || Dragging, HoveredZone == ScrollZone.Thumb));
+        DrawRectClipped(spriteBatch, thumbRect, DialogPalette.ButtonFill((ActiveZone == ScrollZone.Thumb) || Dragging, HoveredZone == ScrollZone.Thumb));
         DrawBorderClipped(spriteBatch, thumbRect, OutlineColor());
     }
 
@@ -126,7 +126,7 @@ public sealed class ScrollBarControl : UIElement
 
         var box = FlatArrowBox(button, IsHorizontal, decrement);
 
-        DrawRectClipped(spriteBatch, box, ButtonFill(ActiveZone == zone, HoveredZone == zone));
+        DrawRectClipped(spriteBatch, box, DialogPalette.ButtonFill(ActiveZone == zone, HoveredZone == zone));
         DrawBorderClipped(spriteBatch, box, OutlineColor());
 
         var glyphColor = Scrollable ? ThemeColor(ThemeRoles.Text) : ThemeColor(ThemeRoles.TextDisabled);
@@ -223,14 +223,6 @@ public sealed class ScrollBarControl : UIElement
     //the flat outline, as on the other primitives: border, or divider on a bar with nothing to scroll (as on a disabled
     //drop-down)
     private Color OutlineColor() => Scrollable ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
-
-    /// <summary>
-    ///     The flat fill of the thumb and of an arrow box: the fills of a flat button, so that they read as buttons.
-    ///     Internal for the tests.
-    /// </summary>
-    internal static Color ButtonFill(bool pressed, bool hovered)
-        => pressed ? DialogPalette.ButtonPressFill
-            : hovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
 
     public override void Update(GameTime gameTime)
     {

@@ -52,6 +52,9 @@ internal static class DialogPalette
     public static readonly Color ButtonIdleFill = new(30, 32, 42);
     public static readonly Color ButtonHoverFill = new(52, 54, 66);
     public static readonly Color ButtonPressFill = new(74, 58, 22);
+
+    /// <summary>The flat fill of a button in a state: pressed, else hovered, else idle.</summary>
+    public static Color ButtonFill(bool pressed, bool hovered) => pressed ? ButtonPressFill : hovered ? ButtonHoverFill : ButtonIdleFill;
     public static readonly Color DisabledText = new(96, 96, 96);
 
     //the main menu title shadow and status line

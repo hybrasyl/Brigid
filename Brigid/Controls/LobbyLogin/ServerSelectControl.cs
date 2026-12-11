@@ -40,12 +40,12 @@ public sealed class ServerSelectControl : CenteredModalPanel
     //the space above and below the list
     private const int LIST_GAP = 4;
 
-    private IList<ServerEntry> Servers = [];
+    private IReadOnlyList<ServerEntry> Servers = [];
 
     /// <summary>The list of the rows. Internal for the tests.</summary>
     internal VirtualizedListView<ServerEntry, ServerRow> List { get; }
 
-    public TextButton CancelButton { get; }
+    internal TextButton CancelButton { get; }
 
     /// <summary>Raised with the id of the server that the player picks.</summary>
     public event ServerSelectedHandler? OnServerSelected;
@@ -79,15 +79,15 @@ public sealed class ServerSelectControl : CenteredModalPanel
     }
 
     /// <summary>The index of the selected server, or -1.</summary>
-    public int SelectedIndex => List.SelectedIndex;
+    internal int SelectedIndex => List.SelectedIndex;
 
     /// <summary>Sets the servers of the list, fits the height to them, and selects the first.</summary>
     public void SetServers(IList<ServerEntry> entries)
     {
-        Servers = entries;
+        Servers = entries.ToList();
         FitRows();
-        List.SetItems(entries.ToList());
-        List.SetSelectedIndex(entries.Count > 0 ? 0 : -1);
+        List.SetItems(Servers);
+        List.SetSelectedIndex(Servers.Count > 0 ? 0 : -1);
     }
 
     //the panel is as tall as the rows of the servers, up to MAX_ROWS, and the list fills the content

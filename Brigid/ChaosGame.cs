@@ -134,6 +134,10 @@ public sealed class ChaosGame : Game
     /// </summary>
     public ScreenManager Screens { get; private set; } = null!;
 
+    /// <summary>
+    ///     The hand cursor shows in place of the pointer. Each frame starts with the pointer, and a screen that wants the hand
+    ///     sets this in its update, so a screen that goes away cannot leave the hand on.
+    /// </summary>
     public bool UseHandCursor { get; set; }
 
     /// <summary>
@@ -469,14 +473,20 @@ public sealed class ChaosGame : Game
     }
 
     //the cursor, topmost, in the native pass (BRIG-217): the theme's cursor, else Brigid's own, from the launcher on. The
-    //system cursor shows only when there is no cursor art
+    //system cursor shows only when there is no cursor art. Outside the window the pointer position is the last one in the
+    //window, so the drawn cursor does not show there
     private void DrawCursor(Matrix nativeScale)
     {
-        var role = UseHandCursor ? ThemeRoles.CursorHand : ThemeRoles.CursorPointer;
+        var drawn = false;
 
-        SpriteBatch.Begin(samplerState: GlobalSettings.Sampler, transformMatrix: nativeScale);
-        var drawn = CursorArt.TryDraw(SpriteBatch, role, InputBuffer.PointerPosition);
-        SpriteBatch.End();
+        if (InputBuffer.PointerInWindow)
+        {
+            var role = UseHandCursor ? ThemeRoles.CursorHand : ThemeRoles.CursorPointer;
+
+            SpriteBatch.Begin(samplerState: GlobalSettings.Sampler, transformMatrix: nativeScale);
+            drawn = CursorArt.TryDraw(SpriteBatch, role, InputBuffer.PointerPosition);
+            SpriteBatch.End();
+        }
 
         if (IsMouseVisible == drawn)
             IsMouseVisible = !drawn;
@@ -826,6 +836,7 @@ public sealed class ChaosGame : Game
 
         //freeze buffered input for this frame before anything reads it
         InputBuffer.Update(IsActive);
+        UseHandCursor = false;
 
         //f11 — toggle debug overlay (handled globally before screen update)
         if (InputBuffer.WasKeyPressed(Keys.F11))

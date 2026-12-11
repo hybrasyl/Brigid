@@ -178,11 +178,7 @@ public sealed class DropDown : UIPanel
 
         if (!TryDrawThemePart(spriteBatch, role, box, ThemeRoles.ButtonNormal))
         {
-            var fill = !Enabled ? DialogPalette.ButtonIdleFill
-                : IsOpen ? DialogPalette.ButtonPressFill
-                : BoxHovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
-
-            DrawRectClipped(spriteBatch, box, fill);
+            DrawRectClipped(spriteBatch, box, DialogPalette.ButtonFill(Enabled && IsOpen, Enabled && BoxHovered));
             DrawBorderClipped(
                 spriteBatch,
                 box,

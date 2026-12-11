@@ -166,17 +166,20 @@ public class ServerSelectTests
         Assert.NotEqual(DialogPalette.ForRole(ThemeRoles.Text), DialogPalette.ForRole(ThemeRoles.TextSelected));
     }
 
+    //Alt+Enter changes the window size: the list picks nothing and lets the key go on to the lobby root
     [Fact]
-    public void AltEnterPicksNothing()
+    public void AltEnterPicksNothingAndGoesOn()
     {
         var list = ListOf(Server(4, "A"), Server(7, "B"));
         var picked = 0;
         list.OnServerSelected += _ => picked++;
+        var e = new KeyDownEvent { Key = Keys.Enter, Modifiers = KeyModifiers.Alt };
 
-        list.OnKeyDown(new KeyDownEvent { Key = Keys.Enter, Modifiers = KeyModifiers.Alt });
+        list.OnKeyDown(e);
 
         Assert.Equal(0, picked);
         Assert.True(list.Visible);
+        Assert.False(e.Handled);
     }
 
     [Fact]
