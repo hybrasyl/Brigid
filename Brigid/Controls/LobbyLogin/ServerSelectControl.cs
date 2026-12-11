@@ -75,7 +75,7 @@ public sealed class ServerSelectControl : CenteredModalPanel
         };
 
         AddChild(List);
-        FitRows(1);
+        FitRows();
     }
 
     /// <summary>The index of the selected server, or -1.</summary>
@@ -85,26 +85,24 @@ public sealed class ServerSelectControl : CenteredModalPanel
     public void SetServers(IList<ServerEntry> entries)
     {
         Servers = entries;
-        FitRows(entries.Count);
+        FitRows();
         List.SetItems(entries.ToList());
         List.SetSelectedIndex(entries.Count > 0 ? 0 : -1);
     }
 
-    //the panel is as tall as the rows, up to MAX_ROWS
-    private void FitRows(int count)
+    //the panel is as tall as the rows of the servers, up to MAX_ROWS, and the list fills the content
+    private void FitRows()
     {
-        var rows = Math.Clamp(count, 1, MAX_ROWS);
+        var rows = Math.Clamp(Servers.Count, 1, MAX_ROWS);
 
         SetContentHeight(rows * ROW_H + 2 * LIST_GAP);
-        LayoutContent();
-    }
 
-    protected override void LayoutContent()
-    {
         var content = ContentBounds;
-
         List.SetBounds(new Rectangle(content.X, content.Y + LIST_GAP, content.Width, content.Height - 2 * LIST_GAP));
     }
+
+    //a new frame border moves the content, so the rows fit again
+    protected override void LayoutContent() => FitRows();
 
     private ServerRow NewRow(int rowWidth, int index)
     {
@@ -163,8 +161,9 @@ public sealed class ServerSelectControl : CenteredModalPanel
     }
 
     /// <summary>
-    ///     One row of the list: the name and the description of a server. It has the selected fill on the key selection, and
-    ///     the hover fill under the pointer. A left click raises <see cref="Clicked" /> with the index of its server.
+    ///     One row of the list: the name and the description of a server. It has the selected fill on the key selection, with
+    ///     the name in the selected text colour, and the hover fill under the pointer. A left click raises
+    ///     <see cref="Clicked" /> with the index of its server.
     /// </summary>
     internal sealed class ServerRow : UIPanel
     {
@@ -214,6 +213,7 @@ public sealed class ServerSelectControl : CenteredModalPanel
             var (name, description) = slot.Item.SplitNameDescription();
             Index = slot.Index;
             IsSelected = slot.Selected;
+            NameLabel.SetForegroundRole(IsSelected ? ThemeRoles.TextSelected : ThemeRoles.Text);
             NameLabel.Text = name;
             DescriptionLabel.Text = description;
         }
@@ -228,7 +228,8 @@ public sealed class ServerSelectControl : CenteredModalPanel
             base.ResetInteractionState();
         }
 
-        //a click picks at once, as on retail; the list's own click only selects
+        //a click picks at once, as on retail. The row takes the click, so the click of the list does not run; Selectable
+        //only gives the selected flag to the bind
         public override void OnClick(ClickEvent e)
         {
             if ((e.Button == MouseButton.Left) && (Index >= 0))

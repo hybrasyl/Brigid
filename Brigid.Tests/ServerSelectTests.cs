@@ -134,6 +134,37 @@ public class ServerSelectTests
         Assert.False(list.Visible);
     }
 
+    //a long list scrolls with the key selection, and Enter picks the server past the rows that showed first
+    [Fact]
+    public void TheKeySelectionScrollsALongList()
+    {
+        var list = ListOf(Enumerable.Range(1, 30).Select(i => Server((byte)i, $"S{i}")).ToArray());
+        byte? picked = null;
+        list.OnServerSelected += id => picked = id;
+
+        for (var i = 0; i < 12; i++)
+            list.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
+
+        list.List.BindRowsNow();
+        var selected = Enumerable.Range(0, list.List.VisibleRows).Select(i => Row(list, i)).Single(row => row.IsSelected);
+
+        Assert.Equal("S13", selected.ServerName);
+
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal((byte)13, picked);
+    }
+
+    [Fact]
+    public void TheSelectedNameTakesTheSelectedTextColour()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextSelected), Row(list, 0).FindChild<UILabel>("name")!.ForegroundColor);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), Row(list, 1).FindChild<UILabel>("name")!.ForegroundColor);
+        Assert.NotEqual(DialogPalette.ForRole(ThemeRoles.Text), DialogPalette.ForRole(ThemeRoles.TextSelected));
+    }
+
     [Fact]
     public void AltEnterPicksNothing()
     {

@@ -310,7 +310,7 @@ public sealed class LobbyLoginScreen : IScreen
 
         StopWaitsThatTimedOut();
 
-        if (ServerListPending && !AnyFormOpen)
+        if (ServerListPending && !ListMustWait)
         {
             ServerListPending = false;
             ServerSelectControl.Show();
@@ -396,6 +396,12 @@ public sealed class LobbyLoginScreen : IScreen
 
     #region Button Handlers
     private bool AnyFormOpen => LoginForm.Visible || PasswordForm.Visible || Creator.Visible;
+
+    //the server list waits for a form (a form that timed out stays open while the lobby connects again), and for a prompt
+    //or a message: the list goes on the control stack, so over a prompt it would take the keys and the clicks that the
+    //prompt waits for. The insecure connection prompt opens at the connection, before the server table comes
+    private bool ListMustWait
+        => AnyFormOpen || TrustPrompt.Visible || InsecurePrompt.Visible || LobbyLoginPopupMessage.Visible;
 
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;
@@ -745,8 +751,8 @@ public sealed class LobbyLoginScreen : IScreen
         {
             ServerSelectControl.SetServers(servers);
 
-            //the list does not show over a form, for example a form that timed out and connects again
-            if (AnyFormOpen)
+            //the list does not show over a form or a prompt (ListMustWait)
+            if (ListMustWait)
                 ServerListPending = true;
             else
                 ServerSelectControl.Show();
@@ -1022,7 +1028,6 @@ public sealed class LobbyLoginScreen : IScreen
             if ((e.Key == Keys.Enter)
                 && Screen.LastClickedButton is { } button
                 && (Screen.Game.Dispatcher.ControlStackCount == 0)
-                && !Screen.ServerSelectControl.Visible
                 && !Screen.Menu.IsWaitingForGreeting)
             {
                 button.PerformClick();
