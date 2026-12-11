@@ -20,6 +20,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 //disambiguates from Brigid.Systems.ServerEntry (the launcher's server-list model)
+using SavedServer = Brigid.Systems.ServerEntry;
 using ServerEntry = DALib.Networking.Packets.Server.ServerEntry;
 #endregion
 
@@ -78,6 +79,15 @@ public sealed class LobbyLoginScreen : IScreen
 
     private IList<ServerEntry> ServerList = [];
     private ServerSelectControl ServerSelectControl = null!;
+
+    //the Servers window of the Servers icon, its Add form and the confirmation of a remove (BRIG-218)
+    private ServerSelectControl ServersWindow = null!;
+    private AddServerFormControl AddServerForm = null!;
+    private OkPopupMessageControl RemoveServerPrompt = null!;
+    private SavedServer? ServerToRemove;
+
+    //a saved server that the player picked; the next frame makes it the lobby server and connects to it
+    private SavedServer? PendingServerChange;
 
     //a server table that arrived while a form was open; the server list shows when the form closes
     private bool ServerListPending;
@@ -198,6 +208,28 @@ public sealed class LobbyLoginScreen : IScreen
 
         ServerSelectControl.OnServerSelected += OnServerSelected;
 
+        ServersWindow = new ServerSelectControl(ServerListView.Servers);
+        ServersWindow.ServerChosen += server => PendingServerChange = server;
+        ServersWindow.AddRequested += () => AddServerForm.Show();
+        ServersWindow.RemoveRequested += AskToRemoveServer;
+        Menu.ServersButton.Clicked += () => ShowServersWindow();
+
+        AddServerForm = new AddServerFormControl();
+        AddServerForm.OnOk += OnAddServerOk;
+        AddServerForm.OnCancel += () => AddServerForm.Hide();
+
+        RemoveServerPrompt = new OkPopupMessageControl("Remove Server", showCancel: true)
+        {
+            Name = "removeserver",
+            ZIndex = 1
+        };
+        RemoveServerPrompt.OnOk += OnRemoveServerConfirmed;
+        RemoveServerPrompt.OnCancel += () =>
+        {
+            ServerToRemove = null;
+            RemoveServerPrompt.Hide();
+        };
+
         //with no server the lobby cannot go on, so a cancel closes the connection, and the offline alert offers Reconnect
         ServerSelectControl.Cancelled += () => Game.Connection.Disconnect();
 
@@ -228,6 +260,9 @@ public sealed class LobbyLoginScreen : IScreen
         Root.AddChild(Greeting);
         Root.AddChild(LoginForm);
         Root.AddChild(ServerSelectControl);
+        Root.AddChild(ServersWindow);
+        Root.AddChild(AddServerForm);
+        Root.AddChild(RemoveServerPrompt);
         Root.AddChild(Creator);
         Root.AddChild(PasswordForm);
         Root.AddChild(LobbyLoginPopupMessage);
@@ -323,6 +358,22 @@ public sealed class LobbyLoginScreen : IScreen
         //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
         //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
         //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
+        //a saved server from the Servers window becomes the lobby server, and a new lobby connects to it, as a server
+        //change from Config does (BRIG-105)
+        if (PendingServerChange is { } chosen)
+        {
+            PendingServerChange = null;
+            LauncherConfig.SelectedServer = chosen.Key;
+            LauncherConfig.Save();
+
+            if (Game.UseLobbyServer(chosen.Host, chosen.Port))
+            {
+                Game.Screens.Switch(new LobbyLoginScreen(LobbyStart.Fresh));
+
+                return;
+            }
+        }
+
         if (PendingConfigSwitch)
         {
             PendingConfigSwitch = false;
@@ -738,6 +789,46 @@ public sealed class LobbyLoginScreen : IScreen
                              Port = 2610
                          })
                          .ToList();
+    }
+
+    /// <summary>The <c>host:port</c> of the lobby server now, which the Servers window marks as current.</summary>
+    private static string CurrentServerKey => $"{GlobalSettings.LobbyHost}:{GlobalSettings.LobbyPort}";
+
+    private void ShowServersWindow(string? selectKey = null) => ServersWindow.ShowServers(LauncherConfig.Servers, CurrentServerKey, selectKey);
+
+    //Add saves the server and selects it in the window; it does not connect. A wrong entry shows its error in the form
+    private void OnAddServerOk()
+    {
+        if (!AddServerForm.TryRead(out var server, out var error))
+        {
+            AddServerForm.ShowError(error);
+
+            return;
+        }
+
+        var saved = LauncherConfig.AddServer(server.Host, server.Port, server.Name);
+        LauncherConfig.Save();
+        AddServerForm.Hide();
+        ShowServersWindow(saved.Key);
+    }
+
+    private void AskToRemoveServer(SavedServer server)
+    {
+        ServerToRemove = server;
+        RemoveServerPrompt.Show($"Remove {server.Display} from the saved servers?");
+    }
+
+    private void OnRemoveServerConfirmed()
+    {
+        RemoveServerPrompt.Hide();
+
+        if (ServerToRemove is not { } server)
+            return;
+
+        ServerToRemove = null;
+        LauncherConfig.RemoveServer(server);
+        LauncherConfig.Save();
+        ShowServersWindow();
     }
 
     private void OnServerSelected(byte serverId)
