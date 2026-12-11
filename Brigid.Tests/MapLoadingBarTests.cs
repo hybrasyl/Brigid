@@ -70,6 +70,23 @@ public class MapLoadingBarTests
         Assert.True(window.Bar.Fraction <= 0.9f);
     }
 
+    //a world transfer shows the window again while it eases; the cosmetic time starts again from the new value
+    [Fact]
+    public void ASecondShowRestartsTheCosmeticFill()
+    {
+        using var window = new MapLoadingBar();
+
+        window.Show();
+        window.Tick(60_000);
+        Assert.True(window.Bar.Fraction > 0.89f);
+
+        window.Show();
+        Assert.Equal(0f, window.Bar.Fraction);
+
+        window.Tick(1500);
+        Assert.Equal(0.9f * (1f - MathF.Exp(-1f)), window.Bar.Fraction, 4);
+    }
+
     [Fact]
     public void ARealProgressSetsTheBar()
     {

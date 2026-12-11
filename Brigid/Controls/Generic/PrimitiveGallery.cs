@@ -93,7 +93,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         AddCaption(new UILabel { Name = "tab_selected_role", Text = ThemeRoles.TabSelected }, ax + CELL_W, y);
 
         var px = ax + 2 * CELL_W;
-        AddHeader(new UILabel { Name = "progress_header", Text = $"ProgressBarControl {PROGRESS_W}x{PROGRESS_H}" }, px, y, COLUMN_W - 2 * CELL_W);
+        AddHeader(new UILabel { Name = "progress_header", Text = "ProgressBarControl" }, px, y, COLUMN_W - 2 * CELL_W);
         AddProgressBar(new ProgressBarControl(PROGRESS_W, PROGRESS_H) { Name = "progress_empty" }, 0f, px, y);
         AddProgressBar(new ProgressBarControl(PROGRESS_W, PROGRESS_H) { Name = "progress_half" }, 0.5f, px + PROGRESS_W + PROGRESS_GAP, y);
         AddProgressBar(new ProgressBarControl(PROGRESS_W, PROGRESS_H) { Name = "progress_full" }, 1f, px + 2 * (PROGRESS_W + PROGRESS_GAP), y);
@@ -103,7 +103,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
                 Name = "progress_role",
                 WordWrap = true,
                 Height = 2 * CAPTION_H,
-                Text = $"{ThemeRoles.ProgressTrack}, {ThemeRoles.ProgressFill}"
+                Text = $"{ThemeRoles.ProgressTrack}, {ThemeRoles.ProgressFill} ({PROGRESS_W} by {PROGRESS_H})"
             },
             px,
             y,

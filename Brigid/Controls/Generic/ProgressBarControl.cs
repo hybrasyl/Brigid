@@ -10,14 +10,15 @@ namespace Brigid.Controls.Generic;
 /// <summary>
 ///     A primitive, asset-free progress bar (BRIG-217): a track, and a fill from the left to a fraction from 0 to 1. A themed
 ///     bar draws the part of its track role at the full bar, and the part of its fill role at the full bar clipped at the
-///     fraction, so the fill art does not stretch. With no part, the flat look: the <see cref="DialogPalette.MeterTrack" />
-///     fill with a border in the <see cref="ThemeRoles.Divider" /> colour, and the flat fill colour inside the border. A flat
-///     fill shows the gaps between its <see cref="Segments" /> over the full bar; a theme that gives a fill part gives its
-///     segments in its art. A bar does not take the mouse.
+///     fraction, so the fill art does not stretch. With no part, the flat look: a track fill with a 1 px border, and the flat
+///     fill colour inside the border. A flat fill shows the gaps between its <see cref="Segments" /> over the full bar; a
+///     theme that gives a fill part gives its segments in its art. A bar does not take the mouse.
 ///     <para>
 ///         The bar of the public constructor draws <see cref="ThemeRoles.ProgressTrack" /> and
-///         <see cref="ThemeRoles.ProgressFill" />, and its flat fill is the <see cref="ThemeRoles.TextSelected" /> colour. A
-///         subclass gives other roles and a flat fill colour that carries meaning, as the meters of the new HUD do.
+///         <see cref="ThemeRoles.ProgressFill" />. Its flat look is the look of the slider: the
+///         <see cref="DialogPalette.Groove" /> track, its border in the <see cref="ThemeRoles.Border" /> colour, and a fill in
+///         the <see cref="ThemeRoles.TextSelected" /> colour. A subclass gives other roles, its own track and border, and a
+///         flat fill colour that carries meaning, as the meters of the new HUD do.
 ///     </para>
 /// </summary>
 public class ProgressBarControl : UIPanel
@@ -25,7 +26,7 @@ public class ProgressBarControl : UIPanel
     /// <param name="width">The width of the bar.</param>
     /// <param name="height">The height of the bar.</param>
     public ProgressBarControl(int width, int height)
-        : this(ThemeRoles.ProgressTrack, ThemeRoles.ProgressFill, null)
+        : this(ThemeRoles.ProgressTrack, ThemeRoles.ProgressFill, null, DialogPalette.Groove, ThemeRoles.Border)
     {
         Width = width;
         Height = height;
@@ -34,13 +35,16 @@ public class ProgressBarControl : UIPanel
     /// <param name="trackRole">The theme part of the empty bar.</param>
     /// <param name="fillRole">The theme part of the fill.</param>
     /// <param name="flatFill">The colour of the flat fill, or null for the <see cref="ThemeRoles.TextSelected" /> colour.</param>
-    protected ProgressBarControl(string trackRole, string fillRole, Color? flatFill)
+    /// <param name="flatTrack">The colour of the flat track.</param>
+    /// <param name="borderRole">The colour role of the flat border.</param>
+    protected ProgressBarControl(string trackRole, string fillRole, Color? flatFill, Color flatTrack, string borderRole)
     {
         TrackRole = trackRole;
         FillRole = fillRole;
         FlatFill = flatFill;
-        BackgroundColor = DialogPalette.MeterTrack;
-        BorderColor = DialogPalette.Divider;
+        BorderRole = borderRole;
+        BackgroundColor = flatTrack;
+        BorderColor = DialogPalette.ForRole(borderRole);
         IsHitTestVisible = false;
     }
 
@@ -59,8 +63,11 @@ public class ProgressBarControl : UIPanel
     /// <summary>The filled part of the bar, from 0 to 1.</summary>
     public float Fraction { get; private set; }
 
+    /// <summary>The colour role of the flat border.</summary>
+    public string BorderRole { get; }
+
     //the flat border is part of the look
-    protected internal override Color? DrawnBorderColor => ThemeColor(ThemeRoles.Divider);
+    protected internal override Color? DrawnBorderColor => ThemeColor(BorderRole);
 
     /// <summary>Sets the fill to <paramref name="fraction" />, clamped to 0 to 1; NaN gives an empty bar.</summary>
     public void SetFill(float fraction) => Fraction = float.IsNaN(fraction) ? 0 : Math.Clamp(fraction, 0f, 1f);
@@ -103,6 +110,11 @@ public class ProgressBarControl : UIPanel
             return;
 
         var area = FlatFillArea(bounds);
+
+        //a bar of 2 px or less has no room inside its border
+        if ((area.Width <= 0) || (area.Height <= 0))
+            return;
+
         var fill = FillIn(area, Fraction);
 
         if (fill.Width > 0)

@@ -60,6 +60,10 @@ public class HudMeterTests : IDisposable
         Assert.Equal(ThemeRoles.HudManaFill, hud.ManaBar.FillRole);
         Assert.Equal(DialogPalette.HealthFill, hud.HealthBar.FlatFill);
         Assert.Equal(DialogPalette.ManaFill, hud.ManaBar.FlatFill);
+
+        //a meter keeps its own flat track and divider outline, not the look of the public progress bar
+        Assert.Equal(DialogPalette.MeterTrack, hud.HealthBar.BackgroundColor);
+        Assert.Equal(ThemeRoles.Divider, hud.HealthBar.BorderRole);
         Assert.Equal("HP", hud.HealthBar.Label);
         Assert.Equal("MP", hud.ManaBar.Label);
         Assert.Equal(MainHudLayout.HealthBar, new Rectangle(hud.HealthBar.X, hud.HealthBar.Y, hud.HealthBar.Width, hud.HealthBar.Height));

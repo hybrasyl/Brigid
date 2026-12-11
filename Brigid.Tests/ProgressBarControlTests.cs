@@ -1,4 +1,5 @@
 #region
+using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
@@ -23,6 +24,10 @@ public class ProgressBarControlTests
         Assert.Equal(ThemeRoles.ProgressTrack, bar.TrackRole);
         Assert.Equal(ThemeRoles.ProgressFill, bar.FillRole);
         Assert.Null(bar.FlatFill);
+
+        //the flat look of the slider: the groove, outlined in the border colour
+        Assert.Equal(DialogPalette.Groove, bar.BackgroundColor);
+        Assert.Equal(ThemeRoles.Border, bar.BorderRole);
         Assert.Equal((40, 8), (bar.Width, bar.Height));
         Assert.Equal(0f, bar.Fraction);
         Assert.False(bar.IsHitTestVisible);

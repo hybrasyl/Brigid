@@ -6,7 +6,7 @@ namespace Brigid.Controls.World.ViewPort;
 
 /// <summary>
 ///     The map loading window, shown while a map loads and across the reconnect of a world transfer (BRIG-217). It is a
-///     <see cref="FramePanel" /> with a "Loading map…" title and a <see cref="ProgressBarControl" />, at the size of the
+///     <see cref="FramePanel" /> with a "Loading map..." title and a <see cref="ProgressBarControl" />, at the size of the
 ///     legacy <c>_nloadm</c> panel. It reads no legacy art. A themed window draws the <see cref="ThemeRoles.FramePanel" />,
 ///     <see cref="ThemeRoles.ProgressTrack" /> and <see cref="ThemeRoles.ProgressFill" /> parts.
 /// </summary>
@@ -49,7 +49,7 @@ public sealed class MapLoadingBar : FramePanel
             new DisplayTitle
             {
                 Name = "title",
-                Text = "Loading map…",
+                Text = "Loading map...",
                 Size = TITLE_SIZE,
                 X = MARGIN,
                 Y = TITLE_Y,

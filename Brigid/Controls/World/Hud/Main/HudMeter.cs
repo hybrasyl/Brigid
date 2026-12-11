@@ -9,8 +9,9 @@ namespace Brigid.Controls.World.Hud.Main;
 /// <summary>
 ///     A meter of the bottom area of the new HUD (BRIG-148): the health, mana or experience bar. It is a
 ///     <see cref="ProgressBarControl" /> with the track and fill roles of its meter, a literal flat fill colour (the colour
-///     carries meaning), and an optional label at the left and value at the right. A meter does not take the mouse, unless
-///     its owner sets <see cref="UIElement.IsHitTestVisible" /> for a tooltip.
+///     carries meaning), and an optional label at the left and value at the right. Its flat track is
+///     <see cref="DialogPalette.MeterTrack" />, with a border in the <see cref="ThemeRoles.Divider" /> colour. A meter does
+///     not take the mouse, unless its owner sets <see cref="UIElement.IsHitTestVisible" /> for a tooltip.
 /// </summary>
 internal sealed class HudMeter : ProgressBarControl
 {
@@ -18,7 +19,7 @@ internal sealed class HudMeter : ProgressBarControl
     private readonly UILabel ValueText;
 
     public HudMeter(string name, Rectangle bounds, string trackRole, string fillRole, Color flatFill)
-        : base(trackRole, fillRole, flatFill)
+        : base(trackRole, fillRole, flatFill, DialogPalette.MeterTrack, ThemeRoles.Divider)
     {
         Name = name;
         SetBounds(bounds);
