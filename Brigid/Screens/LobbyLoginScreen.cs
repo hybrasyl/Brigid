@@ -63,6 +63,11 @@ public sealed class LobbyLoginScreen : IScreen
     private string? HomepageUrl;
     private bool PendingWorldSwitch;
     private bool PendingConfigSwitch;
+
+    //a theme choice that the next frame saves and applies (BRIG-218); the rebuild switches the screen, which must not
+    //happen inside the input dispatch
+    private bool PendingThemeChange;
+    private string? PendingTheme;
     private OkPopupMessageControl LobbyLoginPopupMessage = null!;
     private CertificateTrustPromptControl TrustPrompt = null!;
     private InsecureConnectionPromptControl InsecurePrompt = null!;
@@ -126,6 +131,10 @@ public sealed class LobbyLoginScreen : IScreen
     /// <inheritdoc />
     public void LoadContent(GraphicsDevice graphicsDevice)
     {
+        //each lobby applies the saved theme before it builds its controls, so a choice in the world's Options shows at
+        //the lobby, and a choice in the lobby shows after its rebuild (BRIG-218)
+        UiThemeChoices.Apply(ClientSettings.UiTheme);
+
         ServerSelectControl = new ServerSelectControl();
 
         Menu = new MainMenuControl();
@@ -288,6 +297,23 @@ public sealed class LobbyLoginScreen : IScreen
         //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
         //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
         //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
+        if (PendingThemeChange)
+        {
+            PendingThemeChange = false;
+            ClientSettings.UiTheme = PendingTheme;
+            ClientSettings.Save();
+
+            //the themed controls size themselves for the theme when they are made, so the lobby is made again; the
+            //connection stays when the lobby is ready, as after Config (BRIG-105)
+            if (!UiThemeChoices.IsActive(PendingTheme))
+            {
+                var ready = LobbyReady && (Game.Connection.State == ConnectionState.Login);
+                Game.Screens.Switch(new LobbyLoginScreen(ready ? LobbyStart.ReturningFromConfig : LobbyStart.Fresh));
+
+                return;
+            }
+        }
+
         if (PendingConfigSwitch)
         {
             PendingConfigSwitch = false;
@@ -633,6 +659,22 @@ public sealed class LobbyLoginScreen : IScreen
         ClientSettings.LegacyCharacterImport = decision;
         ClientSettings.Save();
     }
+
+    /// <summary>
+    ///     Saves <paramref name="theme" /> as the player's theme and applies it in the lobby at once (BRIG-218): at the start
+    ///     of the next frame, the lobby is made again under the new theme, and the lobby connection stays when it is ready.
+    ///     A theme that is already active is only saved.
+    /// </summary>
+    internal void ChangeTheme(string? theme)
+    {
+        PendingTheme = theme;
+        PendingThemeChange = true;
+    }
+
+    //Ctrl+T while the debug overlay is up: the next installed theme, then the flat look, so the live change can be tested
+    //before the Config panel has its theme row
+    private void ChangeToNextTheme()
+        => ChangeTheme(UiThemeChoices.NextAfter(UiThemeChoices.EntriesFor(AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest)), ClientSettings.UiTheme));
 
     //the name of the test server list, which is not the list of the lobby
     private const string TEST_SERVER_LIST = "serverselect_test";
@@ -1065,6 +1107,15 @@ public sealed class LobbyLoginScreen : IScreen
             if (DebugOverlay.IsActive && e is { Key: Keys.L, Ctrl: true })
             {
                 Screen.ShowTestServerList();
+                e.Handled = true;
+
+                return;
+            }
+
+            //ctrl+t while the debug overlay is up — the next theme, applied at once (BRIG-218)
+            if (DebugOverlay.IsActive && e is { Key: Keys.T, Ctrl: true })
+            {
+                Screen.ChangeToNextTheme();
                 e.Handled = true;
 
                 return;

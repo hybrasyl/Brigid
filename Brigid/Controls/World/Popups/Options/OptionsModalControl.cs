@@ -148,7 +148,8 @@ public sealed class OptionsModalControl : CenteredModalPanel
             CheckBox.DEFAULT_SIZE,
             ThemeEntries(),
             ClientSettings.UiTheme,
-            static value => ReferenceEquals(AssetPackRegistry.ResolveUiTheme(value), AssetPackRegistry.GetUiThemePack()))
+            UiThemeChoices.IsActive,
+            ThemePicker.LOBBY_HINT)
         {
             Name = "theme",
             X = 0,
@@ -477,7 +478,8 @@ public sealed class OptionsModalControl : CenteredModalPanel
     /// <summary>The theme entries for the registered themes (<see cref="UiThemeChoices.EntriesFor" />). Internal for the tests.</summary>
     internal static List<UiThemeChoices.Entry> ThemeEntries() => UiThemeChoices.EntriesFor(AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest));
 
-    //the choice applies the next time Brigid starts; the picker shows a hint until then
+    //the choice applies at the next lobby, where the controls are made again under the theme (BRIG-218); the picker shows
+    //a hint until then
     private static void ChooseTheme(string? value)
     {
         ClientSettings.UiTheme = value;

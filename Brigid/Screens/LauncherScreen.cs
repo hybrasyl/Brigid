@@ -52,7 +52,6 @@ public sealed class LauncherScreen : IScreen
     private const int FIELD_GAP = 14;
     private const int HINT_GAP = 4;
     private const int MAX_PORT_DIGITS = 5;
-    private const string RESTART_HINT = "Restart to apply";
 
     private static readonly Rectangle Panel = new(110, 90, 420, 290);
     private static readonly Color Backdrop = new(10, 12, 20);
@@ -707,16 +706,8 @@ public sealed class LauncherScreen : IScreen
         Painter.FillRect(ThemeButton, FieldFill);
         Painter.BorderRect(ThemeButton, FieldBorder);
 
-        //from the main menu the packs are loaded, so a choice that is not the active theme waits for the next start
-        var hintWidth = 0;
-
-        if (OpenedFromMainMenu && !ReferenceEquals(AssetPackRegistry.ResolveUiTheme(ThemeValue), AssetPackRegistry.GetUiThemePack()))
-        {
-            hintWidth = (int)MathF.Ceiling(Painter.Measure(RESTART_HINT, HINT_SIZE)) + 8;
-            Painter.DrawText(RESTART_HINT, new Vector2(ThemeButton.Right - 22 - hintWidth + 8, Painter.TextTop(ThemeButton, HINT_SIZE)), LabelColor, HINT_SIZE);
-        }
-
-        var labelBox = new Rectangle(ThemeButton.X, ThemeButton.Y, ThemeButton.Width - 18 - hintWidth, ThemeButton.Height);
+        //a choice applies at the lobby that follows: at the start, or at the return from the main menu (BRIG-218)
+        var labelBox = new Rectangle(ThemeButton.X, ThemeButton.Y, ThemeButton.Width - 18, ThemeButton.Height);
         DrawClippedEnd(ThemeEntries[UiThemeChoices.IndexOf(ThemeEntries, ThemeValue)].Label, labelBox, Color.White, TEXT_SIZE);
         DrawDownTriangle(ThemeButton.Right - 14, ThemeButton.Y + 10, LabelColor);
     }

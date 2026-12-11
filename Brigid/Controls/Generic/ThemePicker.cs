@@ -10,8 +10,9 @@ namespace Brigid.Controls.Generic;
 /// <summary>
 ///     A primitive, asset-free theme choice: a label, a drop-down of theme entries and a hint, in one row. The host owns
 ///     the value: it gives the entries, the stored value and a test for the active theme, and handles
-///     <see cref="ThemeChosen" />. The hint "Restart to apply" shows while the chosen entry is not the active theme, because
-///     a choice applies the next time Brigid starts. A stored value that no entry has selects the first entry.
+///     <see cref="ThemeChosen" />. The hint shows while the chosen entry is not the active theme: the host gives its text,
+///     which says when the choice applies (in the world, <see cref="LOBBY_HINT" />). A stored value that no entry has
+///     selects the first entry.
 ///     <para>
 ///         The row is as tall as the drop-down: while the list is open, the row grows with it, so the list draws and
 ///         takes clicks below the row. Give the row a <see cref="UIElement.ZIndex" /> above the siblings that the open list
@@ -23,6 +24,9 @@ public sealed class ThemePicker : UIPanel
     private const int LABEL_W = 56;
     private const int CHOICE_W = 180;
     private const int GAP = 8;
+
+    /// <summary>The hint of a host whose choice applies at the next lobby (BRIG-218): the world's Options.</summary>
+    public const string LOBBY_HINT = "Applies at the lobby";
 
     private readonly UiThemeChoices.Entry[] Entries;
     private readonly Func<string?, bool> IsActive;
@@ -43,7 +47,14 @@ public sealed class ThemePicker : UIPanel
     /// <param name="entries">The entries, in order (<see cref="UiThemeChoices.EntriesFor" />). The first entry is the default.</param>
     /// <param name="stored">The stored value. A value that no entry has (case ignored) selects the first entry.</param>
     /// <param name="isActive">True when the theme of a value is the active theme.</param>
-    public ThemePicker(int width, int rowHeight, IReadOnlyList<UiThemeChoices.Entry> entries, string? stored, Func<string?, bool> isActive)
+    /// <param name="hint">The hint that shows while the chosen theme is not the active one: when the choice applies.</param>
+    public ThemePicker(
+        int width,
+        int rowHeight,
+        IReadOnlyList<UiThemeChoices.Entry> entries,
+        string? stored,
+        Func<string?, bool> isActive,
+        string hint)
     {
         Width = width;
         Height = rowHeight;
@@ -75,7 +86,7 @@ public sealed class ThemePicker : UIPanel
         Hint = new UILabel
         {
             Name = "hint",
-            Text = "Restart to apply",
+            Text = hint,
             X = LABEL_W + CHOICE_W + GAP,
             Y = 0,
             Width = Math.Max(0, width - LABEL_W - CHOICE_W - GAP),

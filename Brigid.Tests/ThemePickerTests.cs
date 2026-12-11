@@ -15,8 +15,8 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     The theme choice in Options (BRIG-124): Automatic, each installed theme by its display name, and None. A choice is
-///     raised to the host, which saves it; it applies at the next start, so the hint shows while the chosen theme is not
-///     the active one. The row grows with the open list, so the list draws and takes clicks.
+///     raised to the host, which saves it; it applies at the next lobby (BRIG-218), so the hint shows while the chosen theme
+///     is not the active one. The row grows with the open list, so the list draws and takes clicks.
 /// </summary>
 [Collection("AssetPackRegistry")]
 public sealed class ThemePickerTests : IDisposable
@@ -55,7 +55,8 @@ public sealed class ThemePickerTests : IDisposable
     }
 
     private static ThemePicker NewPicker(string? stored, string? active = null)
-        => new(380, ROW_H, Entries, stored, value => string.Equals(value ?? "stone", active ?? "stone", StringComparison.OrdinalIgnoreCase));
+        => new(380, ROW_H, Entries, stored, value => string.Equals(value ?? "stone", active ?? "stone", StringComparison.OrdinalIgnoreCase),
+            ThemePicker.LOBBY_HINT);
 
     [Theory]
     [InlineData(null, 0)]
@@ -163,5 +164,50 @@ public sealed class ThemePickerTests : IDisposable
         Assert.Null(AssetPackRegistry.GetUiThemePack());
         Assert.Null(AssetPackRegistry.ResolveUiTheme(AssetPackRegistry.NO_UI_THEME));
         Assert.Empty(warnings);
+    }
+
+    //the world's Options gives the hint that says when its choice applies (BRIG-218)
+    [Fact]
+    public void TheHintIsTheTextOfTheHost()
+        => Assert.Equal(ThemePicker.LOBBY_HINT, NewPicker(null).FindChild<UILabel>("hint")!.Text);
+
+    //each lobby applies the saved theme: a change of theme gives true, so the lobby is made again; the active theme gives
+    //false and changes nothing (BRIG-218)
+    [Fact]
+    public void ApplyChangesTheActiveThemeOnlyWhenItDiffers()
+    {
+        RegisterTheme("wood", 100, null);
+        RegisterTheme("stone", 200, null);
+
+        Assert.Equal("stone", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
+        Assert.False(UiThemeChoices.Apply(null));
+        Assert.False(UiThemeChoices.Apply("STONE"));
+
+        Assert.True(UiThemeChoices.Apply("wood"));
+        Assert.Equal("wood", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
+        Assert.False(UiThemeChoices.Apply("wood"));
+
+        Assert.True(UiThemeChoices.Apply(AssetPackRegistry.NO_UI_THEME));
+        Assert.Null(AssetPackRegistry.GetUiThemePack());
+        Assert.True(UiThemeChoices.IsActive(AssetPackRegistry.NO_UI_THEME));
+    }
+
+    //the debug key of the lobby steps to the next entry that changes the look: Automatic and the first theme are the same
+    //look, so a step from either goes to the second theme, then to None, then back to Automatic
+    [Fact]
+    public void TheNextThemeIsTheNextEntryThatChangesTheLook()
+    {
+        RegisterTheme("wood", 100, null);
+        RegisterTheme("stone", 200, null);
+        var entries = OptionsModalControl.ThemeEntries();
+
+        Assert.Equal("wood", UiThemeChoices.NextAfter(entries, null));
+        Assert.Equal("wood", UiThemeChoices.NextAfter(entries, "stone"));
+
+        UiThemeChoices.Apply("wood");
+        Assert.Equal(AssetPackRegistry.NO_UI_THEME, UiThemeChoices.NextAfter(entries, "wood"));
+
+        UiThemeChoices.Apply(AssetPackRegistry.NO_UI_THEME);
+        Assert.Null(UiThemeChoices.NextAfter(entries, AssetPackRegistry.NO_UI_THEME));
     }
 }
