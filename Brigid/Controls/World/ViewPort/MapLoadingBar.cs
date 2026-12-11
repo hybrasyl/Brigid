@@ -1,86 +1,74 @@
 #region
-using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 #endregion
 
 namespace Brigid.Controls.World.ViewPort;
 
 /// <summary>
-///     Map loading screen using _nloadm prefab. Shown during map transitions within the game world.
-///     Uses _nloadb0.spf (start cap), _nloadb1.spf (fill), _nloadb2.spf (end cap) for the progress bar.
+///     The map loading window, shown while a map loads and across the reconnect of a world transfer (BRIG-217). It is a
+///     <see cref="FramePanel" /> with a "Loading map…" title and a <see cref="ProgressBarControl" />, at the size of the
+///     legacy <c>_nloadm</c> panel. It reads no legacy art. A themed window draws the <see cref="ThemeRoles.FramePanel" />,
+///     <see cref="ThemeRoles.ProgressTrack" /> and <see cref="ThemeRoles.ProgressFill" /> parts.
 /// </summary>
-public class MapLoadingBar : PrefabPanel
+public sealed class MapLoadingBar : FramePanel
 {
+    //the size of the legacy _nloadm panel
+    internal const int PANEL_W = 310;
+    internal const int PANEL_H = 87;
+
+    //the title and the bar, centred as one block; the 23 px margin is the legacy margin of the bar, which clears a themed border
+    internal const int MARGIN = 23;
+    internal const int TITLE_H = 24;
+    internal const int TITLE_SIZE = 16;
+    internal const int BAR_H = 10;
+    internal const int GAP = 7;
+    internal const int TITLE_Y = (PANEL_H - (TITLE_H + GAP + BAR_H)) / 2;
+    internal const int BAR_Y = TITLE_Y + TITLE_H + GAP;
+
     //cosmetic fill pacing. the visible wait during a world transfer is the network reconnect, which has no
     //real per-unit progress, so the bar eases asymptotically toward a sub-full cap to convey "working". the
     //real tile preload (SetProgress) snaps it to 100% and hides it the moment the destination map arrives.
     private const float CosmeticCap = 0.9f;
     private const float CosmeticTauMs = 1500f;
 
-    private readonly UIImage? EndCap;
-    private readonly UIProgressBar? FillBar;
     private bool CosmeticActive;
     private float CosmeticElapsedMs;
 
+    /// <summary>The bar of the window.</summary>
+    internal ProgressBarControl Bar { get; }
+
     public MapLoadingBar()
-        : base("_nloadm")
     {
         Name = "MapLoading";
+        UseTheme = true;
         Visible = false;
+        Width = PANEL_W;
+        Height = PANEL_H;
 
-        var cache = UiRenderer.Instance!;
-        var startTexture = cache.GetSpfTexture("_nloadb0.spf");
-        var fillTexture = cache.GetSpfTexture("_nloadb1.spf");
-        var endTexture = cache.GetSpfTexture("_nloadb2.spf");
-
-        //the prefab defines the bar-piece slots as named controls (Head/Body/Tail) recessed into the art;
-        //use them so the bar sits in the groove instead of a hardcoded guess.
-        var headRect = GetRect("Head");
-        var bodyRect = GetRect("Body");
-        var tailRect = GetRect("Tail");
-
-        //caps need explicit Width/Height — a 0x0 element is fully clipped and never draws (UIElement.Draw).
         AddChild(
-            new UIImage
+            new DisplayTitle
             {
-                Texture = startTexture,
-                X = headRect.X,
-                Y = headRect.Y,
-                Width = headRect.Width,
-                Height = headRect.Height
+                Name = "title",
+                Text = "Loading map…",
+                Size = TITLE_SIZE,
+                X = MARGIN,
+                Y = TITLE_Y,
+                Width = PANEL_W - 2 * MARGIN,
+                Height = TITLE_H
             });
 
-        FillBar = new UIProgressBar
+        Bar = new ProgressBarControl(PANEL_W - 2 * MARGIN, BAR_H)
         {
-            X = bodyRect.X,
-            Y = bodyRect.Y,
-            Width = bodyRect.Width,
-            Height = bodyRect.Height,
-            FillTexture = fillTexture
+            Name = "bar",
+            X = MARGIN,
+            Y = BAR_Y
         };
 
-        AddChild(FillBar);
-
-        EndCap = new UIImage
-        {
-            Texture = endTexture,
-            X = tailRect.X,
-            Y = tailRect.Y,
-            Width = tailRect.Width,
-            Height = tailRect.Height,
-            Visible = false
-        };
-
-        AddChild(EndCap);
+        AddChild(Bar);
     }
 
-    public void SetProgress(float progress)
-    {
-        progress = Math.Clamp(progress, 0f, 1f);
-
-        FillBar?.Percent = progress;
-
-        EndCap?.Visible = progress >= 1f;
-    }
+    /// <summary>Sets the fill of the bar, clamped to 0 to 1.</summary>
+    public void SetProgress(float progress) => Bar.SetFill(progress);
 
     /// <summary>
     ///     Advances the cosmetic fill while the screen is visible. No-op during single-tick in-world map
@@ -102,4 +90,6 @@ public class MapLoadingBar : PrefabPanel
         SetProgress(initialProgress);
         Visible = true;
     }
+
+    public void Hide() => Visible = false;
 }

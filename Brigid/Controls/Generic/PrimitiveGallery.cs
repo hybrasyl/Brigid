@@ -25,7 +25,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
 {
     private const string PANEL_NAME = "primitivegallery";
     private const int PANEL_W = 620;
-    private const int PANEL_H = 440;
+    private const int PANEL_H = 450;
     private const int COLUMN_B = 316;
     private const int COLUMN_W = 292;
     private const int SECTION_H = 52;
@@ -43,6 +43,9 @@ public sealed class PrimitiveGallery : CenteredModalPanel
     private const int STATUS_SIZE = 16;
     private const int STATUS_CELL_W = 36;
     private const string STATUS_PREFIX = "icon.status.";
+    private const int PROGRESS_W = 40;
+    private const int PROGRESS_H = 8;
+    private const int PROGRESS_GAP = 6;
 
 
     //where each colour chip is drawn, in panel coordinates, in the order of ThemeRoles.Colours; with no theme colour, a chip shows the flat value of its role
@@ -79,8 +82,8 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         AddCaption(new UILabel { Name = "button_disabled_role", Text = ThemeRoles.ButtonDisabled }, ax + 3 * CELL_W, y);
         y += SECTION_H;
 
-        //tabs: idle and selected
-        AddHeader(new UILabel { Name = "tabs_header", Text = "SelectableTab (70 by 20)" }, ax, y);
+        //tabs: idle and selected; beside them, progress bars: empty, half and full
+        AddHeader(new UILabel { Name = "tabs_header", Text = "SelectableTab (70 by 20)" }, ax, y, 2 * CELL_W);
         AddRow(
             y,
             ax,
@@ -88,7 +91,24 @@ public sealed class PrimitiveGallery : CenteredModalPanel
             new SelectableTab("Selected", SAMPLE_W, SAMPLE_H) { Name = "tab_selected", IsSelected = true });
         AddCaption(new UILabel { Name = "tab_idle_role", Text = ThemeRoles.TabNormal }, ax, y);
         AddCaption(new UILabel { Name = "tab_selected_role", Text = ThemeRoles.TabSelected }, ax + CELL_W, y);
-        y += SECTION_H;
+
+        var px = ax + 2 * CELL_W;
+        AddHeader(new UILabel { Name = "progress_header", Text = $"ProgressBarControl {PROGRESS_W}x{PROGRESS_H}" }, px, y, COLUMN_W - 2 * CELL_W);
+        AddProgressBar(new ProgressBarControl(PROGRESS_W, PROGRESS_H) { Name = "progress_empty" }, 0f, px, y);
+        AddProgressBar(new ProgressBarControl(PROGRESS_W, PROGRESS_H) { Name = "progress_half" }, 0.5f, px + PROGRESS_W + PROGRESS_GAP, y);
+        AddProgressBar(new ProgressBarControl(PROGRESS_W, PROGRESS_H) { Name = "progress_full" }, 1f, px + 2 * (PROGRESS_W + PROGRESS_GAP), y);
+        AddCaption(
+            new UILabel
+            {
+                Name = "progress_role",
+                WordWrap = true,
+                Height = 2 * CAPTION_H,
+                Text = $"{ThemeRoles.ProgressTrack}, {ThemeRoles.ProgressFill}"
+            },
+            px,
+            y,
+            COLUMN_W - 2 * CELL_W);
+        y += SECTION_H + CAPTION_H;
 
         //check boxes: normal, hover, checked
         AddHeader(new UILabel { Name = "checkboxes_header", Text = "CheckBox (14 by 14)" }, ax, y);
@@ -356,12 +376,21 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         base.Dispose();
     }
 
+    //a progress bar sample, centred on the sample row
+    private void AddProgressBar(ProgressBarControl bar, float fraction, int x, int y)
+    {
+        bar.SetFill(fraction);
+        bar.X = x;
+        bar.Y = y + HEADER_H + (SAMPLE_H - bar.Height) / 2;
+        AddChild(bar);
+    }
+
     //a section header, in the title colour
-    private void AddHeader(UILabel label, int x, int y)
+    private void AddHeader(UILabel label, int x, int y, int width = COLUMN_W)
     {
         label.X = x;
         label.Y = y;
-        label.Width = COLUMN_W;
+        label.Width = width;
         label.Height = HEADER_H;
         label.IsHitTestVisible = false;
         label.SetForegroundRole(ThemeRoles.TextTitle);

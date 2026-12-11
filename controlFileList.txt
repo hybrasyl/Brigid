@@ -452,15 +452,14 @@ _nload.txt
     _nloadb2.spf         — Loading bar end cap
 
 _nloadm.txt
-  Class:    MapLoadingBar : PrefabPanel
-  File:     Controls/World/ViewPort/MapLoadingBar.cs
-  Purpose:  Map-specific loading screen
+  Class:    (none — MapLoadingBar is a FramePanel with a ProgressBarControl at the
+            same 310x87 size; it reads no legacy art, BRIG-217)
+  Purpose:  Map-specific loading screen ("LOADING MAP..." in the art)
   Controls: Noname (anchor bg), Head (start-cap slot), Body (fill slot),
             Tail (end-cap slot) — the Head/Body/Tail rects position the bar
             pieces in the art's recessed groove (panel 310x87; bar row y=44).
   Images referenced by controls:
     _nloadm.epf/.spf     — Anchor background
-  Also manually loads:
     _nloadb0.spf         — Loading bar start cap
     _nloadb1.spf         — Loading bar fill segment
     _nloadb2.spf         — Loading bar end cap
@@ -582,17 +581,17 @@ _nusersb.spf
   Palette:    Embedded
 
 _nloadb0.spf
-  Loaded by:  LoadingBar.cs:31  (TextureConverter.LoadSpfTexture)
+  Loaded by:  LoadingBar.cs:23  (TextureConverter.LoadSpfTexture; MapLoadingBar does not read it since BRIG-217)
   Purpose:    Loading bar start cap
   Palette:    Embedded
 
 _nloadb1.spf
-  Loaded by:  LoadingBar.cs:32  (TextureConverter.LoadSpfTexture)
+  Loaded by:  LoadingBar.cs:24  (TextureConverter.LoadSpfTexture; MapLoadingBar does not read it since BRIG-217)
   Purpose:    Loading bar fill segment (tiled horizontally)
   Palette:    Embedded
 
 _nloadb2.spf
-  Loaded by:  LoadingBar.cs:33  (TextureConverter.LoadSpfTexture)
+  Loaded by:  LoadingBar.cs:25  (TextureConverter.LoadSpfTexture; MapLoadingBar does not read it since BRIG-217)
   Purpose:    Loading bar end cap
   Palette:    Embedded
 
