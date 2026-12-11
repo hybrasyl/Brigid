@@ -485,7 +485,7 @@ scroll.epf
   Palette:    gui 0
 
 dlgframe.epf
-  Loaded by:  DialogFrame.cs:115  (GetEpfImages); composited by DialogFrame.Composite for MarkdownView (the item tooltip is a TooltipFrame since BRIG-125)
+  Loaded by:  (none — MarkdownView is a FramePanel with the flat frame or the frame.panel theme part, BRIG-217; the item tooltip is a TooltipFrame since BRIG-125)
   Purpose:    Dialog frame 9-patch borders (corners + edges for scalable dialogs)
   Palette:    gui 0
 
@@ -681,7 +681,7 @@ msg.tbl
 #                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nload, _nloadm, _nsvr
 #   HUD sub-controls:        lback, lemot, _nusers
 #
-# Standalone EPF files:      7 loaded (dlgframe, spelled, emot000, legends, skill001, skill003, spell001); butt001, popupbox, woodbk, mouse and scroll are catalogued but no longer loaded
+# Standalone EPF files:      6 loaded (spelled, emot000, legends, skill001, skill003, spell001); butt001, popupbox, woodbk, mouse, scroll and dlgframe are catalogued but no longer loaded
 # Standalone SPF files:      11 loaded (_nchatbk, _ninvs3, _nui_tb1, _nui_nat, _nemots, _nsettb, _nusersb, DlgBack2, _nhk_bk, _nhk_m, _nhke00-13); _nloadb0/1/2 are catalogued but no longer loaded
 # Palette files:             2  (gui multi-palette, gui06)
 # Data files:                1  (msg.tbl)
