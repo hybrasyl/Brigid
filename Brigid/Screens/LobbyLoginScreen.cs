@@ -634,6 +634,43 @@ public sealed class LobbyLoginScreen : IScreen
         ClientSettings.Save();
     }
 
+    //the name of the test server list, which is not the list of the lobby
+    private const string TEST_SERVER_LIST = "serverselect_test";
+
+    /// <summary>
+    ///     Ctrl+L while the debug overlay is up: the server list with sample worlds (BRIG-217). No server sends more than one
+    ///     world now, so the list has no other way to show. A pick or a cancel writes a log line, and sends nothing.
+    /// </summary>
+    private void ShowTestServerList()
+    {
+        if (Root!.FindChild<ServerSelectControl>(TEST_SERVER_LIST) is not { } list)
+        {
+            list = new ServerSelectControl { Name = TEST_SERVER_LIST, ZIndex = 2 };
+            list.OnServerSelected += id => NoticeDebugLog.Write($"[test server list] picked world {id}; nothing is sent");
+            list.Cancelled += () => NoticeDebugLog.Write("[test server list] cancelled; the connection stays");
+            Root.AddChild(list);
+        }
+
+        list.SetServers(TestServers());
+        list.Show();
+    }
+
+    //three named worlds, then enough more that the list scrolls
+    internal static IList<ServerEntry> TestServers()
+    {
+        string[] named = ["Temuair;The main world", "Medenia;A second world", "Test;A world for tests"];
+
+        return Enumerable.Range(1, ServerSelectControl.MAX_ROWS + 4)
+                         .Select(i => new ServerEntry
+                         {
+                             Id = (byte)i,
+                             Name = i <= named.Length ? named[i - 1] : $"Sample {i};A sample world",
+                             IpAddress = System.Net.IPAddress.Loopback,
+                             Port = 2610
+                         })
+                         .ToList();
+    }
+
     private void OnServerSelected(byte serverId)
     {
         var server = ServerList.FirstOrDefault(s => s.Id == serverId);
@@ -1019,6 +1056,15 @@ public sealed class LobbyLoginScreen : IScreen
             if ((e.Key == Keys.Enter) && e.Modifiers.HasFlag(KeyModifiers.Alt))
             {
                 Screen.Game.CycleWindowSize();
+                e.Handled = true;
+
+                return;
+            }
+
+            //ctrl+l while the debug overlay is up — the server list with sample worlds (BRIG-217)
+            if (DebugOverlay.IsActive && e is { Key: Keys.L, Ctrl: true })
+            {
+                Screen.ShowTestServerList();
                 e.Handled = true;
 
                 return;

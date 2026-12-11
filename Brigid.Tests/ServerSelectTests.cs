@@ -5,6 +5,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Screens;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
@@ -214,6 +215,19 @@ public class ServerSelectTests
 
         Assert.False(list.Visible);
         Assert.Equal(0, cancelled);
+    }
+
+    //the debug opener (Ctrl+L with the F11 overlay) shows named worlds and enough more that the list scrolls
+    [Fact]
+    public void TheTestWorldsScrollAndHaveUniqueIds()
+    {
+        var servers = LobbyLoginScreen.TestServers();
+        var list = ListOf(servers.ToArray());
+
+        Assert.True(servers.Count > ServerSelectControl.MAX_ROWS);
+        Assert.Equal(servers.Count, servers.Select(server => server.Id).Distinct().Count());
+        Assert.Equal("Temuair", Row(list, 0).ServerName);
+        Assert.Equal("The main world", Row(list, 0).Description);
     }
 
     [Fact]
