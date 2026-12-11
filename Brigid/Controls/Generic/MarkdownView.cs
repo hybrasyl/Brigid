@@ -23,8 +23,9 @@ public sealed class MarkdownView : FramePanel
 {
     private const int CONTENT_PAD = 6;
 
-    //the space between the flat frame and the title bar; a wider themed border takes more (FramePanel.InsetFor)
-    internal const int FRAME_PAD = 4;
+    //the distance from the panel edge to the title bar and the text in the flat frame; a wider themed border takes more
+    //(InsetFor)
+    internal const int PADDING = 4;
     private const string DEFAULT_TITLE = "Notice";
 
     //the title bar buttons: square text buttons, so that a theme gives them its button art
@@ -43,14 +44,14 @@ public sealed class MarkdownView : FramePanel
 
     public MarkdownView(Rectangle viewportBounds)
     {
-        Name = "MarkdownView";
+        Name = "markdownview";
         Visible = false;
         UsesControlStack = true;
         ViewportBounds = viewportBounds;
 
         TitleLabel = new UILabel
         {
-            Name = "Title",
+            Name = "title",
             Height = TextRenderer.CHAR_HEIGHT,
             ShadowStyle = ShadowStyle.BottomRight,
             IsHitTestVisible = false
@@ -66,7 +67,7 @@ public sealed class MarkdownView : FramePanel
         MaximizeButton.Clicked += ToggleMaximize;
         AddChild(MaximizeButton);
 
-        Content = new MarkdownScrollView(extractTitle: true) { Name = "MarkdownContent" };
+        Content = new MarkdownScrollView(extractTitle: true) { Name = "content" };
         Content.LaidOut += OnContentLaidOut;
         AddChild(Content);
 
@@ -126,7 +127,7 @@ public sealed class MarkdownView : FramePanel
         Height = bounds.Height;
 
         //title bar row, inset past the frame border
-        var inset = InsetFor(FRAME_PAD);
+        var inset = InsetFor(PADDING);
         TitleLabel.X = inset;
         TitleLabel.Y = inset + (TitleBarHeight - TitleLabel.Height) / 2;
 
