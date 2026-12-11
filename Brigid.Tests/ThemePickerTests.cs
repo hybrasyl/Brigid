@@ -56,7 +56,7 @@ public sealed class ThemePickerTests : IDisposable
 
     private static ThemePicker NewPicker(string? stored, string? active = null)
         => new(380, ROW_H, Entries, stored, value => string.Equals(value ?? "stone", active ?? "stone", StringComparison.OrdinalIgnoreCase),
-            ThemePicker.LOBBY_HINT);
+            OptionsModalControl.THEME_HINT);
 
     [Theory]
     [InlineData(null, 0)]
@@ -169,45 +169,16 @@ public sealed class ThemePickerTests : IDisposable
     //the world's Options gives the hint that says when its choice applies (BRIG-218)
     [Fact]
     public void TheHintIsTheTextOfTheHost()
-        => Assert.Equal(ThemePicker.LOBBY_HINT, NewPicker(null).FindChild<UILabel>("hint")!.Text);
+        => Assert.Equal(OptionsModalControl.THEME_HINT, NewPicker(null).FindChild<UILabel>("hint")!.Text);
 
-    //each lobby applies the saved theme: a change of theme gives true, so the lobby is made again; the active theme gives
-    //false and changes nothing (BRIG-218)
+    //a host whose choice applies at once gives no hint, and the picker shows none
     [Fact]
-    public void ApplyChangesTheActiveThemeOnlyWhenItDiffers()
+    public void APickerWithNoHintShowsNone()
     {
-        RegisterTheme("wood", 100, null);
-        RegisterTheme("stone", 200, null);
+        var picker = new ThemePicker(380, ROW_H, Entries, null, value => value is null);
 
-        Assert.Equal("stone", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
-        Assert.False(UiThemeChoices.Apply(null));
-        Assert.False(UiThemeChoices.Apply("STONE"));
+        picker.Choose(2);
 
-        Assert.True(UiThemeChoices.Apply("wood"));
-        Assert.Equal("wood", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
-        Assert.False(UiThemeChoices.Apply("wood"));
-
-        Assert.True(UiThemeChoices.Apply(AssetPackRegistry.NO_UI_THEME));
-        Assert.Null(AssetPackRegistry.GetUiThemePack());
-        Assert.True(UiThemeChoices.IsActive(AssetPackRegistry.NO_UI_THEME));
-    }
-
-    //the debug key of the lobby steps to the next entry that changes the look: Automatic and the first theme are the same
-    //look, so a step from either goes to the second theme, then to None, then back to Automatic
-    [Fact]
-    public void TheNextThemeIsTheNextEntryThatChangesTheLook()
-    {
-        RegisterTheme("wood", 100, null);
-        RegisterTheme("stone", 200, null);
-        var entries = OptionsModalControl.ThemeEntries();
-
-        Assert.Equal("wood", UiThemeChoices.NextAfter(entries, null));
-        Assert.Equal("wood", UiThemeChoices.NextAfter(entries, "stone"));
-
-        UiThemeChoices.Apply("wood");
-        Assert.Equal(AssetPackRegistry.NO_UI_THEME, UiThemeChoices.NextAfter(entries, "wood"));
-
-        UiThemeChoices.Apply(AssetPackRegistry.NO_UI_THEME);
-        Assert.Null(UiThemeChoices.NextAfter(entries, AssetPackRegistry.NO_UI_THEME));
+        Assert.False(picker.ShowsHint);
     }
 }

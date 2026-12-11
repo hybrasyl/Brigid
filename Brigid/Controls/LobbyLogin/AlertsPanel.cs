@@ -162,6 +162,9 @@ public sealed class AlertsPanel : FramePanel
         Refresh();
     }
 
+    /// <summary>Raised with the id of an alert that the player closed with one of its actions.</summary>
+    public event Action<string>? Dismissed;
+
     /// <summary>Removes the alert with this id. Returns false when there is no such alert.</summary>
     public bool Remove(string id)
     {
@@ -213,6 +216,7 @@ public sealed class AlertsPanel : FramePanel
         var alert = Items[SelectedIndex];
 
         Remove(alert.Id);
+        Dismissed?.Invoke(alert.Id);
         alert.Actions[actionIndex].Run?.Invoke();
     }
 

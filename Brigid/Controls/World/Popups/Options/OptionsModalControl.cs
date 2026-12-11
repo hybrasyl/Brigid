@@ -149,7 +149,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             ThemeEntries(),
             ClientSettings.UiTheme,
             UiThemeChoices.IsActive,
-            ThemePicker.LOBBY_HINT)
+            THEME_HINT)
         {
             Name = "theme",
             X = 0,
@@ -476,7 +476,10 @@ public sealed class OptionsModalControl : CenteredModalPanel
     }
 
     /// <summary>The theme entries for the registered themes (<see cref="UiThemeChoices.EntriesFor" />). Internal for the tests.</summary>
-    internal static List<UiThemeChoices.Entry> ThemeEntries() => UiThemeChoices.EntriesFor(AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest));
+    internal static List<UiThemeChoices.Entry> ThemeEntries() => UiThemeChoices.Installed();
+
+    /// <summary>The hint of the theme row: the choice applies at the next lobby (BRIG-218).</summary>
+    internal const string THEME_HINT = "Applies at the lobby";
 
     //the choice applies at the next lobby, where the controls are made again under the theme (BRIG-218); the picker shows
     //a hint until then

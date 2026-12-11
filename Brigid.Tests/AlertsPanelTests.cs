@@ -144,6 +144,20 @@ public class AlertsPanelTests
         Assert.Equal("b", Assert.Single(panel.Alerts).Id);
     }
 
+    //the lobby records a dismiss, so a rebuilt lobby does not show the alert again (BRIG-218)
+    [Fact]
+    public void AnActionRaisesTheDismissOfItsAlert_BeforeItRuns()
+    {
+        var panel = new AlertsPanel();
+        var events = new List<string>();
+        panel.Dismissed += id => events.Add("dismissed " + id);
+
+        panel.Add(new MenuAlert("a", "A", "body", [new MenuAlertAction("Go", () => events.Add("ran"))]));
+        panel.RunAction(0);
+
+        Assert.Equal(["dismissed a", "ran"], events);
+    }
+
     [Fact]
     public void AnActionCanShowItsAlertAgain()
     {

@@ -38,6 +38,9 @@ public static class UiThemeChoices
         ];
     }
 
+    /// <summary>The entries for the registered themes (<see cref="EntriesFor" />): the lists of Options and of the lobby.</summary>
+    public static List<Entry> Installed() => EntriesFor(AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest));
+
     /// <summary>
     ///     The index of the entry with the stored value (case ignored). A value that no entry has, or no value, gives the
     ///     first entry.

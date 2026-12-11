@@ -1,0 +1,127 @@
+#region
+using System.IO.Compression;
+using System.Text;
+using Brigid.Data.AssetPacks;
+using Brigid.Definitions;
+using Brigid.Networking.Definitions;
+using Brigid.Rendering;
+using Brigid.Screens;
+using Brigid.Systems;
+using Xunit;
+#endregion
+
+namespace Brigid.Tests;
+
+/// <summary>
+///     BRIG-218: a theme choice applies in the lobby at once. Each lobby applies the saved theme, and a change makes the
+///     lobby again; the active theme changes nothing. The rebuild keeps the connection only when the lobby is ready, and a
+///     change waits while the lobby connects or a form or a message is open. The debug key steps to the next look.
+/// </summary>
+[Collection("AssetPackRegistry")]
+public sealed class UiThemeChoicesTests : IDisposable
+{
+    public UiThemeChoicesTests() => AssetPackRegistry.ResetForTest();
+
+    public void Dispose() => AssetPackRegistry.ResetForTest();
+
+    private static void RegisterTheme(string packId, int priority)
+    {
+        var stream = new MemoryStream();
+
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+        using (var entry = zip.CreateEntry(UiThemePack.THEME_ENTRY_NAME).Open())
+            entry.Write(Encoding.UTF8.GetBytes("{}"));
+
+        stream.Position = 0;
+
+        Assert.True(AssetPackRegistry.RegisterForTest(
+            new ZipArchive(stream, ZipArchiveMode.Read),
+            new AssetPackManifest { SchemaVersion = 1, PackId = packId, ContentType = "ui_theme", Priority = priority }));
+    }
+
+    [Fact]
+    public void ApplyChangesTheActiveThemeOnlyWhenItDiffers()
+    {
+        RegisterTheme("wood", 100);
+        RegisterTheme("stone", 200);
+
+        Assert.Equal("stone", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
+        Assert.False(UiThemeChoices.Apply(null));
+        Assert.False(UiThemeChoices.Apply("STONE"));
+
+        Assert.True(UiThemeChoices.Apply("wood"));
+        Assert.Equal("wood", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
+        Assert.False(UiThemeChoices.Apply("wood"));
+
+        Assert.True(UiThemeChoices.Apply(AssetPackRegistry.NO_UI_THEME));
+        Assert.Null(AssetPackRegistry.GetUiThemePack());
+        Assert.True(UiThemeChoices.IsActive(AssetPackRegistry.NO_UI_THEME));
+    }
+
+    //Automatic and the first theme are the same look, so a step from either goes to the second theme, then to None, then
+    //back to Automatic
+    [Fact]
+    public void TheNextThemeIsTheNextEntryThatChangesTheLook()
+    {
+        RegisterTheme("wood", 100);
+        RegisterTheme("stone", 200);
+        var entries = UiThemeChoices.Installed();
+
+        Assert.Equal("wood", UiThemeChoices.NextAfter(entries, null));
+        Assert.Equal("wood", UiThemeChoices.NextAfter(entries, "stone"));
+
+        UiThemeChoices.Apply("wood");
+        Assert.Equal(AssetPackRegistry.NO_UI_THEME, UiThemeChoices.NextAfter(entries, "wood"));
+
+        UiThemeChoices.Apply(AssetPackRegistry.NO_UI_THEME);
+        Assert.Null(UiThemeChoices.NextAfter(entries, AssetPackRegistry.NO_UI_THEME));
+    }
+
+    [Fact]
+    public void WithNoThemeInstalled_TheNextThemeIsTheStoredOne()
+        => Assert.Equal("goth", UiThemeChoices.NextAfter(UiThemeChoices.Installed(), "goth"));
+
+    [Theory]
+    [InlineData(true, ConnectionState.Login, LobbyStart.ReturningFromConfig)]
+    [InlineData(false, ConnectionState.Login, LobbyStart.Fresh)]
+    [InlineData(true, ConnectionState.Disconnected, LobbyStart.Fresh)]
+    [InlineData(false, ConnectionState.Disconnected, LobbyStart.Fresh)]
+    public void TheRebuildKeepsTheConnectionOnlyWhenTheLobbyIsReady(bool ready, ConnectionState state, LobbyStart expected)
+        => Assert.Equal(expected, LobbyLoginScreen.RebuildStart(ready, state));
+
+    [Theory]
+    [InlineData(true, ConnectionState.Login, false, false)]
+    [InlineData(true, ConnectionState.Login, true, true)]
+    [InlineData(false, ConnectionState.Connecting, false, true)]
+    [InlineData(false, ConnectionState.Lobby, false, true)]
+    [InlineData(false, ConnectionState.Login, false, true)]
+    [InlineData(false, ConnectionState.Disconnected, false, false)]
+    public void AThemeChangeWaitsWhileTheLobbyConnectsOrIsBusy(bool ready, ConnectionState state, bool busy, bool waits)
+        => Assert.Equal(waits, LobbyLoginScreen.ThemeChangeWaits(ready, state, busy));
+
+    //a live change gives the theme art the new pack, so a part of the old pack does not stay in its caches
+    [Fact]
+    public void TheThemeArtFollowsALiveChangeOfTheme()
+    {
+        using var framed = UiThemeTests.BuildPack(
+            """{ "parts": { "frame.panel": { "file": "frame.png" } } }""",
+            ("frame.png", UiThemeTests.Png(6, 6)));
+        using var bare = UiThemeTests.BuildPack("{}");
+
+        try
+        {
+            AssetPackRegistry.SetUiThemeForTests(framed);
+            Assert.True(ThemeArt.HasUsablePart(ThemeRoles.FramePanel));
+
+            AssetPackRegistry.SetUiThemeForTests(bare);
+            Assert.False(ThemeArt.HasUsablePart(ThemeRoles.FramePanel));
+
+            AssetPackRegistry.SetUiThemeForTests(framed);
+            Assert.True(ThemeArt.HasUsablePart(ThemeRoles.FramePanel));
+        }
+        finally
+        {
+            AssetPackRegistry.SetUiThemeForTests(null);
+        }
+    }
+}

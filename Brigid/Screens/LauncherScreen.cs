@@ -24,7 +24,7 @@ namespace Brigid.Screens;
 ///         The theme choice is the one of Options, Settings (<see cref="ClientSettings.UiTheme" />). At startup the
 ///         settings are not loaded yet, so the choice goes in a <see cref="LauncherChoices" /> to
 ///         <see cref="ChaosGame.FinishAssetInitialization" />, which saves it and applies it as the packs load. From the main menu the packs are loaded, so the choice is saved at
-///         once and applies at the next start.
+///         once and applies at the lobby that follows, when the launcher returns (BRIG-218).
 ///     </para>
 /// </summary>
 public sealed class LauncherScreen : IScreen

@@ -10,6 +10,7 @@ using Brigid.Data.AssetPacks;
 using Brigid.Extensions;
 using Brigid.Networking;
 using Brigid.Networking.Definitions;
+using Brigid.Rendering;
 using Brigid.Systems;
 using Brigid.Utilities;
 using Chaos.DarkAges.Definitions;
@@ -34,10 +35,10 @@ public sealed class LobbyLoginScreen : IScreen
     //the longest time that a form waits for the server
     private const double WAIT_TIMEOUT_MS = 20_000;
 
-    //the screen and its menu are made again on every return from the world and after Config; the alert shows once per
-    //process
-    private static bool NoSoundAlertAdded;
-    private static bool AssetsAlertAdded;
+    //the screen and its menu are made again on every return from the world, after Config and after a theme change; an
+    //alert shows on each menu until the player dismisses it, once per process
+    private static bool NoSoundAlertDismissed;
+    private static bool AssetsAlertDismissed;
 
     private readonly LobbyStart Start;
     private bool AwaitingCharFinalize;
@@ -134,6 +135,9 @@ public sealed class LobbyLoginScreen : IScreen
         //each lobby applies the saved theme before it builds its controls, so a choice in the world's Options shows at
         //the lobby, and a choice in the lobby shows after its rebuild (BRIG-218)
         UiThemeChoices.Apply(ClientSettings.UiTheme);
+
+        //the display face of the theme too, before the first draw of the new controls
+        ThemeArt.EnsureThemeFonts();
 
         ServerSelectControl = new ServerSelectControl();
 
@@ -234,6 +238,7 @@ public sealed class LobbyLoginScreen : IScreen
         //a lobby modal (a form, the greeting, a prompt) takes the mouse; ScreenManager.Switch resets this for the world
         Game.Dispatcher.EnforceModals = true;
 
+        Menu.Alerts.Dismissed += OnAlertDismissed;
         MaybeAddLegacyImportAlert();
         MaybeAddNoSoundAlert();
         MaybeAddAssetsAlert();
@@ -294,31 +299,31 @@ public sealed class LobbyLoginScreen : IScreen
             return;
         }
 
-        //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
-        //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
-        //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
-        if (PendingThemeChange)
+        //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
+        //for the theme when they are made. The change waits while the lobby connects or a form or a message is open, so
+        //that the rebuild does not drop them
+        if (PendingThemeChange && !ThemeChangeWaits(LobbyReady, Game.Connection.State, AnyFormOpen || LobbyLoginPopupMessage.Visible))
         {
             PendingThemeChange = false;
             ClientSettings.UiTheme = PendingTheme;
             ClientSettings.Save();
 
-            //the themed controls size themselves for the theme when they are made, so the lobby is made again; the
-            //connection stays when the lobby is ready, as after Config (BRIG-105)
             if (!UiThemeChoices.IsActive(PendingTheme))
             {
-                var ready = LobbyReady && (Game.Connection.State == ConnectionState.Login);
-                Game.Screens.Switch(new LobbyLoginScreen(ready ? LobbyStart.ReturningFromConfig : LobbyStart.Fresh));
+                Game.Screens.Switch(new LobbyLoginScreen(RebuildStart(LobbyReady, Game.Connection.State)));
 
                 return;
             }
         }
 
+        //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
+        //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
+        //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
         if (PendingConfigSwitch)
         {
             PendingConfigSwitch = false;
             //the lobby connection stays only when the lobby is ready now (BRIG-105)
-            var lobbyReady = LobbyReady && (Game.Connection.State == ConnectionState.Login);
+            var lobbyReady = RebuildStart(LobbyReady, Game.Connection.State) == LobbyStart.ReturningFromConfig;
             Game.Screens.Switch(new LauncherScreen(openedFromMainMenu: true, lobbyReady));
 
             return;
@@ -611,24 +616,30 @@ public sealed class LobbyLoginScreen : IScreen
 
     private void OnLobbyLoginPopupMessageOk() => LobbyLoginPopupMessage.Hide();
 
-    //── once-per-process alert that the audio libraries are missing ──
+    //── alert that the audio libraries are missing, until the player dismisses it ──
     private void MaybeAddNoSoundAlert()
     {
-        if (NoSoundAlertAdded || !Game.SoundSystem.MixerLibraryMissing)
+        if (NoSoundAlertDismissed || !Game.SoundSystem.MixerLibraryMissing)
             return;
 
-        NoSoundAlertAdded = true;
         Menu.Alerts.Add(MenuAlerts.NoSound(OperatingSystem.IsLinux()));
     }
 
-    //── once-per-process alert that the assets folder could not be listed ──
+    //── alert that the assets folder could not be listed, until the player dismisses it ──
     private void MaybeAddAssetsAlert()
     {
-        if (AssetsAlertAdded || AssetPackRegistry.UnlistableFolder is not { } folder)
+        if (AssetsAlertDismissed || AssetPackRegistry.UnlistableFolder is not { } folder)
             return;
 
-        AssetsAlertAdded = true;
         Menu.Alerts.Add(MenuAlerts.AssetsUnlistable(folder));
+    }
+
+    private static void OnAlertDismissed(string id)
+    {
+        if (id == MenuAlerts.NO_SOUND_ID)
+            NoSoundAlertDismissed = true;
+        else if (id == MenuAlerts.ASSETS_UNLISTABLE_ID)
+            AssetsAlertDismissed = true;
     }
 
     //── legacy character-data import offer, until the player decides ──
@@ -671,10 +682,24 @@ public sealed class LobbyLoginScreen : IScreen
         PendingThemeChange = true;
     }
 
+    /// <summary>
+    ///     How a lobby that is made again starts (after Config or a theme change): the connection stays only when the lobby
+    ///     is ready and on the login server; else the new lobby connects again. Internal for the tests.
+    /// </summary>
+    internal static LobbyStart RebuildStart(bool lobbyReady, ConnectionState state)
+        => lobbyReady && (state == ConnectionState.Login) ? LobbyStart.ReturningFromConfig : LobbyStart.Fresh;
+
+    /// <summary>
+    ///     True while a theme change must wait: a form or a message is open (<paramref name="busy" />), or the lobby is
+    ///     connecting and is not ready, so that a rebuild would drop the connection and show the greeting again. Internal
+    ///     for the tests.
+    /// </summary>
+    internal static bool ThemeChangeWaits(bool lobbyReady, ConnectionState state, bool busy)
+        => busy || (!lobbyReady && state is ConnectionState.Connecting or ConnectionState.Lobby or ConnectionState.Login);
+
     //Ctrl+T while the debug overlay is up: the next installed theme, then the flat look, so the live change can be tested
     //before the Config panel has its theme row
-    private void ChangeToNextTheme()
-        => ChangeTheme(UiThemeChoices.NextAfter(UiThemeChoices.EntriesFor(AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest)), ClientSettings.UiTheme));
+    private void ChangeToNextTheme() => ChangeTheme(UiThemeChoices.NextAfter(UiThemeChoices.Installed(), ClientSettings.UiTheme));
 
     //the name of the test server list, which is not the list of the lobby
     private const string TEST_SERVER_LIST = "serverselect_test";
