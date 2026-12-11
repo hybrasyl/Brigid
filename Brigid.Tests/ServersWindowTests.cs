@@ -434,3 +434,19 @@ public class ServerEntryRulesTests
         Assert.False(kru.IsSame("da0.kru.com", 2611));
     }
 }
+
+/// <summary>BRIG-218: a new server list selects Hybrasyl, and has the legacy Dark Ages server too.</summary>
+public class DefaultServersTests
+{
+    [Fact]
+    public void ANewListIsHybrasylThenTheLegacyServer()
+    {
+        var servers = LauncherConfig.DefaultServers();
+
+        Assert.Equal(["production.hybrasyl.com:2610", "da0.kru.com:2610"], servers.Select(server => server.Key));
+        Assert.Equal(["Hybrasyl", "Dark Ages (legacy)"], servers.Select(server => server.Name));
+    }
+
+    [Fact]
+    public void EachCallGivesNewEntries() => Assert.NotSame(LauncherConfig.DefaultServers()[0], LauncherConfig.DefaultServers()[0]);
+}

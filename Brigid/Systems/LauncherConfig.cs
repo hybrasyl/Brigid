@@ -104,7 +104,10 @@ public sealed class ServerEntry
 public static class LauncherConfig
 {
     public const int DEFAULT_PORT = 2610;
-    public const string DEFAULT_HOST = "da0.kru.com";
+    public const string DEFAULT_HOST = "production.hybrasyl.com";
+    public const string DEFAULT_NAME = "Hybrasyl";
+    public const string LEGACY_HOST = "da0.kru.com";
+    public const string LEGACY_NAME = "Dark Ages (legacy)";
 
     //frozen: the config filename in the pre-Erisco home, used only to locate the file to migrate FROM. The live
     //config name is owned by AppPaths.ConfigFile and may diverge from this without affecting migration.
@@ -154,9 +157,9 @@ public static class LauncherConfig
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Brigid", LEGACY_FILE_NAME);
 
     /// <summary>
-    ///     Loads the config file into the static state. Missing/corrupt files yield a fresh default list. Always ensures at
-    ///     least the default <c>da0.kru.com:2610</c> server exists, and migrates the legacy single host/port shape (from the
-    ///     first version of this file) into a list entry.
+    ///     Loads the config file into the static state. A missing or corrupt file, or an empty list, gives
+    ///     <see cref="DefaultServers" />. The legacy single host/port shape (from the first version of this file) becomes a
+    ///     list entry.
     /// </summary>
     public static void Load()
     {
@@ -183,9 +186,8 @@ public static class LauncherConfig
         if (!string.IsNullOrWhiteSpace(model?.Host))
             AddOrSelectServer(model.Host, model.Port is >= 1 and <= 65535 ? model.Port.Value : DEFAULT_PORT, null);
 
-        //ship with a default server so the dropdown is never empty
         if (Servers.Count == 0)
-            Servers.Add(new ServerEntry { Host = DEFAULT_HOST, Port = DEFAULT_PORT });
+            Servers = DefaultServers();
 
         if (GetSelectedServer() is null)
             SelectedServer = Servers[0].Key;
@@ -238,6 +240,16 @@ public static class LauncherConfig
             //best effort — don't crash on save failure
         }
     }
+
+    /// <summary>
+    ///     The servers of a new list: Hybrasyl first, so that it is the selection, then the legacy Dark Ages server. A list
+    ///     that the player has is not changed.
+    /// </summary>
+    internal static List<ServerEntry> DefaultServers() =>
+    [
+        new() { Name = DEFAULT_NAME, Host = DEFAULT_HOST, Port = DEFAULT_PORT },
+        new() { Name = LEGACY_NAME, Host = LEGACY_HOST, Port = DEFAULT_PORT }
+    ];
 
     /// <summary>Returns the currently-selected server, falling back to the first entry (or null if the list is empty).</summary>
     public static ServerEntry? GetSelectedServer()
