@@ -377,6 +377,11 @@ public sealed class LobbyLoginScreen : IScreen
 
         StopWaitsThatTimedOut();
 
+        //a modal (the greeting, a form, a prompt, the Servers window) opens over the middle of the menu, and the Config
+        //panel would show under it; the panel closes, as the player turns to the modal
+        if (Menu.Config.Visible && (Game.Dispatcher.TopModal is not null))
+            Menu.Config.Close();
+
         if ((PendingGreeting is { } greeting) && !SavedServers.IsOpen)
         {
             PendingGreeting = null;
@@ -500,7 +505,7 @@ public sealed class LobbyLoginScreen : IScreen
         config.SoundVolumeChanged += volume => ClientChoices.SetSoundVolume(Game.SoundSystem, volume);
         config.MusicVolumeChanged += volume => ClientChoices.SetMusicVolume(Game.SoundSystem, volume);
         config.AmbienceVolumeChanged += volume => ClientChoices.SetAmbienceVolume(Game.SoundSystem, volume);
-        config.WindowSizeStepped += step => config.SetWindowSize(ClientChoices.SetWindowSize(Game, Game.CurrentWindowMultiplier + step));
+        config.WindowSizeStepped += step => ShowWindowSize(ClientChoices.StepWindowSize(Game, step));
         config.DataFolderRequested += ChangeDataFolder;
 
         //the settings can change while the panel is closed (Alt+Enter), so the panel reads them at each open
@@ -510,16 +515,22 @@ public sealed class LobbyLoginScreen : IScreen
                 return;
 
             config.SetFont(FontEngine.Instance.ActiveFontName);
+            config.SetShowToasts(ClientSettings.ShowToasts);
             config.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
-            config.SetWindowSize(Game.CurrentWindowMultiplier);
-            config.SetDataFolder(LauncherConfig.AssetPath ?? GlobalSettings.DataPath, GlobalSettings.DataPath);
+            ShowWindowSize(Game.CurrentWindowMultiplier);
+            config.SetDataFolder(SavedDataFolder, GlobalSettings.DataPath, GlobalSettings.DataPathFromEnvironment);
         };
     }
+
+    //the folder of the next start: the saved folder, else the folder that the client runs with
+    private static string SavedDataFolder => LauncherConfig.AssetPath ?? GlobalSettings.DataPath;
+
+    private void ShowWindowSize(int multiplier) => Menu.Config.SetWindowSize(multiplier, Game.MaxWindowMultiplierForDisplay());
 
     //the data folder applies at the next start: the client has loaded its archives from the folder that it runs with
     private void ChangeDataFolder()
     {
-        if (ClientChoices.PickDataFolder(Game, LauncherConfig.AssetPath ?? GlobalSettings.DataPath) is not { } picked)
+        if (ClientChoices.PickDataFolder(Game, SavedDataFolder) is not { } picked)
             return;
 
         if (ClientChoices.TrySaveDataFolder(picked))
@@ -1205,8 +1216,7 @@ public sealed class LobbyLoginScreen : IScreen
             //alt+enter — cycle window size
             if ((e.Key == Keys.Enter) && e.Modifiers.HasFlag(KeyModifiers.Alt))
             {
-                Screen.Game.CycleWindowSize();
-                Screen.Menu.Config.SetWindowSize(Screen.Game.CurrentWindowMultiplier);
+                Screen.ShowWindowSize(ClientChoices.CycleWindowSize(Screen.Game));
                 e.Handled = true;
 
                 return;

@@ -2,9 +2,11 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
+using Brigid.Data;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
+using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
 
@@ -23,7 +25,24 @@ public class ConfigPanelTests
 
     private static void LeftClick(UIElement element) => element.OnClick(new ClickEvent { Button = MouseButton.Left });
 
-    private static void PressOn(UIElement target, UIElement handler) => handler.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left, Target = target });
+    //a folder that is a full path on every platform
+    private static readonly string Games = Path.Combine(Path.GetTempPath(), "Games", "Dark Ages");
+    private static readonly string Other = Path.Combine(Path.GetTempPath(), "Other");
+
+    private static BufferedInputEvent Press(int x, int y) => BufferedInputEvent.ForMouseButton(MouseButton.Left, true, x, y, KeyModifiers.None);
+
+    private static BufferedInputEvent Release(int x, int y) => BufferedInputEvent.ForMouseButton(MouseButton.Left, false, x, y, KeyModifiers.None);
+
+    private static Point Middle(UIElement element) => new(element.ScreenX + element.Width / 2, element.ScreenY + element.Height / 2);
+
+    //the menu in a dispatcher of its own, so that a press goes through the real hit test and bubble
+    private static (InputDispatcher Dispatcher, MainMenuControl Menu) MenuInDispatcher()
+    {
+        var menu = new MainMenuControl();
+        UiClips.Lay(menu);
+
+        return (new InputDispatcher(registerAsInstance: false), menu);
+    }
 
     [Fact]
     public void EveryChildHasAUniqueName()
@@ -90,16 +109,36 @@ public class ConfigPanelTests
         Assert.False(config.Visible);
     }
 
+    //one click on the gear opens the panel: the press does not reach the menu background as well
     [Fact]
-    public void APressOnTheMenuBackgroundClosesThePanel_AndAPressOnAControlDoesNot()
+    public void AClickOnTheGearOpensThePanel()
     {
-        var menu = new MainMenuControl();
+        var (dispatcher, menu) = MenuInDispatcher();
+        using var _ = dispatcher;
+        var gear = Middle(menu.ConfigButton);
+
+        dispatcher.DispatchEvents(menu, [Press(gear.X, gear.Y), Release(gear.X, gear.Y)], 0);
+
+        Assert.True(menu.Config.Visible);
+    }
+
+    [Fact]
+    public void APressInThePanelOrOnAMenuButtonKeepsItOpen_AndAPressOnTheBackgroundClosesIt()
+    {
+        var (dispatcher, menu) = MenuInDispatcher();
+        using var _ = dispatcher;
         menu.Config.Open();
 
-        PressOn(menu.CreateButton, menu);
+        var inPanel = new Point(menu.Config.ScreenX + menu.Config.Width / 2, menu.Config.ScreenY + menu.Config.Height - 4);
+        dispatcher.DispatchEvents(menu, [Press(inPanel.X, inPanel.Y), Release(inPanel.X, inPanel.Y)], 0);
         Assert.True(menu.Config.Visible);
 
-        PressOn(menu, menu);
+        var story = Middle(menu.StoryButton);
+        dispatcher.DispatchEvents(menu, [Press(story.X, story.Y)], 1000);
+        Assert.True(menu.Config.Visible);
+
+        //below the button column, above the icon row
+        dispatcher.DispatchEvents(menu, [Press(560, 400)], 2000);
         Assert.False(menu.Config.Visible);
     }
 
@@ -137,8 +176,9 @@ public class ConfigPanelTests
         LeftClick(config.FindChild<TextButton>("font")!);
         var toasts = config.ShowToasts.Checked;
         LeftClick(config.ShowToasts);
-        LeftClick(config.FindChild<Stepper>("window_size")!.FindChild<TextButton>("previous")!);
-        LeftClick(config.FindChild<Stepper>("window_size")!.FindChild<TextButton>("next")!);
+        config.SetWindowSize(2, 3);
+        LeftClick(config.WindowSizeStepper.FindChild<TextButton>("previous")!);
+        LeftClick(config.WindowSizeStepper.FindChild<TextButton>("next")!);
         LeftClick(config.ChangeFolderButton);
         config.Theme.Choose(config.Theme.Choice.Entries.Count - 1);
 
@@ -151,12 +191,30 @@ public class ConfigPanelTests
         var config = new MainMenuControl().Config;
 
         config.SetFont("Iosevka");
+        config.SetShowToasts(false);
         config.SetVolumes(3, 7, 0);
-        config.SetWindowSize(2);
+        config.SetWindowSize(2, 3);
 
         Assert.Equal("Font : Iosevka", config.FontText);
-        Assert.Equal((3, 7, 0), config.Volumes);
+        Assert.False(config.ShowToasts.Checked);
+        Assert.Equal((3, 7, 0), config.VolumesShown);
         Assert.Equal("1280×960", config.WindowSizeText);
+    }
+
+    //a size stops at its ends, so the button that points past an end is disabled
+    [Theory]
+    [InlineData(1, 3, false, true)]
+    [InlineData(2, 3, true, true)]
+    [InlineData(3, 3, true, false)]
+    [InlineData(1, 1, false, false)]
+    public void TheWindowSizeStepperStopsAtItsEnds(int size, int max, bool previous, bool next)
+    {
+        var config = new MainMenuControl().Config;
+
+        config.SetWindowSize(size, max);
+
+        Assert.Equal(previous, config.WindowSizeStepper.FindChild<TextButton>("previous")!.Enabled);
+        Assert.Equal(next, config.WindowSizeStepper.FindChild<TextButton>("next")!.Enabled);
     }
 
     [Fact]
@@ -164,24 +222,38 @@ public class ConfigPanelTests
     {
         var config = new MainMenuControl().Config;
 
-        config.SetDataFolder(@"C:\Games\Dark Ages", @"C:\Games\Dark Ages\");
+        config.SetDataFolder(Games, Games + Path.DirectorySeparatorChar);
         Assert.Equal(string.Empty, config.FolderStatusText);
 
-        config.SetDataFolder(@"D:\Other", @"C:\Games\Dark Ages");
+        config.SetDataFolder(Other, Games);
         Assert.Equal(ConfigPanelControl.RESTART_HINT, config.FolderStatusText);
-        Assert.Equal(@"D:\Other", config.FolderText);
+        Assert.Equal(Other, config.FolderText);
+        Assert.True(config.ChangeFolderButton.Enabled);
+    }
+
+    //DA_ASSET_PATH sets the folder at each start, so a saved folder does not apply
+    [Fact]
+    public void AFolderFromTheEnvironmentCannotBeChanged()
+    {
+        var config = new MainMenuControl().Config;
+
+        config.SetDataFolder(Other, Games, fromEnvironment: true);
+
+        Assert.Equal(Games, config.FolderText);
+        Assert.Equal(ConfigPanelControl.SET_BY_ENVIRONMENT, config.FolderStatusText);
+        Assert.False(config.ChangeFolderButton.Enabled);
     }
 
     [Fact]
     public void AFolderWithNoDataIsAnError_AndTheShownFolderStays()
     {
         var config = new MainMenuControl().Config;
-        config.SetDataFolder(@"C:\Games\Dark Ages", @"C:\Games\Dark Ages");
+        config.SetDataFolder(Games, Games);
 
         config.ShowDataFolderError();
 
         Assert.Equal(ConfigPanelControl.NOT_DATA_FOLDER, config.FolderStatusText);
-        Assert.Equal(@"C:\Games\Dark Ages", config.FolderText);
+        Assert.Equal(Games, config.FolderText);
     }
 
     //the end of a path names the folder, so a long path shows its end
@@ -189,12 +261,12 @@ public class ConfigPanelTests
     public void ALongFolderShowsItsEnd()
     {
         var config = new MainMenuControl().Config;
-        var folder = @"C:\" + string.Join('\\', Enumerable.Repeat("a long folder name", 12)) + @"\Dark Ages";
+        var folder = Path.Combine([Path.GetTempPath(), .. Enumerable.Repeat("a long folder name", 12), "Dark Ages"]);
 
         config.SetDataFolder(folder, folder);
 
         Assert.StartsWith("…", config.FolderText);
-        Assert.EndsWith(@"\Dark Ages", config.FolderText);
+        Assert.EndsWith(Path.DirectorySeparatorChar + "Dark Ages", config.FolderText);
     }
 }
 
@@ -224,13 +296,25 @@ public class ConfigRulesTests
         Assert.False(char.IsLowSurrogate(fitted[1]));
     }
 
+    private static readonly string Games = Path.Combine(Path.GetTempPath(), "Games", "Dark Ages");
+
+    [Fact]
+    public void ASeparatorAtTheEndAndOuterSpacesNameTheSameFolder()
+    {
+        Assert.True(DataContext.IsSameDataDirectory(Games, Games + Path.DirectorySeparatorChar));
+        Assert.True(DataContext.IsSameDataDirectory(Games, $"  {Games}  "));
+        Assert.False(DataContext.IsSameDataDirectory(Games, Path.Combine(Path.GetTempPath(), "Other")));
+    }
+
     [Theory]
-    [InlineData(@"C:\Games\Dark Ages", @"C:\Games\Dark Ages\", true)]
-    [InlineData(@"C:\Games\Dark Ages", @"  C:\Games\Dark Ages  ", true)]
-    [InlineData(@"C:\Games\Dark Ages", @"C:\Games\Other", false)]
-    [InlineData(null, @"C:\Games\Dark Ages", false)]
-    [InlineData(@"C:\Games\Dark Ages", "", false)]
-    public void IsSameFolderIgnoresTheEndSeparatorAndSpaces(string? a, string? b, bool expected) => Assert.Equal(expected, ClientChoices.IsSameFolder(a, b));
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ABlankPathNamesNoFolder(string? path) => Assert.False(DataContext.IsSameDataDirectory(path, path));
+
+    //Path.GetFullPath throws on a NUL, which a hand edit of the launcher config can put in a path
+    [Fact]
+    public void APathWithANulNamesNoFolder() => Assert.False(DataContext.IsSameDataDirectory("bad\0path", "bad\0path"));
 
     [Fact]
     public void OnWindowsAndMacOsAFolderIgnoresCase()
@@ -238,8 +322,16 @@ public class ConfigRulesTests
         if (OperatingSystem.IsLinux())
             return;
 
-        Assert.True(ClientChoices.IsSameFolder(@"C:\Games\Dark Ages", @"c:\games\dark ages"));
+        Assert.True(DataContext.IsSameDataDirectory(Games, Games.ToUpperInvariant()));
     }
+
+    [Theory]
+    [InlineData(2, 1, 3, 3)]
+    [InlineData(2, -1, 3, 1)]
+    [InlineData(3, 1, 3, null)]
+    [InlineData(1, -1, 3, null)]
+    [InlineData(1, 1, 0, null)]
+    public void AStepPastAnEndDoesNothing(int current, int step, int max, int? expected) => Assert.Equal(expected, ClientChoices.SteppedWindowSize(current, step, max));
 
     [Fact]
     public void AWindowSizeIsItsPixels() => Assert.Equal("1920×1440", ClientChoices.WindowSizeLabel(3));

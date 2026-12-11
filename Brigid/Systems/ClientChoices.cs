@@ -1,7 +1,6 @@
 #region
 using Brigid.Data;
 using Brigid.Rendering;
-using Brigid.Utilities;
 #endregion
 
 namespace Brigid.Systems;
@@ -75,28 +74,39 @@ public static class ClientChoices
         return applied;
     }
 
+    /// <summary>
+    ///     Steps the window size by <paramref name="step" /> and saves it. A step past the smallest or the largest size does
+    ///     nothing. Returns the size after the step.
+    /// </summary>
+    public static int StepWindowSize(ChaosGame game, int step)
+        => SteppedWindowSize(game.CurrentWindowMultiplier, step, game.MaxWindowMultiplierForDisplay()) is { } next
+            ? SetWindowSize(game, next)
+            : game.CurrentWindowMultiplier;
+
+    /// <summary>
+    ///     The next window size of Alt+Enter: one size larger, or the smallest after the largest that the display fits.
+    ///     Saves it. Returns the size after the change.
+    /// </summary>
+    public static int CycleWindowSize(ChaosGame game)
+    {
+        var next = game.CurrentWindowMultiplier + 1;
+
+        return SetWindowSize(game, next > game.MaxWindowMultiplierForDisplay() ? 1 : next);
+    }
+
+    /// <summary>The size after a step from <paramref name="current" />, from 1 to <paramref name="max" />; null when the size does not change.</summary>
+    internal static int? SteppedWindowSize(int current, int step, int max)
+    {
+        var next = Math.Clamp(current + step, 1, Math.Max(1, max));
+
+        return next == current ? null : next;
+    }
+
     /// <summary>The text of a window size: its width and height in pixels.</summary>
     public static string WindowSizeLabel(int multiplier) => $"{ChaosGame.VIRTUAL_WIDTH * multiplier}×{ChaosGame.VIRTUAL_HEIGHT * multiplier}";
 
-    /// <summary>
-    ///     Asks the player for a data folder in the system's folder dialog. Returns the folder, or null when the player
-    ///     cancels.
-    /// </summary>
-    public static string? PickDataFolder(ChaosGame game, string? current)
-    {
-        var picked = FolderPicker.Pick("Select your Dark Ages data folder", current);
-
-        //the dialog ran its own message loop while the game loop waited; drop what the SDL watcher buffered in that time
-        //(for example the click that closed the dialog), so that it is not a click on the screen at the next frame
-        InputBuffer.DiscardPending();
-
-        //the picker is another process on macOS (osascript) and on Linux (zenity or kdialog), and it can keep the
-        //activation when it closes. On macOS the hide of the system cursor then has no effect, and the OS cursor draws over
-        //the game cursor. Raising the window when it is already in front does nothing, so raise it on every platform
-        game.RaiseWindow();
-
-        return picked;
-    }
+    /// <summary>Asks the player for a data folder in the system's folder dialog. Null when the player cancels.</summary>
+    public static string? PickDataFolder(ChaosGame game, string? current) => game.PickFolder("Select your Dark Ages data folder", current);
 
     /// <summary>True when <paramref name="folder" /> holds the Dark Ages data files.</summary>
     public static bool IsDataFolder(string? folder) => DataContext.IsValidDataDirectory(folder?.Trim());
@@ -114,21 +124,5 @@ public static class ClientChoices
         LauncherConfig.Save();
 
         return true;
-    }
-
-    /// <summary>
-    ///     True when two folder paths name the same folder: the full paths, with no separator at the end, and with no case on
-    ///     Windows and macOS, whose file systems ignore case by default.
-    /// </summary>
-    public static bool IsSameFolder(string? a, string? b)
-    {
-        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
-            return false;
-
-        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-
-        return string.Equals(Normalize(a), Normalize(b), comparison);
-
-        static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
     }
 }

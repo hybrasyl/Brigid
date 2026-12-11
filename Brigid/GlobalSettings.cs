@@ -30,6 +30,12 @@ public static class GlobalSettings
     public static string DataPath { get; set; } = "";
 
     /// <summary>
+    ///     True when <c>DA_ASSET_PATH</c> gave <see cref="DataPath" />: the environment then sets the data folder at each
+    ///     start, and a saved folder does not apply (BRIG-218).
+    /// </summary>
+    public static bool DataPathFromEnvironment { get; private set; }
+
+    /// <summary>
     ///     Lobby server host. Empty until resolved from env/config or the launcher screen. The one source of the lobby
     ///     server: Config from the main menu changes it through <see cref="SetLobbyServer" /> (BRIG-105).
     /// </summary>
@@ -114,6 +120,7 @@ public static class GlobalSettings
             LobbyHost = envHost!;
             LobbyPort = ParsePort(envPort);
             DataPath = envPath!;
+            DataPathFromEnvironment = true;
             ShowLauncher = false;
             reason = "env";
         } else if (envNoLauncher || LauncherConfig.SuppressLauncher)
@@ -131,6 +138,7 @@ public static class GlobalSettings
                 LobbyHost = envHostSet ? envHost! : (server?.Host ?? LauncherConfig.DEFAULT_HOST);
                 LobbyPort = envHostSet ? ParsePort(envPort) : (server?.Port ?? LauncherConfig.DEFAULT_PORT);
                 DataPath = assetPath;
+                DataPathFromEnvironment = envPathValid;
                 ShowLauncher = false;
                 reason = envNoLauncher ? "env-no-launcher" : "config-suppress";
             } else

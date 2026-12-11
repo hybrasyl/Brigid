@@ -1729,9 +1729,7 @@ public sealed partial class WorldScreen
         PauseMenu.OnAmbienceVolumeChanged += volume => ClientChoices.SetAmbienceVolume(Game.SoundSystem, volume);
 
         //apply saved volume settings
-        PauseMenu.SetSoundVolume(ClientSettings.SoundVolume);
-        PauseMenu.SetMusicVolume(ClientSettings.MusicVolume);
-        PauseMenu.SetAmbienceVolume(ClientSettings.AmbienceVolume);
+        PauseMenu.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
         ClientChoices.ApplySavedVolumes(Game.SoundSystem);
     }
     #endregion

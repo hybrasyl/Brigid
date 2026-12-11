@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Data;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
@@ -26,6 +27,7 @@ public sealed class ConfigPanelControl : FramePanel
 {
     internal const string RESTART_HINT = "Restart to apply";
     internal const string NOT_DATA_FOLDER = "This folder has no Dark Ages data files.";
+    internal const string SET_BY_ENVIRONMENT = "Set by DA_ASSET_PATH";
 
     private const int PADDING = TitleRowSizes.PADDING;
     private const int TITLE_HEIGHT = TitleRowSizes.HEIGHT;
@@ -36,9 +38,6 @@ public sealed class ConfigPanelControl : FramePanel
     private const int HEADER_H = 14;
     private const int SECTION_GAP = 8;
 
-    private const int LABEL_W = 64;
-    private const int SLIDER_W = 146;
-    private const int SLIDER_H = 14;
     private const int SLIDER_STRIDE = 20;
     private const int FONT_W = 160;
     private const int TOAST_GAP = 12;
@@ -48,9 +47,7 @@ public sealed class ConfigPanelControl : FramePanel
     private const int STATUS_GAP = 8;
 
     private readonly TextButton FontButton;
-    private readonly SliderControl SoundSlider;
-    private readonly SliderControl MusicSlider;
-    private readonly SliderControl AmbienceSlider;
+    private readonly VolumeSliders Volumes;
     private readonly Stepper WindowSize;
     private readonly UILabel FolderPath;
     private readonly UILabel FolderStatus;
@@ -86,7 +83,10 @@ public sealed class ConfigPanelControl : FramePanel
     internal string FolderStatusText => FolderStatus.Visible ? FolderStatus.Text : string.Empty;
 
     /// <summary>The volumes that the sliders show. Internal for the tests.</summary>
-    internal (int Sound, int Music, int Ambience) Volumes => (SoundSlider.Value, MusicSlider.Value, AmbienceSlider.Value);
+    internal (int Sound, int Music, int Ambience) VolumesShown => (Volumes.Sound, Volumes.Music, Volumes.Ambience);
+
+    /// <summary>The window size stepper. Internal for the tests.</summary>
+    internal Stepper WindowSizeStepper => WindowSize;
 
     /// <param name="bounds">The place of the panel in the menu.</param>
     /// <param name="themes">The entries of the theme row (<see cref="UiThemeChoices.Installed" />).</param>
@@ -101,9 +101,10 @@ public sealed class ConfigPanelControl : FramePanel
         var x = PADDING;
         var y = PADDING;
 
-        var title = Label("title", ThemeRoles.TextTitle, HorizontalAlignment.Center);
+        //the title keeps the place of two buttons clear at each end, as the title row of the new HUD does
+        var title = ThemedText.Label("title", ThemeRoles.TextTitle, HorizontalAlignment.Center);
         title.Text = "Config";
-        title.SetBounds(new Rectangle(x + CLOSE_SIZE, y, width - 2 * CLOSE_SIZE, TITLE_HEIGHT));
+        title.SetBounds(new Rectangle(x + TitleRowSizes.CLEAR, y, width - 2 * TitleRowSizes.CLEAR, TITLE_HEIGHT));
         AddChild(title);
 
         CloseButton = new TextButton("X", CLOSE_SIZE, CLOSE_SIZE)
@@ -149,7 +150,7 @@ public sealed class ConfigPanelControl : FramePanel
         ShowToasts.CheckedChanged += show => ShowToastsChanged?.Invoke(show);
         AddChild(ShowToasts);
 
-        var toastsLabel = Label("show_toasts_label", ThemeRoles.Text);
+        var toastsLabel = ThemedText.Label("show_toasts_label", ThemeRoles.Text);
         toastsLabel.Text = "Show toasts";
         var toastsX = ShowToasts.X + CheckBox.DEFAULT_SIZE + CHECK_LABEL_GAP;
         toastsLabel.SetBounds(new Rectangle(toastsX, y, x + width - toastsX, ROW_H));
@@ -158,13 +159,12 @@ public sealed class ConfigPanelControl : FramePanel
 
         //sound: applied at once, as in the pause menu
         AddHeader("sound_header", "Sound", x, ref y, width);
-        SoundSlider = AddSlider("sound", "Sound", x, ref y);
-        SoundSlider.ValueChanged += volume => SoundVolumeChanged?.Invoke(volume);
-        MusicSlider = AddSlider("music", "Music", x, ref y);
-        MusicSlider.ValueChanged += volume => MusicVolumeChanged?.Invoke(volume);
-        AmbienceSlider = AddSlider("ambience", "Ambience", x, ref y);
-        AmbienceSlider.ValueChanged += volume => AmbienceVolumeChanged?.Invoke(volume);
-        y += SECTION_GAP - (SLIDER_STRIDE - SLIDER_H);
+        Volumes = new VolumeSliders(SLIDER_STRIDE) { X = x, Y = y };
+        Volumes.SoundChanged += volume => SoundVolumeChanged?.Invoke(volume);
+        Volumes.MusicChanged += volume => MusicVolumeChanged?.Invoke(volume);
+        Volumes.AmbienceChanged += volume => AmbienceVolumeChanged?.Invoke(volume);
+        AddChild(Volumes);
+        y += Volumes.Height + SECTION_GAP;
 
         //window: applied at once, as Alt+Enter does
         AddHeader("window_header", "Window", x, ref y, width);
@@ -176,7 +176,7 @@ public sealed class ConfigPanelControl : FramePanel
 
         //data folder: saved for the next start
         AddHeader("folder_header", "Data folder", x, ref y, width);
-        FolderPath = Label("folder", ThemeRoles.Text);
+        FolderPath = ThemedText.Label("folder", ThemeRoles.Text);
         FolderPath.ShrinkToFit = false;
         FolderPath.SetBounds(new Rectangle(x, y, width, ROW_H));
         AddChild(FolderPath);
@@ -186,7 +186,7 @@ public sealed class ConfigPanelControl : FramePanel
         ChangeFolderButton.Clicked += () => DataFolderRequested?.Invoke();
         AddChild(ChangeFolderButton);
 
-        FolderStatus = Label("folder_status", ThemeRoles.TextDisabled);
+        FolderStatus = ThemedText.Label("folder_status", ThemeRoles.TextDisabled);
         FolderStatus.SetBounds(new Rectangle(x + CHANGE_W + STATUS_GAP, y, width - CHANGE_W - STATUS_GAP, ROW_H));
         FolderStatus.Visible = false;
         AddChild(FolderStatus);
@@ -203,25 +203,39 @@ public sealed class ConfigPanelControl : FramePanel
 
     public void SetFont(string fontName) => FontButton.SetText(ClientChoices.FontLabel(fontName));
 
-    /// <summary>Sets the three sliders, with no event.</summary>
-    public void SetVolumes(int sound, int music, int ambience)
-    {
-        SoundSlider.SetValue(sound);
-        MusicSlider.SetValue(music);
-        AmbienceSlider.SetValue(ambience);
-    }
+    /// <summary>Sets the Show toasts box, with no event.</summary>
+    public void SetShowToasts(bool show) => ShowToasts.Checked = show;
 
-    public void SetWindowSize(int multiplier) => WindowSize.SetValue(ClientChoices.WindowSizeLabel(multiplier));
+    /// <summary>Sets the three sliders, with no event.</summary>
+    public void SetVolumes(int sound, int music, int ambience) => Volumes.SetVolumes(sound, music, ambience);
+
+    /// <summary>Shows the window size; the step button at an end of the sizes, 1 or <paramref name="max" />, is disabled.</summary>
+    public void SetWindowSize(int multiplier, int max)
+    {
+        WindowSize.SetValue(ClientChoices.WindowSizeLabel(multiplier));
+        WindowSize.SetEnds(multiplier > 1, multiplier < max);
+    }
 
     /// <summary>
     ///     Shows the saved data folder. It says "Restart to apply" when the saved folder is not the folder that the client
-    ///     runs with.
+    ///     runs with. When the environment sets the folder (<paramref name="fromEnvironment" />), a saved folder does not
+    ///     apply: the panel shows the running folder, says so, and disables Change.
     /// </summary>
-    public void SetDataFolder(string? saved, string? running)
+    public void SetDataFolder(string? saved, string? running, bool fromEnvironment = false)
     {
+        ChangeFolderButton.SetEnabled(!fromEnvironment);
+
+        if (fromEnvironment)
+        {
+            ShowFolder(running);
+            ShowStatus(SET_BY_ENVIRONMENT, ThemeRoles.TextDisabled);
+
+            return;
+        }
+
         ShowFolder(saved);
 
-        var restart = !string.IsNullOrWhiteSpace(saved) && !ClientChoices.IsSameFolder(saved, running);
+        var restart = !string.IsNullOrWhiteSpace(saved) && !DataContext.IsSameDataDirectory(saved, running);
         ShowStatus(restart ? RESTART_HINT : string.Empty, ThemeRoles.TextDisabled);
     }
 
@@ -258,41 +272,10 @@ public sealed class ConfigPanelControl : FramePanel
 
     private void AddHeader(string name, string text, int x, ref int y, int width)
     {
-        var header = Label(name, ThemeRoles.TextSelected);
+        var header = ThemedText.Label(name, ThemeRoles.TextSelected);
         header.Text = text;
         header.SetBounds(new Rectangle(x, y, width, HEADER_H));
         AddChild(header);
         y += HEADER_H + ROW_GAP;
-    }
-
-    private SliderControl AddSlider(string name, string text, int x, ref int y)
-    {
-        var label = Label($"{name}_label", ThemeRoles.Text);
-        label.Text = text;
-        label.SetBounds(new Rectangle(x, y + (SLIDER_H - ROW_H) / 2, LABEL_W, ROW_H));
-        AddChild(label);
-
-        var slider = new SliderControl(SLIDER_W, SLIDER_H) { Name = name, X = x + LABEL_W, Y = y };
-        AddChild(slider);
-        y += SLIDER_STRIDE;
-
-        return slider;
-    }
-
-    private static UILabel Label(string name, string role, HorizontalAlignment alignment = HorizontalAlignment.Left)
-    {
-        var label = new UILabel
-        {
-            Name = name,
-            HorizontalAlignment = alignment,
-            VerticalAlignment = VerticalAlignment.Center,
-            PaddingLeft = 0,
-            PaddingRight = 0,
-            IsHitTestVisible = false
-        };
-
-        label.SetForegroundRole(role);
-
-        return label;
     }
 }

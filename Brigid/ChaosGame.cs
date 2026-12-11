@@ -667,17 +667,23 @@ public sealed class ChaosGame : Game
     internal void RaiseWindow() => Sdl.SDL_RaiseWindow(Window.Handle);
 
     /// <summary>
-    ///     Cycles the window through integer multipliers of the virtual resolution (640×480).
-    ///     Advances to the next multiplier if it fits on the current monitor, otherwise wraps to 1×.
+    ///     Asks the player for a folder in the system's folder dialog. Returns the folder, or null when the player cancels.
+    ///     The dialog stops the game loop until it closes.
     /// </summary>
-    internal void CycleWindowSize()
+    internal string? PickFolder(string prompt, string? current)
     {
-        var next = WindowSizeMultiplier + 1;
+        var picked = FolderPicker.Pick(prompt, current);
 
-        if (next > MaxWindowMultiplierForDisplay())
-            next = 1;
+        //the dialog ran its own message loop while the game loop waited; drop what the SDL watcher buffered in that time
+        //(for example the click that closed the dialog), so that it is not a click on the screen at the next frame
+        InputBuffer.DiscardPending();
 
-        SetWindowMultiplier(next);
+        //the picker is another process on macOS (osascript) and on Linux (zenity or kdialog), and it can keep the
+        //activation when it closes. On macOS the hide of the system cursor then has no effect, and the OS cursor draws over
+        //the game cursor. Raising the window when it is already in front does nothing, so raise it on every platform
+        RaiseWindow();
+
+        return picked;
     }
 
     /// <summary>
