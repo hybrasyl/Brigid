@@ -39,11 +39,10 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private const int BUTTON_COLUMN_RIGHT_MARGIN = 36;
     private const int BUTTON_COLUMN_TOP = 150;
 
-    //the icon row is right-aligned with the button column, above the status line
+    //the icon row is at the right end of the status line: it ends where the status line ends, at its right margin
     private const int ICON_SIZE = 24;
     private const int ICON_GAP = 6;
     private const int ICON_COUNT = 4;
-    private const int ICON_ROW_STATUS_GAP = 12;
 
     private const int STATUS_MARGIN = 10;
     private const int STATUS_GAP = 10;
@@ -67,7 +66,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private readonly UILabel ServerLabel;
     private readonly LinkLabel UpdateNotice;
 
-    //the buttons that need a lobby connection. Story, Exit, Servers, Config and About work without one.
+    //the buttons that need a lobby connection. Story, Exit and the icons work without one.
     private readonly ButtonBase[] ConnectionButtons;
 
     //the last state that SetButtonsEnabled gave the connection buttons; null before the first call
@@ -145,8 +144,8 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         Icons = new UIPanel
         {
             Name = "icons",
-            X = Buttons.X + BUTTON_WIDTH - iconRowWidth,
-            Y = StatusY - ICON_ROW_STATUS_GAP - ICON_SIZE,
+            X = Width - STATUS_MARGIN - iconRowWidth,
+            Y = StatusY + StatusHeight - ICON_SIZE,
             Width = iconRowWidth,
             Height = ICON_SIZE,
             IsPassThrough = true
@@ -159,7 +158,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         HomepageButton = AddIconButton(Icons, "homepage", ThemeRoles.IconMenuHomepage, "Homepage", 2);
         AboutButton = AddIconButton(Icons, "about", ThemeRoles.IconMenuAbout, "About", 3);
 
-        ConnectionButtons = [CreateButton, ContinueButton, PasswordButton, HomepageButton];
+        ConnectionButtons = [CreateButton, ContinueButton, PasswordButton];
 
         Story = StoryScript.Parse(ReadText("story.json"), warning => NoticeDebugLog.Write($"[menu] {warning}"));
         StoryButton.SetEnabled(Story.Pages.Count > 0);
@@ -178,8 +177,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
             Name = "status",
             X = STATUS_MARGIN,
             Y = StatusY,
-            Width = Width - 2 * STATUS_MARGIN,
-            Height = TextRenderer.CHAR_HEIGHT + PADLOCK_HEADROOM,
+            //the status line ends before the icon row
+            Width = Icons.X - STATUS_GAP - STATUS_MARGIN,
+            Height = StatusHeight,
             IsPassThrough = true
         };
 
@@ -264,8 +264,8 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     public void EnableButtons() => SetButtonsEnabled(true);
 
     /// <summary>
-    ///     Enables or disables the buttons that need a lobby connection: Create, Continue, Password and Homepage. Story,
-    ///     Exit, Servers, Config and About do not change.
+    ///     Enables or disables the buttons that need a lobby connection: Create, Continue and Password. Story, Exit and the
+    ///     icons do not change.
     /// </summary>
     public void SetButtonsEnabled(bool enabled)
     {
@@ -367,6 +367,8 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     //the status line's top: the one row of text and the padlock headroom, above the bottom margin
     private static int StatusY => ChaosGame.VIRTUAL_HEIGHT - STATUS_MARGIN - TextRenderer.CHAR_HEIGHT - PADLOCK_HEADROOM / 2;
+
+    private static int StatusHeight => TextRenderer.CHAR_HEIGHT + PADLOCK_HEADROOM;
 
     private void ShowAbout()
     {

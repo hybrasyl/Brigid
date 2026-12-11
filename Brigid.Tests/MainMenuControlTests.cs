@@ -52,19 +52,32 @@ public class MainMenuControlTests
         Assert.Equal(["Servers", "Config", "Homepage", "About"], icons.Select(button => button.TooltipLines!().Single().Text));
     }
 
-    //the row is right-aligned with the column, under it and above the status line, and clear of the alerts
+    //the row is at the right end of the status line, with the status line's margins, and the status line ends before it
     [Fact]
-    public void TheIconRowSitsAboveTheStatusLine_RightAlignedWithTheColumn()
+    public void TheIconRowEndsTheStatusLine()
     {
         var menu = new MainMenuControl();
         var row = menu.FindChild<UIPanel>("icons")!;
-        var column = menu.FindChild<UIPanel>("buttons")!;
         var status = menu.FindChild<UIPanel>("status")!;
 
-        Assert.Equal(column.X + column.Width, row.X + row.Width);
-        Assert.True(row.Y > column.Y + column.Height);
-        Assert.True(row.Y + row.Height <= status.Y);
+        Assert.Equal(menu.Width - status.X, row.X + row.Width);
+        Assert.Equal(status.Y + status.Height, row.Y + row.Height);
+        Assert.True(status.X + status.Width < row.X);
         Assert.True(row.X >= menu.Alerts.X + AlertsPanel.PANEL_WIDTH);
+        var column = menu.FindChild<UIPanel>("buttons")!;
+        Assert.True(row.Y > column.Y + column.Height);
+    }
+
+    //a usual status line (version, a server name with the padlock, an update notice) fits before the row
+    [Fact]
+    public void AUsualStatusLineEndsBeforeTheIconRow()
+    {
+        var menu = new MainMenuControl();
+        menu.SetConnection("qa.hybrasyl.com", true, "Hybrasyl QA Server");
+        menu.Update(new GameTime());
+
+        var server = menu.FindChild<UILabel>("server")!;
+        Assert.True(menu.FindChild<UIPanel>("status")!.X + server.X + server.Width < menu.FindChild<UIPanel>("icons")!.X);
     }
 
     [Theory]
@@ -115,7 +128,8 @@ public class MainMenuControlTests
         Assert.False(menu.ContinueButton.Enabled);
         Assert.False(menu.CreateButton.Enabled);
         Assert.False(menu.PasswordButton.Enabled);
-        Assert.False(menu.HomepageButton.Enabled);
+        //Homepage opens the Hybrasyl homepage when the server sent none, so it works offline (BRIG-218)
+        Assert.True(menu.HomepageButton.Enabled);
         Assert.True(menu.AboutButton.Enabled);
         Assert.True(menu.StoryButton.Enabled);
         Assert.True(menu.ConfigButton.Enabled);
@@ -125,7 +139,6 @@ public class MainMenuControlTests
         menu.EnableButtons();
 
         Assert.True(menu.ContinueButton.Enabled);
-        Assert.True(menu.HomepageButton.Enabled);
 
         menu.SetButtonsEnabled(false);
 

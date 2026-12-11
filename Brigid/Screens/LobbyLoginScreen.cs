@@ -32,6 +32,9 @@ public sealed class LobbyLoginScreen : IScreen
     private const string NO_ANSWER = "The server did not answer.";
     private const string CHOOSE_SERVER = "Close this form, then choose a server.";
 
+    //the page that Homepage opens when the server sent none
+    internal const string DEFAULT_HOMEPAGE = "https://www.hybrasyl.com/";
+
     //the longest time that a form waits for the server
     private const double WAIT_TIMEOUT_MS = 20_000;
 
@@ -538,15 +541,13 @@ public sealed class LobbyLoginScreen : IScreen
 
     private void OnPasswordChangeCancelClicked() => CloseForm(PasswordForm);
 
-    private void OnHomepageClicked()
-    {
-        if (string.IsNullOrWhiteSpace(HomepageUrl))
+    private void OnHomepageClicked() => Browser.Open(HomepageFor(HomepageUrl));
 
-            //homepage url not yet received
-            return;
-
-        Browser.Open(HomepageUrl);
-    }
+    /// <summary>
+    ///     The page that Homepage opens: the URL that the server sent for its homepage request (0x68), else the Hybrasyl
+    ///     homepage, so the button works offline and on a server that does not answer the request (BRIG-218).
+    /// </summary>
+    internal static string HomepageFor(string? serverUrl) => Browser.TryGetWebUri(serverUrl, out var uri) ? uri.AbsoluteUri : DEFAULT_HOMEPAGE;
 
     private void OnLoginOkClicked()
     {
