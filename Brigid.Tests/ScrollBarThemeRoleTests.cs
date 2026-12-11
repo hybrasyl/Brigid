@@ -55,4 +55,22 @@ public class ScrollBarThemeRoleTests
     [InlineData(true, false, -1, 0, 17, 16)]
     public void TheFlatBoxSharesItsBorderWithTheTrack(bool horizontal, bool decrement, int x, int y, int width, int height)
         => Assert.Equal(new Rectangle(x, y, width, height), ScrollBarControl.FlatArrowBox(new Rectangle(0, 0, 16, 16), horizontal, decrement));
+
+    //the flat thumb and arrow boxes take the fills of a flat button, as TextButton and DropDown do; pressed wins over hover
+    [Theory]
+    [InlineData(false, false, "idle")]
+    [InlineData(false, true, "hover")]
+    [InlineData(true, false, "press")]
+    [InlineData(true, true, "press")]
+    public void TheFlatFillsAreTheButtonFills(bool pressed, bool hovered, string fill)
+    {
+        var expected = fill switch
+        {
+            "press" => DialogPalette.ButtonPressFill,
+            "hover" => DialogPalette.ButtonHoverFill,
+            _ => DialogPalette.ButtonIdleFill
+        };
+
+        Assert.Equal(expected, ScrollBarControl.ButtonFill(pressed, hovered));
+    }
 }

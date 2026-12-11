@@ -40,17 +40,6 @@ public sealed class ScrollBarControl : UIElement
     private const float REPEAT_INITIAL_MS = 400f;
     private const float REPEAT_INTERVAL_MS = 50f;
 
-    //── the flat look: a wood palette from the HUD wood tone (#966946), with no cool greys ──
-    private static readonly Color TrackColor = new(32, 22, 16, 235);        //#201610 — dark warm recess
-    private static readonly Color TrackBorderColor = new(150, 105, 70, 255); //#966946 — wood outline
-    private static readonly Color ThumbIdleColor = new(128, 90, 60, 255);   //#805A3C
-    private static readonly Color ThumbHoverColor = new(176, 133, 90, 255);  //#B0855A — brightens on hover
-    private static readonly Color ThumbPressColor = new(107, 72, 48, 255);   //#6B4830 — darker, pressed/inset
-    private static readonly Color ArrowIdleColor = new(200, 164, 120, 255);  //#C8A478 (primitive-fallback glyph)
-    private static readonly Color ArrowHoverColor = new(224, 195, 152, 255); //#E0C398
-    private static readonly Color ArrowPressColor = new(150, 105, 70, 255);  //#966946
-    private static readonly Color DisabledColor = new(92, 65, 48, 255);      //#5C4130 — muted dark wood
-
     private ScrollZone ActiveZone = ScrollZone.None;
     private ScrollZone HoveredZone = ScrollZone.None;
 
@@ -105,8 +94,8 @@ public sealed class ScrollBarControl : UIElement
         if (TryDrawThemePart(spriteBatch, TrackRole(IsHorizontal), trackRect))
             return;
 
-        DrawRectClipped(spriteBatch, trackRect, TrackColor);
-        DrawBorderClipped(spriteBatch, trackRect, TrackBorderColor);
+        DrawRectClipped(spriteBatch, trackRect, DialogPalette.Groove);
+        DrawBorderClipped(spriteBatch, trackRect, OutlineColor());
     }
 
     private void DrawThumb(SpriteBatch spriteBatch, Rectangle thumbRect)
@@ -121,9 +110,8 @@ public sealed class ScrollBarControl : UIElement
         if (TryDrawThemePart(spriteBatch, role, inset, normal))
             return;
 
-        //primitive proportional bar (a fixed grip sprite can't scale cleanly); shares the wood outline
-        DrawRectClipped(spriteBatch, thumbRect, ThumbColor());
-        DrawBorderClipped(spriteBatch, thumbRect, TrackBorderColor);
+        DrawRectClipped(spriteBatch, thumbRect, ButtonFill((ActiveZone == ScrollZone.Thumb) || Dragging, HoveredZone == ScrollZone.Thumb));
+        DrawBorderClipped(spriteBatch, thumbRect, OutlineColor());
     }
 
     //the pressed part only on an actual press; a disabled (non-scrollable) bar keeps the normal look, so that it does not
@@ -138,10 +126,12 @@ public sealed class ScrollBarControl : UIElement
 
         var box = FlatArrowBox(button, IsHorizontal, decrement);
 
-        DrawRectClipped(spriteBatch, box, ArrowBoxColor(zone));
-        DrawBorderClipped(spriteBatch, box, TrackBorderColor);
+        DrawRectClipped(spriteBatch, box, ButtonFill(ActiveZone == zone, HoveredZone == zone));
+        DrawBorderClipped(spriteBatch, box, OutlineColor());
 
-        DrawArrowClipped(spriteBatch, button, ArrowDirOf(IsHorizontal, decrement), ARROW_GLYPH_WIDTH, ArrowColor(zone));
+        var glyphColor = Scrollable ? ThemeColor(ThemeRoles.Text) : ThemeColor(ThemeRoles.TextDisabled);
+
+        DrawArrowClipped(spriteBatch, button, ArrowDirOf(IsHorizontal, decrement), ARROW_GLYPH_WIDTH, glyphColor);
     }
 
     /// <summary>
@@ -230,37 +220,17 @@ public sealed class ScrollBarControl : UIElement
         return m < thumbOffset ? ScrollZone.PageDec : ScrollZone.PageInc;
     }
 
-    private Color ArrowColor(ScrollZone zone)
-    {
-        if (!Scrollable)
-            return DisabledColor;
+    //the flat outline, as on the other primitives: border, or divider on a bar with nothing to scroll (as on a disabled
+    //drop-down)
+    private Color OutlineColor() => Scrollable ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
 
-        if (ActiveZone == zone)
-            return ArrowPressColor;
-
-        return HoveredZone == zone ? ArrowHoverColor : ArrowIdleColor;
-    }
-
-    //the flat arrow box takes the colours of the thumb, so that it reads as a button; a bar with nothing to scroll shows
-    //the box in the colour of the track
-    private Color ArrowBoxColor(ScrollZone zone)
-    {
-        if (!Scrollable)
-            return TrackColor;
-
-        if (ActiveZone == zone)
-            return ThumbPressColor;
-
-        return HoveredZone == zone ? ThumbHoverColor : ThumbIdleColor;
-    }
-
-    private Color ThumbColor()
-    {
-        if ((ActiveZone == ScrollZone.Thumb) || Dragging)
-            return ThumbPressColor;
-
-        return HoveredZone == ScrollZone.Thumb ? ThumbHoverColor : ThumbIdleColor;
-    }
+    /// <summary>
+    ///     The flat fill of the thumb and of an arrow box: the fills of a flat button, so that they read as buttons.
+    ///     Internal for the tests.
+    /// </summary>
+    internal static Color ButtonFill(bool pressed, bool hovered)
+        => pressed ? DialogPalette.ButtonPressFill
+            : hovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
 
     public override void Update(GameTime gameTime)
     {

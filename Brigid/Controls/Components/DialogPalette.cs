@@ -60,6 +60,9 @@ internal static class DialogPalette
     public static readonly Color UpdateLink = Color.Red;
     public static readonly Color UpdateLinkHover = Color.OrangeRed;
 
+    //the recessed groove of a flat slider or scroll bar
+    public static readonly Color Groove = new(18, 18, 22, 235);
+
     //the flat text colour: plain text and the text in a field
     public static readonly Color Text = Color.White;
 
