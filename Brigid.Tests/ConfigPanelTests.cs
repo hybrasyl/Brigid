@@ -2,7 +2,6 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
-using Brigid.Data;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
@@ -24,10 +23,6 @@ public class ConfigPanelTests
     public ConfigPanelTests() => FontEngine.Initialize(0);
 
     private static void LeftClick(UIElement element) => element.OnClick(new ClickEvent { Button = MouseButton.Left });
-
-    //a folder that is a full path on every platform
-    private static readonly string Games = Path.Combine(Path.GetTempPath(), "Games", "Dark Ages");
-    private static readonly string Other = Path.Combine(Path.GetTempPath(), "Other");
 
     private static BufferedInputEvent Press(int x, int y) => BufferedInputEvent.ForMouseButton(MouseButton.Left, true, x, y, KeyModifiers.None);
 
@@ -59,7 +54,7 @@ public class ConfigPanelTests
         var config = new MainMenuControl().Config;
 
         Assert.Equal(
-            ["look_header", "sound_header", "window_header", "folder_header"],
+            ["look_header", "sound_header", "window_header", "start_header"],
             config.Children.Where(child => child.Name.EndsWith("_header")).OrderBy(child => child.Y).Select(child => child.Name));
     }
 
@@ -170,7 +165,7 @@ public class ConfigPanelTests
         config.FontRequested += () => raised.Add("font");
         config.ShowToastsChanged += show => raised.Add($"toasts {show}");
         config.WindowSizeStepped += step => raised.Add($"window {step}");
-        config.DataFolderRequested += () => raised.Add("folder");
+        config.ShowLauncherChanged += show => raised.Add($"launcher {show}");
         config.ThemeChosen += theme => raised.Add($"theme {theme ?? "null"}");
 
         LeftClick(config.FindChild<TextButton>("font")!);
@@ -179,10 +174,11 @@ public class ConfigPanelTests
         config.SetWindowSize(2, 3);
         LeftClick(config.WindowSizeStepper.FindChild<TextButton>("previous")!);
         LeftClick(config.WindowSizeStepper.FindChild<TextButton>("next")!);
-        LeftClick(config.ChangeFolderButton);
+        var launcher = config.ShowLauncher.Checked;
+        LeftClick(config.ShowLauncher);
         config.Theme.Choose(config.Theme.Choice.Entries.Count - 1);
 
-        Assert.Equal(["font", $"toasts {!toasts}", "window -1", "window 1", "folder", "theme none"], raised);
+        Assert.Equal(["font", $"toasts {!toasts}", "window -1", "window 1", $"launcher {!launcher}", "theme none"], raised);
     }
 
     [Fact]
@@ -194,9 +190,11 @@ public class ConfigPanelTests
         config.SetShowToasts(false);
         config.SetVolumes(3, 7, 0);
         config.SetWindowSize(2, 3);
+        config.SetShowLauncher(true);
 
         Assert.Equal("Font : Iosevka", config.FontText);
         Assert.False(config.ShowToasts.Checked);
+        Assert.True(config.ShowLauncher.Checked);
         Assert.Equal((3, 7, 0), config.VolumesShown);
         Assert.Equal("1280×960", config.WindowSizeText);
     }
@@ -216,115 +214,11 @@ public class ConfigPanelTests
         Assert.Equal(previous, config.WindowSizeStepper.FindChild<TextButton>("previous")!.Enabled);
         Assert.Equal(next, config.WindowSizeStepper.FindChild<TextButton>("next")!.Enabled);
     }
-
-    [Fact]
-    public void ADataFolderThatIsNotTheRunningOneSaysRestart()
-    {
-        var config = new MainMenuControl().Config;
-
-        config.SetDataFolder(Games, Games + Path.DirectorySeparatorChar);
-        Assert.Equal(string.Empty, config.FolderStatusText);
-
-        config.SetDataFolder(Other, Games);
-        Assert.Equal(ConfigPanelControl.RESTART_HINT, config.FolderStatusText);
-        Assert.Equal(Other, config.FolderText);
-        Assert.True(config.ChangeFolderButton.Enabled);
-    }
-
-    //DA_ASSET_PATH sets the folder at each start, so a saved folder does not apply
-    [Fact]
-    public void AFolderFromTheEnvironmentCannotBeChanged()
-    {
-        var config = new MainMenuControl().Config;
-
-        config.SetDataFolder(Other, Games, fromEnvironment: true);
-
-        Assert.Equal(Games, config.FolderText);
-        Assert.Equal(ConfigPanelControl.SET_BY_ENVIRONMENT, config.FolderStatusText);
-        Assert.False(config.ChangeFolderButton.Enabled);
-    }
-
-    [Fact]
-    public void AFolderWithNoDataIsAnError_AndTheShownFolderStays()
-    {
-        var config = new MainMenuControl().Config;
-        config.SetDataFolder(Games, Games);
-
-        config.ShowDataFolderError();
-
-        Assert.Equal(ConfigPanelControl.NOT_DATA_FOLDER, config.FolderStatusText);
-        Assert.Equal(Games, config.FolderText);
-    }
-
-    //the end of a path names the folder, so a long path shows its end
-    [Fact]
-    public void ALongFolderShowsItsEnd()
-    {
-        var config = new MainMenuControl().Config;
-        var folder = Path.Combine([Path.GetTempPath(), .. Enumerable.Repeat("a long folder name", 12), "Dark Ages"]);
-
-        config.SetDataFolder(folder, folder);
-
-        Assert.StartsWith("…", config.FolderText);
-        Assert.EndsWith(Path.DirectorySeparatorChar + "Dark Ages", config.FolderText);
-    }
 }
 
 /// <summary>BRIG-218: the pure rules that the Config panel uses.</summary>
 public class ConfigRulesTests
 {
-    //a fixed width per character, so the cut is exact
-    private static int Measure(string text) => text.Length * 6;
-
-    [Fact]
-    public void TextThatFitsHasNoEllipsis() => Assert.Equal("short", TextRenderer.FitEndWithEllipsis("short", 60, Measure));
-
-    [Fact]
-    public void TheLongestEndThatFitsFollowsTheEllipsis()
-    {
-        var fitted = TextRenderer.FitEndWithEllipsis("abcdefghij", 36, Measure);
-
-        Assert.Equal("…fghij", fitted);
-        Assert.True(Measure(fitted) <= 36);
-    }
-
-    [Fact]
-    public void AnEndDoesNotStartInHalfOfASurrogatePair()
-    {
-        var fitted = TextRenderer.FitEndWithEllipsis("abc\U0001F600def", 30, Measure);
-
-        Assert.False(char.IsLowSurrogate(fitted[1]));
-    }
-
-    private static readonly string Games = Path.Combine(Path.GetTempPath(), "Games", "Dark Ages");
-
-    [Fact]
-    public void ASeparatorAtTheEndAndOuterSpacesNameTheSameFolder()
-    {
-        Assert.True(DataContext.IsSameDataDirectory(Games, Games + Path.DirectorySeparatorChar));
-        Assert.True(DataContext.IsSameDataDirectory(Games, $"  {Games}  "));
-        Assert.False(DataContext.IsSameDataDirectory(Games, Path.Combine(Path.GetTempPath(), "Other")));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void ABlankPathNamesNoFolder(string? path) => Assert.False(DataContext.IsSameDataDirectory(path, path));
-
-    //Path.GetFullPath throws on a NUL, which a hand edit of the launcher config can put in a path
-    [Fact]
-    public void APathWithANulNamesNoFolder() => Assert.False(DataContext.IsSameDataDirectory("bad\0path", "bad\0path"));
-
-    [Fact]
-    public void OnWindowsAndMacOsAFolderIgnoresCase()
-    {
-        if (OperatingSystem.IsLinux())
-            return;
-
-        Assert.True(DataContext.IsSameDataDirectory(Games, Games.ToUpperInvariant()));
-    }
-
     [Theory]
     [InlineData(2, 1, 3, 3)]
     [InlineData(2, -1, 3, 1)]

@@ -89,24 +89,4 @@ public static class DataContext
             => DirectoryEntries.FindName(directory, name, StringComparison.OrdinalIgnoreCase, DirectoryEntryKind.Files)
                is not null;
     }
-
-    /// <summary>
-    ///     True when two data directory paths name the same folder: the full paths, with no spaces at the ends and no
-    ///     separator at the end, and with no case on Windows and macOS, whose file systems ignore case by default. A blank
-    ///     path, or a path that has a NUL character, names no folder.
-    /// </summary>
-    public static bool IsSameDataDirectory(string? a, string? b)
-    {
-        if (!IsPath(a) || !IsPath(b))
-            return false;
-
-        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-
-        return string.Equals(Normalize(a!), Normalize(b!), comparison);
-
-        //Path.GetFullPath refuses only a NUL character
-        static bool IsPath(string? path) => !string.IsNullOrWhiteSpace(path) && !path.Contains('\0');
-
-        static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
-    }
 }

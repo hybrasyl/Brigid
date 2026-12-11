@@ -506,7 +506,7 @@ public sealed class LobbyLoginScreen : IScreen
         config.MusicVolumeChanged += volume => ClientChoices.SetMusicVolume(Game.SoundSystem, volume);
         config.AmbienceVolumeChanged += volume => ClientChoices.SetAmbienceVolume(Game.SoundSystem, volume);
         config.WindowSizeStepped += step => ShowWindowSize(ClientChoices.StepWindowSize(Game, step));
-        config.DataFolderRequested += ChangeDataFolder;
+        config.ShowLauncherChanged += ClientChoices.SetShowLauncherAtStart;
 
         //the settings can change while the panel is closed (Alt+Enter), so the panel reads them at each open
         config.VisibilityChanged += visible =>
@@ -518,26 +518,11 @@ public sealed class LobbyLoginScreen : IScreen
             config.SetShowToasts(ClientSettings.ShowToasts);
             config.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
             ShowWindowSize(Game.CurrentWindowMultiplier);
-            config.SetDataFolder(SavedDataFolder, GlobalSettings.DataPath, GlobalSettings.DataPathFromEnvironment);
+            config.SetShowLauncher(LauncherConfig.ShowLauncherAtStart);
         };
     }
 
-    //the folder of the next start: the saved folder, else the folder that the client runs with
-    private static string SavedDataFolder => LauncherConfig.AssetPath ?? GlobalSettings.DataPath;
-
     private void ShowWindowSize(int multiplier) => Menu.Config.SetWindowSize(multiplier, Game.MaxWindowMultiplierForDisplay());
-
-    //the data folder applies at the next start: the client has loaded its archives from the folder that it runs with
-    private void ChangeDataFolder()
-    {
-        if (ClientChoices.PickDataFolder(Game, SavedDataFolder) is not { } picked)
-            return;
-
-        if (ClientChoices.TrySaveDataFolder(picked))
-            Menu.Config.SetDataFolder(picked, GlobalSettings.DataPath);
-        else
-            Menu.Config.ShowDataFolderError();
-    }
 
     private void OnCreateClicked()
     {

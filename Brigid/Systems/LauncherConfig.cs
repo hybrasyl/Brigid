@@ -127,12 +127,12 @@ public static class LauncherConfig
     public static string? AssetPath { get; set; }
 
     /// <summary>
-    ///     When true, startup skips the launcher screen and auto-connects using the saved server + asset path (see
-    ///     <c>GlobalSettings.ResolveConnectionConfig</c>). Set from the launcher's "skip next time" checkbox; there is
-    ///     deliberately no in-app way to clear it — the user re-enables the launcher by editing this flag to
-    ///     <c>false</c> (or deleting it) in <see cref="FilePath" />. Persisted across launches.
+    ///     When true, the launcher screen shows at each start, also when the data folder is good (BRIG-218). When false (the
+    ///     default), it shows only when the client is not set up (see <c>GlobalSettings.DecideStart</c>). The launcher and
+    ///     the lobby's Config panel set it. The old <c>SuppressLauncher</c> field of a saved file is not read: its default,
+    ///     false, meant "show", and that was not a choice of the player.
     /// </summary>
-    public static bool SuppressLauncher { get; set; }
+    public static bool ShowLauncherAtStart { get; set; }
 
     /// <summary>
     ///     Window size as an integer multiple of the 640×480 virtual resolution (e.g. 2 = 1280×960). Null when the user
@@ -180,7 +180,7 @@ public static class LauncherConfig
         SelectedServer = model?.SelectedServer;
         AssetPath = model?.AssetPath;
         WindowMultiplier = model?.WindowMultiplier;
-        SuppressLauncher = model?.SuppressLauncher ?? false;
+        ShowLauncherAtStart = model?.ShowLauncherAtStart ?? false;
 
         //migrate the pre-server-list shape: a single Host/Port becomes a list entry
         if (!string.IsNullOrWhiteSpace(model?.Host))
@@ -231,7 +231,7 @@ public static class LauncherConfig
                 SelectedServer = SelectedServer,
                 AssetPath = AssetPath,
                 WindowMultiplier = WindowMultiplier,
-                SuppressLauncher = SuppressLauncher
+                ShowLauncherAtStart = ShowLauncherAtStart
             };
 
             File.WriteAllText(FilePath, JsonSerializer.Serialize(model, SerializerOptions));
@@ -313,7 +313,7 @@ public static class LauncherConfig
         public string? SelectedServer { get; set; }
         public string? AssetPath { get; set; }
         public int? WindowMultiplier { get; set; }
-        public bool SuppressLauncher { get; set; }
+        public bool ShowLauncherAtStart { get; set; }
 
         //legacy (pre-server-list) fields, migrated into Servers on load
         public string? Host { get; set; }

@@ -111,18 +111,10 @@ public static class ClientChoices
     /// <summary>True when <paramref name="folder" /> holds the Dark Ages data files.</summary>
     public static bool IsDataFolder(string? folder) => DataContext.IsValidDataDirectory(folder?.Trim());
 
-    /// <summary>
-    ///     Saves <paramref name="folder" /> as the data folder for the next start, when it holds the data files. Returns
-    ///     false, and saves nothing, when it does not.
-    /// </summary>
-    public static bool TrySaveDataFolder(string folder)
+    /// <summary>Shows the launcher at each start, or only when the client is not set up (BRIG-218).</summary>
+    public static void SetShowLauncherAtStart(bool show)
     {
-        if (!IsDataFolder(folder))
-            return false;
-
-        LauncherConfig.AssetPath = folder.Trim();
+        LauncherConfig.ShowLauncherAtStart = show;
         LauncherConfig.Save();
-
-        return true;
     }
 }

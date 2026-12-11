@@ -1,9 +1,9 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
-using Brigid.Data;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Screens;
 using Brigid.Systems;
 using Microsoft.Xna.Framework;
 #endregion
@@ -12,9 +12,9 @@ namespace Brigid.Controls.LobbyLogin;
 
 /// <summary>
 ///     The Config panel of the main menu (BRIG-218): the client's own settings, in a framed panel at the left of the menu.
-///     The sections are Look (the theme, the font, the toasts), Sound (three volumes), Window (the window size) and Data
-///     folder (the folder of the game data, which applies at the next start). The server-backed settings stay in the
-///     world's Options, as they need a world connection.
+///     The sections are Look (the theme, the font, the toasts), Sound (three volumes), Window (the window size) and Start
+///     (whether the launcher shows at each start). The data folder is only on the launcher, and the server-backed settings
+///     stay in the world's Options, as they need a world connection.
 ///     <para>
 ///         The panel changes no setting itself. It raises an event for each change, and the lobby screen makes the change
 ///         through <see cref="ClientChoices" /> (or <see cref="UiThemeChoices" /> for the theme), as the world's Options and
@@ -25,10 +25,6 @@ namespace Brigid.Controls.LobbyLogin;
 /// </summary>
 public sealed class ConfigPanelControl : FramePanel
 {
-    internal const string RESTART_HINT = "Restart to apply";
-    internal const string NOT_DATA_FOLDER = "This folder has no Dark Ages data files.";
-    internal const string SET_BY_ENVIRONMENT = "Set by DA_ASSET_PATH";
-
     private const int PADDING = TitleRowSizes.PADDING;
     private const int TITLE_HEIGHT = TitleRowSizes.HEIGHT;
     private const int CLOSE_SIZE = TitleRowSizes.BUTTON;
@@ -43,18 +39,10 @@ public sealed class ConfigPanelControl : FramePanel
     private const int TOAST_GAP = 12;
     private const int CHECK_LABEL_GAP = 6;
     private const int STEPPER_W = 140;
-    private const int CHANGE_W = 64;
-    private const int STATUS_GAP = 8;
 
     private readonly TextButton FontButton;
     private readonly VolumeSliders Volumes;
     private readonly Stepper WindowSize;
-    private readonly UILabel FolderPath;
-    private readonly UILabel FolderStatus;
-    private readonly FontGenerationStamp FolderStamp = new();
-
-    //the whole path; the label shows its end when it is too long
-    private string Folder = string.Empty;
 
     public event Action<string?>? ThemeChosen;
     public event Action? FontRequested;
@@ -66,21 +54,19 @@ public sealed class ConfigPanelControl : FramePanel
     /// <summary>Raised with -1 or 1 when the player steps the window size down or up.</summary>
     public event Action<int>? WindowSizeStepped;
 
-    public event Action? DataFolderRequested;
+    public event Action<bool>? ShowLauncherChanged;
 
     /// <summary>The theme row. Internal for the tests.</summary>
     internal ThemePicker Theme { get; }
 
     internal CheckBox ShowToasts { get; }
+    internal CheckBox ShowLauncher { get; }
     internal TextButton CloseButton { get; }
-    internal TextButton ChangeFolderButton { get; }
 
-    /// <summary>The text of the font button, the window size and the data folder status. Internal for the tests.</summary>
+    /// <summary>The text of the font button and the window size. Internal for the tests.</summary>
     internal string FontText => FontButton.Text;
 
     internal string WindowSizeText => WindowSize.ValueText;
-    internal string FolderText => FolderPath.Text;
-    internal string FolderStatusText => FolderStatus.Visible ? FolderStatus.Text : string.Empty;
 
     /// <summary>The volumes that the sliders show. Internal for the tests.</summary>
     internal (int Sound, int Music, int Ambience) VolumesShown => (Volumes.Sound, Volumes.Music, Volumes.Ambience);
@@ -139,22 +125,8 @@ public sealed class ConfigPanelControl : FramePanel
         FontButton.Clicked += () => FontRequested?.Invoke();
         AddChild(FontButton);
 
-        ShowToasts = new CheckBox
-        {
-            Name = "show_toasts",
-            X = x + FONT_W + TOAST_GAP,
-            Y = y + (ROW_H - CheckBox.DEFAULT_SIZE) / 2,
-            Checked = ClientSettings.ShowToasts
-        };
-
+        ShowToasts = AddCheck("show_toasts", "Show toasts", x + FONT_W + TOAST_GAP, y, x + width);
         ShowToasts.CheckedChanged += show => ShowToastsChanged?.Invoke(show);
-        AddChild(ShowToasts);
-
-        var toastsLabel = ThemedText.Label("show_toasts_label", ThemeRoles.Text);
-        toastsLabel.Text = "Show toasts";
-        var toastsX = ShowToasts.X + CheckBox.DEFAULT_SIZE + CHECK_LABEL_GAP;
-        toastsLabel.SetBounds(new Rectangle(toastsX, y, x + width - toastsX, ROW_H));
-        AddChild(toastsLabel);
         y += ROW_H + SECTION_GAP;
 
         //sound: applied at once, as in the pause menu
@@ -174,26 +146,15 @@ public sealed class ConfigPanelControl : FramePanel
         AddChild(WindowSize);
         y += ROW_H + SECTION_GAP;
 
-        //data folder: saved for the next start
-        AddHeader("folder_header", "Data folder", x, ref y, width);
-        FolderPath = ThemedText.Label("folder", ThemeRoles.Text);
-        FolderPath.ShrinkToFit = false;
-        FolderPath.SetBounds(new Rectangle(x, y, width, ROW_H));
-        AddChild(FolderPath);
-        y += ROW_H + ROW_GAP;
-
-        ChangeFolderButton = new TextButton("Change", CHANGE_W, ROW_H) { Name = "change_folder", X = x, Y = y };
-        ChangeFolderButton.Clicked += () => DataFolderRequested?.Invoke();
-        AddChild(ChangeFolderButton);
-
-        FolderStatus = ThemedText.Label("folder_status", ThemeRoles.TextDisabled);
-        FolderStatus.SetBounds(new Rectangle(x + CHANGE_W + STATUS_GAP, y, width - CHANGE_W - STATUS_GAP, ROW_H));
-        FolderStatus.Visible = false;
-        AddChild(FolderStatus);
+        //start: the data folder is only on the launcher, which this box shows at each start
+        AddHeader("start_header", "Start", x, ref y, width);
+        ShowLauncher = AddCheck("show_launcher", LauncherScreen.SHOW_AT_START, x, y, x + width);
+        ShowLauncher.CheckedChanged += show => ShowLauncherChanged?.Invoke(show);
+        ContentBottom = y + ROW_H + PADDING;
     }
 
     /// <summary>The lowest content of the panel, from its top. Internal for the tests, which check that the content fits.</summary>
-    internal int ContentBottom => FolderStatus.Y + FolderStatus.Height + PADDING;
+    internal int ContentBottom { get; }
 
     public void Open() => Visible = true;
 
@@ -206,6 +167,9 @@ public sealed class ConfigPanelControl : FramePanel
     /// <summary>Sets the Show toasts box, with no event.</summary>
     public void SetShowToasts(bool show) => ShowToasts.Checked = show;
 
+    /// <summary>Sets the box that shows the launcher at each start, with no event.</summary>
+    public void SetShowLauncher(bool show) => ShowLauncher.Checked = show;
+
     /// <summary>Sets the three sliders, with no event.</summary>
     public void SetVolumes(int sound, int music, int ambience) => Volumes.SetVolumes(sound, music, ambience);
 
@@ -216,58 +180,25 @@ public sealed class ConfigPanelControl : FramePanel
         WindowSize.SetEnds(multiplier > 1, multiplier < max);
     }
 
-    /// <summary>
-    ///     Shows the saved data folder. It says "Restart to apply" when the saved folder is not the folder that the client
-    ///     runs with. When the environment sets the folder (<paramref name="fromEnvironment" />), a saved folder does not
-    ///     apply: the panel shows the running folder, says so, and disables Change.
-    /// </summary>
-    public void SetDataFolder(string? saved, string? running, bool fromEnvironment = false)
+    //a check box and its label to its right, up to right
+    private CheckBox AddCheck(string name, string text, int x, int y, int right)
     {
-        ChangeFolderButton.SetEnabled(!fromEnvironment);
-
-        if (fromEnvironment)
+        var check = new CheckBox
         {
-            ShowFolder(running);
-            ShowStatus(SET_BY_ENVIRONMENT, ThemeRoles.TextDisabled);
+            Name = name,
+            X = x,
+            Y = y + (ROW_H - CheckBox.DEFAULT_SIZE) / 2
+        };
 
-            return;
-        }
+        AddChild(check);
 
-        ShowFolder(saved);
+        var label = ThemedText.Label($"{name}_label", ThemeRoles.Text);
+        label.Text = text;
+        var labelX = x + CheckBox.DEFAULT_SIZE + CHECK_LABEL_GAP;
+        label.SetBounds(new Rectangle(labelX, y, right - labelX, ROW_H));
+        AddChild(label);
 
-        var restart = !string.IsNullOrWhiteSpace(saved) && !DataContext.IsSameDataDirectory(saved, running);
-        ShowStatus(restart ? RESTART_HINT : string.Empty, ThemeRoles.TextDisabled);
-    }
-
-    /// <summary>Says that the folder that the player picked has no game data; the saved folder does not change.</summary>
-    public void ShowDataFolderError() => ShowStatus(NOT_DATA_FOLDER, ThemeRoles.TextError);
-
-    public override void Update(GameTime gameTime)
-    {
-        //the end of the path that fits depends on the face and the window scale
-        if (Visible && FolderStamp.Changed)
-            FitFolder();
-
-        base.Update(gameTime);
-    }
-
-    private void ShowFolder(string? folder)
-    {
-        Folder = folder?.Trim() ?? string.Empty;
-        FitFolder();
-    }
-
-    private void FitFolder()
-    {
-        FolderPath.Text = TextRenderer.FitEndWithEllipsis(Folder, FolderPath.Width, FolderPath.MeasureText);
-        FolderStamp.Mark();
-    }
-
-    private void ShowStatus(string text, string role)
-    {
-        FolderStatus.SetForegroundRole(role);
-        FolderStatus.Text = text;
-        FolderStatus.Visible = text.Length > 0;
+        return check;
     }
 
     private void AddHeader(string name, string text, int x, ref int y, int width)

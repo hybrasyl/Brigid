@@ -359,38 +359,6 @@ public static class TextRenderer
     }
 
     /// <summary>
-    ///     <paramref name="text" /> when it fits <paramref name="width" />, else its longest end that fits with the ellipsis
-    ///     ("…") before it: the form for a path, whose end names it. <paramref name="measure" /> gives a width at the size
-    ///     and spacing of the draw. An end never starts in half of a surrogate pair.
-    /// </summary>
-    public static string FitEndWithEllipsis(string text, int width, Func<string, int> measure)
-    {
-        if (string.IsNullOrEmpty(text) || (measure(text) <= width))
-            return text;
-
-        var best = "…";
-        var low = 1;
-        var high = text.Length;
-
-        //the width falls as the start moves right, so a binary search finds the first start that fits
-        while (low <= high)
-        {
-            var start = (low + high) / 2;
-            var cut = (start < text.Length) && char.IsLowSurrogate(text[start]) ? start + 1 : start;
-            var candidate = "…" + text[cut..].TrimStart();
-
-            if (measure(candidate) <= width)
-            {
-                best = candidate;
-                high = start - 1;
-            } else
-                low = start + 1;
-        }
-
-        return best;
-    }
-
-    /// <summary>
     ///     Clips <paramref name="text" /> to at most <paramref name="maxChars" /> characters, appending a single-glyph
     ///     ellipsis ("…") when it overflows so the result never exceeds the budget. One home for the truncation rule so
     ///     list/tab/label sites share the same ellipsis instead of each rolling their own "…" vs "..." variant.
