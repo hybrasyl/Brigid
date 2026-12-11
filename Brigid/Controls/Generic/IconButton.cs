@@ -88,4 +88,11 @@ public sealed class IconButton : ButtonBase
         else if (e.Button == MouseButton.Right)
             RightClicked?.Invoke();
     }
+
+    /// <summary>Raises <see cref="Clicked" /> as a left click does. A disabled button does nothing.</summary>
+    public override void PerformClick()
+    {
+        if (Enabled)
+            Clicked?.Invoke();
+    }
 }

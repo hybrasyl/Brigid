@@ -34,6 +34,12 @@ public abstract class ButtonBase : UIPanel
             : ShowsPressed ? ThemeRoles.ButtonPressed
             : Hovered ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
 
+    /// <summary>Acts as a left click does. A disabled button does nothing.</summary>
+    public abstract void PerformClick();
+
+    /// <summary>Enables or disables the button. A subclass whose look does not follow <see cref="UIElement.Enabled" /> at its draw refreshes it here.</summary>
+    public virtual void SetEnabled(bool value) => Enabled = value;
+
     /// <summary>The hover or the pressed state changed.</summary>
     protected virtual void OnStateChanged() { }
 

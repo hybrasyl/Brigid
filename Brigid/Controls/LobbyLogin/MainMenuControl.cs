@@ -14,7 +14,8 @@ namespace Brigid.Controls.LobbyLogin;
 
 /// <summary>
 ///     The lobby main menu, made from asset-free primitives (BRIG-107). It fills the 640×480 layout: a full-window
-///     background, a centred title, a column of buttons on the right and a status line at the bottom left. It sets
+///     background, a centred title, a column of buttons on the right, a row of icon buttons at the bottom right (Servers,
+///     Config, Homepage and About, BRIG-218) and a status line at the bottom left. It sets
 ///     <see cref="UIElement.UseTheme" />, so every part of it draws the <c>ui_theme</c> pack's art where the pack has it
 ///     and keeps the flat <see cref="DialogPalette" /> look where it does not.
 ///     <para>
@@ -22,8 +23,11 @@ namespace Brigid.Controls.LobbyLogin;
 ///         to <see cref="Alerts" />. It replaces the legacy prefab start screen (<c>_nstart</c>). About opens its own
 ///         <see cref="MarkdownView" />, and Story opens its own <see cref="StoryView" />.
 ///     </para>
+///     <para>
+///         The menu is the tooltip host of its buttons: it draws the tooltip at the cursor over everything in it.
+///     </para>
 /// </summary>
-public sealed class MainMenuControl : UIPanel
+public sealed class MainMenuControl : UIPanel, ITooltipHost
 {
     private const string TITLE_TEXT = "Hybrasyl";
     private const int TITLE_SIZE = 56;
@@ -31,9 +35,17 @@ public sealed class MainMenuControl : UIPanel
     private const int BUTTON_WIDTH = 132;
     private const int BUTTON_HEIGHT = 24;
     private const int BUTTON_GAP = 6;
-    private const int BUTTON_COUNT = 8;
+    private const int BUTTON_COUNT = 5;
     private const int BUTTON_COLUMN_RIGHT_MARGIN = 36;
     private const int BUTTON_COLUMN_TOP = 150;
+
+    //the icon row is right-aligned with the button column, above the status line
+    private const int ICON_SIZE = 24;
+    private const int ICON_GAP = 6;
+    private const int ICON_COUNT = 4;
+    private const int ICON_ROW_BOTTOM = 444;
+
+    private const int TOOLTIP_TEXT_WIDTH = 180;
 
     private const int STATUS_MARGIN = 10;
     private const int STATUS_GAP = 10;
@@ -49,13 +61,15 @@ public sealed class MainMenuControl : UIPanel
     private static readonly Rectangle TitleBounds = new(100, 40, 440, 90);
 
     private readonly UIPanel Buttons;
+    private readonly UIPanel Icons;
+    private readonly CursorTooltip Tooltip = new(TOOLTIP_TEXT_WIDTH);
     private readonly UIPanel Status;
     private readonly UILabel VersionLabel;
     private readonly UILabel ServerLabel;
     private readonly LinkLabel UpdateNotice;
 
-    //the buttons that need a lobby connection. About, Story, Config and Exit work without one.
-    private readonly TextButton[] ConnectionButtons;
+    //the buttons that need a lobby connection. Story, Exit, Servers, Config and About work without one.
+    private readonly ButtonBase[] ConnectionButtons;
 
     //the last state that SetButtonsEnabled gave the connection buttons; null before the first call
     private bool? ConnectionButtonsEnabled;
@@ -76,11 +90,12 @@ public sealed class MainMenuControl : UIPanel
     public TextButton CreateButton { get; }
     public TextButton ContinueButton { get; }
     public TextButton PasswordButton { get; }
-    public TextButton AboutButton { get; }
-    public TextButton HomepageButton { get; }
     public TextButton StoryButton { get; }
-    public TextButton ConfigButton { get; }
     public TextButton ExitButton { get; }
+    public IconButton ServersButton { get; }
+    public IconButton ConfigButton { get; }
+    public IconButton HomepageButton { get; }
+    public IconButton AboutButton { get; }
 
     /// <summary>The local alerts. The panel shows while it has an alert.</summary>
     public AlertsPanel Alerts { get; }
@@ -123,11 +138,27 @@ public sealed class MainMenuControl : UIPanel
         CreateButton = AddMenuButton(Buttons, "create", "Create", 0);
         ContinueButton = AddMenuButton(Buttons, "continue", "Continue", 1);
         PasswordButton = AddMenuButton(Buttons, "password", "Password", 2);
-        AboutButton = AddMenuButton(Buttons, "about", "About", 3);
-        HomepageButton = AddMenuButton(Buttons, "homepage", "Homepage", 4);
-        StoryButton = AddMenuButton(Buttons, "story", "Story", 5);
-        ConfigButton = AddMenuButton(Buttons, "config", "Config", 6);
-        ExitButton = AddMenuButton(Buttons, "exit", "Exit", 7);
+        StoryButton = AddMenuButton(Buttons, "story", "Story", 3);
+        ExitButton = AddMenuButton(Buttons, "exit", "Exit", 4);
+
+        var iconRowWidth = ICON_COUNT * ICON_SIZE + (ICON_COUNT - 1) * ICON_GAP;
+
+        Icons = new UIPanel
+        {
+            Name = "icons",
+            X = Buttons.X + BUTTON_WIDTH - iconRowWidth,
+            Y = ICON_ROW_BOTTOM - ICON_SIZE,
+            Width = iconRowWidth,
+            Height = ICON_SIZE,
+            IsPassThrough = true
+        };
+
+        AddChild(Icons);
+
+        ServersButton = AddIconButton(Icons, "servers", ThemeRoles.IconMenuServers, "Servers", 0);
+        ConfigButton = AddIconButton(Icons, "config", ThemeRoles.IconMenuConfig, "Config", 1);
+        HomepageButton = AddIconButton(Icons, "homepage", ThemeRoles.IconMenuHomepage, "Homepage", 2);
+        AboutButton = AddIconButton(Icons, "about", ThemeRoles.IconMenuAbout, "About", 3);
 
         ConnectionButtons = [CreateButton, ContinueButton, PasswordButton, HomepageButton];
 
@@ -198,19 +229,24 @@ public sealed class MainMenuControl : UIPanel
     }
 
     /// <summary>
-    ///     Hides the button column and the alerts while a popup covers the menu, so that the server greeting is the only
-    ///     thing to answer. The title, the background and the status line stay. Call it again with false when the popup
-    ///     closes.
+    ///     Hides the button column, the icon row and the alerts while a popup covers the menu, so that the server greeting
+    ///     is the only thing to answer. The title, the background and the status line stay. Call it again with false when
+    ///     the popup closes.
     /// </summary>
     public void SetCovered(bool covered)
     {
         GreetingWaitMs = 0;
         Buttons.Visible = !covered;
+        Icons.Visible = !covered;
         Alerts.Covered = covered;
+
+        //a hidden button gets no leave, so its tooltip goes with it
+        if (covered)
+            Tooltip.Clear();
     }
 
     /// <summary>
-    ///     Hides the button column and the alerts while the lobby waits for the server greeting, so that they do not show
+    ///     Hides the buttons and the alerts while the lobby waits for the server greeting, so that they do not show
     ///     and then go away when the greeting opens. The wait ends when the screen calls <see cref="SetCovered" />, when the
     ///     connection buttons are enabled (a server that sends no greeting), or after <paramref name="timeoutMs" />, so that
     ///     Config and Exit come back when the server does not answer.
@@ -228,8 +264,8 @@ public sealed class MainMenuControl : UIPanel
     public void EnableButtons() => SetButtonsEnabled(true);
 
     /// <summary>
-    ///     Enables or disables the buttons that need a lobby connection: Create, Continue, Password and Homepage. About,
-    ///     Story, Config and Exit do not change.
+    ///     Enables or disables the buttons that need a lobby connection: Create, Continue, Password and Homepage. Story,
+    ///     Exit, Servers, Config and About do not change.
     /// </summary>
     public void SetButtonsEnabled(bool enabled)
     {
@@ -298,6 +334,22 @@ public sealed class MainMenuControl : UIPanel
         ServerLabel.ForegroundColor = ThemeColor(ThemeRoles.Text, DialogPalette.StatusText);
 
         base.Draw(spriteBatch);
+
+        if (Visible)
+            Tooltip.Draw(spriteBatch);
+    }
+
+    /// <summary>The lines of the tooltip that shows, or none. Internal for the tests.</summary>
+    internal IReadOnlyList<TooltipLine> TooltipLinesShown => Tooltip.LinesShown;
+
+    public void ShowTooltip(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Tooltip.Show(anchor, lines);
+
+    public void HideTooltip(UIElement anchor) => Tooltip.Hide(anchor);
+
+    public override void Dispose()
+    {
+        Tooltip.Dispose();
+        base.Dispose();
     }
 
     //the full-window background. The menu covers the whole 640×480 layout, so its native rectangle is the whole back
@@ -342,6 +394,19 @@ public sealed class MainMenuControl : UIPanel
         };
 
         column.AddChild(button);
+
+        return button;
+    }
+
+    private static IconButton AddIconButton(UIPanel row, string name, string role, string tooltip, int index)
+    {
+        var button = new IconButton(role, new Rectangle(index * (ICON_SIZE + ICON_GAP), 0, ICON_SIZE, ICON_SIZE))
+        {
+            Name = name,
+            TooltipLines = ButtonTooltip.Text(tooltip)
+        };
+
+        row.AddChild(button);
 
         return button;
     }

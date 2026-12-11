@@ -35,8 +35,59 @@ public class MainMenuControlTests
         var column = menu.FindChild<UIPanel>("buttons")!;
 
         Assert.Equal(
-            ["create", "continue", "password", "about", "homepage", "story", "config", "exit"],
+            ["create", "continue", "password", "story", "exit"],
             column.Children.OrderBy(button => button.Y).Select(button => button.Name));
+    }
+
+    //BRIG-218: the utilities leave the column for a row of icons at the bottom right, each with its role and a tooltip
+    [Fact]
+    public void TheIconRowIsServersConfigHomepageAbout()
+    {
+        var menu = new MainMenuControl();
+        var row = menu.FindChild<UIPanel>("icons")!;
+        var icons = row.Children.OfType<IconButton>().OrderBy(button => button.X).ToList();
+
+        Assert.Equal(["servers", "config", "homepage", "about"], icons.Select(button => button.Name));
+        Assert.Equal(ThemeRoles.MenuIcons, icons.Select(button => button.Role));
+        Assert.Equal(["Servers", "Config", "Homepage", "About"], icons.Select(button => button.TooltipLines!().Single().Text));
+    }
+
+    //the row is right-aligned with the column, under it and above the status line, and clear of the alerts
+    [Fact]
+    public void TheIconRowSitsAboveTheStatusLine_RightAlignedWithTheColumn()
+    {
+        var menu = new MainMenuControl();
+        var row = menu.FindChild<UIPanel>("icons")!;
+        var column = menu.FindChild<UIPanel>("buttons")!;
+        var status = menu.FindChild<UIPanel>("status")!;
+
+        Assert.Equal(column.X + column.Width, row.X + row.Width);
+        Assert.True(row.Y > column.Y + column.Height);
+        Assert.True(row.Y + row.Height <= status.Y);
+        Assert.True(row.X >= menu.Alerts.X + AlertsPanel.PANEL_WIDTH);
+    }
+
+    [Theory]
+    [MemberData(nameof(MenuIconRoles))]
+    public void EveryMenuIconHasBuiltInArt(string role) => Assert.True(BuiltInArt.Has(role), role);
+
+    public static TheoryData<string> MenuIconRoles() => new(ThemeRoles.MenuIcons);
+
+    //the menu hosts the tooltips: the pointer on an icon shows its name, the leave hides it, and a cover clears it
+    [Fact]
+    public void TheMenuShowsTheTooltipOfTheIconUnderThePointer()
+    {
+        var menu = new MainMenuControl();
+
+        menu.ConfigButton.OnMouseEnter();
+        Assert.Equal(["Config"], menu.TooltipLinesShown.Select(line => line.Text));
+
+        menu.ConfigButton.OnMouseLeave();
+        Assert.Empty(menu.TooltipLinesShown);
+
+        menu.AboutButton.OnMouseEnter();
+        menu.SetCovered(true);
+        Assert.Empty(menu.TooltipLinesShown);
     }
 
     [Fact]
@@ -103,6 +154,7 @@ public class MainMenuControlTests
         menu.SetCovered(true);
 
         Assert.False(menu.FindChild<UIPanel>("buttons")!.Visible);
+        Assert.False(menu.FindChild<UIPanel>("icons")!.Visible);
         Assert.False(menu.Alerts.Visible);
         Assert.True(menu.FindChild<UIPanel>("status")!.Visible);
 
@@ -113,6 +165,7 @@ public class MainMenuControlTests
         menu.SetCovered(false);
 
         Assert.True(menu.FindChild<UIPanel>("buttons")!.Visible);
+        Assert.True(menu.FindChild<UIPanel>("icons")!.Visible);
         Assert.True(menu.Alerts.Visible);
     }
 

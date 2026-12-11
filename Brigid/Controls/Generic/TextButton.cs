@@ -120,7 +120,7 @@ public sealed class TextButton : ButtonBase
         => BorderColor is null ? null : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
 
     //Enabled has no change hook on UIElement, so callers flip state through here to refresh the visual
-    public void SetEnabled(bool value)
+    public override void SetEnabled(bool value)
     {
         Enabled = value;
         RefreshVisual();
@@ -187,7 +187,7 @@ public sealed class TextButton : ButtonBase
     }
 
     /// <summary>Raises <see cref="Clicked" /> as a left click does. A disabled button does nothing.</summary>
-    public void PerformClick()
+    public override void PerformClick()
     {
         if (Enabled)
             Clicked?.Invoke();

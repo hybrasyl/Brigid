@@ -79,8 +79,8 @@ public sealed class LobbyLoginScreen : IScreen
     //a server table that arrived while a form was open; the server list shows when the form closes
     private bool ServerListPending;
 
-    //the menu button that Enter clicks again
-    private TextButton? LastClickedButton;
+    //the menu button that Enter clicks again: a text button or an icon (BRIG-218)
+    private ButtonBase? LastClickedButton;
 
     //ui panels
     private MainMenuControl Menu = null!;
@@ -150,15 +150,10 @@ public sealed class LobbyLoginScreen : IScreen
         Menu.ConfigButton.Clicked += OnConfigClicked;
 
         //Enter clicks the last of these again; Config switches the screen, so it is not one of them
-        foreach (var button in (TextButton[]) [
-                     Menu.CreateButton,
-                     Menu.ContinueButton,
-                     Menu.PasswordButton,
-                     Menu.AboutButton,
-                     Menu.HomepageButton,
-                     Menu.StoryButton,
-                     Menu.ExitButton
-                 ])
+        foreach (var button in (TextButton[])[Menu.CreateButton, Menu.ContinueButton, Menu.PasswordButton, Menu.StoryButton, Menu.ExitButton])
+            button.Clicked += () => LastClickedButton = button;
+
+        foreach (var button in (IconButton[])[Menu.ServersButton, Menu.HomepageButton, Menu.AboutButton])
             button.Clicked += () => LastClickedButton = button;
 
         Greeting = new ServerGreetingControl();
