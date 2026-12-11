@@ -173,7 +173,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             SettingLabels[i] = AddCheckLabel(content, check, pane.Width);
         }
 
-        FontButton = new TextButton($"Font : {FontEngine.Instance.ActiveFontName}", 220, 16)
+        FontButton = new TextButton(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), 220, 16)
         {
             X = 0,
             Y = (UserOptions.SETTING_COUNT + 1) * SETTING_ROW_H + 2
@@ -189,7 +189,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             Y = FontButton.Y + (FontButton.Height - CheckBox.DEFAULT_SIZE) / 2,
             Checked = ClientSettings.ShowToasts
         };
-        toastCheck.CheckedChanged += ChooseShowToasts;
+        toastCheck.CheckedChanged += ClientChoices.SetShowToasts;
         content.AddChild(toastCheck);
 
         var toastLabel = AddCheckLabel(content, toastCheck, pane.Width, "show_toasts_label");
@@ -458,13 +458,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
         return label;
     }
 
-    //the switch of every toast (BRIG-162); a toast that is off goes to the System chat tab
-    private static void ChooseShowToasts(bool show)
-    {
-        ClientSettings.ShowToasts = show;
-        ClientSettings.Save();
-    }
-
     /// <summary>Sets the display name for a setting (server response for server settings). Refreshes its label.</summary>
     public void SetSettingName(int index, string name)
     {
@@ -489,13 +482,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         ClientSettings.Save();
     }
 
-    private void CycleFont()
-    {
-        FontEngine.Instance.CycleFont();
-        ClientSettings.FontIndex = FontEngine.Instance.ActiveFontIndex;
-        ClientSettings.Save();
-        FontButton.SetText($"Font : {FontEngine.Instance.ActiveFontName}");
-    }
+    private void CycleFont() => FontButton.SetText(ClientChoices.FontLabel(ClientChoices.CycleFont()));
 
     // ── macros ──
 

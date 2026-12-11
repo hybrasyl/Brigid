@@ -365,7 +365,7 @@ public sealed class LauncherScreen : IScreen
             var keep = !serverChanged && LobbyWasReady;
 
             Completed = true;
-            Game.Screens.Switch(new LobbyLoginScreen(keep ? LobbyStart.ReturningFromConfig : LobbyStart.Fresh));
+            Game.Screens.Switch(new LobbyLoginScreen(keep ? LobbyStart.KeepConnection : LobbyStart.Fresh));
 
             return;
         }
@@ -450,9 +450,7 @@ public sealed class LauncherScreen : IScreen
             if (row.Contains(cursor))
             {
                 //apply live so the window resizes immediately, then persist the (display-clamped) result
-                var applied = Game.SetWindowMultiplier(multiplier);
-                LauncherConfig.WindowMultiplier = applied;
-                LauncherConfig.Save();
+                ClientChoices.SetWindowSize(Game, multiplier);
                 CurrentMode = Mode.Main;
 
                 return;
@@ -581,17 +579,7 @@ public sealed class LauncherScreen : IScreen
 
     private void BrowseForAssetFolder()
     {
-        var picked = FolderPicker.Pick("Select your Dark Ages data folder", AssetPath);
-
-        //the modal ran its own message loop while our game loop was stalled; drop anything the SDL watcher buffered
-        //during that time (e.g. a dialog-dismiss click delivered via SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH) so it isn't
-        //replayed as a launcher click next frame.
-        InputBuffer.DiscardPending();
-
-        //the picker is another process on macOS (osascript) and on Linux (zenity or kdialog), and it can keep the
-        //activation when it closes. On macOS the hide of the system cursor then has no effect, and the OS cursor draws over
-        //the game cursor. Raising the window when it is already in front does nothing, so raise it on every platform
-        Game.RaiseWindow();
+        var picked = ClientChoices.PickDataFolder(Game, AssetPath);
 
         if (picked is null)
             return;
@@ -630,7 +618,7 @@ public sealed class LauncherScreen : IScreen
             ThemeChosen = true;
     }
 
-    private void RevalidateAssetPath() => AssetPathValid = DataContext.IsValidDataDirectory(AssetPath?.Trim());
+    private void RevalidateAssetPath() => AssetPathValid = ClientChoices.IsDataFolder(AssetPath);
 
     private bool CanConnect() => LauncherConfig.GetSelectedServer() is not null && AssetPathValid;
 
@@ -732,7 +720,7 @@ public sealed class LauncherScreen : IScreen
         Painter.BorderRect(ResolutionButton, FieldBorder);
 
         var labelBox = new Rectangle(ResolutionButton.X, ResolutionButton.Y, ResolutionButton.Width - 18, ResolutionButton.Height);
-        DrawClippedEnd(ResolutionLabel(Game.CurrentWindowMultiplier), labelBox, Color.White, TEXT_SIZE);
+        DrawClippedEnd(ClientChoices.WindowSizeLabel(Game.CurrentWindowMultiplier), labelBox, Color.White, TEXT_SIZE);
         DrawDownTriangle(ResolutionButton.Right - 14, ResolutionButton.Y + 10, LabelColor);
     }
 
@@ -743,11 +731,10 @@ public sealed class LauncherScreen : IScreen
             var isSelected = multiplier == Game.CurrentWindowMultiplier;
             Painter.FillRect(row, isSelected ? FieldFocusFill : FieldFill);
             Painter.BorderRect(row, FieldBorder);
-            DrawClippedEnd(ResolutionLabel(multiplier), row, Color.White, TEXT_SIZE);
+            DrawClippedEnd(ClientChoices.WindowSizeLabel(multiplier), row, Color.White, TEXT_SIZE);
         }
     }
 
-    private static string ResolutionLabel(int multiplier) => $"{ChaosGame.VIRTUAL_WIDTH * multiplier}×{ChaosGame.VIRTUAL_HEIGHT * multiplier}";
 
     private void DrawAssetRow()
     {

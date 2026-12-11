@@ -82,7 +82,7 @@ public sealed class UiThemeChoicesTests : IDisposable
         => Assert.Equal("goth", UiThemeChoices.NextAfter(UiThemeChoices.Installed(), "goth"));
 
     [Theory]
-    [InlineData(true, ConnectionState.Login, LobbyStart.ReturningFromConfig)]
+    [InlineData(true, ConnectionState.Login, LobbyStart.KeepConnection)]
     [InlineData(false, ConnectionState.Login, LobbyStart.Fresh)]
     [InlineData(true, ConnectionState.Disconnected, LobbyStart.Fresh)]
     [InlineData(false, ConnectionState.Disconnected, LobbyStart.Fresh)]

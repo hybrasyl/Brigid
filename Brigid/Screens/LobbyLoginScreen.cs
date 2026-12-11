@@ -67,7 +67,6 @@ public sealed class LobbyLoginScreen : IScreen
     private ChaosGame Game = null!;
     private string? HomepageUrl;
     private bool PendingWorldSwitch;
-    private bool PendingConfigSwitch;
 
     //a theme choice that the next frame saves and applies (BRIG-218); the rebuild switches the screen, which must not
     //happen inside the input dispatch
@@ -106,7 +105,16 @@ public sealed class LobbyLoginScreen : IScreen
     /// <inheritdoc />
     public UIPanel? Root { get; private set; }
 
-    public LobbyLoginScreen(LobbyStart start = LobbyStart.Fresh) => Start = start;
+    //the Config panel opens at the start: the lobby is made again after a theme change from the panel
+    private readonly bool OpenConfig;
+
+    /// <param name="start">Why the lobby starts.</param>
+    /// <param name="openConfig">Opens the Config panel at the start, as after a theme change from the panel (BRIG-218).</param>
+    public LobbyLoginScreen(LobbyStart start = LobbyStart.Fresh, bool openConfig = false)
+    {
+        Start = start;
+        OpenConfig = openConfig;
+    }
 
     private bool ReturningFromWorld => Start == LobbyStart.ReturningFromWorld;
 
@@ -161,9 +169,9 @@ public sealed class LobbyLoginScreen : IScreen
         Menu.CreateButton.Clicked += OnCreateClicked;
         Menu.PasswordButton.Clicked += OnPasswordClicked;
         Menu.HomepageButton.Clicked += OnHomepageClicked;
-        Menu.ConfigButton.Clicked += OnConfigClicked;
+        WireConfig();
 
-        //Enter clicks the last of these again; Config switches the screen, so it is not one of them
+        //Enter clicks the last of these again; Config opens and closes a panel, so it is not one of them
         foreach (var button in (ButtonBase[]) [
                      Menu.CreateButton,
                      Menu.ContinueButton,
@@ -258,6 +266,12 @@ public sealed class LobbyLoginScreen : IScreen
         //a lobby modal (a form, the greeting, a prompt) takes the mouse; ScreenManager.Switch resets this for the world
         Game.Dispatcher.EnforceModals = true;
 
+        //the saved volumes apply in the lobby too, not only from the world
+        ClientChoices.ApplySavedVolumes(Game.SoundSystem);
+
+        if (OpenConfig)
+            Menu.Config.Open();
+
         Menu.Alerts.Dismissed += OnAlertDismissed;
         MaybeAddLegacyImportAlert();
         MaybeAddNoSoundAlert();
@@ -275,15 +289,15 @@ public sealed class LobbyLoginScreen : IScreen
 
             //the answer to the homepage request of the logout hop came while the world screen was shown
             Game.Connection.RequestHomepage();
-        } else if ((Start == LobbyStart.ReturningFromConfig) && (Game.Connection.State == ConnectionState.Login))
+        } else if ((Start == LobbyStart.KeepConnection) && (Game.Connection.State == ConnectionState.Login))
         {
-            //back from Config with the same server (BRIG-105): the connection stays, so the menu is ready at once. The
-            //homepage URL came to the screen before Config, so ask for it again
+            //a lobby made again on the same server (a theme change, or a return from the launcher): the connection stays,
+            //so the menu is ready at once. The homepage URL came to the screen before, so ask for it again
             LobbyReady = true;
             Game.Connection.RequestHomepage();
         } else
 
-            //fresh start, a new server from Config, or the server closed the connection — connect to lobby
+            //fresh start, a new server, or the server closed the connection — connect to lobby
             BeginLobbyConnect();
     }
 
@@ -330,14 +344,13 @@ public sealed class LobbyLoginScreen : IScreen
 
             if (!UiThemeChoices.IsActive(PendingTheme))
             {
-                Game.Screens.Switch(new LobbyLoginScreen(RebuildStart(LobbyReady, Game.Connection.State)));
+                Game.Screens.Switch(new LobbyLoginScreen(RebuildStart(LobbyReady, Game.Connection.State), Menu.Config.Visible));
 
                 return;
             }
         }
 
-        //a saved server from the Servers window becomes the lobby server, and a new lobby connects to it, as a server
-        //change from Config does (BRIG-105)
+        //a saved server from the Servers window becomes the lobby server, and a new lobby connects to it
         if (PendingServerChange is { } chosen)
         {
             PendingServerChange = null;
@@ -350,19 +363,6 @@ public sealed class LobbyLoginScreen : IScreen
 
                 return;
             }
-        }
-
-        //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
-        //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
-        //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
-        if (PendingConfigSwitch)
-        {
-            PendingConfigSwitch = false;
-            //the lobby connection stays only when the lobby is ready now (BRIG-105)
-            var lobbyReady = RebuildStart(LobbyReady, Game.Connection.State) == LobbyStart.ReturningFromConfig;
-            Game.Screens.Switch(new LauncherScreen(openedFromMainMenu: true, lobbyReady));
-
-            return;
         }
 
         MaybeShowTrustPrompt();
@@ -489,10 +489,44 @@ public sealed class LobbyLoginScreen : IScreen
 
     private void OnExitClicked() => Game.Exit();
 
-    //open the launcher/config screen over the loaded session. Deferred (PendingConfigSwitch) rather than switched here:
-    //this runs inside input dispatch, and switching mid-walk would dispose this screen's tree while it's being handled.
-    //The summoned launcher surfaces its Return-to-Main-Menu close and locks the data-folder selector.
-    private void OnConfigClicked() => PendingConfigSwitch = true;
+    //the Config panel changes each setting through ClientChoices, as the world's Options and pause menu do (BRIG-218)
+    private void WireConfig()
+    {
+        var config = Menu.Config;
+
+        config.ThemeChosen += ChangeTheme;
+        config.FontRequested += () => config.SetFont(ClientChoices.CycleFont());
+        config.ShowToastsChanged += ClientChoices.SetShowToasts;
+        config.SoundVolumeChanged += volume => ClientChoices.SetSoundVolume(Game.SoundSystem, volume);
+        config.MusicVolumeChanged += volume => ClientChoices.SetMusicVolume(Game.SoundSystem, volume);
+        config.AmbienceVolumeChanged += volume => ClientChoices.SetAmbienceVolume(Game.SoundSystem, volume);
+        config.WindowSizeStepped += step => config.SetWindowSize(ClientChoices.SetWindowSize(Game, Game.CurrentWindowMultiplier + step));
+        config.DataFolderRequested += ChangeDataFolder;
+
+        //the settings can change while the panel is closed (Alt+Enter), so the panel reads them at each open
+        config.VisibilityChanged += visible =>
+        {
+            if (!visible)
+                return;
+
+            config.SetFont(FontEngine.Instance.ActiveFontName);
+            config.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
+            config.SetWindowSize(Game.CurrentWindowMultiplier);
+            config.SetDataFolder(LauncherConfig.AssetPath ?? GlobalSettings.DataPath, GlobalSettings.DataPath);
+        };
+    }
+
+    //the data folder applies at the next start: the client has loaded its archives from the folder that it runs with
+    private void ChangeDataFolder()
+    {
+        if (ClientChoices.PickDataFolder(Game, LauncherConfig.AssetPath ?? GlobalSettings.DataPath) is not { } picked)
+            return;
+
+        if (ClientChoices.TrySaveDataFolder(picked))
+            Menu.Config.SetDataFolder(picked, GlobalSettings.DataPath);
+        else
+            Menu.Config.ShowDataFolderError();
+    }
 
     private void OnCreateClicked()
     {
@@ -723,11 +757,11 @@ public sealed class LobbyLoginScreen : IScreen
     }
 
     /// <summary>
-    ///     How a lobby that is made again starts (after Config or a theme change): the connection stays only when the lobby
+    ///     How a lobby that is made again starts (after a theme change): the connection stays only when the lobby
     ///     is ready and on the login server; else the new lobby connects again. Internal for the tests.
     /// </summary>
     internal static LobbyStart RebuildStart(bool lobbyReady, ConnectionState state)
-        => lobbyReady && (state == ConnectionState.Login) ? LobbyStart.ReturningFromConfig : LobbyStart.Fresh;
+        => lobbyReady && (state == ConnectionState.Login) ? LobbyStart.KeepConnection : LobbyStart.Fresh;
 
     /// <summary>
     ///     True while a theme change must wait: a panel is on the control stack (<paramref name="busy" />), or the lobby is
@@ -737,8 +771,8 @@ public sealed class LobbyLoginScreen : IScreen
     internal static bool ThemeChangeWaits(bool lobbyReady, ConnectionState state, bool busy)
         => busy || (!lobbyReady && state is ConnectionState.Connecting or ConnectionState.Lobby or ConnectionState.Login);
 
-    //Ctrl+T while the debug overlay is up: the next installed theme, then the flat look, so the live change can be tested
-    //before the Config panel has its theme row
+    //Ctrl+T while the debug overlay is up: the next installed theme, then the flat look, so that a test steps through the
+    //themes with no panel open
     private void ChangeToNextTheme() => ChangeTheme(UiThemeChoices.NextAfter(UiThemeChoices.Installed(), ClientSettings.UiTheme));
 
     //the name of the test server list, which is not the list of the lobby
@@ -1172,6 +1206,17 @@ public sealed class LobbyLoginScreen : IScreen
             if ((e.Key == Keys.Enter) && e.Modifiers.HasFlag(KeyModifiers.Alt))
             {
                 Screen.Game.CycleWindowSize();
+                Screen.Menu.Config.SetWindowSize(Screen.Game.CurrentWindowMultiplier);
+                e.Handled = true;
+
+                return;
+            }
+
+            //escape closes the Config panel, which is not on the control stack: a key reaches the root only when no panel
+            //on the stack handles it
+            if ((e.Key == Keys.Escape) && Screen.Menu.Config.Visible)
+            {
+                Screen.Menu.Config.Close();
                 e.Handled = true;
 
                 return;

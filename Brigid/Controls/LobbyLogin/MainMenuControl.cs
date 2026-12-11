@@ -15,7 +15,8 @@ namespace Brigid.Controls.LobbyLogin;
 /// <summary>
 ///     The lobby main menu, made from asset-free primitives (BRIG-107). It fills the 640×480 layout: a full-window
 ///     background, a centred title, a column of buttons on the right, a row of icon buttons at the bottom right (Servers,
-///     Config, Homepage and About, BRIG-218) and a status line at the bottom left. It sets
+///     Config, Homepage and About, BRIG-218), the Config panel at the left (<see cref="ConfigPanelControl" />) and a status
+///     line at the bottom left. It sets
 ///     <see cref="UIElement.UseTheme" />, so every part of it draws the <c>ui_theme</c> pack's art where the pack has it
 ///     and keeps the flat <see cref="DialogPalette" /> look where it does not.
 ///     <para>
@@ -57,6 +58,11 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     private static readonly Rectangle TitleBounds = new(100, 40, 440, 90);
 
+    //the Config panel is at the left, from below the title to above the status line, about the width of a compact panel
+    //of the new HUD; the button column at the right stays clear
+    private const int CONFIG_WIDTH = 310;
+    private const int CONFIG_GAP = 6;
+
     private readonly UIPanel Buttons;
     private readonly UIPanel Icons;
     //over the hovered button, as the new HUD shows the tooltip of a button in the lower half of the screen
@@ -85,6 +91,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     //while above zero, the menu waits for the server greeting with its buttons and alerts hidden
     private double GreetingWaitMs;
 
+    //a popup covers the menu (SetCovered)
+    private bool Covered;
+
     public TextButton CreateButton { get; }
     public TextButton ContinueButton { get; }
     public TextButton PasswordButton { get; }
@@ -97,6 +106,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     /// <summary>The local alerts. The panel shows while it has an alert.</summary>
     public AlertsPanel Alerts { get; }
+
+    /// <summary>The Config panel, which the Config icon opens and closes (BRIG-218). The screen wires its events.</summary>
+    public ConfigPanelControl Config { get; }
 
     public MainMenuControl()
     {
@@ -171,6 +183,15 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
         AddChild(Alerts);
 
+        //over the alerts, which hide while it is open
+        Config = new ConfigPanelControl(
+            new Rectangle(STATUS_MARGIN, TitleBounds.Bottom + CONFIG_GAP, CONFIG_WIDTH, StatusY - CONFIG_GAP - TitleBounds.Bottom - CONFIG_GAP),
+            UiThemeChoices.Installed());
+
+        Config.VisibilityChanged += _ => UpdateAlertsCover();
+        ConfigButton.Clicked += Config.Toggle;
+        AddChild(Config);
+
         //one row at the bottom left; LayoutStatusLine places the three labels inside it
         Status = new UIPanel
         {
@@ -235,9 +256,10 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     public void SetCovered(bool covered)
     {
         GreetingWaitMs = 0;
+        Covered = covered;
         Buttons.Visible = !covered;
         Icons.Visible = !covered;
-        Alerts.Covered = covered;
+        UpdateAlertsCover();
 
         //the dispatcher gives the hidden button its leave at the next frame; the tooltip goes now, so it does not draw for
         //that frame
@@ -255,6 +277,23 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     {
         SetCovered(true);
         GreetingWaitMs = timeoutMs;
+    }
+
+    //the alerts are under the Config panel, so they hide while it is open, as they hide while a popup covers the menu
+    private void UpdateAlertsCover() => Alerts.Covered = Covered || Config.Visible;
+
+    /// <summary>A press on the background of the menu, not on a control, closes the Config panel.</summary>
+    public override void OnMouseDown(MouseDownEvent e)
+    {
+        if ((e.Target == this) && Config.Visible)
+        {
+            Config.Close();
+            e.Handled = true;
+
+            return;
+        }
+
+        base.OnMouseDown(e);
     }
 
     /// <summary>True while the menu waits for the server greeting.</summary>
