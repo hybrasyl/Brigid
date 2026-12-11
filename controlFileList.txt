@@ -477,7 +477,7 @@ _nloadm.txt
 # ── EPF Files (from Setoa) ─────────────────────────────────────────────────────
 
 mouse.epf
-  Loaded by:  ChaosGame.cs:175  (TextureConverter.LoadEpfTextures)
+  Loaded by:  (none — the cursor is the cursor.* theme parts, else Brigid's own cursor, drawn by CursorArt, BRIG-217)
   Purpose:    Custom cursor frames
   Palette:    gui 3
 

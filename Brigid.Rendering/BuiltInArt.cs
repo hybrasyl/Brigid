@@ -58,9 +58,24 @@ public static class BuiltInArt
         if ((native.Width <= 0) || (native.Height <= 0))
             return false;
 
+        var texture = GetTexture(role, native.Width, native.Height);
+
+        if (texture is null)
+            return false;
+
+        ThemeArt.DrawNative(spriteBatch, texture, native, clip, scaleX, scaleY, tint);
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The image for <paramref name="role" /> composited at a native size, from the cache, or null when Brigid has no
+    ///     image for the role. The texture belongs to the cache; draw it in this frame only.
+    /// </summary>
+    internal static Texture2D? GetTexture(string role, int width, int height)
         //a static factory with the key: no closure on a draw
-        var texture = Textures.GetOrCreate(
-            (role, native.Width, native.Height),
+        => Textures.GetOrCreate(
+            (role, width, height),
             0,
             static (key, _) =>
             {
@@ -71,14 +86,6 @@ public static class BuiltInArt
 
                 return composite is null ? null : TextureConverter.ToTexture2D(composite);
             });
-
-        if (texture is null)
-            return false;
-
-        ThemeArt.DrawNative(spriteBatch, texture, native, clip, scaleX, scaleY, tint);
-
-        return true;
-    }
 
     /// <summary>
     ///     Call once at the end of each frame, after the last batch has drawn: textures that the cache evicted in the frame,

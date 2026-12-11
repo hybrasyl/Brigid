@@ -124,10 +124,10 @@ public static class ThemeArt
         if ((native.Width <= 0) || (native.Height <= 0))
             return false;
 
-        var texture = GetTexture(role, native.Width, native.Height, scaleX, scaleY);
+        var texture = GetPartTexture(role, native.Width, native.Height, scaleX, scaleY);
 
         if (texture is null && fallbackRole is not null)
-            texture = GetTexture(fallbackRole, native.Width, native.Height, scaleX, scaleY);
+            texture = GetPartTexture(fallbackRole, native.Width, native.Height, scaleX, scaleY);
 
         if (texture is null)
             return false;
@@ -195,7 +195,30 @@ public static class ThemeArt
         FontsAppliedFor = applied;
     }
 
-    private static Texture2D? GetTexture(string role, int width, int height, float scaleX, float scaleY)
+    /// <summary>
+    ///     Gets the part for <paramref name="role" /> of the active theme, its decoded image and the theme's density, for a
+    ///     caller that sizes the part from its image (the cursor). False when the theme has no usable part. Do not dispose
+    ///     the image: the cache holds it until the theme changes.
+    /// </summary>
+    internal static bool TryGetPartSource(string role, out UiThemePart part, out SKImage image, out float density)
+    {
+        part = null!;
+        image = null!;
+        density = UiTheme.DEFAULT_DENSITY;
+
+        if (ActivePack() is not { } pack || GetSource(pack, role) is not { } source)
+            return false;
+
+        (part, image, density) = (source.Part, source.Image, pack.Theme.Density);
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The part for <paramref name="role" /> composited at a native size for the pass scale, from the cache, or null when
+    ///     the active theme has no usable part. The texture belongs to the cache; draw it in this frame only.
+    /// </summary>
+    internal static Texture2D? GetPartTexture(string role, int width, int height, float scaleX, float scaleY)
     {
         var pack = ActivePack();
 

@@ -856,6 +856,8 @@ public sealed partial class WorldScreen : IScreen
 
     public void UnloadContent()
     {
+        //the hand shows only over an entity in the world, so it does not stay on the lobby after a logout
+        Game.UseHandCursor = false;
         WorldState.UserOptions.SettingToggled -= HandleSettingToggled;
         Game.Connection.OnUserId -= HandleUserId;
         Game.Connection.OnEchoReply -= HandleEchoReply;

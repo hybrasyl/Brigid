@@ -1,5 +1,6 @@
 #region
 using System.Runtime.InteropServices;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
@@ -83,13 +84,20 @@ public static class InputBuffer
     /// </summary>
     public static int MouseY => ToVirtualY(RawMouseY);
 
+    /// <summary>
+    ///     The cursor position in virtual coordinates with the fractional part, which <see cref="MouseX" /> and
+    ///     <see cref="MouseY" /> drop. The cursor draws at this point, so that it moves by native pixels (BRIG-217).
+    /// </summary>
+    public static Vector2 PointerPosition => new(ToVirtual(RawMouseX, VirtualScaleX), ToVirtual(RawMouseY, VirtualScaleY));
+
     //single point where raw window pixels → virtual 640×480 coords. called from the
     //MouseX/MouseY getters and from the per-event coordinate capture in the SDL
     //watcher — must always use the same transform so polled and event positions agree.
     //scale is per-axis because the backbuffer can be non-4:3 when the window is maximized
     //(the render target is stretch-drawn to fill in that case, not letterboxed).
-    private static int ToVirtualX(int raw) => (int)(raw / VirtualScaleX);
-    private static int ToVirtualY(int raw) => (int)(raw / VirtualScaleY);
+    private static float ToVirtual(int raw, float scale) => raw / scale;
+    private static int ToVirtualX(int raw) => (int)ToVirtual(raw, VirtualScaleX);
+    private static int ToVirtualY(int raw) => (int)ToVirtual(raw, VirtualScaleY);
 
     /// <summary>
     ///     Returns true if the key is currently held down (event-tracked, not polled).
