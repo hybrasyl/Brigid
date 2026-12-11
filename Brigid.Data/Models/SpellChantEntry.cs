@@ -5,12 +5,14 @@ namespace Brigid.Data.Models;
 /// </summary>
 public sealed class SpellChantEntry
 {
-    public string[] Chants { get; set; } = new string[10];
+    /// <summary>The number of chant lines that the client keeps for a spell.</summary>
+    public const int MAX_LINES = 10;
+
+    public string[] Chants { get; set; } = new string[MAX_LINES];
     public string Name { get; set; } = string.Empty;
 
     public SpellChantEntry()
     {
-        for (var i = 0; i < 10; i++)
-            Chants[i] = string.Empty;
+        Array.Fill(Chants, string.Empty);
     }
 }

@@ -168,6 +168,29 @@ public sealed partial class WorldScreen
         }
     }
 
+    /// <summary>
+    ///     True when R shows the Social tab of an open Community window, which shows another tab (BRIG-156 D-E3); else R opens
+    ///     or closes the window, which opens on the Social tab.
+    /// </summary>
+    internal static bool StatusKeyShowsSocialTab(bool communityOpen, int shownTab) => communityOpen && (shownTab != CommunityWindowControl.SOCIAL);
+
+    //r: the status picker; on the new hud the Social tab of the Community window, which has the status drop-down
+    private void ToggleSocialStatus()
+    {
+        if (WorldHud == MainHud)
+        {
+            if (StatusKeyShowsSocialTab(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
+                CommunityWindow.ShowSocialTab();
+            else
+                MainHud.Windows.Toggle(HudWindows.Community);
+
+            return;
+        }
+
+        ForceCloseOtherTogglePanels(Keys.R);
+        ToggleSocialStatusPicker();
+    }
+
     //e: the aisling list; on the new hud the Community window
     private void ToggleWorldList()
     {
@@ -303,54 +326,39 @@ public sealed partial class WorldScreen
 
     //--- skills / spells ---
 
+    //a use of a skill or a spell reads the book, on every HUD (BRIG-187): the books hold the chants, the spell types, the
+    //cast lines and the cooldowns
     private void HandleSkillSlotClicked(byte slot)
     {
-        var skillSlot = WorldHud.SkillBook.GetSkillSlot(slot)
-                        ?? WorldHud.SkillBookAlt.GetSkillSlot(slot)
-                        ?? WorldHud.Tools.WorldSkills.GetSkillSlot(slot);
-
-        //the book holds the cooldown: the slot controls of a hidden classic panel do not update theirs
         if (WorldState.SkillBook.IsOnCooldown(slot))
             return;
 
-        //send chant line if one is set for this skill
-        if (skillSlot is not null && !string.IsNullOrEmpty(skillSlot.Chant))
-            Game.Connection.SendChant(skillSlot.Chant);
+        var chant = WorldState.SkillBook.GetSlot(slot).Chant;
+
+        if (!string.IsNullOrEmpty(chant))
+            Game.Connection.SendChant(chant);
 
         Game.Connection.UseSkill(slot);
     }
 
     private void HandleSpellSlotClicked(byte slot)
     {
-        //the panel that the slot came from: the selected one, else the panel that holds the slot (a click in the Abilities
-        //window of the new hud can be on a page that is not selected)
-        var spellSlot = WorldHud.ActiveTab switch
-                        {
-                            HudTab.Spells    => WorldHud.SpellBook.GetSpellSlot(slot),
-                            HudTab.SpellsAlt => WorldHud.SpellBookAlt.GetSpellSlot(slot),
-                            HudTab.Tools     => WorldHud.Tools.WorldSpells.GetSpellSlot(slot),
-                            _                => null
-                        }
-                        ?? WorldHud.SpellBook.GetSpellSlot(slot)
-                        ?? WorldHud.SpellBookAlt.GetSpellSlot(slot)
-                        ?? WorldHud.Tools.WorldSpells.GetSpellSlot(slot);
-
-        if (spellSlot is null || string.IsNullOrEmpty(spellSlot.AbilityName))
+        if (SpellCast.Of(slot, WorldState.SpellBook.GetSlot(slot)) is not { } spell)
             return;
 
-        //the book holds the cooldown: the slot controls of a hidden classic panel do not update theirs
         if (WorldState.SpellBook.IsOnCooldown(slot))
             return;
 
-        //notarget spells cast immediately (no cast mode)
-        if (spellSlot.SpellType == SpellType.NoTarget)
+        switch (spell.Use)
         {
-            if (spellSlot.CastLines == 0)
+            case SpellUse.CastNow:
                 Game.Connection.UseSpell(slot);
-            else
+
+                break;
+
+            case SpellUse.ChantOnSelf:
             {
-                //notarget with lines: begin chant sequence targeting self
-                CastingSystem.BeginTargeting(spellSlot);
+                CastingSystem.BeginTargeting(spell);
 
                 var player = WorldState.GetPlayerEntity();
 
@@ -359,13 +367,15 @@ public sealed partial class WorldScreen
                     player?.TileX ?? 0,
                     player?.TileY ?? 0,
                     Game.Connection);
+
+                break;
             }
 
-            return;
-        }
+            case SpellUse.Target:
+                CastingSystem.BeginTargeting(spell);
 
-        //enter cast mode — wait for target selection
-        CastingSystem.BeginTargeting(spellSlot);
+                break;
+        }
     }
 
     /// <summary>
@@ -398,7 +408,7 @@ public sealed partial class WorldScreen
         HandleSpellSlotClicked(slot);
 
         //only the dropped spell takes the target; a spell that was in the target mode before keeps waiting
-        if (CastingSystem.TargetingSlot?.Slot == slot)
+        if (CastingSystem.TargetingSpell?.Slot == slot)
             CastingSystem.SelectTarget(
                 entity.Id,
                 entity.TileX,
@@ -548,8 +558,6 @@ public sealed partial class WorldScreen
     }
 
     //--- the Abilities window of the new hud (BRIG-149) ---
-    //a use and the castable popup go through the hidden classic panels, which hold the spell types, the cast lines and
-    //the chants (D41); BRIG-156 replaces this bridge with code that reads the books
 
     //a click on a learned ability: as a click on its book slot
     private void UseAbility(AbilityRow row)
@@ -596,20 +604,59 @@ public sealed partial class WorldScreen
             AbilityMetadataDetails.ShowEntry(entry, WorldHud.ViewportBounds);
     }
 
-    //the castable popup of a book slot, from the hidden classic panel that holds it
-    private void ShowCastablePopup(bool isSpell, byte slot)
-    {
-        if (AbilityPanelOf(isSpell, slot) is { } panel)
-            OpenCastablePopup(panel, slot);
-    }
+    /// <summary>What the castable popup shows for a book slot: the name, the level text, the icon, the chants and the line count.</summary>
+    internal readonly record struct CastableView(
+        string Name,
+        string Level,
+        ushort Sprite,
+        string[] Chants,
+        int Lines);
 
-    //the hidden classic panel that holds a book slot: the castable popup reads its chants
-    private PanelBase? AbilityPanelOf(bool isSpell, byte slot)
+    /// <summary>The castable popup's view of a book slot, from the book (BRIG-187), or null for an empty slot. A skill has one chant line.</summary>
+    internal static CastableView? CastableOf(bool isSpell, byte slot)
     {
         if (isSpell)
-            return new SpellBookPanel[] { WorldHud.SpellBook, WorldHud.SpellBookAlt, WorldHud.Tools.WorldSpells }.FirstOrDefault(panel => panel.GetSpellSlot(slot) is not null);
+        {
+            ref readonly var spell = ref WorldState.SpellBook.GetSlot(slot);
 
-        return new SkillBookPanel[] { WorldHud.SkillBook, WorldHud.SkillBookAlt, WorldHud.Tools.WorldSkills }.FirstOrDefault(panel => panel.GetSkillSlot(slot) is not null);
+            return string.IsNullOrEmpty(spell.AbilityName)
+                ? null
+                : new CastableView(
+                    spell.AbilityName,
+                    AbilityList.LevelText(spell.CurrentLevel, spell.MaxLevel),
+                    spell.Sprite,
+                    spell.Chants ?? [],
+                    spell.CastLines);
+        }
+
+        ref readonly var skill = ref WorldState.SkillBook.GetSlot(slot);
+
+        return string.IsNullOrEmpty(skill.AbilityName)
+            ? null
+            : new CastableView(
+                skill.AbilityName,
+                AbilityList.LevelText(skill.CurrentLevel, skill.MaxLevel),
+                skill.Sprite,
+                [skill.Chant ?? string.Empty],
+                1);
+    }
+
+    //the castable popup of a book slot, from the book
+    private void ShowCastablePopup(bool isSpell, byte slot)
+    {
+        if (CastableOf(isSpell, slot) is not { } view)
+            return;
+
+        var icon = isSpell ? UiRenderer.Instance?.GetSpellIcon(view.Sprite) : UiRenderer.Instance?.GetSkillIcon(view.Sprite);
+
+        CastablePopup.Show(
+            slot,
+            view.Name,
+            view.Level,
+            icon?.Texture,
+            view.Chants,
+            view.Lines,
+            isSpell);
     }
 
     //--- chant editing ---
@@ -618,80 +665,35 @@ public sealed partial class WorldScreen
     {
         foreach (var slotControl in panel.Slots)
             if (slotControl is AbilitySlotControl ability)
-                ability.OnRightClick += s => OpenCastablePopup(panel, s);
+                ability.OnRightClick += s => ShowCastablePopup(ability is SpellSlot, s);
     }
 
-    private void OpenCastablePopup(PanelBase source, byte slot)
-    {
-        var control = source.GetSlotControl(slot) as AbilitySlotControl;
+    private void HandleChantSet(byte slot, string[] chantLines, bool isSpell) => EditChants(slot, chantLines, isSpell, CharacterFolderReady);
 
-        if (control is null || string.IsNullOrEmpty(control.AbilityName))
-            return;
-
-        var isSpell = control is SpellSlot;
-
-        string[] currentChants;
-        int lineCount;
-
-        if (control is SpellSlot spell)
-        {
-            currentChants = spell.Chants;
-            lineCount = spell.CastLines;
-        } else if (control is SkillSlot skill)
-        {
-            currentChants = [skill.Chant];
-            lineCount = 1;
-        } else
-            return;
-
-        CastablePopup.Show(
-            slot,
-            control.AbilityName,
-            control.AbilityLevel ?? string.Empty,
-            control.NormalTexture,
-            currentChants,
-            lineCount,
-            isSpell);
-    }
-
-    private void HandleChantSet(byte slot, string[] chantLines, bool isSpell)
+    /// <summary>
+    ///     An edited chant from the castable popup: it goes to the book, then to the character file and the chant cache. The
+    ///     popup gives the lines that the spell casts; the lines after them keep their chants (<see cref="SpellBook.SetChants" />).
+    ///     The cache keeps the edit, so a slot that the server fills again keeps it, also when the save did not go through or
+    ///     did not occur. Before the character folder of
+    ///     this character is ready (<paramref name="canSave" />) nothing is saved: the folder can still be the one of the
+    ///     character before a logout.
+    /// </summary>
+    internal static void EditChants(byte slot, string[] chantLines, bool isSpell, bool canSave)
     {
         if (isSpell)
         {
-            foreach (var panel in new[]
-                     {
-                         WorldHud.SpellBook,
-                         WorldHud.SpellBookAlt,
-                         WorldHud.Tools.WorldSpells
-                     })
-            {
-                var spellSlot = panel.GetSpellSlot(slot);
+            WorldState.SpellBook.SetChants(slot, chantLines);
+            var spells = WorldState.KeepSpellChants(WorldState.SpellBook.ChantEntries());
 
-                if (spellSlot is null)
-                    continue;
-
-                for (var i = 0; i < Math.Min(chantLines.Length, spellSlot.Chants.Length); i++)
-                    spellSlot.Chants[i] = chantLines[i];
-            }
-
-            SaveSpellChants();
-            WorldState.ReloadChants();
+            if (canSave)
+                DataContext.LocalPlayerSettings.SaveSpellChants(spells);
         } else
         {
-            foreach (var panel in new[]
-                     {
-                         WorldHud.SkillBook,
-                         WorldHud.SkillBookAlt,
-                         WorldHud.Tools.WorldSkills
-                     })
-            {
-                var skillSlot = panel.GetSkillSlot(slot);
+            WorldState.SkillBook.SetChant(slot, chantLines.Length > 0 ? chantLines[0] : string.Empty);
+            var skills = WorldState.KeepSkillChants(WorldState.SkillBook.ChantEntries());
 
-                skillSlot?.Chant = chantLines.Length > 0 ? chantLines[0] : string.Empty;
-            }
-
-            SaveSkillChants();
-            WorldState.ReloadChants();
+            if (canSave)
+                DataContext.LocalPlayerSettings.SaveSkillChants(skills);
         }
     }
 
@@ -733,6 +735,19 @@ public sealed partial class WorldScreen
         var lines = DataContext.LocalPlayerSettings.LoadPersonalViewPins();
         PersonalViewPinsSaveBlocked = lines is null;
         EquipmentWindow.SetPins(PersonalStats.Parse(lines ?? []));
+    }
+
+    //the chants of the character file go into the books once for this screen's character, as the hotbar: a read at each map
+    //change would put the file's chants over an edit whose save did not go through (BRIG-187)
+    private bool ChantsLoaded;
+
+    private void LoadChants()
+    {
+        if (ChantsLoaded)
+            return;
+
+        ChantsLoaded = true;
+        WorldState.ReloadChants();
     }
 
     //the hotbar, once for this screen's character, as the pins of Personal View (BRIG-146)
@@ -781,53 +796,6 @@ public sealed partial class WorldScreen
             DataContext.LocalPlayerSettings.SaveExperience(WorldState.Attributes.SavedStarts());
     }
 
-    private void SaveSkillChants()
-    {
-        var entries = new List<SkillChantEntry>();
-
-        for (byte i = 1; i <= SkillBook.MAX_SLOTS; i++)
-        {
-            var slot = WorldHud.SkillBook.GetSkillSlot(i)
-                       ?? WorldHud.SkillBookAlt.GetSkillSlot(i)
-                       ?? WorldHud.Tools.WorldSkills.GetSkillSlot(i);
-
-            if (slot is null || string.IsNullOrEmpty(slot.AbilityName))
-                continue;
-
-            entries.Add(
-                new SkillChantEntry
-                {
-                    Name = slot.AbilityName,
-                    Chant = slot.Chant
-                });
-        }
-
-        DataContext.LocalPlayerSettings.SaveSkillChants(entries);
-    }
-
-    private void SaveSpellChants()
-    {
-        var entries = new List<SpellChantEntry>();
-
-        for (byte i = 1; i <= SpellBook.MAX_SLOTS; i++)
-        {
-            var slot = WorldHud.SpellBook.GetSpellSlot(i)
-                       ?? WorldHud.SpellBookAlt.GetSpellSlot(i)
-                       ?? WorldHud.Tools.WorldSpells.GetSpellSlot(i);
-
-            if (slot is null || string.IsNullOrEmpty(slot.AbilityName))
-                continue;
-
-            var entry = new SpellChantEntry
-            {
-                Name = slot.AbilityName
-            };
-            Array.Copy(slot.Chants, entry.Chants, 10);
-            entries.Add(entry);
-        }
-
-        DataContext.LocalPlayerSettings.SaveSpellChants(entries);
-    }
     #endregion
 
     #region Root Event Handlers
@@ -941,9 +909,7 @@ public sealed partial class WorldScreen
 
         if (Keybinds.Matches(e, CommandId.World_ToggleSocialStatus))
         {
-            ForceCloseOtherTogglePanels(Keys.R);
-            ToggleSocialStatusPicker();
-
+            ToggleSocialStatus();
             e.Handled = true;
 
             return;
@@ -1523,10 +1489,8 @@ public sealed partial class WorldScreen
             var hoverEntity = GetEntityAtScreen(e.ScreenX, e.ScreenY);
 
             if (hoverEntity is not null && (hoverEntity.Id == Game.Connection.AislingId))
-            {
-                SelfProfileRequested = true;
-                Game.Connection.RequestSelfProfile();
-            } else
+                OpenOwnProfile();
+            else
                 HandleWorldClick(e.ScreenX, e.ScreenY);
 
             e.Handled = true;
@@ -1592,7 +1556,7 @@ public sealed partial class WorldScreen
                     else if (ClientSettings.EnableProfileClick)
                     {
                         if (entity.Id == Game.Connection.AislingId)
-                            RequestStatusBook(StatusBookTab.Equipment);
+                            OpenOwnProfile();
                         else
                             Game.Connection.ClickEntity(entity.Id);
                     }

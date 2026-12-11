@@ -53,7 +53,7 @@ public sealed partial class WorldScreen
             LoadPlayerExperience();
             LoadPersonalViewPins();
             LoadHotbar();
-            WorldState.ReloadChants();
+            LoadChants();
             LoadOwnProfile(args.Name);
             Recorder.StopIfNotIn(DataContext.LocalPlayerSettings.CharacterFolder);
             DiaryWindow.UseDiary(DataContext.LocalPlayerSettings.CharacterFolder, args.Name);

@@ -753,6 +753,19 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
+    ///     A click on the player (Alt+click, or a click with the profile click on): on the new HUD the Details window, as a click
+    ///     on the player plate (D34; BRIG-156 D-E2), which asks for the self profile when it opens; on a classic HUD the
+    ///     status book.
+    /// </summary>
+    private void OpenOwnProfile()
+    {
+        if (WorldHud == MainHud)
+            MainHud.Windows.Open(HudWindows.Details);
+        else
+            RequestStatusBook(StatusBookTab.Equipment);
+    }
+
+    /// <summary>
     ///     Shows <paramref name="toast" /> on the new HUD (BRIG-162). While a classic HUD shows, or when the player turned
     ///     toasts or the toast's source off, the text goes to the System chat tab, so the event is not lost.
     /// </summary>
@@ -1057,7 +1070,7 @@ public sealed partial class WorldScreen
         CommunityWindow.WhisperRequested += name => WorldHud.ChatInput.FocusWhisperTo(name);
         CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
         CommunityWindow.ShowStatus(WorldState.SocialStatus);
-        windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.Opened);
+        windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.ShowSocialTab);
         //the Map window (BRIG-202) takes the place of the classic town map on the new HUD
         MapWindow = new MapWindowControl(() => WorldState.GetPlayerEntity() is { } player ? (player.TileX, player.TileY) : null);
         windows.BindPanel(HudWindows.Map, MapWindow, RefreshMapWindow);
@@ -1555,7 +1568,7 @@ public sealed partial class WorldScreen
             WorldList.Close();
 
             if (MainHud.Windows.PanelFor(HudWindows.Community).Visible)
-                CommunityWindow.Opened();
+                CommunityWindow.ShowSocialTab();
         }
 
         //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others

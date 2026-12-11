@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Models;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 #endregion
@@ -149,8 +150,56 @@ public sealed class SpellBook
             spellType,
             prompt,
             castLines,
-            chants);
+            ChantLinesOf(chants));
         SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>
+    ///     Sets the first chant lines of the spell in a 1-based slot; the lines after <paramref name="lines" /> keep their
+    ///     chants. An empty slot does not change. Fires <see cref="SlotChanged" />.
+    /// </summary>
+    public void SetChants(byte slot, string[] lines)
+    {
+        var index = slot - 1;
+
+        if ((index is < 0 or >= MAX_SLOTS) || !Slots[index].IsOccupied)
+            return;
+
+        var chants = ChantLinesOf(Slots[index].Chants);
+        Array.Copy(lines, chants, Math.Min(lines.Length, chants.Length));
+        Slots[index] = Slots[index] with { Chants = chants };
+        SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>The spell chants of the chant file: one entry for each spell, with its chant lines (BRIG-187).</summary>
+    public List<SpellChantEntry> ChantEntries()
+    {
+        var entries = new List<SpellChantEntry>();
+
+        foreach (var spell in Slots)
+            if (!string.IsNullOrEmpty(spell.AbilityName))
+                entries.Add(
+                    new SpellChantEntry
+                    {
+                        Name = spell.AbilityName,
+                        Chants = ChantLinesOf(spell.Chants)
+                    });
+
+        return entries;
+    }
+
+    /// <summary>
+    ///     A copy of <see cref="SpellChantEntry.MAX_LINES" /> chant lines, with an empty line where <paramref name="chants" />
+    ///     has no text. The book keeps each spell's chants in this form, so a reader does not pad them.
+    /// </summary>
+    public static string[] ChantLinesOf(string[]? chants)
+    {
+        var lines = new string[SpellChantEntry.MAX_LINES];
+
+        for (var i = 0; i < lines.Length; i++)
+            lines[i] = (chants is not null) && (i < chants.Length) ? chants[i] ?? string.Empty : string.Empty;
+
+        return lines;
     }
 
     /// <summary>
@@ -212,7 +261,7 @@ public sealed class SpellBook
         /// </summary>
         public bool IsOccupied => Name is not null;
 
-        private static string? ParseAbilityName(string? name)
+        internal static string? ParseAbilityName(string? name)
         {
             if (string.IsNullOrEmpty(name))
                 return null;
