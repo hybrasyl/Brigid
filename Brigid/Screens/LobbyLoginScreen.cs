@@ -181,6 +181,9 @@ public sealed class LobbyLoginScreen : IScreen
 
         ServerSelectControl.OnServerSelected += OnServerSelected;
 
+        //with no server the lobby cannot go on, so a cancel closes the connection, and the offline alert offers Reconnect
+        ServerSelectControl.Cancelled += () => Game.Connection.Disconnect();
+
         LobbyLoginPopupMessage = new OkPopupMessageControl("Notification")
         {
             ZIndex = 1,
@@ -307,10 +310,10 @@ public sealed class LobbyLoginScreen : IScreen
 
         StopWaitsThatTimedOut();
 
-        if (ServerListPending && !AnyFormOpen)
+        if (ServerListPending && !ListMustWait)
         {
             ServerListPending = false;
-            ServerSelectControl.Visible = true;
+            ServerSelectControl.Show();
         }
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
@@ -393,6 +396,12 @@ public sealed class LobbyLoginScreen : IScreen
 
     #region Button Handlers
     private bool AnyFormOpen => LoginForm.Visible || PasswordForm.Visible || Creator.Visible;
+
+    //the server list waits for every other panel on the control stack: a form (a form that timed out stays open while the
+    //lobby connects again), a prompt, a message, the About text (which is not modal) or the Story. The list goes on the
+    //control stack, so over such a panel it would take the keys and the clicks that the panel waits for. The insecure
+    //connection prompt opens at the connection, before the server table comes
+    private bool ListMustWait => Game.Dispatcher.TopControl is { Visible: true } top && (top != ServerSelectControl);
 
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;
@@ -625,10 +634,45 @@ public sealed class LobbyLoginScreen : IScreen
         ClientSettings.Save();
     }
 
+    //the name of the test server list, which is not the list of the lobby
+    private const string TEST_SERVER_LIST = "serverselect_test";
+
+    /// <summary>
+    ///     Ctrl+L while the debug overlay is up: the server list with sample worlds (BRIG-217). No server sends more than one
+    ///     world now, so the list has no other way to show. A pick or a cancel writes a log line, and sends nothing.
+    /// </summary>
+    private void ShowTestServerList()
+    {
+        if (Root!.FindChild<ServerSelectControl>(TEST_SERVER_LIST) is not { } list)
+        {
+            list = new ServerSelectControl { Name = TEST_SERVER_LIST, ZIndex = 2 };
+            list.OnServerSelected += id => NoticeDebugLog.Write($"[test server list] picked world {id}; nothing is sent");
+            list.Cancelled += () => NoticeDebugLog.Write("[test server list] cancelled; the connection stays");
+            Root.AddChild(list);
+        }
+
+        list.SetServers(TestServers());
+        list.Show();
+    }
+
+    //three named worlds, then enough more that the list scrolls
+    internal static IList<ServerEntry> TestServers()
+    {
+        string[] named = ["Temuair;The main world", "Medenia;A second world", "Test;A world for tests"];
+
+        return Enumerable.Range(1, ServerSelectControl.MAX_ROWS + 4)
+                         .Select(i => new ServerEntry
+                         {
+                             Id = (byte)i,
+                             Name = i <= named.Length ? named[i - 1] : $"Sample {i};A sample world",
+                             IpAddress = System.Net.IPAddress.Loopback,
+                             Port = 2610
+                         })
+                         .ToList();
+    }
+
     private void OnServerSelected(byte serverId)
     {
-        ServerSelectControl.Visible = false;
-
         var server = ServerList.FirstOrDefault(s => s.Id == serverId);
 
         if (server is not null)
@@ -716,7 +760,7 @@ public sealed class LobbyLoginScreen : IScreen
         LobbyReady = false;
         Greeting.Hide();
         ServerListPending = false;
-        ServerSelectControl.Visible = false;
+        ServerSelectControl.Hide();
         Menu.SetCovered(false);
         Menu.Alerts.Add(MenuAlerts.Offline(BeginLobbyConnect));
     }
@@ -744,11 +788,11 @@ public sealed class LobbyLoginScreen : IScreen
         {
             ServerSelectControl.SetServers(servers);
 
-            //the list does not show over a form, for example a form that timed out and connects again
-            if (AnyFormOpen)
+            //the list does not show over a form or a prompt (ListMustWait)
+            if (ListMustWait)
                 ServerListPending = true;
             else
-                ServerSelectControl.Visible = true;
+                ServerSelectControl.Show();
         } else if (servers.Count > 0)
         {
             //auto-select the first (or only) server — the ServerName assignment refreshes the window title via its event
@@ -994,8 +1038,8 @@ public sealed class LobbyLoginScreen : IScreen
     #endregion
 
     /// <summary>
-    ///     Root panel for LobbyLoginScreen. Handles Enter-to-repeat and ServerSelect Escape dismiss
-    ///     at the root level when no focused sub-panel claims keyboard input. A key that a panel on the control stack
+    ///     Root panel for LobbyLoginScreen. Handles Alt+Enter and Enter-to-repeat at the root level when no focused
+    ///     sub-panel claims keyboard input. A key that a panel on the control stack
     ///     does not handle bubbles up to here, so Enter repeats only while the stack is empty: no form, greeting,
     ///     prompt, About or Story is open.
     /// </summary>
@@ -1017,25 +1061,22 @@ public sealed class LobbyLoginScreen : IScreen
                 return;
             }
 
-            //enter — repeat last-clicked button when no sub-control is open
-            if ((e.Key == Keys.Enter)
-                && Screen.LastClickedButton is { } button
-                && (Screen.Game.Dispatcher.ControlStackCount == 0)
-                && !Screen.ServerSelectControl.Visible
-                && !Screen.Menu.IsWaitingForGreeting)
+            //ctrl+l while the debug overlay is up — the server list with sample worlds (BRIG-217)
+            if (DebugOverlay.IsActive && e is { Key: Keys.L, Ctrl: true })
             {
-                button.PerformClick();
+                Screen.ShowTestServerList();
                 e.Handled = true;
 
                 return;
             }
 
-            //escape — close the server list when it is visible and nothing else claims focus. With no server the lobby
-            //cannot go on, so the connection closes, and the offline alert offers Reconnect
-            if ((e.Key == Keys.Escape) && Screen.ServerSelectControl.Visible)
+            //enter — repeat last-clicked button when no sub-control is open
+            if ((e.Key == Keys.Enter)
+                && Screen.LastClickedButton is { } button
+                && (Screen.Game.Dispatcher.ControlStackCount == 0)
+                && !Screen.Menu.IsWaitingForGreeting)
             {
-                Screen.ServerSelectControl.Visible = false;
-                Screen.Game.Connection.Disconnect();
+                button.PerformClick();
                 e.Handled = true;
             }
         }

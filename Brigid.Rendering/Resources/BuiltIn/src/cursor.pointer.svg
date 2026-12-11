@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="#F4F1EA" stroke="#1C1C1C" stroke-width="1" stroke-linejoin="round">
+  <!-- the half-unit shift puts the 1-unit outline on whole pixels at 16 px; the tip (the hotspot) is at 1.5, 1.5 -->
+  <g transform="translate(0.5 0.5)">
+    <path d="M1 1V13.5L4.1 10.6L6.3 15L8.4 14.1L6.3 9.8H10.5Z"/>
+  </g>
+</svg>

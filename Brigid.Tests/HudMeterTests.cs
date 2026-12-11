@@ -13,10 +13,9 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-148: the meters of the new HUD. A meter fills to the fraction of its value, clamped, and clips its fill
-///     at that fraction, with 1 px at least for a low value and 1 px short for a high value; the flat fill is inside the
-///     border; the gaps of its segments are at even fractions of its width; the health and mana meters take their values
-///     and their theme parts.
+///     BRIG-148: the meters of the new HUD. A meter fills to the fraction of its value, clamped; the health and mana
+///     meters take their values and their theme parts. The fill and its segments are the <c>ProgressBarControl</c> rules
+///     (<see cref="ProgressBarControlTests" />).
 /// </summary>
 [Collection("FontEngine")]
 public class HudMeterTests : IDisposable
@@ -51,55 +50,6 @@ public class HudMeterTests : IDisposable
         => Assert.Equal(expected, HudMeter.FractionOf(current, max), 4);
 
     [Fact]
-    public void AFractionOutsideZeroToOneIsClamped()
-    {
-        var meter = new HudMeter("m", new Rectangle(0, 0, 100, 16), "t", "f", Color.Red);
-        Owned.Add(meter);
-
-        meter.SetFill(1.5f);
-        Assert.Equal(1f, meter.Fraction);
-
-        meter.SetFill(-0.5f);
-        Assert.Equal(0f, meter.Fraction);
-
-        meter.SetFill(float.NaN);
-        Assert.Equal(0f, meter.Fraction);
-    }
-
-    //the fill art keeps the size of the meter, and the value clips it
-    [Theory]
-    [InlineData(0f, 0)]
-    [InlineData(0.5f, 102)]
-    [InlineData(1f, 203)]
-    [InlineData(2f, 203)]
-    [InlineData(1f / 1500, 1)]
-    [InlineData(1499f / 1500, 202)]
-    public void TheFillIsClippedAtTheFractionFromTheLeft(float fraction, int width)
-    {
-        var bounds = new Rectangle(4, 401, 203, 16);
-
-        Assert.Equal(bounds with { Width = width }, HudMeter.FillIn(bounds, fraction));
-    }
-
-    //the flat fill does not cover the border
-    [Fact]
-    public void TheFlatFillIsInsideTheBorder()
-        => Assert.Equal(new Rectangle(5, 402, 201, 14), HudMeter.FlatFillArea(new Rectangle(4, 401, 203, 16)));
-
-    [Fact]
-    public void TheGapsOfTheSegmentsAreAtEvenFractionsOfTheWidth()
-    {
-        var bounds = new Rectangle(4, 472, 632, 8);
-        var gaps = HudMeter.GapsIn(bounds, 20).ToList();
-
-        Assert.Equal(19, gaps.Count);
-        Assert.Equal(4 + 32, gaps[0]);
-        Assert.Equal(4 + 316, gaps[9]);
-        Assert.Equal(4 + 600, gaps[^1]);
-        Assert.Empty(HudMeter.GapsIn(bounds, 1));
-    }
-
-    [Fact]
     public void TheHealthAndManaBarsTakeTheirThemeParts()
     {
         var hud = NewHud(new PlayerAttributes());
@@ -110,6 +60,10 @@ public class HudMeterTests : IDisposable
         Assert.Equal(ThemeRoles.HudManaFill, hud.ManaBar.FillRole);
         Assert.Equal(DialogPalette.HealthFill, hud.HealthBar.FlatFill);
         Assert.Equal(DialogPalette.ManaFill, hud.ManaBar.FlatFill);
+
+        //a meter keeps its own flat track and divider outline, not the look of the public progress bar
+        Assert.Equal(DialogPalette.MeterTrack, hud.HealthBar.BackgroundColor);
+        Assert.Equal(ThemeRoles.Divider, hud.HealthBar.BorderRole);
         Assert.Equal("HP", hud.HealthBar.Label);
         Assert.Equal("MP", hud.ManaBar.Label);
         Assert.Equal(MainHudLayout.HealthBar, new Rectangle(hud.HealthBar.X, hud.HealthBar.Y, hud.HealthBar.Width, hud.HealthBar.Height));

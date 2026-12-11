@@ -178,11 +178,7 @@ public sealed class DropDown : UIPanel
 
         if (!TryDrawThemePart(spriteBatch, role, box, ThemeRoles.ButtonNormal))
         {
-            var fill = !Enabled ? DialogPalette.ButtonIdleFill
-                : IsOpen ? DialogPalette.ButtonPressFill
-                : BoxHovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
-
-            DrawRectClipped(spriteBatch, box, fill);
+            DrawRectClipped(spriteBatch, box, DialogPalette.ButtonFill(Enabled && IsOpen, Enabled && BoxHovered));
             DrawBorderClipped(
                 spriteBatch,
                 box,
@@ -265,14 +261,12 @@ public sealed class DropDown : UIPanel
 
     //a small down-pointing triangle at the right of the box, drawn as rows of pixels so it needs no glyph
     private void DrawArrow(SpriteBatch spriteBatch, Rectangle box, Color color, int inset)
-    {
-        var rows = (ARROW_W + 1) / 2;
-        var left = box.Right - inset - ARROW_W;
-        var top = box.Y + (box.Height - rows) / 2;
-
-        for (var i = 0; i < rows; i++)
-            DrawRectClipped(spriteBatch, new Rectangle(left + i, top + i, ARROW_W - 2 * i, 1), color);
-    }
+        => DrawArrowClipped(
+            spriteBatch,
+            new Rectangle(box.Right - inset - ARROW_W, box.Y, ARROW_W, box.Height),
+            ArrowDirection.Down,
+            ARROW_W,
+            color);
 
     //the list row under a point, or -1 for the box or outside the list
     private int RowAt(int screenY)

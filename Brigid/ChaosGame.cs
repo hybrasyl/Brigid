@@ -116,14 +116,8 @@ public sealed class ChaosGame : Game
     private static string MetaFilePath => AppPaths.MetaFileDir;
     private readonly MetaFileSync MetaSync;
     private readonly List<IServerPacket> PacketBuffer = [];
-    private int CursorOffsetX;
-    private int CursorOffsetY;
-    private Texture2D? CursorTexture;
     internal volatile bool GcRequested;
     private bool ScreenshotRequested;
-    private int HandCursorOffsetX;
-    private int HandCursorOffsetY;
-    private Texture2D? HandCursorTexture;
     private RenderTarget2D RenderTarget = null!;
     private bool ResizingInProgress;
     private CancellationTokenSource? LatencyPollCts;
@@ -140,6 +134,10 @@ public sealed class ChaosGame : Game
     /// </summary>
     public ScreenManager Screens { get; private set; } = null!;
 
+    /// <summary>
+    ///     The hand cursor shows in place of the pointer. Each frame starts with the pointer, and a screen that wants the hand
+    ///     sets this in its update, so a screen that goes away cannot leave the hand on.
+    /// </summary>
     public bool UseHandCursor { get; set; }
 
     /// <summary>
@@ -302,17 +300,7 @@ public sealed class ChaosGame : Game
         if (DebugOverlay.IsActive)
             DebugOverlay.DrawStats(SpriteBatch, nativeScale);
 
-        //custom cursor — topmost, in virtual space; the pass transform scales it to native like the rest of the UI
-        if (CursorTexture is not null)
-        {
-            var activeCursor = UseHandCursor && HandCursorTexture is not null ? HandCursorTexture : CursorTexture;
-            var offsetX = UseHandCursor && HandCursorTexture is not null ? HandCursorOffsetX : CursorOffsetX;
-            var offsetY = UseHandCursor && HandCursorTexture is not null ? HandCursorOffsetY : CursorOffsetY;
-
-            SpriteBatch.Begin(samplerState: GlobalSettings.Sampler, transformMatrix: nativeScale);
-            SpriteBatch.Draw(activeCursor, new Vector2(InputBuffer.MouseX - offsetX, InputBuffer.MouseY - offsetY), Color.White);
-            SpriteBatch.End();
-        }
+        DrawCursor(nativeScale);
 
         FontEngine.Instance.SetNativeScale(1f, 1f);
 
@@ -484,26 +472,24 @@ public sealed class ChaosGame : Game
         return table;
     }
 
-    private static (int X, int Y) FindCursorHotspot(Texture2D texture)
+    //the cursor, topmost, in the native pass (BRIG-217): the theme's cursor, else Brigid's own, from the launcher on. The
+    //system cursor shows only when there is no cursor art. Outside the window the pointer position is the last one in the
+    //window, so the drawn cursor does not show there
+    private void DrawCursor(Matrix nativeScale)
     {
-        var pixels = new Color[texture.Width * texture.Height];
-        texture.GetData(pixels);
+        var drawn = false;
 
-        var hotX = texture.Width;
-        var hotY = texture.Height;
+        if (InputBuffer.PointerInWindow)
+        {
+            var role = UseHandCursor ? ThemeRoles.CursorHand : ThemeRoles.CursorPointer;
 
-        for (var y = 0; y < texture.Height; y++)
-            for (var x = 0; x < texture.Width; x++)
-                if (pixels[y * texture.Width + x].A > 0)
-                {
-                    if (x < hotX)
-                        hotX = x;
+            SpriteBatch.Begin(samplerState: GlobalSettings.Sampler, transformMatrix: nativeScale);
+            drawn = CursorArt.TryDraw(SpriteBatch, role, InputBuffer.PointerPosition);
+            SpriteBatch.End();
+        }
 
-                    if (y < hotY)
-                        hotY = y;
-                }
-
-        return (hotX, hotY);
+        if (IsMouseVisible == drawn)
+            IsMouseVisible = !drawn;
     }
 
     protected override void Initialize()
@@ -577,7 +563,6 @@ public sealed class ChaosGame : Game
         //LoadContent constructed FontEngine early (with the default face) so the launcher's frames have a non-null
         //Instance; now that ClientSettings is loaded, switch to the user's saved face before the lobby appears.
         FontEngine.Instance.SetActiveFont(ClientSettings.FontIndex);
-        LoadCustomCursor();
         Screens.Switch(new LobbyLoginScreen());
     }
 
@@ -605,22 +590,6 @@ public sealed class ChaosGame : Game
     {
         AppPaths.SetServerScope(GlobalSettings.LobbyHost);
         DataDiagnostics.Try(() => Directory.CreateDirectory(MetaFilePath), "create metafile dir");
-    }
-
-    private void LoadCustomCursor()
-    {
-        CursorTexture = UiRenderer.Instance!.GetEpfTexture("mouse.epf", 0);
-
-        if (CursorTexture is not null)
-        {
-            IsMouseVisible = false;
-            (CursorOffsetX, CursorOffsetY) = FindCursorHotspot(CursorTexture);
-        }
-
-        HandCursorTexture = UiRenderer.Instance.GetEpfTexture("mouse.epf", 1);
-
-        if (HandCursorTexture is not null)
-            (HandCursorOffsetX, HandCursorOffsetY) = FindCursorHotspot(HandCursorTexture);
     }
 
     #region Window Sizing
@@ -845,7 +814,6 @@ public sealed class ChaosGame : Game
     protected override void UnloadContent()
     {
         Window.ClientSizeChanged -= OnClientSizeChanged;
-        CursorTexture?.Dispose();
         RenderTarget.Dispose();
         Screens.Dispose();
         Connection.Dispose();
@@ -868,6 +836,7 @@ public sealed class ChaosGame : Game
 
         //freeze buffered input for this frame before anything reads it
         InputBuffer.Update(IsActive);
+        UseHandCursor = false;
 
         //f11 — toggle debug overlay (handled globally before screen update)
         if (InputBuffer.WasKeyPressed(Keys.F11))

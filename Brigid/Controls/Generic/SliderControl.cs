@@ -32,8 +32,6 @@ public sealed class SliderControl : UIPanel
 
     private const int GROOVE_H = 4;
 
-    private static readonly Color GrooveColor = new(18, 18, 22, 235);
-
     private bool Dragging;
 
     /// <summary>The value, from <see cref="MIN_VALUE" /> to <see cref="MAX_VALUE" />.</summary>
@@ -82,7 +80,7 @@ public sealed class SliderControl : UIPanel
 
         if (!TryDrawThemePart(spriteBatch, ThemeRoles.SliderTrack, themedTrack))
         {
-            DrawRectClipped(spriteBatch, track, GrooveColor);
+            DrawRectClipped(spriteBatch, track, DialogPalette.Groove);
             DrawBorderClipped(spriteBatch, track, ThemeColor(ThemeRoles.Border));
         }
 
