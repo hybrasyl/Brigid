@@ -52,7 +52,6 @@ public sealed class IconButton : ButtonBase
     /// </summary>
     public bool IsMarked { get; set; }
 
-    public event Action? Clicked;
     public event Action? RightClicked;
 
     protected override bool ShowsPressed => Enabled && (IsSelected || Pressed);
@@ -84,15 +83,8 @@ public sealed class IconButton : ButtonBase
             return;
 
         if (e.Button == MouseButton.Left)
-            Clicked?.Invoke();
+            PerformClick();
         else if (e.Button == MouseButton.Right)
             RightClicked?.Invoke();
-    }
-
-    /// <summary>Raises <see cref="Clicked" /> as a left click does. A disabled button does nothing.</summary>
-    public override void PerformClick()
-    {
-        if (Enabled)
-            Clicked?.Invoke();
     }
 }

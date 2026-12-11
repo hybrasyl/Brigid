@@ -150,10 +150,16 @@ public sealed class LobbyLoginScreen : IScreen
         Menu.ConfigButton.Clicked += OnConfigClicked;
 
         //Enter clicks the last of these again; Config switches the screen, so it is not one of them
-        foreach (var button in (TextButton[])[Menu.CreateButton, Menu.ContinueButton, Menu.PasswordButton, Menu.StoryButton, Menu.ExitButton])
-            button.Clicked += () => LastClickedButton = button;
-
-        foreach (var button in (IconButton[])[Menu.ServersButton, Menu.HomepageButton, Menu.AboutButton])
+        foreach (var button in (ButtonBase[]) [
+                     Menu.CreateButton,
+                     Menu.ContinueButton,
+                     Menu.PasswordButton,
+                     Menu.StoryButton,
+                     Menu.ExitButton,
+                     Menu.ServersButton,
+                     Menu.HomepageButton,
+                     Menu.AboutButton
+                 ])
             button.Clicked += () => LastClickedButton = button;
 
         Greeting = new ServerGreetingControl();

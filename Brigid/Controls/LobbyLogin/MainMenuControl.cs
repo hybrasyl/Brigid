@@ -43,9 +43,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private const int ICON_SIZE = 24;
     private const int ICON_GAP = 6;
     private const int ICON_COUNT = 4;
-    private const int ICON_ROW_BOTTOM = 444;
-
-    private const int TOOLTIP_TEXT_WIDTH = 180;
+    private const int ICON_ROW_STATUS_GAP = 12;
 
     private const int STATUS_MARGIN = 10;
     private const int STATUS_GAP = 10;
@@ -62,7 +60,8 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     private readonly UIPanel Buttons;
     private readonly UIPanel Icons;
-    private readonly CursorTooltip Tooltip = new(TOOLTIP_TEXT_WIDTH);
+    //over the hovered button, as the new HUD shows the tooltip of a button in the lower half of the screen
+    private readonly OverlayTooltip Tooltip = new(aboveAnchor: true);
     private readonly UIPanel Status;
     private readonly UILabel VersionLabel;
     private readonly UILabel ServerLabel;
@@ -147,7 +146,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         {
             Name = "icons",
             X = Buttons.X + BUTTON_WIDTH - iconRowWidth,
-            Y = ICON_ROW_BOTTOM - ICON_SIZE,
+            Y = StatusY - ICON_ROW_STATUS_GAP - ICON_SIZE,
             Width = iconRowWidth,
             Height = ICON_SIZE,
             IsPassThrough = true
@@ -178,7 +177,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         {
             Name = "status",
             X = STATUS_MARGIN,
-            Y = Height - STATUS_MARGIN - TextRenderer.CHAR_HEIGHT - PADLOCK_HEADROOM / 2,
+            Y = StatusY,
             Width = Width - 2 * STATUS_MARGIN,
             Height = TextRenderer.CHAR_HEIGHT + PADLOCK_HEADROOM,
             IsPassThrough = true
@@ -240,7 +239,8 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         Icons.Visible = !covered;
         Alerts.Covered = covered;
 
-        //a hidden button gets no leave, so its tooltip goes with it
+        //the dispatcher gives the hidden button its leave at the next frame; the tooltip goes now, so it does not draw for
+        //that frame
         if (covered)
             Tooltip.Clear();
     }
@@ -342,6 +342,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     /// <summary>The lines of the tooltip that shows, or none. Internal for the tests.</summary>
     internal IReadOnlyList<TooltipLine> TooltipLinesShown => Tooltip.LinesShown;
 
+    /// <summary>The tooltip frame as the next draw places it, or null. Internal for the tests.</summary>
+    internal TooltipFrame? PlaceTooltipForTests() => Tooltip.Place();
+
     public void ShowTooltip(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Tooltip.Show(anchor, lines);
 
     public void HideTooltip(UIElement anchor) => Tooltip.Hide(anchor);
@@ -362,8 +365,14 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         DrawRectClipped(spriteBatch, bounds, DialogPalette.Backdrop);
     }
 
+    //the status line's top: the one row of text and the padlock headroom, above the bottom margin
+    private static int StatusY => ChaosGame.VIRTUAL_HEIGHT - STATUS_MARGIN - TextRenderer.CHAR_HEIGHT - PADLOCK_HEADROOM / 2;
+
     private void ShowAbout()
     {
+        //Enter can open the view under a still pointer, and the hover changes only at the next frame
+        Tooltip.Clear();
+
         if (AboutView is null)
         {
             AboutView = new MarkdownView(new Rectangle(0, 0, Width, Height)) { Name = "aboutview", ZIndex = 1 };
@@ -375,6 +384,8 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     private void ShowStory()
     {
+        Tooltip.Clear();
+
         if (StoryView is null)
         {
             StoryView = new StoryView { ZIndex = 1 };

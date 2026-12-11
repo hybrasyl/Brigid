@@ -26,8 +26,6 @@ public sealed class TextButton : ButtonBase
     //optional accent for the label (e.g. a conflict warning); null = the default white/disabled behavior.
     private Color? TextColorOverride;
 
-    public event ClickedHandler? Clicked;
-
     /// <summary>
     ///     A right click, for a host that gives the button a second action. With no handler, a right click does nothing. A
     ///     disabled button takes the right click with no action.
@@ -184,12 +182,5 @@ public sealed class TextButton : ButtonBase
 
         PerformClick();
         e.Handled = true;
-    }
-
-    /// <summary>Raises <see cref="Clicked" /> as a left click does. A disabled button does nothing.</summary>
-    public override void PerformClick()
-    {
-        if (Enabled)
-            Clicked?.Invoke();
     }
 }

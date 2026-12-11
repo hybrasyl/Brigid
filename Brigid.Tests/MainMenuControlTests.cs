@@ -82,11 +82,27 @@ public class MainMenuControlTests
         menu.ConfigButton.OnMouseEnter();
         Assert.Equal(["Config"], menu.TooltipLinesShown.Select(line => line.Text));
 
+        //over the icon, clear of the status line under the row
+        var frame = menu.PlaceTooltipForTests()!;
+        Assert.True(frame.Y + frame.Height < menu.ConfigButton.ScreenY);
+
         menu.ConfigButton.OnMouseLeave();
         Assert.Empty(menu.TooltipLinesShown);
 
         menu.AboutButton.OnMouseEnter();
         menu.SetCovered(true);
+        Assert.Empty(menu.TooltipLinesShown);
+    }
+
+    //Enter can open About under a still pointer; the hover changes only at the next frame, so the open clears the tooltip
+    [Fact]
+    public void OpeningAboutClearsTheTooltip()
+    {
+        var menu = new MainMenuControl();
+
+        menu.AboutButton.OnMouseEnter();
+        menu.AboutButton.PerformClick();
+
         Assert.Empty(menu.TooltipLinesShown);
     }
 
@@ -103,6 +119,7 @@ public class MainMenuControlTests
         Assert.True(menu.AboutButton.Enabled);
         Assert.True(menu.StoryButton.Enabled);
         Assert.True(menu.ConfigButton.Enabled);
+        Assert.True(menu.ServersButton.Enabled);
         Assert.True(menu.ExitButton.Enabled);
 
         menu.EnableButtons();
@@ -114,6 +131,8 @@ public class MainMenuControlTests
 
         Assert.False(menu.ContinueButton.Enabled);
         Assert.True(menu.AboutButton.Enabled);
+        //the Servers window is the way to another server when this one cannot be reached (D5, D8)
+        Assert.True(menu.ServersButton.Enabled);
         Assert.True(menu.StoryButton.Enabled);
         Assert.True(menu.ExitButton.Enabled);
     }

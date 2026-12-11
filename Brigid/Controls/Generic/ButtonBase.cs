@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -34,8 +35,15 @@ public abstract class ButtonBase : UIPanel
             : ShowsPressed ? ThemeRoles.ButtonPressed
             : Hovered ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
 
-    /// <summary>Acts as a left click does. A disabled button does nothing.</summary>
-    public abstract void PerformClick();
+    /// <summary>A left click on the button while it is enabled, or a call of <see cref="PerformClick" />.</summary>
+    public event ClickedHandler? Clicked;
+
+    /// <summary>Raises <see cref="Clicked" /> as a left click does. A disabled button does nothing.</summary>
+    public void PerformClick()
+    {
+        if (Enabled)
+            Clicked?.Invoke();
+    }
 
     /// <summary>Enables or disables the button. A subclass whose look does not follow <see cref="UIElement.Enabled" /> at its draw refreshes it here.</summary>
     public virtual void SetEnabled(bool value) => Enabled = value;

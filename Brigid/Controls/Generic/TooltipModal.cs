@@ -8,13 +8,11 @@ namespace Brigid.Controls.Generic;
 /// <summary>
 ///     A modal that shows the tooltips of the buttons and rows in it (<see cref="ITooltipHost" />). A modal is
 ///     above the HUD, so the HUD's tooltip would draw under it: the modal draws its own tooltip at the cursor, at the end of
-///     its draw (<see cref="CursorTooltip" />).
+///     its draw (<see cref="OverlayTooltip" />).
 /// </summary>
 public abstract class TooltipModal : CenteredModalPanel, ITooltipHost
 {
-    private const int TOOLTIP_TEXT_WIDTH = 180;
-
-    private readonly CursorTooltip Tooltip = new(TOOLTIP_TEXT_WIDTH);
+    private readonly OverlayTooltip Tooltip = new();
 
     protected TooltipModal(string title, int width, int height, ModalFrame frame = ModalFrame.TitleRow)
         : base(title, width, height, frame) { }
