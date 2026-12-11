@@ -32,12 +32,24 @@ public sealed class StartDecisionTests
         Assert.Equal(SAVED_FOLDER, start.DataFolder);
     }
 
+    //the launcher shows the valid folder first, so the player does not browse to a folder that is saved
     [Fact]
-    public void TheOptionShowsTheLauncher()
+    public void TheOptionShowsTheLauncherOnTheValidFolder()
     {
         var start = GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, showAtStart: true);
 
         Assert.True(start.ShowLauncher);
+        Assert.Equal(SAVED_FOLDER, start.DataFolder);
+    }
+
+    //DA_ASSET_PATH alone chooses the folder, not the screen
+    [Fact]
+    public void AValidDaAssetPathAloneKeepsTheOption()
+    {
+        var start = GlobalSettings.DecideStart(false, ENV_FOLDER, false, SAVED_FOLDER, showAtStart: true);
+
+        Assert.True(start.ShowLauncher);
+        Assert.Equal(ENV_FOLDER, start.DataFolder);
     }
 
     [Fact]

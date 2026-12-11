@@ -586,14 +586,14 @@ Almost everything a fork needs to change is in `Brigid/GlobalSettings.cs`:
 
 The following env vars override the defaults at startup without requiring a rebuild. Useful for dev workflows, CI, and launchers that need to redirect the client to a different lobby or data directory.
 
-| Env var         | Overrides     | Validation                                                                          |
-|-----------------|---------------|-------------------------------------------------------------------------------------|
-| `DA_HOST`       | `LobbyHost`   | Non-empty, non-whitespace; else the saved server, else `production.hybrasyl.com`.   |
-| `DA_HOST_PORT`  | `LobbyPort`   | Integer 1–65535; else default `2610`.                                               |
-| `DA_ASSET_PATH` | `DataPath`    | A folder with the Dark Ages data files; else the saved folder.                      |
-| `DA_NO_LAUNCHER` | The launcher | `1`, `true` or `yes`: go to the lobby when a data folder is valid.                  |
+| Env var          | Overrides      | Validation                                                                        |
+|------------------|----------------|-----------------------------------------------------------------------------------|
+| `DA_HOST`        | `LobbyHost`    | Non-empty, non-whitespace; else the saved server, else `production.hybrasyl.com`. |
+| `DA_HOST_PORT`   | `LobbyPort`    | Integer 1–65535; else default `2610`.                                             |
+| `DA_ASSET_PATH`  | `DataPath`     | A folder with each Dark Ages `.dat` archive; else the saved folder.               |
+| `DA_NO_LAUNCHER` | `ShowLauncher` | `1`, `true` or `yes`: go to the lobby when a data folder is valid.                |
 
-The launcher screen shows at the start only when no data folder is valid, or when "Show the launcher at start" is set (on the launcher, or in the main menu's Config panel). `DA_NO_LAUNCHER`, and `DA_HOST` with a valid `DA_ASSET_PATH`, go to the lobby also when that option is set.
+The launcher screen shows at the start only when no data folder is valid, or when "Show the launcher at start" is set (on the launcher, or in the main menu's Config panel). `DA_NO_LAUNCHER`, and `DA_HOST` with a valid `DA_ASSET_PATH`, go to the lobby also when that option is set. When the launcher shows, its server drop-down sets the host at Connect, and `DA_HOST` does not apply.
 
 The resolved lobby target (and the raw env-var values it was derived from) is written to `notice-debug.log` at startup, so an override that was rejected by validation is visible without attaching a debugger.
 

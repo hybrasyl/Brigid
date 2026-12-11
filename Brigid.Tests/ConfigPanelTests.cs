@@ -165,7 +165,7 @@ public class ConfigPanelTests
         config.FontRequested += () => raised.Add("font");
         config.ShowToastsChanged += show => raised.Add($"toasts {show}");
         config.WindowSizeStepped += step => raised.Add($"window {step}");
-        config.ShowLauncherChanged += show => raised.Add($"launcher {show}");
+        config.ShowLauncherAtStartChanged += show => raised.Add($"launcher {show}");
         config.ThemeChosen += theme => raised.Add($"theme {theme ?? "null"}");
 
         LeftClick(config.FindChild<TextButton>("font")!);
@@ -174,8 +174,8 @@ public class ConfigPanelTests
         config.SetWindowSize(2, 3);
         LeftClick(config.WindowSizeStepper.FindChild<TextButton>("previous")!);
         LeftClick(config.WindowSizeStepper.FindChild<TextButton>("next")!);
-        var launcher = config.ShowLauncher.Checked;
-        LeftClick(config.ShowLauncher);
+        var launcher = config.ShowLauncherAtStart.Checked;
+        LeftClick(config.ShowLauncherAtStart);
         config.Theme.Choose(config.Theme.Choice.Entries.Count - 1);
 
         Assert.Equal(["font", $"toasts {!toasts}", "window -1", "window 1", $"launcher {!launcher}", "theme none"], raised);
@@ -190,11 +190,11 @@ public class ConfigPanelTests
         config.SetShowToasts(false);
         config.SetVolumes(3, 7, 0);
         config.SetWindowSize(2, 3);
-        config.SetShowLauncher(true);
+        config.SetShowLauncherAtStart(true);
 
         Assert.Equal("Font : Iosevka", config.FontText);
         Assert.False(config.ShowToasts.Checked);
-        Assert.True(config.ShowLauncher.Checked);
+        Assert.True(config.ShowLauncherAtStart.Checked);
         Assert.Equal((3, 7, 0), config.VolumesShown);
         Assert.Equal("1280×960", config.WindowSizeText);
     }

@@ -60,14 +60,31 @@ public static class DatArchives
     ///     <c>npc</c> folder match the names on disk whatever their case, so <c>Cious</c> opens <c>cious.dat</c> or
     ///     <c>Cious.dat</c>.
     /// </summary>
-    public static DataArchive Load(string key)
+    public static DataArchive Load(string key) => DataArchive.FromFile(DatArchiveFiles.PathOf(DataContext.DataPath, key));
+}
+
+/// <summary>
+///     The archive files that <see cref="DatArchives" /> opens. A data folder is valid only when it has each of them
+///     (<see cref="DataContext.IsValidDataDirectory" />), because a missing archive stops the asset load. This class is
+///     separate from <see cref="DatArchives" />: a read of a member of that class opens every archive.
+/// </summary>
+public static class DatArchiveFiles
+{
+    /// <summary>The keys of the archives, in the order that <see cref="DatArchives" /> opens them.</summary>
+    public static IReadOnlyList<string> Keys { get; } =
+    [
+        "cious", "hades", "ia", "khanmad", "khanmeh", "khanmim", "khanmns", "khanmtz", "khanpal", "khanwad", "khanweh",
+        "khanwim", "khanwns", "khanwtz", "legend", "misc", "national", "roh", "seo", "setoa", "npcbase"
+    ];
+
+    /// <summary>
+    ///     The path of the archive of <paramref name="key" /> under <paramref name="root" />: <c>{key}.dat</c>, or
+    ///     <c>npc/npcbase.dat</c> for <c>npcbase</c>, in the case of the names on disk.
+    /// </summary>
+    public static string PathOf(string root, string key)
     {
         key = key.WithExtension(".dat");
 
-        var path = key.StartsWithI("npcbase")
-            ? DataPathResolver.Resolve(DataContext.DataPath, "npc", key)
-            : DataPathResolver.Resolve(DataContext.DataPath, key);
-
-        return DataArchive.FromFile(path);
+        return key.StartsWithI("npcbase") ? DataPathResolver.Resolve(root, "npc", key) : DataPathResolver.Resolve(root, key);
     }
 }

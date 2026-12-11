@@ -8,7 +8,8 @@ namespace Brigid.Systems;
 /// <summary>
 ///     The changes of the client's own settings that more than one screen makes (BRIG-218): the world's Options and pause
 ///     menu, the lobby's Config panel and the launcher. Each change applies the setting and saves it, so two screens cannot
-///     disagree about a setting. The theme has its own class, <see cref="UiThemeChoices" />.
+///     disagree about a setting. Also the pick and the test of the data folder, which only the launcher changes. The theme
+///     has its own class, <see cref="UiThemeChoices" />.
 /// </summary>
 public static class ClientChoices
 {
@@ -110,6 +111,9 @@ public static class ClientChoices
 
     /// <summary>True when <paramref name="folder" /> holds the Dark Ages data files.</summary>
     public static bool IsDataFolder(string? folder) => DataContext.IsValidDataDirectory(folder?.Trim());
+
+    /// <summary>The text of the "Show the launcher at start" box, on the launcher and in the Config panel.</summary>
+    public const string SHOW_LAUNCHER_AT_START = "Show the launcher at start";
 
     /// <summary>Shows the launcher at each start, or only when the client is not set up (BRIG-218).</summary>
     public static void SetShowLauncherAtStart(bool show)

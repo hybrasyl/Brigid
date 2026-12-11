@@ -17,26 +17,24 @@ namespace Brigid.Tests;
 [Collection("UITextBoxFocus")]
 public class ChatPromptRestoreTests
 {
+    private const int CHAT_MAX_LENGTH = 255;
     private const int PROMPT_MAX_LENGTH = 12;
     private static readonly Color ChatBackground = new(0, 0, 0, 160);
 
-    //the chat limit depends on the lobby server (55 on a retail server, else 255), so a test reads it before the prompt
-    private static (ChatInputControl Chat, UITextBox Box, int ChatMaxLength) PromptOpen(int prompts = 1)
+    private static (ChatInputControl Chat, UITextBox Box) PromptOpen(int prompts = 1)
     {
         var chat = new ChatInputControl(new ControlPrefabSet("_test"));
-        var box = chat.FindChild<UITextBox>("chat_text_box")!;
-        var chatMaxLength = box.MaxLength;
 
         for (var i = 0; i < prompts; i++)
             chat.ShowPrompt(string.Empty, PROMPT_MAX_LENGTH, _ => { });
 
-        return (chat, box, chatMaxLength);
+        return (chat, chat.FindChild<UITextBox>("chat_text_box")!);
     }
 
-    private static void AssertChatValues(ChatInputControl chat, UITextBox box, int chatMaxLength)
+    private static void AssertChatValues(ChatInputControl chat, UITextBox box)
     {
         Assert.Equal(ChatMode.None, chat.Mode);
-        Assert.Equal(chatMaxLength, box.MaxLength);
+        Assert.Equal(CHAT_MAX_LENGTH, box.MaxLength);
         Assert.Equal(ChatBackground, box.FocusedBackgroundColor);
         Assert.Null(box.BackgroundColor);
     }
@@ -61,60 +59,59 @@ public class ChatPromptRestoreTests
     [Fact]
     public void Unfocus_RestoresTheChatBoxWhenAPromptIsOpen()
     {
-        var (chat, box, chatMaxLength) = PromptOpen();
+        var (chat, box) = PromptOpen();
 
         chat.Unfocus();
 
-        AssertChatValues(chat, box, chatMaxLength);
+        AssertChatValues(chat, box);
     }
 
     [Fact]
     public void Unfocus_RestoresTheChatBoxAfterASecondPrompt()
     {
-        var (chat, box, chatMaxLength) = PromptOpen(prompts: 2);
+        var (chat, box) = PromptOpen(prompts: 2);
 
         chat.Unfocus();
 
-        AssertChatValues(chat, box, chatMaxLength);
+        AssertChatValues(chat, box);
     }
 
     [Fact]
     public void Focus_RestoresTheChatBoxWhenAPromptIsOpen()
     {
-        var (chat, box, chatMaxLength) = PromptOpen();
+        var (chat, box) = PromptOpen();
         box.OnTextInput(new TextInputEvent { Character = '7' });
 
         chat.Focus(string.Empty, Color.White);
 
         Assert.Equal(ChatMode.Normal, chat.Mode);
         Assert.Equal(string.Empty, box.Text);
-        Assert.Equal(chatMaxLength, box.MaxLength);
+        Assert.Equal(CHAT_MAX_LENGTH, box.MaxLength);
         Assert.Equal(ChatBackground, box.FocusedBackgroundColor);
     }
 
     [Fact]
     public void OnKeyDown_EscapeRestoresTheChatBox()
     {
-        var (chat, box, chatMaxLength) = PromptOpen();
+        var (chat, box) = PromptOpen();
 
         chat.OnKeyDown(new KeyDownEvent { Key = Keys.Escape });
 
-        AssertChatValues(chat, box, chatMaxLength);
+        AssertChatValues(chat, box);
     }
 
     [Fact]
     public void OnKeyDown_EnterSendsThePromptTextAndRestoresTheChatBox()
     {
         var chat = new ChatInputControl(new ControlPrefabSet("_test"));
-        var box = chat.FindChild<UITextBox>("chat_text_box")!;
-        var chatMaxLength = box.MaxLength;
         string? sent = null;
         chat.ShowPrompt(string.Empty, PROMPT_MAX_LENGTH, text => sent = text);
+        var box = chat.FindChild<UITextBox>("chat_text_box")!;
 
         box.OnTextInput(new TextInputEvent { Character = '7' });
         chat.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
 
         Assert.Equal("7", sent);
-        AssertChatValues(chat, box, chatMaxLength);
+        AssertChatValues(chat, box);
     }
 }

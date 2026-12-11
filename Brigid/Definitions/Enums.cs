@@ -47,9 +47,8 @@ public enum LobbyStart
     ReturningFromWorld,
 
     /// <summary>
-    ///     A lobby that is made again while it was ready, on the same server: after a theme change (BRIG-218) or a return
-    ///     from the launcher (BRIG-105). The screen keeps the connection, and the menu is ready at once; with no connection
-    ///     it connects to the lobby.
+    ///     A lobby that is made again while it was ready, on the same server: after a theme change (BRIG-218). The screen
+    ///     keeps the connection, and the menu is ready at once; with no connection it connects to the lobby.
     /// </summary>
     KeepConnection
 }

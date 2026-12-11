@@ -99,15 +99,16 @@ public sealed class ServerEntry
 ///     Launcher configuration: the saved server list, the remembered selection, and the Dark Ages asset (<c>.dat</c>)
 ///     directory. Unlike <see cref="ClientSettings" /> (retail <c>Darkages.cfg</c>, stored inside the asset path), this
 ///     is serialized as JSON to the per-user application-data directory — it must live <em>outside</em> the asset path
-///     because it is what tells the client where the asset path is. Read on every launch to populate the launcher screen.
+///     because it is what tells the client where the asset path is. Read at each start, for the start rule and the launcher
+///     screen.
 /// </summary>
 public static class LauncherConfig
 {
     public const int DEFAULT_PORT = 2610;
     public const string DEFAULT_HOST = "production.hybrasyl.com";
-    public const string DEFAULT_NAME = "Hybrasyl";
-    public const string LEGACY_HOST = "da0.kru.com";
-    public const string LEGACY_NAME = "Dark Ages (legacy)";
+    private const string HYBRASYL_NAME = "Hybrasyl";
+    private const string RETAIL_HOST = "da0.kru.com";
+    private const string RETAIL_NAME = "Dark Ages (legacy)";
 
     //frozen: the config filename in the pre-Erisco home, used only to locate the file to migrate FROM. The live
     //config name is owned by AppPaths.ConfigFile and may diverge from this without affecting migration.
@@ -127,7 +128,7 @@ public static class LauncherConfig
     public static string? AssetPath { get; set; }
 
     /// <summary>
-    ///     When true, the launcher screen shows at each start, also when the data folder is good (BRIG-218). When false (the
+    ///     When true, the launcher screen shows at each start, also when the data folder is valid (BRIG-218). When false (the
     ///     default), it shows only when the client is not set up (see <c>GlobalSettings.DecideStart</c>). The launcher and
     ///     the lobby's Config panel set it. The old <c>SuppressLauncher</c> field of a saved file is not read: its default,
     ///     false, meant "show", and that was not a choice of the player.
@@ -164,13 +165,18 @@ public static class LauncherConfig
     public static void Load()
     {
         TryMigrateLegacyConfig();
+        Load(FilePath);
+    }
 
+    /// <summary>Loads the config file at <paramref name="path" />, for <see cref="Load()" /> and the tests.</summary>
+    internal static void Load(string path)
+    {
         Model? model = null;
 
-        if (File.Exists(FilePath))
+        if (File.Exists(path))
             try
             {
-                model = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath), SerializerOptions);
+                model = JsonSerializer.Deserialize<Model>(File.ReadAllText(path), SerializerOptions);
             } catch
             {
                 //corrupt config — fall through to defaults
@@ -219,11 +225,14 @@ public static class LauncherConfig
         }
     }
 
-    public static void Save()
+    public static void Save() => Save(FilePath);
+
+    /// <summary>Saves the config file at <paramref name="path" />, for <see cref="Save()" /> and the tests.</summary>
+    internal static void Save(string path)
     {
         try
         {
-            Directory.CreateDirectory(ConfigDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             var model = new Model
             {
@@ -234,7 +243,7 @@ public static class LauncherConfig
                 ShowLauncherAtStart = ShowLauncherAtStart
             };
 
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(model, SerializerOptions));
+            File.WriteAllText(path, JsonSerializer.Serialize(model, SerializerOptions));
         } catch
         {
             //best effort — don't crash on save failure
@@ -247,8 +256,8 @@ public static class LauncherConfig
     /// </summary>
     internal static List<ServerEntry> DefaultServers() =>
     [
-        new() { Name = DEFAULT_NAME, Host = DEFAULT_HOST, Port = DEFAULT_PORT },
-        new() { Name = LEGACY_NAME, Host = LEGACY_HOST, Port = DEFAULT_PORT }
+        new() { Name = HYBRASYL_NAME, Host = DEFAULT_HOST, Port = DEFAULT_PORT },
+        new() { Name = RETAIL_NAME, Host = RETAIL_HOST, Port = DEFAULT_PORT }
     ];
 
     /// <summary>Returns the currently-selected server, falling back to the first entry (or null if the list is empty).</summary>

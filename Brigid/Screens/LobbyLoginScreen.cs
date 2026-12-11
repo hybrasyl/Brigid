@@ -291,7 +291,7 @@ public sealed class LobbyLoginScreen : IScreen
             Game.Connection.RequestHomepage();
         } else if ((Start == LobbyStart.KeepConnection) && (Game.Connection.State == ConnectionState.Login))
         {
-            //a lobby made again on the same server (a theme change, or a return from the launcher): the connection stays,
+            //a lobby made again on the same server after a theme change: the connection stays,
             //so the menu is ready at once. The homepage URL came to the screen before, so ask for it again
             LobbyReady = true;
             Game.Connection.RequestHomepage();
@@ -506,7 +506,7 @@ public sealed class LobbyLoginScreen : IScreen
         config.MusicVolumeChanged += volume => ClientChoices.SetMusicVolume(Game.SoundSystem, volume);
         config.AmbienceVolumeChanged += volume => ClientChoices.SetAmbienceVolume(Game.SoundSystem, volume);
         config.WindowSizeStepped += step => ShowWindowSize(ClientChoices.StepWindowSize(Game, step));
-        config.ShowLauncherChanged += ClientChoices.SetShowLauncherAtStart;
+        config.ShowLauncherAtStartChanged += ClientChoices.SetShowLauncherAtStart;
 
         //the settings can change while the panel is closed (Alt+Enter), so the panel reads them at each open
         config.VisibilityChanged += visible =>
@@ -518,7 +518,7 @@ public sealed class LobbyLoginScreen : IScreen
             config.SetShowToasts(ClientSettings.ShowToasts);
             config.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
             ShowWindowSize(Game.CurrentWindowMultiplier);
-            config.SetShowLauncher(LauncherConfig.ShowLauncherAtStart);
+            config.SetShowLauncherAtStart(LauncherConfig.ShowLauncherAtStart);
         };
     }
 

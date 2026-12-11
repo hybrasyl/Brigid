@@ -76,25 +76,26 @@ public static class GlobalSettings
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-        ResolveConnectionConfig();
-
         foreach (var name in PreLoadedAssemblies)
             Assembly.Load(name);
     }
 
     /// <summary>
     ///     Loads the saved launcher config and decides whether to show the launcher screen (<see cref="DecideStart" />).
-    ///     When the launcher does not show, the host comes from <c>DA_HOST</c>, then the saved server, then
-    ///     <see cref="LauncherConfig.DEFAULT_HOST" />. When it shows, <see cref="DataPath" /> seeds its data folder row, and
-    ///     the launcher sets the host and the folder at Connect.
+    ///     <c>Program</c> calls it once at the start, before <c>ChaosGame</c> is made. It is not in the static constructor,
+    ///     so the tests do not read the player's config. When the launcher does not show, the host comes from
+    ///     <c>DA_HOST</c>, then the saved server, then <see cref="LauncherConfig.DEFAULT_HOST" />. When it shows,
+    ///     <see cref="DataPath" /> seeds its data folder row (a valid folder first), and the launcher sets the host and the
+    ///     folder at Connect; <c>DA_HOST</c> does not apply then.
     /// </summary>
-    private static void ResolveConnectionConfig()
+    public static void ResolveStart()
     {
         LauncherConfig.Load();
 
         var envHost = Environment.GetEnvironmentVariable("DA_HOST");
         var envPort = Environment.GetEnvironmentVariable("DA_HOST_PORT");
-        var envPath = Environment.GetEnvironmentVariable("DA_ASSET_PATH");
+        var envPath = Environment.GetEnvironmentVariable("DA_ASSET_PATH")?.Trim();
+        var savedPath = LauncherConfig.AssetPath?.Trim();
         var envNoLauncher = IsTruthy(Environment.GetEnvironmentVariable("DA_NO_LAUNCHER"));
         var envHostSet = !string.IsNullOrWhiteSpace(envHost);
 
@@ -102,19 +103,17 @@ public static class GlobalSettings
             envHostSet,
             DataContext.IsValidDataDirectory(envPath) ? envPath : null,
             envNoLauncher,
-            DataContext.IsValidDataDirectory(LauncherConfig.AssetPath) ? LauncherConfig.AssetPath : null,
+            DataContext.IsValidDataDirectory(savedPath) ? savedPath : null,
             LauncherConfig.ShowLauncherAtStart);
 
         ShowLauncher = start.ShowLauncher;
+        DataPath = start.DataFolder ?? FirstNonBlank(envPath, savedPath) ?? "";
 
-        if (start.ShowLauncher)
-            DataPath = FirstNonBlank(envPath, LauncherConfig.AssetPath) ?? "";
-        else
+        if (!start.ShowLauncher)
         {
             var server = LauncherConfig.GetSelectedServer();
             LobbyHost = envHostSet ? envHost! : (server?.Host ?? LauncherConfig.DEFAULT_HOST);
             LobbyPort = envHostSet ? ParsePort(envPort) : (server?.Port ?? LauncherConfig.DEFAULT_PORT);
-            DataPath = start.DataFolder!;
         }
 
         NoticeDebugLog.Write(
@@ -125,7 +124,10 @@ public static class GlobalSettings
             + $"DA_NO_LAUNCHER={(envNoLauncher ? "1" : "(unset)")}, ShowLauncherAtStart={LauncherConfig.ShowLauncherAtStart})");
     }
 
-    /// <summary>How the client starts: with the launcher screen, or in the lobby with a data folder.</summary>
+    /// <summary>
+    ///     How the client starts: with the launcher screen, or in the lobby. <see cref="DataFolder" /> is the valid data
+    ///     folder, or null when there is none; the lobby loads from it, and the launcher shows it first.
+    /// </summary>
     internal readonly record struct StartDecision(bool ShowLauncher, string? DataFolder, string Reason);
 
     /// <summary>
@@ -154,7 +156,7 @@ public static class GlobalSettings
         if (envNoLauncher)
             return new StartDecision(false, folder, "env-no-launcher");
 
-        return showAtStart ? new StartDecision(true, null, "show-at-start") : new StartDecision(false, folder, "set-up");
+        return showAtStart ? new StartDecision(true, folder, "show-at-start") : new StartDecision(false, folder, "set-up");
     }
 
     /// <summary>

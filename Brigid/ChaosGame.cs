@@ -528,8 +528,9 @@ public sealed class ChaosGame : Game
         FontEngine.Initialize();
         UiRenderer.Instance = new UiRenderer(GraphicsDevice);
 
-        //the launcher (server select + asset path) renders without any DA assets and is shown on every normal launch;
-        //the asset-dependent startup is deferred to FinishAssetInitialization until the user connects with a usable path.
+        //the launcher (server select + asset path) renders without any DA assets; it shows when the client is not set up
+        //or the player asked for it (GlobalSettings.DecideStart). The asset-dependent startup is deferred to
+        //FinishAssetInitialization until the user connects with a usable path.
         if (GlobalSettings.ShowLauncher)
             Screens.Switch(new LauncherScreen());
         else
@@ -567,8 +568,8 @@ public sealed class ChaosGame : Game
     }
 
     /// <summary>
-    ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server, for Config from the main menu
-    ///     (BRIG-105). Returns false, and changes nothing, when it is the server that the client uses now. Otherwise
+    ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server, for the Servers window of the main
+    ///     menu (BRIG-105, BRIG-218). Returns false, and changes nothing, when it is the server that the client uses now. Otherwise
     ///     the server state follows it: the metafile and map folders, the metafile data in memory, and the certificate
     ///     prompts of the old server. The data folder does not change.
     /// </summary>

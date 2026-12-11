@@ -3,7 +3,6 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Definitions;
 using Brigid.Rendering;
-using Brigid.Screens;
 using Brigid.Systems;
 using Microsoft.Xna.Framework;
 #endregion
@@ -54,13 +53,13 @@ public sealed class ConfigPanelControl : FramePanel
     /// <summary>Raised with -1 or 1 when the player steps the window size down or up.</summary>
     public event Action<int>? WindowSizeStepped;
 
-    public event Action<bool>? ShowLauncherChanged;
+    public event Action<bool>? ShowLauncherAtStartChanged;
 
     /// <summary>The theme row. Internal for the tests.</summary>
     internal ThemePicker Theme { get; }
 
     internal CheckBox ShowToasts { get; }
-    internal CheckBox ShowLauncher { get; }
+    internal CheckBox ShowLauncherAtStart { get; }
     internal TextButton CloseButton { get; }
 
     /// <summary>The text of the font button and the window size. Internal for the tests.</summary>
@@ -148,8 +147,8 @@ public sealed class ConfigPanelControl : FramePanel
 
         //start: the data folder is only on the launcher, which this box shows at each start
         AddHeader("start_header", "Start", x, ref y, width);
-        ShowLauncher = AddCheck("show_launcher", LauncherScreen.SHOW_AT_START, x, y, x + width);
-        ShowLauncher.CheckedChanged += show => ShowLauncherChanged?.Invoke(show);
+        ShowLauncherAtStart = AddCheck("show_launcher", ClientChoices.SHOW_LAUNCHER_AT_START, x, y, x + width);
+        ShowLauncherAtStart.CheckedChanged += show => ShowLauncherAtStartChanged?.Invoke(show);
         ContentBottom = y + ROW_H + PADDING;
     }
 
@@ -168,7 +167,7 @@ public sealed class ConfigPanelControl : FramePanel
     public void SetShowToasts(bool show) => ShowToasts.Checked = show;
 
     /// <summary>Sets the box that shows the launcher at each start, with no event.</summary>
-    public void SetShowLauncher(bool show) => ShowLauncher.Checked = show;
+    public void SetShowLauncherAtStart(bool show) => ShowLauncherAtStart.Checked = show;
 
     /// <summary>Sets the three sliders, with no event.</summary>
     public void SetVolumes(int sound, int music, int ambience) => Volumes.SetVolumes(sound, music, ambience);

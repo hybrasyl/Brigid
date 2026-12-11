@@ -1,14 +1,11 @@
 #region
 using Brigid.Controls.Components;
-using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
-using Brigid.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Screens;
@@ -41,9 +38,10 @@ public sealed class LauncherScreen : IScreen
     private const float HINT_SIZE = 11f;
     private const float TITLE_SIZE = 18f;
 
-    /// <summary>The text of the setting that shows this screen at each start, here and in the Config panel.</summary>
-    internal const string SHOW_AT_START = "Show the launcher at start";
     private const int ROW_HEIGHT = 24;
+
+    //a list shows up to this many rows and scrolls with the wheel, so it stays in the window
+    internal const int MAX_LIST_ROWS = 10;
 
     private static readonly Rectangle Panel = new(110, 90, 420, 290);
     private static readonly Color Backdrop = new(10, 12, 20);
@@ -66,6 +64,7 @@ public sealed class LauncherScreen : IScreen
     private ChaosGame Game = null!;
 
     private Mode CurrentMode = Mode.Main;
+    private int ListScroll;
     private string AssetPath = "";
     private bool AssetPathValid;
     private bool Completed;
@@ -155,39 +154,49 @@ public sealed class LauncherScreen : IScreen
         ThemeRows.Clear();
         ResolutionRows.Clear();
 
-        if (CurrentMode == Mode.Dropdown)
-        {
-            var y = DropdownButton.Bottom;
+        ListScroll = ClampListScroll(ListScroll, ListCount());
 
-            foreach (var entry in LauncherConfig.Servers)
-            {
-                DropdownRows.Add((new Rectangle(DropdownButton.X, y, DropdownButton.Width, ROW_HEIGHT), entry));
-                y += ROW_HEIGHT;
-            }
-        }
+        if (CurrentMode == Mode.Dropdown)
+            AddListRows(DropdownRows, DropdownButton, LauncherConfig.Servers);
 
         if (CurrentMode == Mode.ThemeDropdown)
-        {
-            var y = ThemeButton.Bottom;
-
-            for (var i = 0; i < ThemeEntries.Count; i++)
-            {
-                ThemeRows.Add((new Rectangle(ThemeButton.X, y, ThemeButton.Width, ROW_HEIGHT), i));
-                y += ROW_HEIGHT;
-            }
-        }
+            AddListRows(ThemeRows, ThemeButton, Enumerable.Range(0, ThemeEntries.Count).ToList());
 
         if (CurrentMode == Mode.ResolutionDropdown)
-        {
-            var max = Game.MaxWindowMultiplierForDisplay();
-            var y = ResolutionButton.Bottom;
+            AddListRows(ResolutionRows, ResolutionButton, Enumerable.Range(1, Game.MaxWindowMultiplierForDisplay()).ToList());
+    }
 
-            for (var m = 1; m <= max; m++)
-            {
-                ResolutionRows.Add((new Rectangle(ResolutionButton.X, y, ResolutionButton.Width, ROW_HEIGHT), m));
-                y += ROW_HEIGHT;
-            }
+    //the rows of the open list below its button, from the first row that the scroll shows
+    private void AddListRows<T>(List<(Rectangle Row, T Value)> rows, Rectangle button, IReadOnlyList<T> values)
+    {
+        var y = button.Bottom;
+
+        for (var i = ListScroll; i < Math.Min(values.Count, ListScroll + MAX_LIST_ROWS); i++)
+        {
+            rows.Add((new Rectangle(button.X, y, button.Width, ROW_HEIGHT), values[i]));
+            y += ROW_HEIGHT;
         }
+    }
+
+    private int ListCount() =>
+        CurrentMode switch
+        {
+            Mode.Dropdown => LauncherConfig.Servers.Count,
+            Mode.ThemeDropdown => ThemeEntries.Count,
+            Mode.ResolutionDropdown => Game.MaxWindowMultiplierForDisplay(),
+            _ => 0
+        };
+
+    /// <summary>The first row that a list of <paramref name="count" /> rows can show: the scroll stops at both ends.</summary>
+    internal static int ClampListScroll(int scroll, int count) => Math.Clamp(scroll, 0, Math.Max(0, count - MAX_LIST_ROWS));
+
+    /// <summary>The first row of a list that opens with <paramref name="selected" /> in view, at the bottom when it is low.</summary>
+    internal static int OpenListScroll(int selected, int count) => ClampListScroll(selected - MAX_LIST_ROWS + 1, count);
+
+    private void OpenList(Mode mode, int selected)
+    {
+        CurrentMode = mode;
+        ListScroll = OpenListScroll(selected, ListCount());
     }
 
     #endregion
@@ -201,6 +210,14 @@ public sealed class LauncherScreen : IScreen
         //timing-dependent and diverged by platform (dead on Windows, fine on macOS).
         foreach (var evt in InputBuffer.Events)
         {
+            //the wheel scrolls the open list, as the legacy Value - Delta convention: a positive delta scrolls up
+            if ((evt.Kind == BufferedInputKind.MouseWheel) && (CurrentMode != Mode.Main))
+            {
+                ListScroll = ClampListScroll(ListScroll - Math.Sign(evt.WheelDelta), ListCount());
+
+                continue;
+            }
+
             if ((evt.Kind != BufferedInputKind.MouseButton) || (evt.Button != MouseButton.Left))
                 continue;
 
@@ -255,14 +272,14 @@ public sealed class LauncherScreen : IScreen
     {
         if (DropdownButton.Contains(cursor))
         {
-            CurrentMode = Mode.Dropdown;
+            OpenList(Mode.Dropdown, LauncherConfig.Servers.FindIndex(server => server.Key == LauncherConfig.SelectedServer));
 
             return;
         }
 
         if (ThemeButton.Contains(cursor))
         {
-            CurrentMode = Mode.ThemeDropdown;
+            OpenList(Mode.ThemeDropdown, UiThemeChoices.IndexOf(ThemeEntries, ThemeValue));
 
             return;
         }
@@ -276,7 +293,7 @@ public sealed class LauncherScreen : IScreen
 
         if (ResolutionButton.Contains(cursor))
         {
-            CurrentMode = Mode.ResolutionDropdown;
+            OpenList(Mode.ResolutionDropdown, Game.CurrentWindowMultiplier - 1);
 
             return;
         }
@@ -464,6 +481,8 @@ public sealed class LauncherScreen : IScreen
             Painter.BorderRect(row, FieldBorder);
             DrawClippedEnd(ThemeEntries[index].Label, row, Color.White, TEXT_SIZE);
         }
+
+        DrawListScrollBar(ThemeRows.Select(row => row.Row));
     }
 
     private void DrawResolutionRow()
@@ -487,6 +506,8 @@ public sealed class LauncherScreen : IScreen
             Painter.BorderRect(row, FieldBorder);
             DrawClippedEnd(ClientChoices.WindowSizeLabel(multiplier), row, Color.White, TEXT_SIZE);
         }
+
+        DrawListScrollBar(ResolutionRows.Select(row => row.Row));
     }
 
     private void DrawAssetRow()
@@ -502,7 +523,7 @@ public sealed class LauncherScreen : IScreen
             DrawButton(AssetButton, "Change", true, new Color(45, 50, 62), FieldBorder);
         } else
         {
-            DrawClippedFront("not a Dark Ages data folder (need khanpal.dat + legend.dat)", pathBox, BadColor, HINT_SIZE);
+            DrawClippedFront("not a Dark Ages data folder: a .dat file is missing", pathBox, BadColor, HINT_SIZE);
             DrawButton(AssetButton, "Browse", true, new Color(60, 70, 92), FocusBorder);
         }
     }
@@ -516,7 +537,7 @@ public sealed class LauncherScreen : IScreen
         if (LauncherConfig.ShowLauncherAtStart)
             Painter.FillRect(new Rectangle(box.X + 3, box.Y + 3, 8, 8), OkColor);
 
-        Painter.DrawText(SHOW_AT_START, new Vector2(box.Right + 8, Painter.TextTop(box, HINT_SIZE)), LabelColor, HINT_SIZE);
+        Painter.DrawText(ClientChoices.SHOW_LAUNCHER_AT_START, new Vector2(box.Right + 8, Painter.TextTop(box, HINT_SIZE)), LabelColor, HINT_SIZE);
     }
 
     private void DrawDropdownList()
@@ -528,6 +549,24 @@ public sealed class LauncherScreen : IScreen
             Painter.BorderRect(row, FieldBorder);
             DrawClippedEnd(entry.Display, row, Color.White, TEXT_SIZE);
         }
+
+        DrawListScrollBar(DropdownRows.Select(row => row.Row));
+    }
+
+    //a thin bar at the right of a list that scrolls: its length and place show the rows in view
+    private void DrawListScrollBar(IEnumerable<Rectangle> rows)
+    {
+        var count = ListCount();
+        var shown = rows.ToList();
+
+        //the rows are laid out at the next update after a list opens
+        if ((count <= MAX_LIST_ROWS) || (shown.Count == 0))
+            return;
+
+        var list = shown.Aggregate(Rectangle.Union);
+        var length = Math.Max(8, list.Height * MAX_LIST_ROWS / count);
+        var top = list.Y + (list.Height - length) * ListScroll / (count - MAX_LIST_ROWS);
+        Painter.FillRect(new Rectangle(list.Right - 4, top, 3, length), FocusBorder);
     }
 
     private void DrawButton(Rectangle rect, string label, bool enabled, Color fill, Color border)

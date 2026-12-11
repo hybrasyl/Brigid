@@ -1,5 +1,4 @@
 #region
-using System.Runtime.CompilerServices;
 using Brigid.Controls.Components;
 using Brigid.Controls.LobbyLogin;
 using Brigid.Definitions;
@@ -235,9 +234,6 @@ public sealed class SavedServersFlowTests : IDisposable
     {
         FontEngine.Initialize(0);
 
-        //the static constructor of GlobalSettings loads the config file into LauncherConfig; IsSame runs it, so it must
-        //run before the test sets the list
-        RuntimeHelpers.RunClassConstructor(typeof(GlobalSettings).TypeHandle);
         SavedList = LauncherConfig.Servers.ToList();
         SavedSelection = LauncherConfig.SelectedServer;
 
