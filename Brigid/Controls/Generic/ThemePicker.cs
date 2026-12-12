@@ -10,8 +10,9 @@ namespace Brigid.Controls.Generic;
 /// <summary>
 ///     A primitive, asset-free theme choice: a label, a drop-down of theme entries and a hint, in one row. The host owns
 ///     the value: it gives the entries, the stored value and a test for the active theme, and handles
-///     <see cref="ThemeChosen" />. The hint "Restart to apply" shows while the chosen entry is not the active theme, because
-///     a choice applies the next time Brigid starts. A stored value that no entry has selects the first entry.
+///     <see cref="ThemeChosen" />. A host whose choice does not apply at once gives a hint, which says when it applies; the
+///     hint shows while the chosen entry is not the active theme. A stored value that no entry has selects the first
+///     entry.
 ///     <para>
 ///         The row is as tall as the drop-down: while the list is open, the row grows with it, so the list draws and
 ///         takes clicks below the row. Give the row a <see cref="UIElement.ZIndex" /> above the siblings that the open list
@@ -35,6 +36,16 @@ public sealed class ThemePicker : UIPanel
     /// <summary>The drop-down. Internal for the tests.</summary>
     internal DropDown Choice { get; }
 
+    /// <summary>
+    ///     The most rows that the open list shows (<see cref="DropDown.MaxVisibleRows" />). The host sets it from the space
+    ///     below the row, so that the list stays inside the host with any number of themes.
+    /// </summary>
+    public int MaxListRows
+    {
+        get => Choice.MaxVisibleRows;
+        set => Choice.MaxVisibleRows = value;
+    }
+
     /// <summary>True while the hint shows. Internal for the tests.</summary>
     internal bool ShowsHint => Hint.Visible;
 
@@ -43,7 +54,17 @@ public sealed class ThemePicker : UIPanel
     /// <param name="entries">The entries, in order (<see cref="UiThemeChoices.EntriesFor" />). The first entry is the default.</param>
     /// <param name="stored">The stored value. A value that no entry has (case ignored) selects the first entry.</param>
     /// <param name="isActive">True when the theme of a value is the active theme.</param>
-    public ThemePicker(int width, int rowHeight, IReadOnlyList<UiThemeChoices.Entry> entries, string? stored, Func<string?, bool> isActive)
+    /// <param name="hint">
+    ///     The hint that shows while the chosen theme is not the active one: when the choice applies. Null for a host whose
+    ///     choice applies at once.
+    /// </param>
+    public ThemePicker(
+        int width,
+        int rowHeight,
+        IReadOnlyList<UiThemeChoices.Entry> entries,
+        string? stored,
+        Func<string?, bool> isActive,
+        string? hint = null)
     {
         Width = width;
         Height = rowHeight;
@@ -75,7 +96,7 @@ public sealed class ThemePicker : UIPanel
         Hint = new UILabel
         {
             Name = "hint",
-            Text = "Restart to apply",
+            Text = hint ?? string.Empty,
             X = LABEL_W + CHOICE_W + GAP,
             Y = 0,
             Width = Math.Max(0, width - LABEL_W - CHOICE_W - GAP),
@@ -96,6 +117,13 @@ public sealed class ThemePicker : UIPanel
         UpdateHint();
     }
 
+    /// <summary>Shows the entry of the stored value, and raises no event. A value that no entry has shows the first entry.</summary>
+    public void ShowStored(string? stored)
+    {
+        Choice.SetSelected(UiThemeChoices.IndexOf(Entries, stored));
+        UpdateHint();
+    }
+
     /// <summary>Chooses an entry, as a click on it does. Internal for the tests.</summary>
     internal void Choose(int index)
     {
@@ -109,5 +137,5 @@ public sealed class ThemePicker : UIPanel
         ThemeChosen?.Invoke(Entries[index].Value);
     }
 
-    private void UpdateHint() => Hint.Visible = (Choice.SelectedIndex >= 0) && !IsActive(Entries[Choice.SelectedIndex].Value);
+    private void UpdateHint() => Hint.Visible = (Hint.Text.Length > 0) && (Choice.SelectedIndex >= 0) && !IsActive(Entries[Choice.SelectedIndex].Value);
 }

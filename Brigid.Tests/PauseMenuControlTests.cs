@@ -36,9 +36,7 @@ public class PauseMenuControlTests
         var music = new List<int>();
         menu.OnMusicVolumeChanged += music.Add;
 
-        menu.SetSoundVolume(3);
-        menu.SetMusicVolume(7);
-        menu.SetAmbienceVolume(12);
+        menu.SetVolumes(3, 7, 12);
 
         Assert.Equal(3, menu.GetSoundVolume());
         Assert.Equal(7, menu.GetMusicVolume());

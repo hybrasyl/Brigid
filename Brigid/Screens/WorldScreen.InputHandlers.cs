@@ -818,7 +818,7 @@ public sealed partial class WorldScreen
         //alt+enter — cycle window size
         if (Keybinds.Matches(e, CommandId.World_CycleWindowSize))
         {
-            Game.CycleWindowSize();
+            ClientChoices.CycleWindowSize(Game);
             e.Handled = true;
 
             return;

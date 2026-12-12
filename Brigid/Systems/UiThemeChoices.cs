@@ -7,10 +7,21 @@ namespace Brigid.Systems;
 /// <summary>
 ///     The theme choices that the player sees in Options (<c>ThemePicker</c>) and in the launcher: Automatic (the first
 ///     theme), each theme by its display name, and None (the flat look). A choice is stored in
-///     <see cref="ClientSettings.UiTheme" />. Free of UI types, so that the asset-free launcher can use it.
+///     <see cref="ClientSettings.UiTheme" />, and each lobby applies it (<see cref="Apply" />). Free of UI types, so that
+///     the asset-free launcher can use it.
 /// </summary>
 public static class UiThemeChoices
 {
+    /// <summary>
+    ///     Saves <paramref name="value" /> as the player's theme. The one writer of a theme choice: the lobby's Config panel
+    ///     and debug key, and the world's Options. The launcher gives its choice to the asset load, which saves it.
+    /// </summary>
+    public static void Save(string? value)
+    {
+        ClientSettings.UiTheme = value;
+        ClientSettings.Save();
+    }
+
     /// <summary>One entry: the stored value (null for Automatic) and the text that a list shows.</summary>
     public readonly record struct Entry(string? Value, string Label);
 
@@ -37,6 +48,9 @@ public static class UiThemeChoices
         ];
     }
 
+    /// <summary>The entries for the registered themes (<see cref="EntriesFor" />): the lists of Options and of the lobby.</summary>
+    public static List<Entry> Installed() => EntriesFor(AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest));
+
     /// <summary>
     ///     The index of the entry with the stored value (case ignored). A value that no entry has, or no value, gives the
     ///     first entry.
@@ -51,5 +65,43 @@ public static class UiThemeChoices
                 return i;
 
         return 0;
+    }
+
+    /// <summary>
+    ///     The value of the first entry after the entry of <paramref name="stored" /> (the first entry follows the last) whose
+    ///     theme is not the active theme, so each step shows a change; <paramref name="stored" /> when every entry gives the
+    ///     active theme. The debug key of the lobby steps through the themes with it.
+    /// </summary>
+    public static string? NextAfter(IReadOnlyList<Entry> entries, string? stored)
+    {
+        var start = IndexOf(entries, stored);
+
+        for (var step = 1; step <= entries.Count; step++)
+        {
+            var value = entries[(start + step) % entries.Count].Value;
+
+            if (!IsActive(value))
+                return value;
+        }
+
+        return stored;
+    }
+
+    /// <summary>True when the theme of <paramref name="stored" /> is the active theme.</summary>
+    public static bool IsActive(string? stored) => ReferenceEquals(AssetPackRegistry.ResolveUiTheme(stored), AssetPackRegistry.GetUiThemePack());
+
+    /// <summary>
+    ///     Makes the theme of <paramref name="stored" /> the active theme (BRIG-218). True when the active theme changed, so
+    ///     that the caller builds its controls again; false when it is already active, and then the registry is not
+    ///     changed and logs nothing.
+    /// </summary>
+    public static bool Apply(string? stored)
+    {
+        if (IsActive(stored))
+            return false;
+
+        AssetPackRegistry.SelectUiTheme(stored);
+
+        return true;
     }
 }

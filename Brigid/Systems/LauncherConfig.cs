@@ -1,4 +1,5 @@
 #region
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Brigid.Data;
@@ -10,7 +11,7 @@ namespace Brigid.Systems;
 ///     A saved server the launcher can connect to. <see cref="Name" /> is an optional friendly label; when blank the
 ///     launcher shows <c>host:port</c>. <see cref="Key" /> is the stable identity used to remember the selection.
 /// </summary>
-public sealed class ServerEntry
+public sealed class SavedServer
 {
     public string? Name { get; set; }
     public string Host { get; set; } = "";
@@ -21,18 +22,96 @@ public sealed class ServerEntry
 
     [JsonIgnore]
     public string Display => string.IsNullOrWhiteSpace(Name) ? $"{Host}:{Port}" : $"{Name} ({Host}:{Port})";
+
+    internal const string NO_HOST = "Type the host of the server.";
+    internal const string BAD_HOST = "The host is not a valid host name or address.";
+    internal const string BAD_PORT = "The port is a number from 1 to 65535.";
+
+    /// <summary>True when <paramref name="port" /> is a TCP port that a server can use: 1 to 65535.</summary>
+    public static bool IsValidPort(int port) => port is >= 1 and <= 65535;
+
+    /// <summary>
+    ///     True when this server is <paramref name="host" />:<paramref name="port" />: the one rule of the same server
+    ///     (<c>GlobalSettings.IsSameServer</c>, no letter case and no outer spaces in the host).
+    /// </summary>
+    public bool IsSame(string host, int port) => GlobalSettings.IsSameServer(Host, Port, host, port);
+
+    /// <summary>
+    ///     The rules of a server that the player types (BRIG-218): a host that is a valid DNS name or IP address, and a port
+    ///     from 1 to 65535, or empty for <see cref="LauncherConfig.DEFAULT_PORT" />. The host loses its outer spaces, one
+    ///     trailing dot (<c>da0.kru.com.</c> is <c>da0.kru.com</c>) and the brackets of an IPv6 address, so that one server
+    ///     has one form. The name is trimmed, and an empty name is none. On false, <paramref name="error" /> says what is
+    ///     wrong.
+    /// </summary>
+    public static bool TryCreate(string? name, string? host, string? port, out SavedServer server, out string error)
+    {
+        server = new SavedServer();
+        var cleanHost = NormalizeHost(host);
+        var cleanPort = port?.Trim() ?? string.Empty;
+
+        if (cleanHost.Length == 0)
+        {
+            error = NO_HOST;
+
+            return false;
+        }
+
+        if (Uri.CheckHostName(cleanHost) == UriHostNameType.Unknown)
+        {
+            error = BAD_HOST;
+
+            return false;
+        }
+
+        var portNumber = LauncherConfig.DEFAULT_PORT;
+
+        if ((cleanPort.Length > 0)
+            && !(int.TryParse(cleanPort, NumberStyles.None, CultureInfo.InvariantCulture, out portNumber) && IsValidPort(portNumber)))
+        {
+            error = BAD_PORT;
+
+            return false;
+        }
+
+        server = new SavedServer
+        {
+            Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
+            Host = cleanHost,
+            Port = portNumber
+        };
+        error = string.Empty;
+
+        return true;
+    }
+
+    private static string NormalizeHost(string? host)
+    {
+        var clean = host?.Trim() ?? string.Empty;
+
+        if (clean.EndsWith('.'))
+            clean = clean[..^1];
+
+        if (clean.StartsWith('[') && clean.EndsWith(']'))
+            clean = clean[1..^1];
+
+        return clean;
+    }
 }
 
 /// <summary>
 ///     Launcher configuration: the saved server list, the remembered selection, and the Dark Ages asset (<c>.dat</c>)
 ///     directory. Unlike <see cref="ClientSettings" /> (retail <c>Darkages.cfg</c>, stored inside the asset path), this
 ///     is serialized as JSON to the per-user application-data directory — it must live <em>outside</em> the asset path
-///     because it is what tells the client where the asset path is. Read on every launch to populate the launcher screen.
+///     because it is what tells the client where the asset path is. Read at each start, for the start rule and the launcher
+///     screen.
 /// </summary>
 public static class LauncherConfig
 {
     public const int DEFAULT_PORT = 2610;
-    public const string DEFAULT_HOST = "da0.kru.com";
+    public const string DEFAULT_HOST = "production.hybrasyl.com";
+    private const string HYBRASYL_NAME = "Hybrasyl";
+    private const string RETAIL_HOST = "da0.kru.com";
+    private const string RETAIL_NAME = "Dark Ages (legacy)";
 
     //frozen: the config filename in the pre-Erisco home, used only to locate the file to migrate FROM. The live
     //config name is owned by AppPaths.ConfigFile and may diverge from this without affecting migration.
@@ -44,20 +123,20 @@ public static class LauncherConfig
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    public static List<ServerEntry> Servers { get; private set; } = [];
+    public static List<SavedServer> Servers { get; private set; } = [];
 
-    /// <summary>The <see cref="ServerEntry.Key" /> of the last-selected server, or null. Persisted across launches.</summary>
+    /// <summary>The <see cref="SavedServer.Key" /> of the last-selected server, or null. Persisted across launches.</summary>
     public static string? SelectedServer { get; set; }
 
     public static string? AssetPath { get; set; }
 
     /// <summary>
-    ///     When true, startup skips the launcher screen and auto-connects using the saved server + asset path (see
-    ///     <c>GlobalSettings.ResolveConnectionConfig</c>). Set from the launcher's "skip next time" checkbox; there is
-    ///     deliberately no in-app way to clear it — the user re-enables the launcher by editing this flag to
-    ///     <c>false</c> (or deleting it) in <see cref="FilePath" />. Persisted across launches.
+    ///     When true, the launcher screen shows at each start, also when the data folder is valid (BRIG-218). When false (the
+    ///     default), it shows only when the client is not set up (see <c>GlobalSettings.DecideStart</c>). The launcher and
+    ///     the lobby's Config panel set it. The old <c>SuppressLauncher</c> field of a saved file is not read: its default,
+    ///     false, meant "show", and that was not a choice of the player.
     /// </summary>
-    public static bool SuppressLauncher { get; set; }
+    public static bool ShowLauncherAtStart { get; set; }
 
     /// <summary>
     ///     Window size as an integer multiple of the 640×480 virtual resolution (e.g. 2 = 1280×960). Null when the user
@@ -82,20 +161,25 @@ public static class LauncherConfig
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Brigid", LEGACY_FILE_NAME);
 
     /// <summary>
-    ///     Loads the config file into the static state. Missing/corrupt files yield a fresh default list. Always ensures at
-    ///     least the default <c>da0.kru.com:2610</c> server exists, and migrates the legacy single host/port shape (from the
-    ///     first version of this file) into a list entry.
+    ///     Loads the config file into the static state. A missing or corrupt file, or an empty list, gives
+    ///     <see cref="DefaultServers" />. The legacy single host/port shape (from the first version of this file) becomes a
+    ///     list entry.
     /// </summary>
     public static void Load()
     {
         TryMigrateLegacyConfig();
+        Load(FilePath);
+    }
 
+    /// <summary>Loads the config file at <paramref name="path" />, for <see cref="Load()" /> and the tests.</summary>
+    internal static void Load(string path)
+    {
         Model? model = null;
 
-        if (File.Exists(FilePath))
+        if (File.Exists(path))
             try
             {
-                model = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath), SerializerOptions);
+                model = JsonSerializer.Deserialize<Model>(File.ReadAllText(path), SerializerOptions);
             } catch
             {
                 //corrupt config — fall through to defaults
@@ -105,15 +189,16 @@ public static class LauncherConfig
         SelectedServer = model?.SelectedServer;
         AssetPath = model?.AssetPath;
         WindowMultiplier = model?.WindowMultiplier;
-        SuppressLauncher = model?.SuppressLauncher ?? false;
+        ShowLauncherAtStart = model?.ShowLauncherAtStart ?? false;
 
         //migrate the pre-server-list shape: a single Host/Port becomes a list entry
         if (!string.IsNullOrWhiteSpace(model?.Host))
-            AddOrSelectServer(model.Host, model.Port is >= 1 and <= 65535 ? model.Port.Value : DEFAULT_PORT, null);
+            SelectedServer = AddServer(
+                    new SavedServer { Host = model.Host, Port = model.Port is { } port && SavedServer.IsValidPort(port) ? port : DEFAULT_PORT })
+                .Key;
 
-        //ship with a default server so the dropdown is never empty
         if (Servers.Count == 0)
-            Servers.Add(new ServerEntry { Host = DEFAULT_HOST, Port = DEFAULT_PORT });
+            Servers = DefaultServers();
 
         if (GetSelectedServer() is null)
             SelectedServer = Servers[0].Key;
@@ -145,11 +230,14 @@ public static class LauncherConfig
         }
     }
 
-    public static void Save()
+    public static void Save() => Save(FilePath);
+
+    /// <summary>Saves the config file at <paramref name="path" />, for <see cref="Save()" /> and the tests.</summary>
+    internal static void Save(string path)
     {
         try
         {
-            Directory.CreateDirectory(ConfigDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             var model = new Model
             {
@@ -157,18 +245,28 @@ public static class LauncherConfig
                 SelectedServer = SelectedServer,
                 AssetPath = AssetPath,
                 WindowMultiplier = WindowMultiplier,
-                SuppressLauncher = SuppressLauncher
+                ShowLauncherAtStart = ShowLauncherAtStart
             };
 
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(model, SerializerOptions));
+            File.WriteAllText(path, JsonSerializer.Serialize(model, SerializerOptions));
         } catch
         {
             //best effort — don't crash on save failure
         }
     }
 
+    /// <summary>
+    ///     The servers of a new list: Hybrasyl first, so that it is the selection, then the legacy Dark Ages server. A list
+    ///     that the player has is not changed.
+    /// </summary>
+    internal static List<SavedServer> DefaultServers() =>
+    [
+        new() { Name = HYBRASYL_NAME, Host = DEFAULT_HOST, Port = DEFAULT_PORT },
+        new() { Name = RETAIL_NAME, Host = RETAIL_HOST, Port = DEFAULT_PORT }
+    ];
+
     /// <summary>Returns the currently-selected server, falling back to the first entry (or null if the list is empty).</summary>
-    public static ServerEntry? GetSelectedServer()
+    public static SavedServer? GetSelectedServer()
     {
         if (Servers.Count == 0)
             return null;
@@ -177,39 +275,45 @@ public static class LauncherConfig
     }
 
     /// <summary>
-    ///     Adds a server (or reselects the matching existing one by host:port) and marks it selected. Returns the entry.
+    ///     Adds <paramref name="server" />, or returns the saved one with the same <c>host:port</c> (the host ignores case).
+    ///     The selection does not change: the Servers window adds a server, and only a pick of it changes the lobby server
+    ///     (BRIG-218).
     /// </summary>
-    public static ServerEntry AddOrSelectServer(string host, int port, string? name)
+    public static SavedServer AddServer(SavedServer server)
     {
-        var key = $"{host}:{port}";
-        var existing = Servers.FirstOrDefault(s => s.Key == key);
+        if (FindServer(server.Host, server.Port) is { } existing)
+            return existing;
 
-        if (existing is null)
-        {
-            existing = new ServerEntry { Host = host, Port = port, Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim() };
-            Servers.Add(existing);
-        }
+        Servers.Add(server);
 
-        SelectedServer = existing.Key;
-
-        return existing;
+        return server;
     }
 
-    public static void RemoveServer(ServerEntry entry)
+    /// <summary>The saved server that is <paramref name="host" />:<paramref name="port" />, or null.</summary>
+    public static SavedServer? FindServer(string host, int port) => Servers.FirstOrDefault(s => s.IsSame(host, port));
+
+    /// <summary>
+    ///     Removes a server. When it was the saved selection, the selection moves to <paramref name="fallback" /> when that is
+    ///     saved (the Servers window gives the current lobby server), else to the first server.
+    /// </summary>
+    public static void RemoveServer(SavedServer entry, SavedServer? fallback = null)
     {
         Servers.Remove(entry);
 
-        if (SelectedServer == entry.Key)
-            SelectedServer = Servers.Count > 0 ? Servers[0].Key : null;
+        if (SelectedServer != entry.Key)
+            return;
+
+        SelectedServer = fallback is not null && Servers.Contains(fallback) ? fallback.Key
+            : Servers.Count > 0 ? Servers[0].Key : null;
     }
 
     private sealed class Model
     {
-        public List<ServerEntry>? Servers { get; set; }
+        public List<SavedServer>? Servers { get; set; }
         public string? SelectedServer { get; set; }
         public string? AssetPath { get; set; }
         public int? WindowMultiplier { get; set; }
-        public bool SuppressLauncher { get; set; }
+        public bool ShowLauncherAtStart { get; set; }
 
         //legacy (pre-server-list) fields, migrated into Servers on load
         public string? Host { get; set; }

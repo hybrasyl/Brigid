@@ -1724,34 +1724,13 @@ public sealed partial class WorldScreen
         PauseMenu.OnExitToMenu += () => BeginExit(false);
         PauseMenu.OnExitGame += () => BeginExit(true);
 
-        PauseMenu.OnSoundVolumeChanged += volume =>
-        {
-            Game.SoundSystem.SetSoundVolume(volume);
-            ClientSettings.SoundVolume = volume;
-            ClientSettings.Save();
-        };
-
-        PauseMenu.OnMusicVolumeChanged += volume =>
-        {
-            Game.SoundSystem.SetMusicVolume(volume);
-            ClientSettings.MusicVolume = volume;
-            ClientSettings.Save();
-        };
-
-        PauseMenu.OnAmbienceVolumeChanged += volume =>
-        {
-            Game.SoundSystem.SetAmbienceVolume(volume);
-            ClientSettings.AmbienceVolume = volume;
-            ClientSettings.Save();
-        };
+        PauseMenu.OnSoundVolumeChanged += volume => ClientChoices.SetSoundVolume(Game.SoundSystem, volume);
+        PauseMenu.OnMusicVolumeChanged += volume => ClientChoices.SetMusicVolume(Game.SoundSystem, volume);
+        PauseMenu.OnAmbienceVolumeChanged += volume => ClientChoices.SetAmbienceVolume(Game.SoundSystem, volume);
 
         //apply saved volume settings
-        PauseMenu.SetSoundVolume(ClientSettings.SoundVolume);
-        PauseMenu.SetMusicVolume(ClientSettings.MusicVolume);
-        PauseMenu.SetAmbienceVolume(ClientSettings.AmbienceVolume);
-        Game.SoundSystem.SetSoundVolume(ClientSettings.SoundVolume);
-        Game.SoundSystem.SetMusicVolume(ClientSettings.MusicVolume);
-        Game.SoundSystem.SetAmbienceVolume(ClientSettings.AmbienceVolume);
+        PauseMenu.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
+        ClientChoices.ApplySavedVolumes(Game.SoundSystem);
     }
     #endregion
 }

@@ -9,9 +9,8 @@ namespace Brigid.Controls.Generic;
 
 /// <summary>
 ///     A primitive, asset-free toggle: a <see cref="DialogPalette" />-outlined square that fills with a check
-///     rect when <see cref="Checked" />. Replaces the settings panel's sprite buttons-as-toggles. The consumer
-///     supplies its own sibling <see cref="UILabel" /> (matching the existing settings row layout, whose label
-///     text is formatted per-setting by the consumer). Lives beside its themed sibling primitives
+///     rect when <see cref="Checked" />. Replaces the settings panel's sprite buttons-as-toggles. A box with a label
+///     is a <see cref="LabeledCheckBox" />, whose whole row takes the click. Lives beside its themed sibling primitives
 ///     <see cref="TextButton" /> / <see cref="SelectableTab" /> / <see cref="DialogPalette" />.
 ///     <para>
 ///         Setting <see cref="Checked" /> directly is silent — <see cref="CheckedChanged" /> fires only on a
@@ -109,8 +108,14 @@ public sealed class CheckBox : UIElement
         if (e.Button != MouseButton.Left)
             return;
 
+        Toggle();
+        e.Handled = true;
+    }
+
+    /// <summary>Toggles the box and raises <see cref="CheckedChanged" />, as a click does.</summary>
+    public void Toggle()
+    {
         Checked = !Checked;
         CheckedChanged?.Invoke(Checked);
-        e.Handled = true;
     }
 }

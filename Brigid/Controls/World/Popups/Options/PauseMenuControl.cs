@@ -2,7 +2,6 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Definitions;
-using Brigid.Rendering;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
@@ -24,21 +23,13 @@ public sealed class PauseMenuControl : CenteredModalPanel
     private const int PANEL_W = 260;
     private const int PANEL_H = 204;
 
-    private const int ROW_STRIDE = 24;
-    private const int ROW_H = 16;
-    private const int LABEL_W = 64;
-    private const int SLIDER_W = 146;
-    private const int SLIDER_H = 14;
-
     private const int BUTTON_W = 100;
     private const int BUTTON_H = 22;
     private const int BUTTON_GAP = 12;
     private const int BUTTON_ROW_GAP = 12;
     private const int SECTION_GAP = 6;
 
-    private readonly SliderControl SoundSlider;
-    private readonly SliderControl MusicSlider;
-    private readonly SliderControl AmbienceSlider;
+    private readonly VolumeSliders Volumes;
 
     public PauseMenuControl()
         : base("Menu", PANEL_W, PANEL_H, useTheme: true)
@@ -46,21 +37,19 @@ public sealed class PauseMenuControl : CenteredModalPanel
         Name = "pausemenu";
 
         var content = ContentBounds;
-        var rowsX = content.X + (content.Width - LABEL_W - SLIDER_W) / 2;
         var y = content.Y + SECTION_GAP;
 
-        //each control is created here with a literal name, so that the primitives report can read it
-        SoundSlider = new SliderControl(SLIDER_W, SLIDER_H) { Name = "sound" };
-        AddSliderRow(new UILabel { Name = "sound_label", Text = "Sound" }, SoundSlider, rowsX, ref y);
-        SoundSlider.ValueChanged += v => OnSoundVolumeChanged?.Invoke(v);
+        Volumes = new VolumeSliders
+        {
+            X = content.X + (content.Width - VolumeSliders.ROW_WIDTH) / 2,
+            Y = y
+        };
 
-        MusicSlider = new SliderControl(SLIDER_W, SLIDER_H) { Name = "music" };
-        AddSliderRow(new UILabel { Name = "music_label", Text = "Music" }, MusicSlider, rowsX, ref y);
-        MusicSlider.ValueChanged += v => OnMusicVolumeChanged?.Invoke(v);
-
-        AmbienceSlider = new SliderControl(SLIDER_W, SLIDER_H) { Name = "ambience" };
-        AddSliderRow(new UILabel { Name = "ambience_label", Text = "Ambience" }, AmbienceSlider, rowsX, ref y);
-        AmbienceSlider.ValueChanged += v => OnAmbienceVolumeChanged?.Invoke(v);
+        Volumes.SoundChanged += v => OnSoundVolumeChanged?.Invoke(v);
+        Volumes.MusicChanged += v => OnMusicVolumeChanged?.Invoke(v);
+        Volumes.AmbienceChanged += v => OnAmbienceVolumeChanged?.Invoke(v);
+        AddChild(Volumes);
+        y += 3 * VolumeSliders.ROW_STRIDE;
 
         //Settings alone and centred below the sliders, then the two exits side by side: three buttons do not fit one row
         var settingsY = y + SECTION_GAP;
@@ -95,24 +84,6 @@ public sealed class PauseMenuControl : CenteredModalPanel
         AddChild(exitGame);
     }
 
-    //places a row: the label at the left and the slider beside it
-    private void AddSliderRow(UILabel label, SliderControl slider, int x, ref int y)
-    {
-        label.X = x;
-        label.Y = y + (SLIDER_H - ROW_H) / 2;
-        label.Width = LABEL_W;
-        label.Height = ROW_H;
-        label.VerticalAlignment = VerticalAlignment.Center;
-        label.IsHitTestVisible = false;
-        label.SetForegroundRole(ThemeRoles.Text);
-        AddChild(label);
-
-        slider.X = x + LABEL_W;
-        slider.Y = y;
-        AddChild(slider);
-        y += ROW_STRIDE;
-    }
-
     private void ExitToMenu()
     {
         Hide();
@@ -125,17 +96,14 @@ public sealed class PauseMenuControl : CenteredModalPanel
         OnExitGame?.Invoke();
     }
 
-    public int GetMusicVolume() => MusicSlider.Value;
+    public int GetMusicVolume() => Volumes.Music;
 
-    public int GetSoundVolume() => SoundSlider.Value;
+    public int GetSoundVolume() => Volumes.Sound;
 
-    public int GetAmbienceVolume() => AmbienceSlider.Value;
+    public int GetAmbienceVolume() => Volumes.Ambience;
 
-    public void SetMusicVolume(int volume) => MusicSlider.SetValue(volume);
-
-    public void SetSoundVolume(int volume) => SoundSlider.SetValue(volume);
-
-    public void SetAmbienceVolume(int volume) => AmbienceSlider.SetValue(volume);
+    /// <summary>Sets the three sliders, with no event.</summary>
+    public void SetVolumes(int sound, int music, int ambience) => Volumes.SetVolumes(sound, music, ambience);
 
     public event AmbienceVolumeChangedHandler? OnAmbienceVolumeChanged;
     public event ExitHandler? OnExitGame;

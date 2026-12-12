@@ -144,6 +144,20 @@ public class AlertsPanelTests
         Assert.Equal("b", Assert.Single(panel.Alerts).Id);
     }
 
+    //the lobby records a dismiss, so a rebuilt lobby does not show the alert again (BRIG-218)
+    [Fact]
+    public void AnActionRaisesTheDismissOfItsAlert_BeforeItRuns()
+    {
+        var panel = new AlertsPanel();
+        var events = new List<string>();
+        panel.Dismissed += id => events.Add("dismissed " + id);
+
+        panel.Add(new MenuAlert("a", "A", "body", [new MenuAlertAction("Go", () => events.Add("ran"))]));
+        panel.RunAction(0);
+
+        Assert.Equal(["dismissed a", "ran"], events);
+    }
+
     [Fact]
     public void AnActionCanShowItsAlertAgain()
     {
@@ -244,6 +258,19 @@ public class AlertsPanelTests
 
         Assert.Single(panel.Alerts);
         Assert.True(panel.Remove(MenuAlerts.OFFLINE_ID));
+    }
+
+    //the lobby rebuild of a theme change shows the unreadable-greeting alert again only while it still shows
+    [Fact]
+    public void ContainsIsTrueOnlyWhileTheAlertShows()
+    {
+        var panel = new AlertsPanel();
+
+        Assert.False(panel.Contains(MenuAlerts.GREETING_UNREADABLE_ID));
+        panel.Add(MenuAlerts.GreetingUnreadable());
+        Assert.True(panel.Contains(MenuAlerts.GREETING_UNREADABLE_ID));
+        panel.Remove(MenuAlerts.GREETING_UNREADABLE_ID);
+        Assert.False(panel.Contains(MenuAlerts.GREETING_UNREADABLE_ID));
     }
 
     [Fact]

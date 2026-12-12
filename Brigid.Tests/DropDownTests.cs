@@ -194,6 +194,53 @@ public class DropDownTests
         Assert.False(dropDown.IsEntryEnabled(-1));
     }
 
+    //BRIG-218: a list with more entries than the host has room for shows the rows that fit and scrolls
+    [Fact]
+    public void AListLongerThanItsRowsShowsTheRowsThatFitAndScrolls()
+    {
+        var dropDown = new DropDown([.. Enumerable.Range(0, 20).Select(i => $"theme {i}")], 100, ROW_H) { MaxVisibleRows = 5 };
+
+        ClickAt(dropDown, 0);
+
+        Assert.Equal(6 * ROW_H, dropDown.Height);
+        Assert.Equal(0, dropDown.FirstVisibleRow);
+
+        dropDown.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenY = dropDown.ScreenY + ROW_H + 1 });
+        Assert.Equal(1, dropDown.FirstVisibleRow);
+
+        //list row 2 is now entry 2 + 1
+        ClickAt(dropDown, 2);
+
+        Assert.False(dropDown.IsOpen);
+        Assert.Equal(2, dropDown.SelectedIndex);
+        Assert.Equal(ROW_H, dropDown.Height);
+    }
+
+    [Fact]
+    public void AScrollingListOpensWithTheSelectedEntryInView()
+    {
+        var dropDown = new DropDown([.. Enumerable.Range(0, 20).Select(i => $"theme {i}")], 100, ROW_H) { MaxVisibleRows = 5 };
+        dropDown.SetSelected(12);
+
+        ClickAt(dropDown, 0);
+
+        Assert.Equal(8, dropDown.FirstVisibleRow);
+    }
+
+    [Fact]
+    public void TheWheelDoesNotScrollAListThatFits()
+    {
+        var dropDown = new DropDown(["Human", "Elf", "Dwarf"], 100, ROW_H) { MaxVisibleRows = 5 };
+        ClickAt(dropDown, 0);
+
+        var wheel = new MouseScrollEvent { Delta = -1, ScreenY = dropDown.ScreenY + ROW_H + 1 };
+        dropDown.OnMouseScroll(wheel);
+
+        Assert.False(wheel.Handled);
+        Assert.Equal(4 * ROW_H, dropDown.Height);
+        Assert.Equal(0, dropDown.FirstVisibleRow);
+    }
+
     //a left click on row 0 (the box) or on list row n (row n + 1 of the open control)
     private static void ClickAt(DropDown dropDown, int row)
         => dropDown.OnClick(

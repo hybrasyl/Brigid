@@ -6,7 +6,8 @@ using Brigid.Rendering;
 namespace Brigid.Controls.Generic;
 
 /// <summary>
-///     A panel that shows the tooltips of the buttons in it (<see cref="ButtonBase.TooltipLines" />): the new HUD. A button
+///     A panel that shows the tooltips of the buttons in it (<see cref="ButtonBase.TooltipLines" />): the new HUD, a
+///     <see cref="TooltipModal" /> and the lobby main menu. A button
 ///     finds the first host above it when the pointer comes on it, so a button that a window adds later needs no wiring.
 /// </summary>
 public interface ITooltipHost
