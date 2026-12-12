@@ -68,8 +68,6 @@ public sealed class MainHudControl : UIPanel, IWorldHud
         ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
         AddChild(ChatBox);
 
-        //the place of the part that a later card adds (BRIG-162)
-        AddChild(Place("toast", MainHudLayout.Toast));
         EffectBar = new HudEffectBar();
         AddChild(EffectBar);
 
@@ -116,8 +114,11 @@ public sealed class MainHudControl : UIPanel, IWorldHud
         foreach (var panel in Windows.Panels)
             AddChild(panel);
 
-        //the tooltip of the HUD is over the panels and the floating windows of the HUD
-        Tooltip.ZIndex = 1;
+        //the toasts (BRIG-162) are over the panels and the floating windows of the HUD, and the tooltip of the HUD is over
+        //the toasts
+        Toasts = new ToastStack { ZIndex = 1 };
+        AddChild(Toasts);
+        Tooltip.ZIndex = 2;
         AddChild(Tooltip);
 
         //a hidden HUD shows no tooltip, also when it shows again with the mouse still on the box
@@ -162,6 +163,9 @@ public sealed class MainHudControl : UIPanel, IWorldHud
 
     /// <summary>The chat box over the bottom left of the world (BRIG-145).</summary>
     public ChatBoxControl ChatBox { get; }
+
+    /// <summary>The toasts (BRIG-162).</summary>
+    internal ToastStack Toasts { get; }
 
     /// <summary>The effect bar at the top of the bottom area (BRIG-147).</summary>
     internal HudEffectBar EffectBar { get; }
@@ -316,20 +320,6 @@ public sealed class MainHudControl : UIPanel, IWorldHud
     internal ClockWedgeCache AbilityWedges { get; } = new(MainHudLayout.ABILITY_ICON);
 
     public string PlayerName => Plate.PlayerName;
-
-    //an empty place that the debug overlay names; it does not take the mouse, so the world under it still does
-    private static UIPanel Place(string name, Rectangle bounds)
-    {
-        var place = new UIPanel
-        {
-            Name = name,
-            IsHitTestVisible = false
-        };
-
-        place.SetBounds(bounds);
-
-        return place;
-    }
 
     #region The shell
     public ChatInputControl ChatInput => ChatBox.Input;

@@ -159,14 +159,6 @@ public sealed class DialogOptionPanel : FramedDialogPanelBase
 
     public int OptionCount => OptionLabels.Count;
 
-    public ushort GetOptionPursuitId(int index)
-    {
-        if ((index < 0) || (index >= OptionLabels.Count))
-            return 0;
-
-        return OptionLabels[index].PursuitId;
-    }
-
     /// <summary>The display text of the option at <paramref name="index" />, or null when out of range.</summary>
     public string? GetOptionText(int index) =>
         (index >= 0) && (index < OptionLabels.Count) ? OptionLabels[index].Text : null;
@@ -191,7 +183,7 @@ public sealed class DialogOptionPanel : FramedDialogPanelBase
 
     public event OptionSelectedHandler? OnOptionSelected;
 
-    public void ShowOptions(IReadOnlyList<(string Text, ushort Pursuit)> options)
+    public void ShowOptions(IList<string> options)
     {
         ClearOptionLabels();
         ClearNotice();
@@ -200,7 +192,7 @@ public sealed class DialogOptionPanel : FramedDialogPanelBase
         //dynamic width from longest option text
         var maxTextWidth = 0;
 
-        foreach ((var text, _) in options)
+        foreach (var text in options)
         {
             var textWidth = TextRenderer.MeasureWidth(text);
 
@@ -227,12 +219,10 @@ public sealed class DialogOptionPanel : FramedDialogPanelBase
         //create option label children
         for (var i = 0; i < options.Count; i++)
         {
-            (var text, var pursuit) = options[i];
             var index = i;
 
             var label = new OptionLabel(
-                text,
-                pursuit,
+                options[i],
                 StripeLeft,
                 StripeMid,
                 StripeRight,
@@ -294,12 +284,10 @@ public sealed class DialogOptionPanel : FramedDialogPanelBase
         private readonly int TextWidth;
         private bool IsHovered;
         private bool IsPressed;
-        public ushort PursuitId { get; }
         public string Text { get; }
 
         public OptionLabel(
             string text,
-            ushort pursuitId,
             Texture2D? stripeLeft,
             Texture2D? stripeMid,
             Texture2D? stripeRight,
@@ -308,7 +296,6 @@ public sealed class DialogOptionPanel : FramedDialogPanelBase
             Texture2D? stripeRightOn)
         {
             Text = text;
-            PursuitId = pursuitId;
             StripeLeft = stripeLeft;
             StripeMid = stripeMid;
             StripeRight = stripeRight;

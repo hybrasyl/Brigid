@@ -11,138 +11,150 @@ using Microsoft.Xna.Framework.Input;
 namespace Brigid.Controls.Generic;
 
 /// <summary>
-///     The text popup for the server's ScrollWindow, NonScrollWindow and WoodenBoard messages (BRIG-122). A primitive
-///     <see cref="CenteredModalPanel" /> that takes the theme, centered in its viewport. The flat frame and the sign have
-///     the retail size (360 by 180); a themed frame grows around the same content area.
-///     <para>
-///         ScrollWindow and NonScrollWindow are the same, as in the retail client: the "Message" title band, the text in a
-///         scroll view, and Close on the bottom bar. WoodenBoard is a wooden sign: no title band, no scroll bar and no
-///         Close. A themed sign draws the <see cref="ThemeRoles.FrameSign" /> part; with no part, which includes no theme,
-///         it draws the flat frame (the fill and the 1 px border) and keeps the sign's text margins (BRIG-138). The sign
-///         reads no legacy art. The mouse wheel scrolls the text in every style. Escape, Space and Enter close the popup.
-///     </para>
+///     The Sign, Paper and Book modal (BRIG-122, the layout of BRIG-203): a <see cref="CenteredModalPanel" /> with the
+///     <see cref="ModalFrame.TitleRow" /> frame, 330 by 200, centred in its viewport, with the text in a scroll view under
+///     the title row. Every HUD shows it, and it has one size under any theme.
+///     <list type="bullet">
+///         <item>
+///             The server's ScrollWindow and NonScrollWindow show as a paper ("Paper"), and its WoodenBoard as a sign
+///             ("Sign"). No server sends a title. The sign draws the <see cref="ThemeRoles.FrameSign" /> part, else the
+///             flat frame (not the theme's <c>frame.panel</c>). Its text ends <see cref="SIGN_POSTS_H" /> above the bottom,
+///             over the posts of the sign art.
+///         </item>
+///         <item>A book has pages: &lt; and &gt; at the right end of the title row, and the title shows the page number.</item>
+///     </list>
+///     The mouse wheel scrolls the text from anywhere on the modal. Escape, Space and Enter close it, and Left and Right
+///     turn the pages of a book. The server's papers (<c>0x35</c>, <c>0x1B</c>) show in <see cref="PaperControl" />.
 /// </summary>
 public sealed class TextPopupControl : CenteredModalPanel
 {
-    private const int PANEL_W = 360;
-    private const int PANEL_H = 180;
+    public const int PANEL_W = 330;
+    public const int PANEL_H = 200;
 
-    //the wooden sign's text insets, from the retail client: 16 px left and right, 12 px top, 32 px bottom
-    private const int WOOD_INSET_X = 16;
-    private const int WOOD_INSET_TOP = 12;
-    private const int WOOD_INSET_BOTTOM = 32;
+    //the text of the sign ends this far above the bottom of the modal, as on retail: the posts of the sign art are there
+    internal const int SIGN_POSTS_H = 32;
 
-    private readonly UILabel TextLabel;
-    private readonly ScrollView TextScroll;
+    private readonly TextView Text;
+    private readonly TextButton PreviousPage;
+    private readonly TextButton NextPage;
 
-    //the panel size in the framed look; a themed frame makes it larger than the sign. The theme is fixed for the life of
-    //the panel, so the size is read once
-    private readonly int FramedWidth;
-    private readonly int FramedHeight;
-
-    private bool Wooden;
-
-    //the FontEngine generation the scroll range was read at; a new face or window size wraps the text again
-    private readonly FontGenerationStamp Wrapped = new();
+    private Look Shown;
+    private string BookTitle = string.Empty;
+    private IReadOnlyList<string> Pages = [];
 
     public TextPopupControl()
-        : base("Message", PANEL_W, PANEL_H, useTheme: true)
+        : base("Paper", PANEL_W, PANEL_H, ModalFrame.TitleRow)
     {
         Name = "textpopup";
         IsModal = true;
-        FramedWidth = Width;
-        FramedHeight = Height;
 
-        TextScroll = new ScrollView { Name = "text" };
+        Text = new TextView();
+        AddChild(Text.Scroll);
 
-        TextLabel = new UILabel
-        {
-            Name = "message",
-            WordWrap = true,
-            IsHitTestVisible = false
-        };
-        TextLabel.SetForegroundRole(ThemeRoles.Text);
+        NextPage = AddTitleButton(">", () => TurnPage(1), "next_page");
+        PreviousPage = AddTitleButton("<", () => TurnPage(-1), "previous_page");
+        PreviousPage.Visible = false;
+        NextPage.Visible = false;
 
-        TextScroll.AddChild(TextLabel);
-        AddChild(TextScroll);
-        TextScroll.SetSource(new LabelScrollSource(TextLabel));
         LayoutContent();
     }
 
+    private enum Look
+    {
+        Paper,
+        Sign,
+        Book
+    }
+
+    /// <summary>The page of the book that shows, from 0.</summary>
+    public int PageIndex { get; private set; }
+
+    /// <summary>The number of pages of the book that shows; 0 when no book shows.</summary>
+    public int PageCount => Shown == Look.Book ? Pages.Count : 0;
+
+    /// <summary>True while the sign shows. Internal for the tests.</summary>
+    internal bool ShowsSign => Shown == Look.Sign;
+
+    /// <summary>The text that shows. Internal for the tests.</summary>
+    internal string ShownText => Text.Label.Text;
+
     /// <summary>
-    ///     Shows <paramref name="text" /> in the given style, scrolled to the top. When the popup is open, the text and the
-    ///     style change and the popup stays open.
+    ///     Shows <paramref name="text" /> as a paper, or as a sign for <see cref="PopupStyle.Wooden" />, scrolled to the top.
+    ///     When the modal is open, the text and the look change and the modal stays open.
     /// </summary>
     public void Show(string text, PopupStyle style = PopupStyle.Scroll)
     {
-        Wooden = style == PopupStyle.Wooden;
-        ShowsTitleBand = !Wooden;
-        CloseButton.Visible = !Wooden;
-        TextScroll.Bar.Visible = !Wooden;
-        Width = Wooden ? PANEL_W : FramedWidth;
-        Height = Wooden ? PANEL_H : FramedHeight;
-        LayoutContent();
+        var sign = style == PopupStyle.Wooden;
 
-        TextLabel.Text = text;
-        TextScroll.Sync();
-        TextScroll.ScrollToStart();
-        Wrapped.Mark();
-
-        if (Visible)
-        {
-            //a second message comes back to the top of the control stack, so that the keys come to it again
-            PlaceInViewport();
-            InputDispatcher.Instance?.PushControl(this);
-        } else
-            base.Show();
+        Open(sign ? Look.Sign : Look.Paper, sign ? "Sign" : "Paper");
+        Text.Show(text, centered: false);
+        ShowOrRaise();
     }
 
-    //the text fills the content area, or the sign's text area
+    /// <summary>Shows a book of <paramref name="pages" /> at its first page. A book with no pages has one empty page.</summary>
+    public void ShowBook(string title, IReadOnlyList<string> pages)
+    {
+        BookTitle = title;
+        Pages = pages.Count > 0 ? pages : [string.Empty];
+        PageIndex = 0;
+
+        Open(Look.Book, BookTitle);
+        ShowPage();
+        ShowOrRaise();
+    }
+
+    private void Open(Look look, string title)
+    {
+        var relayout = (Shown == Look.Sign) != (look == Look.Sign);
+        Shown = look;
+        SetTitle(title);
+        PreviousPage.Visible = look == Look.Book;
+        NextPage.Visible = look == Look.Book;
+
+        if (relayout)
+            LayoutContent();
+    }
+
+    private void ShowPage()
+    {
+        SetTitle($"{BookTitle} {PageIndex + 1}/{Pages.Count}");
+        PreviousPage.SetEnabled(PageIndex > 0);
+        NextPage.SetEnabled(PageIndex < Pages.Count - 1);
+        Text.Show(Pages[PageIndex], centered: false);
+    }
+
+    private void TurnPage(int step)
+    {
+        var page = PageIndex + step;
+
+        if ((Shown != Look.Book) || (page < 0) || (page >= Pages.Count))
+            return;
+
+        PageIndex = page;
+        ShowPage();
+    }
+
     protected override void LayoutContent()
     {
-        if (Wooden)
-        {
-            TextScroll.X = WOOD_INSET_X;
-            TextScroll.Y = WOOD_INSET_TOP;
-            TextScroll.Width = PANEL_W - 2 * WOOD_INSET_X;
-            TextScroll.Height = PANEL_H - WOOD_INSET_TOP - WOOD_INSET_BOTTOM;
-        } else
-        {
-            var content = ContentBounds;
+        var content = ContentBounds;
 
-            TextScroll.X = content.X;
-            TextScroll.Y = content.Y + PADDING;
-            TextScroll.Width = content.Width;
-            TextScroll.Height = content.Height - 2 * PADDING;
-        }
+        if (Shown == Look.Sign)
+            content.Height = Math.Min(content.Height, Height - SIGN_POSTS_H - content.Y);
 
-        //the label fills the scroll view, beside the bar when the bar shows
-        TextLabel.X = 0;
-        TextLabel.Y = 0;
-        TextLabel.Width = TextScroll.ContentWidth;
-        TextLabel.Height = TextScroll.ContentHeight;
-
-        //a new width wraps the text again, and the scroll range follows
-        TextLabel.Text = TextLabel.Text;
-        TextScroll.Sync();
+        Text.Layout(content);
     }
 
     public override void Update(GameTime gameTime)
     {
-        //a new wrap changes the number of lines, so the scroll range is read again
-        if (Visible && Wrapped.Changed)
-        {
-            TextLabel.Text = TextLabel.Text;
-            TextScroll.Sync();
-            Wrapped.Mark();
-        }
+        if (Visible)
+            Text.Rewrap();
 
         base.Update(gameTime);
     }
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (!Wooden)
+        if (Shown != Look.Sign)
         {
             base.DrawChrome(spriteBatch, bounds);
 
@@ -152,14 +164,14 @@ public sealed class TextPopupControl : CenteredModalPanel
         if (TryDrawThemePart(spriteBatch, ThemeRoles.FrameSign, bounds))
             return;
 
-        //with no sign part, the flat frame: not the theme's frame.panel, which has its own insets and title band
+        //with no sign part, the flat frame: a sign does not take the theme's frame.panel
         DrawFlatChrome(spriteBatch, bounds);
     }
 
     public override void OnKeyDown(KeyDownEvent e)
     {
         //Alt+Enter changes the window size; it must not close the popup
-        if (e.Key is Keys.Escape or Keys.Space || ((e.Key == Keys.Enter) && !e.Alt))
+        if (e.Key is Keys.Space || ((e.Key == Keys.Enter) && !e.Alt))
         {
             Hide();
             e.Handled = true;
@@ -167,14 +179,22 @@ public sealed class TextPopupControl : CenteredModalPanel
             return;
         }
 
-        //the base takes every other key
+        if ((Shown == Look.Book) && (e.Key is Keys.Left or Keys.Right))
+        {
+            TurnPage(e.Key == Keys.Left ? -1 : 1);
+            e.Handled = true;
+
+            return;
+        }
+
+        //Escape closes; the base takes every other key
         base.OnKeyDown(e);
     }
 
     //the wheel scrolls the text from anywhere on the popup, not only over the text
     public override void OnMouseScroll(MouseScrollEvent e)
     {
-        TextScroll.OnMouseScroll(e);
+        Text.Scroll.OnMouseScroll(e);
         e.Handled = true;
     }
 }

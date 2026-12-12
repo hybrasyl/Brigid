@@ -39,19 +39,23 @@ public class MerchantFlowTests
 
     private long Now;
 
-    //a retail sell does not go through the Merchant window, so its tab is greyed out; Buy stays
+    //the Sell tab asks for the sell list on retail too: the list shows in the NPC list window there, and in the Merchant
+    //window on Hybrasyl
     [Fact]
-    public void OnRetailTheSellTabIsGreyedOut_OnHybrasylItIsNot()
+    public void OnRetailTheSellTabAsksForTheSellList_WhichShowsOutsideTheMerchant()
     {
         var retail = WithMainMenu(RetailVendor);
 
         Assert.False(retail.IsHybrasyl);
-        Assert.False(retail.CanShow(MerchantListKind.Sell));
+        Assert.False(retail.SellsInWindow);
+        Assert.True(retail.CanShow(MerchantListKind.Sell));
         Assert.True(retail.CanShow(MerchantListKind.Buy));
+        Assert.Equal(MerchantStep.Option(0x0013, null), retail.Request(MerchantRequest.Show(MerchantListKind.Sell)));
 
         var hybrasyl = WithMainMenu(HybrasylVendor);
 
         Assert.True(hybrasyl.IsHybrasyl);
+        Assert.True(hybrasyl.SellsInWindow);
         Assert.True(hybrasyl.CanShow(MerchantListKind.Sell));
     }
 
@@ -115,6 +119,11 @@ public class MerchantFlowTests
     [InlineData("Ask the seller", null)]
     [InlineData("A prefix", null)]
     [InlineData("Talk", null)]
+    [InlineData("Deposit Money", MerchantOption.DepositGold)]
+    [InlineData("Withdraw an item", MerchantOption.Withdraw)]
+    [InlineData("Ask about the gold deposit", null)]
+    [InlineData("Deposit the ring for the quest", null)]
+    [InlineData("Withdraw from the guild", null)]
     public void AnOptionIsKnownByTheWordsOfItsText(string text, MerchantOption? kind) => Assert.Equal(kind, MerchantFlow.OptionKindOfText(text));
 
     //a menu with Hybrasyl pursuits is read by its pursuits only: the text does not count, also when it would match
@@ -148,6 +157,45 @@ public class MerchantFlowTests
         flow.OnMenu(NPC, MenuType.Menu, 0, [new MerchantMenuOption("Yes", 0x0001), new MerchantMenuOption("No", 0x0002)]);
 
         Assert.True(flow.CanShow(MerchantListKind.Buy));
+    }
+
+    //retail sends a list again after a buy or a sale, with no option text that names it: none after a typed count, "Yes"
+    //after a confirmation. It keeps the kind that it had
+    [Theory]
+    [InlineData("Buy items", MenuType.ShowItems, MerchantListKind.Buy, null)]
+    [InlineData("Sell items", MenuType.ShowPlayerItems, MerchantListKind.Sell, null)]
+    [InlineData("Sell items", MenuType.ShowPlayerItems, MerchantListKind.Sell, "Yes")]
+    public void ARetailListThatComesAgainKeepsItsKind(string option, MenuType type, MerchantListKind kind, string? followUp)
+    {
+        var flow = WithMainMenu(RetailVendor);
+        flow.OnOptionPicked(option);
+        flow.OnMenu(NPC, type, 0x0060, []);
+        Assert.Equal(kind, flow.ListShown);
+
+        //the pick's follow-up, a dialogue (retail's "I'll give you x for y" with Yes and No), then the list again
+        flow.OnDialog();
+
+        if (followUp is not null)
+            flow.OnOptionPicked(followUp);
+
+        flow.OnMenu(NPC, type, 0x0060, []);
+        Assert.Equal(kind, flow.ListShown);
+
+        //another list with no option text is not that list
+        flow.OnMenu(NPC, type, 0x0061, []);
+        Assert.Equal(MerchantListKind.Other, flow.ListShown);
+    }
+
+    [Fact]
+    public void AnotherNpcForgetsTheKindsOfTheLists()
+    {
+        var flow = WithMainMenu(RetailVendor);
+        flow.OnOptionPicked("Sell items");
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0060, []);
+
+        flow.OnMenu(OTHER_NPC, MenuType.ShowPlayerItems, 0x0060, []);
+
+        Assert.Equal(MerchantListKind.Other, flow.ListShown);
     }
 
     // the requests
@@ -269,13 +317,15 @@ public class MerchantFlowTests
     }
 
     [Fact]
-    public void ATabSendsTheOptionOfItsListAndNothingWaits()
+    public void ATabSendsTheOptionOfItsListAndWaitsForIt()
     {
         var flow = WithMainMenu(RetailVendor);
 
         Assert.Equal(MerchantStep.Option(0x0013, null), flow.Request(MerchantRequest.Show(MerchantListKind.Sell)));
-        Assert.False(flow.IsWaiting);
+        Assert.True(flow.IsWaiting);
+        Assert.Null(flow.Request(MerchantRequest.Show(MerchantListKind.Buy)));
         Assert.Null(flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0050, []));
+        Assert.False(flow.IsWaiting);
         Assert.Equal(MerchantListKind.Sell, flow.ListShown);
     }
 
@@ -389,13 +439,52 @@ public class MerchantFlowTests
     }
 
     [Fact]
-    public void TheGoldOptionsGoAsOptions()
+    public void TheGoldOptionsGoAsOptionsAndWaitForTheirAnswer()
     {
         var flow = WithMainMenu(HybrasylVendor);
 
         Assert.True(flow.HasOption(MerchantOption.WithdrawGold));
         Assert.Equal(MerchantStep.Option(0xFF04, null), flow.RequestOption(MerchantOption.WithdrawGold));
+        Assert.True(flow.IsWaiting);
+
+        flow.OnMenu(NPC, MenuType.TextEntry, 0xFF24, []);
+
         Assert.False(flow.IsWaiting);
+    }
+
+    //Deposit, then Withdraw before the first answer, on a retail server: the second option does not go, so the
+    //answer keeps the name of the option that it answers
+    [Fact]
+    public void ASecondGoldOptionWaitsForTheFirstAnswer()
+    {
+        var flow = WithMainMenu([new("Deposit Gold", 0x0031), new("Withdraw Gold", 0x0032)]);
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
+        Assert.False(flow.CanRequestOption(MerchantOption.WithdrawGold));
+        Assert.Null(flow.RequestOption(MerchantOption.WithdrawGold));
+
+        flow.OnMenu(NPC, MenuType.TextEntryWithArgs, 0x0040, []);
+
+        Assert.Equal(MerchantOption.DepositGold, flow.GoldEntryShown);
+    }
+
+    //a server that does not answer does not lock the options
+    [Fact]
+    public void AnOptionCanGoAgainAfterTheWait()
+    {
+        var now = 0L;
+        var flow = new MerchantFlow(() => now);
+        flow.OnMenu(NPC, MenuType.Menu, 0, [new("Deposit Gold", 0x0031)]);
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
+
+        now = MerchantFlow.WAIT_MS - 1;
+
+        Assert.Null(flow.RequestOption(MerchantOption.DepositGold));
+
+        now = MerchantFlow.WAIT_MS;
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
     }
 
     //the vault's gold buttons grey out while a request waits, as the tabs do, and for an option that the NPC lacks
@@ -468,5 +557,102 @@ public class MerchantFlowTests
         Assert.False(flow.IsWaiting);
         Assert.False(flow.CanShow(MerchantListKind.Sell));
         Assert.Null(flow.ListShown);
+    }
+
+    // the gold entry (BRIG-203): the text entry that answers a gold deposit or withdraw
+
+    //on Hybrasyl the pursuit of the text entry names the gold, whatever option opened it
+    [Theory]
+    [InlineData(0xFF25, MerchantOption.DepositGold)]
+    [InlineData(0xFF24, MerchantOption.WithdrawGold)]
+    public void AHybrasylGoldEntryIsKnownByItsPursuit(int pursuit, MerchantOption gold)
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        flow.OnMenu(NPC, MenuType.TextEntry, (ushort)pursuit, []);
+
+        Assert.Equal(gold, flow.GoldEntryShown);
+    }
+
+    //another Hybrasyl text entry (an item count) is no gold entry, also after a gold option: only the pursuit decides
+    [Fact]
+    public void AnotherHybrasylTextEntryIsNoGoldEntry()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
+        flow.OnMenu(NPC, MenuType.TextEntry, 0xFF22, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    //on retail the text of the option that opened the entry names the gold; the Vault's D and W send that option
+    [Theory]
+    [InlineData(MerchantOption.DepositGold)]
+    [InlineData(MerchantOption.WithdrawGold)]
+    public void ARetailGoldEntryIsKnownByTheOptionThatOpenedIt(MerchantOption gold)
+    {
+        var flow = WithMainMenu([new("Deposit Gold", 0x0031), new("Withdraw Gold", 0x0032), new("Talk", 0x0033)]);
+
+        Assert.NotNull(flow.RequestOption(gold));
+        flow.OnMenu(NPC, MenuType.TextEntryWithArgs, 0x0040, []);
+
+        Assert.Equal(gold, flow.GoldEntryShown);
+    }
+
+    //a Hybrasyl script's text entry (a pursuit under 0xFF00) is no gold entry, though an option text names gold
+    [Fact]
+    public void AHybrasylScriptTextEntryIsNoGoldEntry()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        flow.OnOptionPicked("Deposit coins at the shrine");
+        flow.OnMenu(NPC, MenuType.TextEntry, 0x0042, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    //a script's option that names gold and a deposit is no bank option, so the text entry after it takes any text
+    [Fact]
+    public void AScriptOptionThatNamesAGoldDepositOpensNoGoldEntry()
+    {
+        var flow = WithMainMenu(RetailVendor);
+
+        flow.OnOptionPicked("Ask about the gold deposit");
+        flow.OnMenu(NPC, MenuType.TextEntry, 0x0040, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    [Fact]
+    public void ARetailTextEntryOfNoKnownKindIsNoGoldEntry()
+    {
+        var flow = WithMainMenu(RetailVendor);
+
+        flow.OnOptionPicked("Talk");
+        flow.OnMenu(NPC, MenuType.TextEntry, 0x0040, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    //the gold entry ends with the next menu, a dialogue and the end of the session
+    [Fact]
+    public void TheGoldEntryEndsWithTheNextMenuADialogueAndAReset()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        void Entry() => flow.OnMenu(NPC, MenuType.TextEntry, 0xFF25, []);
+
+        Entry();
+        flow.OnMenu(NPC, MenuType.Menu, 0, HybrasylVendor);
+        Assert.Null(flow.GoldEntryShown);
+
+        Entry();
+        flow.OnDialog();
+        Assert.Null(flow.GoldEntryShown);
+
+        Entry();
+        flow.Reset();
+        Assert.Null(flow.GoldEntryShown);
     }
 }

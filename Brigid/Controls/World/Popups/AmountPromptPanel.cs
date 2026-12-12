@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.Scrolling;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
@@ -10,28 +11,36 @@ using Microsoft.Xna.Framework.Input;
 namespace Brigid.Controls.World.Popups;
 
 /// <summary>
-///     Base for the amount prompts (BRIG-122): a themed <see cref="CenteredModalPanel" /> with a line of text, one number
-///     field on an <see cref="InputSlotPane" />, and OK and Cancel on the bottom bar. <see cref="ItemAmountControl" /> and
+///     Base for the amount prompts (BRIG-122, the layout of BRIG-203): a <see cref="CenteredModalPanel" /> of 210 by 84
+///     with the <see cref="ModalFrame.TitleRow" /> frame, with a question, one number field on an <see cref="InputSlotPane" />, and OK and Cancel at the
+///     bottom right. It has one size under any theme. <see cref="ItemAmountControl" /> and
 ///     <see cref="GoldAmountControl" /> derive from it.
 ///     <para>
 ///         The field takes digits only. OK is disabled, and Enter does nothing, while the field is empty. OK and Enter hide
 ///         the prompt and raise <see cref="OnConfirm" /> with the amount, when the amount is more than 0; an amount larger
-///         than <see cref="uint.MaxValue" /> becomes <see cref="uint.MaxValue" />. Cancel and Escape hide it. Each close
-///         raises the base <see cref="CenteredModalPanel.OnClose" /> once. A caller centres the prompt with
+///         than <see cref="uint.MaxValue" /> becomes <see cref="uint.MaxValue" />. Cancel, X, Escape and an amount of 0
+///         hide it and raise <see cref="OnCancel" />; <see cref="Hide" /> hides it with no cancel. Each close raises the
+///         base <see cref="CenteredModalPanel.OnClose" /> once. A caller centres the prompt with
 ///         <see cref="CenteredModalPanel.SetViewportBounds" /> before it shows it.
+///     </para>
+///     <para>
+///         A question of one line keeps the 84 px height. A longer question (the server's text of a gold entry) wraps, and
+///         the prompt grows to fit it, up to the height of its viewport. A question that is still longer shows a scroll bar,
+///         and the wheel scrolls it.
 ///     </para>
 /// </summary>
 public abstract class AmountPromptPanel : CenteredModalPanel
 {
-    private const int PANEL_W = 220;
-    private const int ACTION_W = 64;
+    public const int PANEL_W = 210;
+    private const int ACTION_W = 44;
     private const int GAP = 6;
     private const int PROMPT_H = 14;
     private const int FIELD_H = 18;
-    private const int CONTENT_H = GAP + PROMPT_H + GAP + FIELD_H + GAP;
 
+    private readonly ScrollView Question;
     private readonly UILabel Prompt;
     private readonly InputSlotPane FieldPane;
+    private readonly FontGenerationStamp Fitted = new();
 
     /// <summary>The number field.</summary>
     public UITextBox AmountTextBox { get; }
@@ -42,20 +51,22 @@ public abstract class AmountPromptPanel : CenteredModalPanel
     /// <summary>Raised when the player confirms an amount more than 0. The parameter is the amount.</summary>
     public event AmountConfirmedHandler? OnConfirm;
 
+    /// <summary>Raised when the player closes the prompt with no amount: Cancel, X, Escape, or OK with an amount of 0.</summary>
+    public event Action? OnCancel;
+
     /// <param name="name">The panel name, <c>[a-z0-9_]</c>.</param>
-    /// <param name="title">The text of the title band.</param>
-    /// <param name="prompt">The line of text above the field.</param>
+    /// <param name="title">The text of the title row.</param>
+    /// <param name="prompt">The question above the field.</param>
     /// <param name="maxLength">The most digits that the field takes.</param>
     protected AmountPromptPanel(string name, string title, string prompt, int maxLength)
         //SetContentHeight sets the height
-        : base(title, PANEL_W, 0, useTheme: true)
+        : base(title, PANEL_W, 0, ModalFrame.TitleRow)
     {
         Name = name;
         IsModal = true;
 
-        //Cancel takes the place of Close; OK sits left of it
-        CloseButton.Visible = false;
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, Hide, "cancel");
+        //X closes as Cancel does; OK sits left of Cancel
+        CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
         OkButton = AddBottomBarButton("OK", ACTION_W, Confirm, "ok");
         OkButton.SetEnabled(false);
 
@@ -64,11 +75,15 @@ public abstract class AmountPromptPanel : CenteredModalPanel
             Name = "prompt",
             Text = prompt,
             Height = PROMPT_H,
-            VerticalAlignment = VerticalAlignment.Center,
+            WordWrap = true,
             IsHitTestVisible = false
         };
         Prompt.SetForegroundRole(ThemeRoles.Text);
-        AddChild(Prompt);
+
+        Question = new ScrollView { Name = "question" };
+        Question.AddChild(Prompt);
+        Question.SetSource(new LabelScrollSource(Prompt));
+        AddChild(Question);
 
         FieldPane = new InputSlotPane { Name = "field" };
 
@@ -86,24 +101,68 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         FieldPane.AddChild(AmountTextBox);
         AddChild(FieldPane);
 
-        SetContentHeight(CONTENT_H);
         LayoutContent();
     }
 
-    //the prompt above the field, both the width of the content area
+    /// <summary>The question above the field. Internal for the tests.</summary>
+    internal string PromptText => Prompt.Text;
+
+    /// <summary>Sets the title and the question, for a prompt whose text names its action.</summary>
+    protected void SetText(string title, string prompt)
+    {
+        SetTitle(title);
+        Prompt.Text = prompt;
+        LayoutContent();
+    }
+
+    //the question above the field, both the width of the content area; the height fits the wrapped question, up to the
+    //room that the viewport leaves, and a longer question scrolls beside its bar
     protected override void LayoutContent()
     {
         var content = ContentBounds;
+        var chrome = ContentTop + (Height - BottomBarTop);
+        var maxLines = Math.Max(1, (ViewportBounds.Height - chrome - GAP - FIELD_H) / TextRenderer.CHAR_HEIGHT);
 
-        Prompt.X = content.X;
-        Prompt.Y = content.Y + GAP;
-        Prompt.Width = content.Width;
+        var lines = WrapQuestion(content.Width);
+        Question.Bar.Visible = lines > maxLines;
+
+        if (Question.Bar.Visible)
+            WrapQuestion(content.Width - ScrollBarControl.DEFAULT_WIDTH);
+
+        Fitted.Mark();
+
+        //a wrapped label draws from its top, so one line sits at the centre of its 14 px row by its place
+        var textHeight = Math.Min(lines, maxLines) * TextRenderer.CHAR_HEIGHT;
+        var promptHeight = Math.Max(PROMPT_H, textHeight);
+        Question.SetBounds(new Rectangle(content.X, content.Y + (promptHeight - textHeight) / 2, content.Width, textHeight));
+        Prompt.SetBounds(new Rectangle(0, 0, Question.ContentWidth, textHeight));
+        Question.Sync();
+        Question.ScrollToStart();
+        SetContentHeight(promptHeight + GAP + FIELD_H);
 
         FieldPane.X = content.X;
-        FieldPane.Y = Prompt.Y + PROMPT_H + GAP;
+        FieldPane.Y = content.Y + promptHeight + GAP;
         FieldPane.Width = content.Width;
         FieldPane.Height = FIELD_H;
         AmountTextBox.Width = content.Width;
+    }
+
+    //wraps the question at width, for a new width or a new FontEngine generation; returns its number of lines
+    private int WrapQuestion(int width)
+    {
+        Prompt.Width = width;
+        Prompt.Text = Prompt.Text;
+
+        return Math.Max(1, Prompt.ContentHeight / TextRenderer.CHAR_HEIGHT);
+    }
+
+    protected override void OnViewportChanged() => LayoutContent();
+
+    //the wheel scrolls a question that is longer than the prompt, from anywhere on the prompt
+    public override void OnMouseScroll(MouseScrollEvent e)
+    {
+        Question.OnMouseScroll(e);
+        e.Handled = true;
     }
 
     /// <summary>Shows the prompt with an empty field and the cursor in it.</summary>
@@ -112,7 +171,7 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         if (Visible)
             return;
 
-        AmountTextBox.Text = string.Empty;
+        AmountTextBox.ResetText();
         OkButton.SetEnabled(false);
 
         base.Show();
@@ -128,10 +187,23 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         AmountTextBox.IsFocused = false;
     }
 
+    //Cancel, X and Escape: the player gives no amount
+    protected override void CloseByPlayer()
+    {
+        if (!Visible)
+            return;
+
+        Hide();
+        OnCancel?.Invoke();
+    }
+
     public override void Update(GameTime gameTime)
     {
         if (Visible)
         {
+            if (Fitted.Changed)
+                LayoutContent();
+
             var hasText = AmountTextBox.Text.Length > 0;
 
             if (OkButton.Enabled != hasText)
@@ -154,12 +226,28 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         //the field takes digits only, so the parse fails only when the number is too large for a ulong
         var amount = ulong.TryParse(text, out var parsed) ? (uint)Math.Min(parsed, uint.MaxValue) : uint.MaxValue;
 
+        //an amount of 0 asks for nothing, so it is a cancel: an NPC's text entry then ends, and does not wait
         if (amount > 0)
             OnConfirm?.Invoke(amount);
+        else
+            OnCancel?.Invoke();
+    }
+
+    /// <summary>
+    ///     The keys that the prompt and its field pass on to the screen (<see cref="UITextBox.PassesKey" />): true passes
+    ///     the key. Null takes every key.
+    /// </summary>
+    public Func<KeyDownEvent, bool>? PassesKey
+    {
+        get => AmountTextBox.PassesKey;
+        set => AmountTextBox.PassesKey = value;
     }
 
     public override void OnKeyDown(KeyDownEvent e)
     {
+        if (PassesKey?.Invoke(e) == true)
+            return;
+
         //Alt+Enter changes the window size; it must not confirm the prompt
         if ((e.Key == Keys.Enter) && !e.Alt)
         {

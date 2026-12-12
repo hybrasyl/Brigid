@@ -37,6 +37,10 @@ public static class ClientSettings
     //the custom tabs of the chat box, in the order of the row: one ChatTab line each. Not a legacy key.
     public static IReadOnlyList<ChatTab> ChatTabs { get; set; } = [];
 
+    //the toasts of the new HUD (BRIG-162): all of them, and the sources that the player turned off. Not legacy keys.
+    public static bool ShowToasts { get; set; } = true;
+    public static IReadOnlySet<string> ToastSourcesOff { get; set; } = new HashSet<string>();
+
     //the movable inventory window of the new HUD (BRIG-186): whether it is open, and its place in virtual px, or null for
     //the centre of the world. Not legacy keys.
     public static bool MovableInventoryOpen { get; set; }
@@ -57,6 +61,12 @@ public static class ClientSettings
     public static bool UseShiftKeyForAltPanels { get; set; } = true;
 
     private static string FilePath => AppPaths.SettingsFile;
+
+    /// <summary>
+    ///     True when a toast of <paramref name="source" /> shows: toasts are on, and the source is not off. A toast with no
+    ///     source has only the switch of all toasts.
+    /// </summary>
+    public static bool ShowsToast(string? source) => ShowToasts && ((source is null) || !ToastSourcesOff.Contains(source));
 
     //legacy in-game-folder location, read once on first run when the new file doesn't exist yet
     private static string? LegacyFilePath =>
@@ -157,6 +167,8 @@ public static class ClientSettings
     {
         var chatTabs = new List<ChatTab>();
         ChatTabs = chatTabs;
+        var toastSourcesOff = new HashSet<string>();
+        ToastSourcesOff = toastSourcesOff;
 
         try
         {
@@ -261,6 +273,17 @@ public static class ClientSettings
 
                         break;
 
+                    case "ShowToasts":
+                        ShowToasts = value == "1";
+
+                        break;
+
+                    case "ToastSourceOff":
+                        if (value.Length > 0)
+                            toastSourcesOff.Add(value);
+
+                        break;
+
                     case "MovableInventoryOpen":
                         MovableInventoryOpen = value == "1";
 
@@ -322,11 +345,17 @@ public static class ClientSettings
             foreach (var tab in ChatTabs)
                 writer.WriteLine($"ChatTab: {tab.ToSetting()}");
 
+            writer.WriteLine($"ShowToasts: {(ShowToasts ? 1 : 0)}");
+
+            foreach (var source in ToastSourcesOff.Order(StringComparer.Ordinal))
+                writer.WriteLine($"ToastSourceOff: {source}");
+
             writer.WriteLine($"MovableInventoryOpen: {(MovableInventoryOpen ? 1 : 0)}");
             writer.WriteLine($"VaultIconView: {(VaultIconView ? 1 : 0)}");
 
             if (MovableInventoryPlace is { } place)
                 writer.WriteLine($"MovableInventoryPlace: {place.X},{place.Y}");
+
             writer.WriteLine("Tel1: \"Nexus\",\"1\"");
             writer.WriteLine("Tel2: \"Nexus\",\"2\"");
             writer.WriteLine("Tel3: \"Nexus\",\"3\"");

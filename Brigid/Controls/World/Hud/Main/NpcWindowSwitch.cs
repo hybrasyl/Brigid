@@ -21,7 +21,10 @@ namespace Brigid.Controls.World.Hud.Main;
 ///         because Hybrasyl ends one that went through with a close (<c>SendCloseDialog</c>). A retail server answers it with
 ///         the NPC's main menu: the Vault keeps that menu (<see cref="NpcMenuWindow.Kept" />, the dialogue does not show) and
 ///         asks for the withdraw list again. Any other options menu (a refusal) ends the refresh.</item>
-///         <item>A retail sell list shows in the dialogue, not in the Merchant window (<see cref="MerchantFlow.SellsInWindow" />).</item>
+///         <item>
+///             A retail sell list shows in the NPC list window, as retail shows it in a list like the learn and forget lists,
+///             not in the Merchant window (<see cref="MerchantFlow.SellsInWindow" />).
+///         </item>
 ///         <item>A deposit list that opens the Vault asks for the withdraw list, when no pick waits, so the items show.</item>
 ///     </list>
 /// </summary>
@@ -130,9 +133,9 @@ internal sealed class NpcWindowSwitch
 
         var window = NpcMenuRoute.WindowFor(newHud, Flow.ListShown);
 
-        //a retail sell list shows in the dialogue
+        //a retail sell list shows in the NPC list window
         if ((window == NpcMenuWindow.Merchant) && (Flow.ListShown == MerchantListKind.Sell) && !Flow.SellsInWindow)
-            window = NpcMenuWindow.Session;
+            window = NpcMenuWindow.NpcList;
 
         return Dismissed && (window != NpcMenuWindow.Session) ? NpcMenuWindow.None : window;
     }

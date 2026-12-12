@@ -440,25 +440,47 @@ public sealed partial class WorldScreen
     {
         var dialog = WorldState.NpcInteraction.CurrentDialog;
 
+        if (dialog is not null && Dialogue.AnswersPlayerClose(dialog.SourceId))
+        {
+            CloseHiddenNpcAnswer(dialog);
+
+            return;
+        }
+
+        if (dialog is not null)
+            Dialogue.Show(dialog);
+        else
+            Dialogue.End();
+
         //a dialogue ends a request of the merchant windows that waited for a list; a close after a withdraw or a deposit
         //of the Vault asks for its items again
         var refresh = NpcWindows.OnDialogue(closed: dialog is not { DialogType: not NpcDialogType.Close });
 
         if (dialog is null || (dialog.DialogType == NpcDialogType.Close))
         {
-            NpcSession.HideAll();
+            HideNpcDialogue();
             SendNpcMenuStep(refresh);
 
             return;
         }
 
-        NpcSession.ShowDialog(dialog);
-        RenderNpcSessionPortrait();
+        ShowNpcDialogue();
+    }
+
+    //the answer to a reply that waited when the player closed the dialogue does not show: a dialogue closes with the
+    //echo of its step, and the merchant windows take it as a close of the dialogue (their wait ends, and a Vault withdraw
+    //or deposit asks for its list again). A dialogue that shows now (another NPC) keeps its state
+    private void CloseHiddenNpcAnswer(NpcDialogPacket? dialog)
+    {
+        NpcSteps.CloseAnswer(dialog);
+
+        if (!Dialogue.IsOpen)
+            SendNpcMenuStep(NpcWindows.OnDialogue(closed: true));
     }
 
     //the options of an options menu, for the menu state of the NPC
     private static List<MerchantMenuOption> MerchantOptionsOf(NpcMenuPacket menu)
-        => NpcSessionControl.MenuOptions(menu.Menu)?.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList() ?? [];
+        => NpcDialogue.OptionsOf(menu.Menu)?.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList() ?? [];
 
     private void HandleMenuChanged()
     {
@@ -466,6 +488,14 @@ public sealed partial class WorldScreen
 
         if (menu is null)
             return;
+
+        //the answer to a reply that waited when the player closed the dialogue does not show; a menu closes with no packet
+        if (Dialogue.AnswersPlayerClose(menu.SourceId))
+        {
+            CloseHiddenNpcAnswer(null);
+
+            return;
+        }
 
         //the menu state of the NPC (BRIG-198): a pick of the merchant windows that waited for this list goes once the
         //list is known; on the new hud a shop's buy or sell list shows in the Merchant window, a bank's list in the Vault,
@@ -477,7 +507,7 @@ public sealed partial class WorldScreen
         var waitedPick = NpcWindows.OnMenu(
             menu.SourceId,
             menuType,
-            menu.Menu is { } body ? NpcSessionControl.MenuPursuitId(body) : (ushort)0,
+            menu.Menu is { } body ? NpcDialogue.PursuitOf(body) : (ushort)0,
             MerchantOptionsOf(menu),
             menu.Menu is OptionsWithArgumentMenu withArgs ? withArgs.Argument : null,
             menu.Menu is PlayerItemListMenu playerItems ? playerItems.Slots : null);
@@ -490,7 +520,7 @@ public sealed partial class WorldScreen
 
             //the Vault keeps the retail main menu that answered its withdraw or deposit, and asks for its list again
             case NpcMenuWindow.Kept:
-                NpcSession.HideAll();
+                HideNpcDialogue();
                 SendNpcMenuStep(waitedPick);
 
                 return;
@@ -519,14 +549,16 @@ public sealed partial class WorldScreen
         //ItemListMenu body counts as empty too, covering the malformed case BankShopPanel would otherwise skip.
         if (((MenuType)(byte)menu.MenuType == MenuType.ShowItems) && (MerchantItemCount(menu) == 0))
         {
-            NpcSession.HideAll();
+            HideNpcDialogue();
             EmptyMerchantPopup.Show("You have no items to withdraw.");
 
             return;
         }
 
-        NpcSession.ShowMenu(menu);
-        RenderNpcSessionPortrait();
+        //the dialogue takes the menu only where it shows, so a list that another window takes, or that does not show,
+        //leaves the dialogue that shows as it is
+        Dialogue.Show(menu);
+        ShowNpcDialogue();
     }
 
     private static int MerchantItemCount(NpcMenuPacket pkt) => pkt.Menu is ItemListMenu list ? list.Items.Count : 0;
@@ -541,31 +573,37 @@ public sealed partial class WorldScreen
             return;
         }
 
+        ApplyNpcPortrait(NpcSession);
+    }
+
+    //the portrait of the NPC that talks, from the dialogue: its illustration, else its creature or item sprite
+    private void ApplyNpcPortrait(INpcPortraitHost host)
+    {
         //phase 1: try full-art illustration spf. The original DA client attempts this unconditionally for every
         //dialog/menu packet — the only gate is whether the NPC name matches an entry in the merged illustration
         //metadata (npci.tbl inside npcbase.dat + server-pushed NPCIllust metafile). IllustrationIndex picks which
         //filename variant to load when a name has multiple.
-        if (!string.IsNullOrEmpty(NpcSession.NpcName))
+        if (!string.IsNullOrEmpty(Dialogue.Name))
         {
-            var illustTexture = TryLoadNpcIllustration(NpcSession.NpcName, NpcSession.IllustrationIndex);
+            var illustTexture = TryLoadNpcIllustration(Dialogue.Name, Dialogue.IllustrationIndex);
 
             if (illustTexture is not null)
             {
-                NpcSession.SetPortrait(illustTexture, true);
+                host.SetPortrait(illustTexture, true);
 
                 return;
             }
         }
 
         //phase 2: fall back to entity sprite portrait based on entitytype
-        if (NpcSession.PortraitSpriteId == 0)
+        if (Dialogue.Sprite == 0)
         {
-            NpcSession.SetPortrait(null, false);
+            host.SetPortrait(null, false);
 
             return;
         }
 
-        switch (NpcSession.SourceEntityType)
+        switch (Dialogue.FromItem ? EntityType.Item : EntityType.Creature)
         {
             case EntityType.Creature:
             {
@@ -573,30 +611,30 @@ public sealed partial class WorldScreen
                 //to the real mns id before lookup, mirroring the world-object path in WorldState. GetCreatureSprite
                 //expects the bare id, so without this the lookup misses and the placeholder checkerboard surfaces
                 //instead of the creature's portrait. Guard the sub-0x4000 case so a raw/unoffset value can't underflow.
-                var creatureSpriteId = NpcSession.PortraitSpriteId >= 0x4000
-                    ? (ushort)(NpcSession.PortraitSpriteId - 0x4000)
-                    : NpcSession.PortraitSpriteId;
+                var creatureSpriteId = Dialogue.Sprite >= 0x4000
+                    ? (ushort)(Dialogue.Sprite - 0x4000)
+                    : Dialogue.Sprite;
 
                 var frame = RenderCreaturePortrait(creatureSpriteId);
 
                 if (frame is not null)
-                    NpcSession.SetPortrait(frame.Value);
+                    host.SetPortrait(frame.Value);
                 else
-                    NpcSession.SetPortrait(null, false);
+                    host.SetPortrait(null, false);
 
                 break;
             }
 
             case EntityType.Item:
             {
-                var sprite = Game.ItemRenderer.GetSprite(NpcSession.PortraitSpriteId, (byte)NpcSession.PortraitColor);
-                NpcSession.SetPortrait(sprite?.Texture, false);
+                var sprite = Game.ItemRenderer.GetSprite(Dialogue.Sprite, Dialogue.Color);
+                host.SetPortrait(sprite?.Texture, false);
 
                 break;
             }
 
             default:
-                NpcSession.SetPortrait(null, false);
+                host.SetPortrait(null, false);
 
                 break;
         }
@@ -1419,23 +1457,14 @@ public sealed partial class WorldScreen
     {
         ItemTooltip.Hide();
 
-        Notepad.ShowReadonly(
-            (byte)args.Type,
-            args.Width,
-            args.Height,
-            args.Text);
+        Notepad.ShowPaper(args.Text, args.Width, args.Height, args.Centered);
     }
 
     private void HandleDisplayEditableNotepad(EditablePaperPacket args)
     {
         ItemTooltip.Hide();
 
-        Notepad.ShowEditable(
-            args.Slot,
-            (byte)args.Type,
-            args.Width,
-            args.Height,
-            args.Text);
+        Notepad.ShowEditablePaper(args.Slot, args.Text, args.Width, args.Height);
     }
 
     //--- exit / state ---

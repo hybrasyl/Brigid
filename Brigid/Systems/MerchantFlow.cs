@@ -32,8 +32,9 @@ internal sealed class MerchantFlow
     private readonly Dictionary<MerchantOption, MerchantMenuOption> MainOptions = [];
     private string? MainMenuArgs;
     private string? LastOptionText;
+    //the pick that waits for its list, and the time since a main-menu option went (null while none waits)
     private MerchantRequest? Pending;
-    private long PendingSince;
+    private long? WaitSince;
     private ShownList? Shown;
     private uint? Source;
 
@@ -44,8 +45,20 @@ internal sealed class MerchantFlow
         Clock = clock ?? (() => watch.ElapsedMilliseconds);
     }
 
+    //the kind of each list of the NPC that a kind was found for, by its type and pursuit: on retail the server sends a list
+    //again after a pick (a buy, a sale), with no option text that names it (none after a typed count, "Yes" after a
+    //confirmation), and it is the same list
+    private readonly Dictionary<(MenuType Type, ushort Pursuit), MerchantListKind> KnownLists = [];
+
     /// <summary>The kind of the list on the screen, or null while no list shows.</summary>
     public MerchantListKind? ListShown => Shown?.Kind;
+
+    /// <summary>
+    ///     The gold that the last text entry asks for (<see cref="MerchantOption.DepositGold" /> or
+    ///     <see cref="MerchantOption.WithdrawGold" />), or null for another text entry or menu. On Hybrasyl its pursuit names
+    ///     it; on another server the text of the option that opened it. The next menu or dialogue ends it.
+    /// </summary>
+    public MerchantOption? GoldEntryShown { get; private set; }
 
     /// <summary>The pursuit of the list on the screen, which its pick sends; 0 while no list shows.</summary>
     public ushort ListShownPursuit => Shown?.Pursuit ?? 0;
@@ -54,24 +67,28 @@ internal sealed class MerchantFlow
     public bool IsHybrasyl { get; private set; }
 
     /// <summary>
-    ///     True when the sell list takes a pick from the Merchant window: on Hybrasyl. A retail sell does not go through the
-    ///     window (Sabrael's retail test, 2026-12-06), so there the Sell tab is greyed out and the sell list shows in the
-    ///     dialogue.
+    ///     True when the sell list shows in the Merchant window: on Hybrasyl. A retail sell does not go through the window
+    ///     (Sabrael's retail test, 2026-12-06), so there the Sell tab asks for the sell list, which shows in the NPC list
+    ///     window, as retail shows it in a list like the learn and forget lists (2026-12-07).
     /// </summary>
     public bool SellsInWindow => IsHybrasyl;
 
     /// <summary>True when the last menu was a merchant main menu (an options menu with a merchant option).</summary>
     public bool LastWasMainMenu { get; private set; }
 
-    /// <summary>True while a request waits for its list, for <see cref="WAIT_MS" /> at most.</summary>
+    /// <summary>
+    ///     True while a main-menu option that went waits for its answer, for <see cref="WAIT_MS" /> at most. One option goes
+    ///     at a time: on a retail server the option's text names the answer, so a second option before the answer would
+    ///     name the first answer wrongly.
+    /// </summary>
     public bool IsWaiting
     {
         get
         {
-            if ((Pending is not null) && (Clock() - PendingSince >= WAIT_MS))
-                Pending = null;
+            if (WaitSince is { } since && (Clock() - since >= WAIT_MS))
+                EndWait();
 
-            return Pending is not null;
+            return WaitSince is not null;
         }
     }
 
@@ -96,10 +113,11 @@ internal sealed class MerchantFlow
         }
 
         var pending = IsWaiting ? Pending : null;
-        Pending = null;
+        EndWait();
         var openedBy = LastOptionText;
         LastOptionText = null;
         Shown = null;
+        GoldEntryShown = null;
         LastWasMainMenu = false;
 
         switch (type)
@@ -129,7 +147,7 @@ internal sealed class MerchantFlow
             case MenuType.ShowItems or MenuType.ShowPlayerItems or MenuType.ShowSkills or MenuType.ShowSpells
                 or MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells:
                 var shown = new ShownList(
-                    ListKindOf(type, pursuit, openedBy),
+                    KindOfList(type, pursuit, openedBy),
                     type,
                     pursuit,
                     (type == MenuType.ShowPlayerItems) && slots is not null ? [..slots] : null);
@@ -137,6 +155,11 @@ internal sealed class MerchantFlow
                 IsHybrasyl |= pursuit >= HYBRASYL_FIRST;
 
                 return pending is { } request && (request.Kind == shown.Kind) ? PickOf(request) : null;
+
+            case MenuType.TextEntry or MenuType.TextEntryWithArgs:
+                GoldEntryShown = GoldEntryOf(pursuit, openedBy, IsHybrasyl);
+
+                return null;
 
             default:
                 return null;
@@ -146,26 +169,37 @@ internal sealed class MerchantFlow
     /// <summary>A dialogue from the NPC (0x30), such as a prompt or a refusal: no list shows, and a waiting request ends.</summary>
     public void OnDialog()
     {
-        Pending = null;
+        EndWait();
         LastOptionText = null;
         Shown = null;
+        GoldEntryShown = null;
         LastWasMainMenu = false;
     }
 
-    /// <summary>The player picked an option of a menu in the dialogue: its text names the next list on a retail server.</summary>
-    public void OnOptionPicked(string text) => LastOptionText = text;
+    /// <summary>
+    ///     The player picked an option of a menu in the dialogue: its text names the next list on a retail server, and it
+    ///     waits for its answer, as an option of a window does.
+    /// </summary>
+    public void OnOptionPicked(string text)
+    {
+        LastOptionText = text;
+        WaitSince = Clock();
+    }
 
     /// <summary>The window closed the list on the client, as retail closes a merchant list with no packet: no list shows.</summary>
     public void OnListClosed() => Shown = null;
+
 
     /// <summary>The NPC session ended: nothing is kept.</summary>
     public void Reset()
     {
         MainOptions.Clear();
+        KnownLists.Clear();
         MainMenuArgs = null;
         LastOptionText = null;
-        Pending = null;
+        EndWait();
         Shown = null;
+        GoldEntryShown = null;
         Source = null;
         IsHybrasyl = false;
         LastWasMainMenu = false;
@@ -176,7 +210,7 @@ internal sealed class MerchantFlow
     ///     has its option. A window greys out a tab for which this is false.
     /// </summary>
     public bool CanShow(MerchantListKind kind)
-        => !IsWaiting && ((kind != MerchantListKind.Sell) || SellsInWindow) && ((ListShown == kind) || (OptionFor(kind) is not null));
+        => !IsWaiting && ((ListShown == kind) || (OptionFor(kind) is not null));
 
     /// <summary>
     ///     True when the list of the player's items that shows names <paramref name="slot" />, or when that list names no
@@ -208,10 +242,7 @@ internal sealed class MerchantFlow
             return null;
 
         if (request.IsPick)
-        {
             Pending = request;
-            PendingSince = Clock();
-        }
 
         return Select(option);
     }
@@ -228,12 +259,19 @@ internal sealed class MerchantFlow
         return Select(option);
     }
 
-    //a main-menu option goes: its text names the list that comes, on a retail server
+    //a main-menu option goes: its text names the list that comes, on a retail server, and it waits for its answer
     private MerchantStep Select(MerchantMenuOption option)
     {
         LastOptionText = option.Text;
+        WaitSince = Clock();
 
         return MerchantStep.Option(option.Pursuit, MainMenuArgs);
+    }
+
+    private void EndWait()
+    {
+        Pending = null;
+        WaitSince = null;
     }
 
     //the form of a pick is the form that the client sends for that list type today: a catalog by name, the player's
@@ -303,6 +341,18 @@ internal sealed class MerchantFlow
         [0xFF40] = MerchantListKind.Repair
     };
 
+    private static readonly string[] GoldWords = ["gold", "coin", "coins", "money"];
+
+    //the other words of a bank's withdraw or deposit option: what it moves, and an article
+    private static readonly HashSet<string> BankOptionWords = [..GoldWords, "item", "items", "a", "an", "the", "my", "some"];
+
+    //the pursuit of the Hybrasyl gold text entries (server Objects/Merchant.cs, MerchantMenuItem)
+    private static readonly Dictionary<ushort, MerchantOption> HybrasylGoldEntries = new()
+    {
+        [0xFF24] = MerchantOption.WithdrawGold,
+        [0xFF25] = MerchantOption.DepositGold
+    };
+
     /// <summary>
     ///     What a main-menu option opens. In a menu with Hybrasyl pursuits (<paramref name="byPursuit" />) only the pursuit
     ///     decides, so a quest option such as "Buy me a drink" is not a merchant option; in another menu the text decides.
@@ -313,17 +363,23 @@ internal sealed class MerchantFlow
             ? HybrasylOptions.TryGetValue(option.Pursuit, out var kind) ? kind : null
             : OptionKindOfText(option.Text);
 
-    /// <summary>What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no merchant list.</summary>
+    /// <summary>
+    ///     What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no
+    ///     merchant list. A withdraw or a deposit is a bank's own option only: the verb and what it moves, such as "Withdraw
+    ///     Item" or "Deposit Gold", so a script's option such as "Ask about the gold deposit" opens no bank list or gold entry.
+    /// </summary>
     public static MerchantOption? OptionKindOfText(string text)
     {
         var words = new HashSet<string>(Regex.Split(text.ToLowerInvariant(), "[^a-z]+").Where(word => word.Length > 0));
         bool Has(params string[] any) => any.Any(words.Contains);
-        var gold = Has("gold", "coin", "coins", "money");
+        var gold = Has(GoldWords);
 
-        if (Has("withdraw"))
+        bool BankOption(string verb) => Has(verb) && words.All(word => (word == verb) || BankOptionWords.Contains(word));
+
+        if (BankOption("withdraw"))
             return gold ? MerchantOption.WithdrawGold : MerchantOption.Withdraw;
 
-        if (Has("deposit"))
+        if (BankOption("deposit"))
             return gold ? MerchantOption.DepositGold : MerchantOption.Deposit;
 
         if (Has("forget"))
@@ -343,6 +399,36 @@ internal sealed class MerchantFlow
             return MerchantOption.Repair;
 
         return null;
+    }
+
+    /// <summary>
+    ///     The gold that a text entry asks for: the Hybrasyl pursuit (<c>WithdrawGoldQuantity</c>,
+    ///     <c>DepositGoldQuantity</c>), else the text of the option that opened it. For a Hybrasyl NPC
+    ///     (<paramref name="byPursuit" />) only the pursuit decides, so a script's text entry is not a gold entry. Null for
+    ///     any other text entry.
+    /// </summary>
+    public static MerchantOption? GoldEntryOf(ushort pursuit, string? openedBy, bool byPursuit)
+    {
+        if (byPursuit || (pursuit >= HYBRASYL_FIRST))
+            return HybrasylGoldEntries.TryGetValue(pursuit, out var exact) ? exact : null;
+
+        var kind = openedBy is null ? null : OptionKindOfText(openedBy);
+
+        return kind is MerchantOption.DepositGold or MerchantOption.WithdrawGold ? kind : null;
+    }
+
+    //the kind of a list: as ListKindOf, else, for a list that no option text names, the kind of the same list before
+    private MerchantListKind KindOfList(MenuType type, ushort pursuit, string? openedBy)
+    {
+        var kind = ListKindOf(type, pursuit, openedBy);
+
+        if ((kind == MerchantListKind.Other) && KnownLists.TryGetValue((type, pursuit), out var known))
+            return known;
+
+        if (kind != MerchantListKind.Other)
+            KnownLists[(type, pursuit)] = kind;
+
+        return kind;
     }
 
     /// <summary>

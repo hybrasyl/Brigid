@@ -173,6 +173,9 @@ public sealed partial class WorldScreen : IScreen
     private ChaosGame Game = null!;
     private GoldAmountControl GoldDrop = null!;
 
+    //the Gold modal of an NPC's gold text entry (BRIG-203), apart from the drop and trade prompt
+    private GoldAmountControl NpcGold = null!;
+
     private GroupBoxViewerControl GroupBoxViewer = null!;
 
     //true when j was pressed — the next selfprofile response triggers group highlighting instead of opening the panel
@@ -200,8 +203,15 @@ public sealed partial class WorldScreen : IScreen
     private MapRenderer MapRenderer = null!;
 
     //overlay panels (rendered on top of hud)
-    private NotepadControl Notepad = null!;
+    private PaperControl Notepad = null!;
     private NpcSessionControl NpcSession = null!;
+
+    //the NPC dialogue or menu that shows, and the replies of each step (BRIG-201); the new hud shows it in its window
+    private readonly NpcDialogue Dialogue = new();
+
+    //the steps of the player in the dialogue, which send its replies
+    private NpcDialogueSteps NpcSteps = null!;
+    private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
     private Action? PendingBoardSuccessAction;
     private Action? PendingDeleteAction;
@@ -329,9 +339,15 @@ public sealed partial class WorldScreen : IScreen
         TileCursorTexture = CreateTileCursorTexture(graphicsDevice, new Color(247, 142, 24));
         TileCursorDragTexture = CreateTileCursorTexture(graphicsDevice, new Color(100, 149, 237));
 
+        NpcSteps = new NpcDialogueSteps(Dialogue, new NpcConnection(Game.Connection));
+
         //overlay panels — zindex: -2 sub-panels, -1 slide panels, 0 standard (default), 1 popups, 2 context menu
         NpcSession = new NpcSessionControl();
         WireNpcSession();
+
+        DialogueWindow = new DialogueWindowControl(Dialogue);
+        DialogueWindow.SetViewportBounds(viewport);
+        WireDialogueWindow();
 
         PauseMenu = new PauseMenuControl
         {
@@ -497,6 +513,15 @@ public sealed partial class WorldScreen : IScreen
         //being operated on even though nothing is hovered. clear it when the popup closes.
         GoldDrop.OnClose += () => WorldHud.SetDescription(null);
 
+        //OK sends the amount as the text of the NPC's entry; a cancel closes the entry, as the dialogue's Close does
+        NpcGold = new GoldAmountControl
+        {
+            ZIndex = 2
+        };
+        NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        NpcGold.OnCancel += CloseNpcDialogue;
+        NpcGold.PassesKey = e => Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud);
+
         ItemAmount = new ItemAmountControl
         {
             ZIndex = 2
@@ -646,10 +671,12 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 4
         };
 
-        Notepad = new NotepadControl
+        //the server's papers have their own modal, so a text window or its close does not take the place of a paper
+        Notepad = new PaperControl
         {
             ZIndex = 2
         };
+        Notepad.SetViewportBounds(viewport);
         Notepad.OnSave += (slot, text) => Game.Connection.SendSetNotepad(slot, text);
 
         OtherProfile = new OtherProfileTabControl
@@ -720,6 +747,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(MainHud);
         Root.AddChild(SystemMessagePane);
         Root.AddChild(NpcSession);
+        Root.AddChild(DialogueWindow);
         Root.AddChild(ItemTooltip);
         Root.AddChild(PauseMenu);
         Root.AddChild(OptionsModal);
@@ -730,6 +758,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(WorldList);
         Root.AddChild(Exchange);
         Root.AddChild(GoldDrop);
+        Root.AddChild(NpcGold);
         Root.AddChild(ItemAmount);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);

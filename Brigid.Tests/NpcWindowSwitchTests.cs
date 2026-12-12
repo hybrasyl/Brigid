@@ -303,16 +303,18 @@ public class NpcWindowSwitchTests
         Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
     }
 
-    //a retail sell does not go through the Merchant window: its list shows in the dialogue
+    //a retail sell does not go through the Merchant window: its list shows in the NPC list window, as retail shows it in a
+    //list like the learn and forget lists
     [Fact]
-    public void ARetailSellListShowsInTheDialogue_AHybrasylOneInTheMerchant()
+    public void ARetailSellListShowsInTheNpcList_AHybrasylOneInTheMerchant()
     {
         Switch.OnMenu(NPC, MenuType.Menu, 0, [new("Buy items", 0x0012), new("Sell items", 0x0013)]);
         Flow.OnOptionPicked("Sell items");
         Switch.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0060, [], slots: [3]);
 
         Assert.Equal(MerchantListKind.Sell, Flow.ListShown);
-        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+        Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: false));
 
         MainMenu(OTHER_NPC);
         Switch.OnMenu(OTHER_NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [3]);
@@ -442,5 +444,34 @@ public class NpcWindowSwitchTests
 
         Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: false));
         Assert.Equal(NpcMenuWindow.Vault, Switch.WindowFor(newHud: true));
+    }
+
+    // the gold entry (BRIG-203): a text entry goes on the dialogue route, which shows it in the Gold modal on the new HUD
+    // (NpcMenuRoute.DialogueInGold)
+
+    [Fact]
+    public void TheVaultsGoldEntryGoesOnTheDialogueRoute()
+    {
+        ShowVault();
+        Assert.NotNull(Flow.RequestOption(MerchantOption.DepositGold));
+
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0xFF25, []);
+
+        Assert.Equal(MerchantOption.DepositGold, Flow.GoldEntryShown);
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+        Assert.True(Switch.Shows(HudWindows.Vault));
+    }
+
+    //a retail gold option that the player picks in the dialogue names the entry that comes after it
+    [Fact]
+    public void ARetailGoldOptionOfTheDialogueNamesItsEntry()
+    {
+        Switch.OnMenu(NPC, MenuType.Menu, 0, [new("Deposit Gold", 0x0031), new("Talk", 0x0033)]);
+        Switch.OnOptionPicked("Deposit Gold");
+
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0x0040, []);
+
+        Assert.Equal(MerchantOption.DepositGold, Flow.GoldEntryShown);
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
     }
 }

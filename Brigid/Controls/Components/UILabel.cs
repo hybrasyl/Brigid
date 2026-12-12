@@ -211,7 +211,7 @@ public class UILabel : UIElement
         if (HasSelection)
         {
             if (TextElement.WrappedLines is not null)
-                DrawWrappedWithSelection(spriteBatch, innerX, innerY, innerH);
+                DrawWrappedWithSelection(spriteBatch, innerX, innerY, innerW, innerH);
             else
                 DrawSingleLineWithSelection(spriteBatch, innerX, innerY, innerW, innerH);
         } else if (TextElement.WrappedLines is not null)
@@ -224,8 +224,10 @@ public class UILabel : UIElement
             {
                 var lineY = innerY + (lineIdx - firstLine) * TextRenderer.CHAR_HEIGHT;
 
-                if (TextElement.WrappedLines[lineIdx].Length > 0)
-                    TextElement.Draw(spriteBatch, new Vector2(innerX, lineY), ClipRect, TextElement.WrappedLines[lineIdx], Opacity);
+                var line = TextElement.WrappedLines[lineIdx];
+
+                if (line.Length > 0)
+                    TextElement.Draw(spriteBatch, new Vector2(WrappedLineX(line, innerX, innerW), lineY), ClipRect, line, Opacity);
             }
         } else if (ShrinkToFit && (TextElement.Width > innerW))
         {
@@ -311,7 +313,7 @@ public class UILabel : UIElement
         }
     }
 
-    private void DrawWrappedWithSelection(SpriteBatch spriteBatch, int innerX, int innerY, int innerH)
+    private void DrawWrappedWithSelection(SpriteBatch spriteBatch, int innerX, int innerY, int innerW, int innerH)
     {
         var lines = TextElement.WrappedLines!;
         var firstLine = ScrollOffset / TextRenderer.CHAR_HEIGHT;
@@ -328,6 +330,7 @@ public class UILabel : UIElement
         for (var i = firstLine; i < endLine; i++)
         {
             var lineText = lines[i];
+            var lineX = WrappedLineX(lineText, innerX, innerW);
             var lineY = innerY + (i - firstLine) * TextRenderer.CHAR_HEIGHT;
             var lineStartIdx = charOffset;
             var lineEndIdx = charOffset + lineText.Length;
@@ -339,10 +342,10 @@ public class UILabel : UIElement
 
                 //pre-selection segment
                 if (hlStart > 0)
-                    DrawRun(spriteBatch, new Vector2(innerX, lineY), lineText[..hlStart], TextElement.Color);
+                    DrawRun(spriteBatch, new Vector2(lineX, lineY), lineText[..hlStart], TextElement.Color);
 
                 //selection segment: white rect + black text
-                var hlX = innerX + (hlStart > 0 ? TextElement.Measure(lineText[..hlStart]) : 0);
+                var hlX = lineX + (hlStart > 0 ? TextElement.Measure(lineText[..hlStart]) : 0);
                 var hlText = lineText[hlStart..hlEnd];
                 var hlWidth = TextElement.Measure(hlText);
 
@@ -356,10 +359,25 @@ public class UILabel : UIElement
                     DrawRun(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], TextElement.Color);
                 }
             } else if (lineText.Length > 0)
-                DrawRun(spriteBatch, new Vector2(innerX, lineY), lineText, TextElement.Color);
+                DrawRun(spriteBatch, new Vector2(lineX, lineY), lineText, TextElement.Color);
 
             charOffset = lineEndIdx;
         }
+    }
+
+    //the x of a wrapped line in the inner width, by the label's alignment; a centred or right line is placed by its text
+    //without the spaces at its end, where the wrap broke it
+    internal int WrappedLineX(string line, int innerX, int innerW)
+    {
+        if (HorizontalAlignment == HorizontalAlignment.Left)
+            return innerX;
+
+        var width = TextElement.Measure(line.TrimEnd());
+
+        if (width > innerW)
+            return innerX;
+
+        return HorizontalAlignment == HorizontalAlignment.Center ? innerX + (innerW - width) / 2 : innerX + innerW - width;
     }
 
     private string PlainText => TextElement.Text;
@@ -580,7 +598,8 @@ public class UILabel : UIElement
             charOffset += lines[i].Length;
 
         var lineText = lines[clickLine];
-        var localX = mouseX - ScreenX - PaddingLeft;
+        var innerX = ScreenX + PaddingLeft;
+        var localX = mouseX - WrappedLineX(lineText, innerX, Width - PaddingLeft - PaddingRight);
 
         return charOffset + TextElement.IndexAtX(lineText, localX);
     }

@@ -224,6 +224,53 @@ public class NpcListWindowTests : IDisposable
         Assert.Equal("No items.", window.EmptyHintShown);
     }
 
+    //a retail sell list has the Buy and Sell tabs in place of Skill, Spell and Trait; Buy asks for the buy list
+    [Fact]
+    public void ASellListHasTheBuyAndSellTabs_AndBuyAsksForTheBuyList()
+    {
+        var offered = new HashSet<MerchantListKind>();
+        var window = NewWindow(offered.Contains);
+        var asked = new List<MerchantListKind>();
+        window.TabRequested += asked.Add;
+
+        window.Show(MerchantListKind.Sell, 0x0060, new PlayerItemListMenu { PursuitId = 0x0060, Slots = [4] }, MenuType.ShowPlayerItems);
+        window.Update(new GameTime());
+
+        Assert.True(window.ShopTabStrip.Visible);
+        Assert.False(window.TabStrip.Visible);
+        Assert.Equal(1, window.ShopTabStrip.SelectedIndex);
+        Assert.False(window.ShopTabStrip.IsTabEnabled(0));
+        Assert.True(window.ShopTabStrip.IsTabEnabled(1));
+
+        offered.Add(MerchantListKind.Buy);
+        window.Update(new GameTime());
+        window.ShopTabStrip.Children.OfType<SelectableTab>().ElementAt(0).OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal([MerchantListKind.Buy], asked);
+
+        //a learn list takes Skill, Spell and Trait again
+        Learn(window, "Pray");
+
+        Assert.True(window.TabStrip.Visible);
+        Assert.False(window.ShopTabStrip.Visible);
+    }
+
+    //a retail sell list shows here, the items that the NPC buys
+    [Fact]
+    public void ASellListShowsTheItemsThatTheNpcBuysUnderSell()
+    {
+        Items.SetSlot(3, 200, DisplayColor.Default, "Sword", false, 1, 0, 0);
+        Items.SetSlot(4, 300, DisplayColor.Default, "Staff", false, 1, 0, 0);
+        var window = NewWindow();
+
+        window.Show(MerchantListKind.Sell, 0x0060, new PlayerItemListMenu { PursuitId = 0x0060, Slots = [4] }, MenuType.ShowPlayerItems);
+
+        Assert.Equal(NpcListMode.Items, window.Mode);
+        Assert.Equal("Sell", window.HeaderShown);
+        Assert.True(window.TakesInventoryItems);
+        Assert.Equal(["Staff"], window.ShownEntries.Select(entry => entry.Name));
+    }
+
     [Fact]
     public void AnEntryOfThePlayersItemsLeavesTheListWhenItsSlotHoldsAnotherItem()
     {

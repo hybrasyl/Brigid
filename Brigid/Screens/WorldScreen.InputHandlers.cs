@@ -8,17 +8,20 @@ using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.Hud.Panel.Slots;
 using Brigid.Controls.World.Popups;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Extensions;
 using Brigid.Models;
+using Brigid.Rendering.Utility;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Pathfinder = Brigid.Systems.Pathfinder;
 #endregion
@@ -98,8 +101,8 @@ public sealed partial class WorldScreen
         ItemTooltip.Show(name ?? string.Empty, currentDurability, maxDurability, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
-    //a panel that hides the item tooltip: the other profile, the npc session, or a modal
-    private bool ItemTooltipBlocked => OtherProfile.Visible || NpcSession.Visible || InputDispatcher.Instance?.TopModal is not null;
+    //a panel that hides the item tooltip: the other profile, the npc session or the Dialogue window, or a modal
+    private bool ItemTooltipBlocked => OtherProfile.Visible || NpcSession.Visible || DialogueWindow.Visible || InputDispatcher.Instance?.TopModal is not null;
 
     /// <summary>
     ///     Returns true if the point is over any visible popup window, preventing drops from passing through.
@@ -974,12 +977,34 @@ public sealed partial class WorldScreen
         //f1 — help merchant (server-side). Above the stack guard so that it also works while an NPC or vendor window is
         //the top popup; any other popup on top still blocks it
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
-            && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession))
+            && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow))
         {
-            Game.Connection.ClickEntity(uint.MaxValue);
+            ClickEntity(uint.MaxValue);
             e.Handled = true;
 
             return;
+        }
+
+        //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the other hud's
+        //window (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
+        //takes only digits, so it passes the two keys on (NpcGold.PassesKey)
+        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow, NpcGold))
+        {
+            if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
+            {
+                SwapHudLayout();
+                e.Handled = true;
+
+                return;
+            }
+
+            if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
+            {
+                ToggleMainHud();
+                e.Handled = true;
+
+                return;
+            }
         }
 
         //stack guard: suppress all game hotkeys when a popup is active
@@ -1108,6 +1133,33 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //ctrl+t while the debug overlay is up — a test toast (BRIG-162); quick presses show the stack and the queue
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.T, Ctrl: true })
+        {
+            ShowTestToast();
+            e.Handled = true;
+
+            return;
+        }
+
+        //ctrl+b while the debug overlay is up — a test book of three pages (BRIG-203); no server sends a book yet
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.B, Ctrl: true })
+        {
+            ShowTestBook();
+            e.Handled = true;
+
+            return;
+        }
+
+        //ctrl+p while the debug overlay is up: a test puzzle (BRIG-201). No server sends a puzzle
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.P, Ctrl: true })
+        {
+            ShowTestPuzzle();
+            e.Handled = true;
+
+            return;
+        }
+
         //f3 — macro menu
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
@@ -1170,24 +1222,6 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_FriendsList))
         {
             OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
-            e.Handled = true;
-
-            return;
-        }
-
-        // — swap hud layout (small <-> large)
-        if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
-        {
-            SwapHudLayout();
-            e.Handled = true;
-
-            return;
-        }
-
-        //shift+/ — the new hud and back, while it is built
-        if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
-        {
-            ToggleMainHud();
             e.Handled = true;
 
             return;
@@ -1439,11 +1473,20 @@ public sealed partial class WorldScreen
            && (entity.Id != playerId);
 
     /// <summary>
-    ///     True when F1 (help) passes the popup guard: no popup is open, or the NPC window is the top popup. Any other
+    ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or
+    ///     the Dialogue window) is the top popup. Any other
     ///     popup on top blocks it.
     /// </summary>
-    internal static bool IsHelpAllowed(int stackCount, UIPanel? top, UIPanel? npcSession)
-        => (stackCount == 0) || (top == npcSession);
+    //a click on an entity is a new request: its answer shows, also after the player closed a dialogue while a reply
+    //waited (NpcDialogue.ForgetPlayerClose)
+    private void ClickEntity(uint id)
+    {
+        Dialogue.ForgetPlayerClose();
+        Game.Connection.ClickEntity(id);
+    }
+
+    internal static bool IsHelpAllowed(int stackCount, UIPanel? top, params UIPanel?[] npcWindows)
+        => (stackCount == 0) || ((top is not null) && npcWindows.Contains(top));
 
     /// <summary>
     ///     Handles mouse clicks that bubble up to the root panel (no child element consumed them).
@@ -1554,13 +1597,13 @@ public sealed partial class WorldScreen
                         var firstEmptySlot = WorldState.Inventory.GetFirstEmptySlot();
                         Game.Connection.PickupItem(entity.TileX, entity.TileY, firstEmptySlot);
                     } else if (entity.Type != ClientEntityType.Aisling)
-                        Game.Connection.ClickEntity(entity.Id);
+                        ClickEntity(entity.Id);
                     else if (ClientSettings.EnableProfileClick)
                     {
                         if (entity.Id == Game.Connection.AislingId)
                             RequestStatusBook(StatusBookTab.Equipment);
                         else
-                            Game.Connection.ClickEntity(entity.Id);
+                            ClickEntity(entity.Id);
                     }
                 } else if (MapRenderer.TryHitTestForeground(MapFile, Camera, e.ScreenX - viewport.X, e.ScreenY - viewport.Y, out var fgX, out var fgY))
                     //retail UX: messageboard signposts open on double-click. Signposts are tile-attached (not broadcast
@@ -1826,7 +1869,7 @@ public sealed partial class WorldScreen
         var entity = GetEntityAtScreen(mouseX, mouseY);
 
         if (entity?.Type is ClientEntityType.Creature)
-            Game.Connection.ClickEntity(entity.Id);
+            ClickEntity(entity.Id);
         else if (TileHasForeground(tileX, tileY))
             ClickForegroundTile(tileX, tileY);
     }
@@ -1876,7 +1919,7 @@ public sealed partial class WorldScreen
                 mouseX,
                 mouseY,
                 name,
-                () => Game.Connection.ClickEntity(id),
+                () => ClickEntity(id),
                 () => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name),
                 () => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper));
         }
@@ -2136,6 +2179,72 @@ public sealed partial class WorldScreen
             Pathfinding.Path = path;
     }
     #endregion
+
+    //the number of the last test toast
+    private int TestToastCount;
+
+    //debug-only (overlay + Ctrl+T): a test toast. Each second one has an icon and a text that is too long for two lines,
+    //and a click on a test toast writes a line to the System tab
+    private void ShowTestToast()
+    {
+        var number = ++TestToastCount;
+        var full = (number % 2) == 0;
+        var text = full
+            ? $"Test toast {number}: a longer notice, which wraps onto a second line and ends in an ellipsis when it does not fit"
+            : $"Test toast {number}";
+
+        ShowToast(
+            new Toast(
+                text,
+                Source: "debug",
+                Open: () => WorldState.Chat.Add(ChatChannel.System, $"Test toast {number} opened.", TextColors.System),
+                IconRole: full ? ThemeRoles.StatusAwake : null));
+    }
+
+    //debug-only (overlay + Ctrl+P): a puzzle with a test image and eight options, so the list scrolls. An open dialogue
+    //closes first, as its Close does. The answer goes to the debug log (WireDialogueWindow)
+    private void ShowTestPuzzle()
+    {
+        //only a dialogue that shows closes; a dialogue whose list another NPC window took stays with that window
+        if (NpcSession.Visible || DialogueWindow.Visible || NpcGold.Visible)
+        {
+            HideNpcDialogue();
+            CloseNpcDialogue();
+        }
+
+        DialogueWindow.ShowPuzzle(
+            new DialoguePuzzle(
+                "Test Puzzle",
+                "Eight stones lie before the altar. Which stone opens the door? Select an option, then OK.",
+                [..Enumerable.Range(1, 8).Select(number => $"Stone {number}")]),
+            TestPuzzleImage(),
+            ownsImage: true);
+    }
+
+    //a checker pattern, the size of the puzzle's image area
+    private Texture2D TestPuzzleImage()
+    {
+        const int WIDTH = 294;
+        const int HEIGHT = DialogueWindowControl.PUZZLE_IMAGE_H;
+
+        var pixels = new Color[WIDTH * HEIGHT];
+        ImageUtil.FillCheckerPatternRect(pixels, WIDTH, HEIGHT, 16, new Color(60, 70, 110), new Color(90, 100, 140));
+
+        var texture = new Texture2D(Device, WIDTH, HEIGHT);
+        texture.SetData(pixels);
+
+        return texture;
+    }
+
+    //debug-only (overlay + Ctrl+B): a book of three pages; the second page is long, so it scrolls
+    private void ShowTestBook()
+        => TextPopup.ShowBook(
+            "Test Book",
+            [
+                "The first page of the test book. Use > or the Right key to turn the page.",
+                string.Join("\n\n", Enumerable.Range(1, 12).Select(line => $"Line {line} of the second page, which is longer than the page and scrolls.")),
+                "The last page. > is disabled here, and < turns back."
+            ]);
 
     /// <summary>
     ///     Debug-only (overlay + Ctrl+M): shows the markdown notice with <c>markdown-test.md</c> from the app base
