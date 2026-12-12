@@ -45,6 +45,11 @@ public sealed class HarnessTests
     [Fact]
     public void ANameWithNoOwnerIsNotStale() => Assert.False(SmokeOwner.IsStale("brigid-smoke-0123456789abcdef0123456789abcdef"));
 
+    //a timeout on a list of lines named only the type of the list (System.Collections.Generic.List`1[System.String])
+    [Fact]
+    public void ATimeoutShowsTheLinesOfAList()
+        => Assert.Equal("[first | second]", BrigidApp.Describe(new List<string> { "first", "second" }));
+
     [Fact]
     public void WithoutTheSwitchEveryTestSkips()
     {

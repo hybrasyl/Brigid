@@ -358,6 +358,7 @@ When writing any implementation plan, each plan must include:
 
 - Do not introduce interactive prompts in scripts or commands
 - Do not add commentary inside code solely to explain actions
+- A read whose "missing" result lets a later save write over the file decides "missing" from `FileNotFoundException`/`DirectoryNotFoundException`, not from `File.Exists`, which is also false when the check fails (`Keybinds.Load`, `Keybinds.MoveFromDataFolder`). This is the one exception to the next rule.
 - Avoid exception swallowing -- use guard checks (`TryGetValue`, bounds checks, null checks) instead of try-catch for control flow. Prefer `archive.TryGetValue` + `FromEntry` over `FromArchive` wrapped in try-catch, `lookup.Palettes.TryGetValue` over `lookup.GetPaletteForId` in try-catch, etc.
 - Every implementation plan must include review gates after each phase and a final review after full implementation. Do not proceed to the next phase without completing both bug/regression and architecture/design review of the current phase.
 

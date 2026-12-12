@@ -355,6 +355,123 @@ public sealed class KeybindsTests
         }
     }
 
+    //an old file that could be neither moved nor copied is read in place (MoveFromDataFolder); when that read also failed,
+    //the defaults loaded, and the first save made the new file from them, so the old binds were never read again
+    [Fact]
+    public void AFileThatCannotBeReadBlocksTheSave()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-locked-").FullName;
+        var old = Path.Combine(root, Keybinds.FILE_NAME);
+        var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+
+        try
+        {
+            Keybinds.ResetAll();
+            File.WriteAllText(old, "{}");
+
+            using (new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.None))
+                Keybinds.Load(old);
+
+            Keybinds.SetBinding(CommandId.Editor_Paste, new KeyChord(Keys.F12, ChordMods.Shift));
+            Keybinds.Save(target);
+
+            Assert.False(File.Exists(target));
+
+            //a read that succeeds allows the saves again
+            Keybinds.Load(old);
+            Keybinds.Save(target);
+
+            Assert.True(File.Exists(target));
+        } finally
+        {
+            //a load of a missing file clears the block, so a failed assert does not block the saves of the next tests
+            Keybinds.Load(Path.Combine(root, "missing.json"));
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    //a check that failed read as a missing file, so an old file was read in place over the player's file
+    [Theory]
+    [InlineData(true, true, "ReadTarget")]
+    [InlineData(true, false, "ReadTarget")]
+    [InlineData(null, true, "ReadTarget")]
+    [InlineData(null, null, "ReadTarget")]
+    [InlineData(false, false, "ReadTarget")]
+    [InlineData(false, null, "ReadLegacy")]
+    [InlineData(false, true, "Move")]
+    public void ACheckThatFailsIsNotAMissingFile(bool? targetFound, bool? legacyFound, string expected)
+        => Assert.Equal(Enum.Parse<Keybinds.MoveStep>(expected), Keybinds.StepFor(targetFound, legacyFound));
+
+    //a save that the system refused (a read-only file, a folder that the player cannot change) threw out of the Options
+    //rebind and stopped the client
+    [Fact]
+    public void ASaveThatIsRefusedDoesNotThrow()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-readonly-").FullName;
+        var path = Path.Combine(root, Keybinds.FILE_NAME);
+
+        try
+        {
+            Keybinds.ResetAll();
+            File.WriteAllText(path, "{}");
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+
+            Keybinds.SetBinding(CommandId.Editor_Paste, new KeyChord(Keys.F12, ChordMods.Shift));
+            Keybinds.Save(path);
+
+            Assert.Equal("{}", File.ReadAllText(path));
+        } finally
+        {
+            Keybinds.ResetAll();
+            File.SetAttributes(path, FileAttributes.Normal);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AMissingFileDoesNotBlockTheSave()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-missing-").FullName;
+
+        try
+        {
+            Keybinds.ResetAll();
+            var path = Path.Combine(root, "app", Keybinds.FILE_NAME);
+
+            Keybinds.Load(path);
+            Keybinds.Save(path);
+
+            Assert.True(File.Exists(path));
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AFileThatDoesNotParseDoesNotBlockTheSave()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-bad-").FullName;
+
+        try
+        {
+            Keybinds.ResetAll();
+            var path = Path.Combine(root, Keybinds.FILE_NAME);
+            File.WriteAllText(path, "{ broken");
+
+            Keybinds.Load(path);
+            Keybinds.Save(path);
+
+            Assert.Equal("{}", File.ReadAllText(path).Trim());
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("missing")]

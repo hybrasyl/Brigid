@@ -72,6 +72,10 @@ public sealed class BrigidApp : IAsyncDisposable
     /// </summary>
     public static async Task RunAsync(SmokeServer? server, Func<BrigidApp, Task> body, [CallerMemberName] string testName = "")
     {
+        //before the server: a bad data folder fails the test at once, not after a server start
+        if (SmokeEnvironment.DataError is { } dataError)
+            throw new InvalidOperationException(dataError);
+
         if (server is not null)
             await server.EnsureStartedAsync();
 
@@ -105,9 +109,6 @@ public sealed class BrigidApp : IAsyncDisposable
 
     private static async Task<BrigidApp> StartAsync(string testName)
     {
-        if (SmokeEnvironment.DataError is { } dataError)
-            throw new InvalidOperationException(dataError);
-
         var (clientDll, driverDll) = SmokeEnvironment.BuildPaths();
 
         if (Interlocked.Exchange(ref Swept, 1) == 0)
@@ -328,8 +329,12 @@ public sealed class BrigidApp : IAsyncDisposable
         var wait = timeout ?? DefaultWait;
         var (met, last) = await PollAsync(probe, condition, wait);
 
-        return met ? last : throw new TimeoutException($"waited {wait.TotalSeconds} s for {what}; the last value was {last?.ToString() ?? "null"}");
+        return met ? last : throw new TimeoutException($"waited {wait.TotalSeconds} s for {what}; the last value was {Describe(last)}");
     }
+
+    //a list of lines (the orange bar history, the chat) shows its items; a list's own ToString gives only its type
+    internal static string Describe(object? value)
+        => value is IEnumerable<string> lines ? $"[{string.Join(" | ", lines)}]" : value?.ToString() ?? "null";
 
     /// <summary>
     ///     Reads <paramref name="probe" /> until <paramref name="condition" /> is true, and returns the value; or returns

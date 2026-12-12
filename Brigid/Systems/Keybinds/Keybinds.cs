@@ -454,13 +454,18 @@ public static class Keybinds
     /// </summary>
     internal static string MoveFromDataFolder(string? dataPath, string target)
     {
-        if (string.IsNullOrWhiteSpace(dataPath) || File.Exists(target))
+        if (string.IsNullOrWhiteSpace(dataPath))
             return target;
 
         var legacy = Path.Combine(dataPath, FILE_NAME);
 
-        if (!File.Exists(legacy))
-            return target;
+        switch (StepFor(FileFound(target), FileFound(legacy)))
+        {
+            case MoveStep.ReadTarget:
+                return target;
+            case MoveStep.ReadLegacy:
+                return legacy;
+        }
 
         try
         {
@@ -488,22 +493,74 @@ public static class Keybinds
         }
     }
 
+    //true after a read of the keybinds file failed (a lock, no permission): the defaults load, and no save writes them over
+    //the player's binds this session. It also covers an old file that is read in place (MoveFromDataFolder): a save would
+    //make the file in the app folder, and the old file would never be read again
+    private static bool SavesBlocked;
+
+    /// <summary>What <see cref="MoveFromDataFolder" /> does for the state of the target and of the old file.</summary>
+    internal enum MoveStep
+    {
+        ReadTarget,
+        ReadLegacy,
+        Move
+    }
+
+    /// <summary>
+    ///     The step for the state of the target and of the old file: true is found, false is missing, null is a check that
+    ///     failed. A target that is there, or that the check could not see, is read: a read that fails blocks the saves, so
+    ///     the old file does not take its place. An old file that the check could not see is read in place for the same
+    ///     reason. Internal for the tests.
+    /// </summary>
+    internal static MoveStep StepFor(bool? targetFound, bool? legacyFound)
+        => targetFound != false ? MoveStep.ReadTarget
+            : legacyFound == false ? MoveStep.ReadTarget
+            : legacyFound is null ? MoveStep.ReadLegacy
+            : MoveStep.Move;
+
+    //true when a file or folder is at the path, false when it is missing, null when the check fails. File.Exists is also
+    //false when the check fails, and the move would then take the old file over the player's file
+    private static bool? FileFound(string path)
+    {
+        try
+        {
+            File.GetAttributes(path);
+
+            return true;
+        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+        {
+            NoticeDebugLog.Write($"[Keybinds] could not check {path}: {ex.Message}");
+
+            return null;
+        }
+    }
+
     internal static void Load(string path)
     {
-        if (!File.Exists(path))
-            return;
+        SavesBlocked = false;
 
         //string keys so an unknown command name can't fault the whole deserialize.
         Dictionary<string, KeyBinding>? loaded;
 
+        //the read is the test for a missing file: File.Exists is also false when the check fails, and the save would then
+        //write the defaults over the player's binds
         try
         {
             loaded = JsonSerializer.Deserialize<Dictionary<string, KeyBinding>>(File.ReadAllText(path), JsonOptions);
+        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return;
         } catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             //Load() runs during startup (FinishAssetInitialization) with no enclosing handler, so a locked or
             //permission-denied file must degrade to defaults rather than abort the launch.
             NoticeDebugLog.Write($"[Keybinds] failed to load {FILE_NAME}: {ex.Message}");
+
+            //a file that does not parse holds no binds to keep, so the next save can replace it
+            SavesBlocked = ex is not JsonException;
 
             return;
         }
@@ -533,6 +590,13 @@ public static class Keybinds
 
     internal static void Save(string path)
     {
+        if (SavesBlocked)
+        {
+            NoticeDebugLog.Write($"[Keybinds] did not save {FILE_NAME}: its read failed at the start, and it is tried again at the next start");
+
+            return;
+        }
+
         Dictionary<CommandId, KeyBinding> snapshot;
 
         using (Gate.EnterScope())
@@ -542,7 +606,7 @@ public static class Keybinds
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, JsonSerializer.Serialize(snapshot, JsonOptions));
-        } catch (IOException ex)
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             NoticeDebugLog.Write($"[Keybinds] failed to save {FILE_NAME}: {ex.Message}");
         }

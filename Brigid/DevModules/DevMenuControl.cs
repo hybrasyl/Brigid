@@ -9,8 +9,9 @@ namespace Brigid.DevModules;
 /// <summary>
 ///     The dev menu (BRIG-29): Shift+F11 opens it while <c>BRIGID_DEV_MODULES</c> is set. Each loaded module has a row with
 ///     its name and description, and then one row for each of its <see cref="IDevModule.Actions" />. A click on an action
-///     row closes the menu and runs the action. The menu is made again at each open, on the root of the active screen, so
-///     a screen change disposes it with that root. It has no scroll bar, so it is for a small number of actions.
+///     row closes the menu and runs the action. The menu is made at the first open on the root of the active screen and
+///     then hidden and shown (see <see cref="Toggle" />); a screen change disposes it with that root. It has no scroll bar,
+///     so it is for a small number of actions.
 /// </summary>
 internal sealed class DevMenuControl : CenteredModalPanel
 {
@@ -117,6 +118,4 @@ internal sealed class DevMenuControl : CenteredModalPanel
         label.SetForegroundRole(ThemeRoles.Text);
         AddChild(label);
     }
-
-    //the menu is made again at each open, so a close removes it from its parent
 }
