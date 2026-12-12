@@ -273,20 +273,13 @@ public abstract class ServerListModal : CenteredModalPanel
 
         private UILabel AddText(string name, int x, int width, string role)
         {
-            var label = new UILabel
-            {
-                Name = name,
-                X = x,
-                Y = 0,
-                Width = width,
-                Height = Height,
-                VerticalAlignment = VerticalAlignment.Center,
-                PaddingLeft = 4,
-                PaddingRight = 4,
-                IsHitTestVisible = false
-            };
-
-            label.SetForegroundRole(role);
+            var label = ThemedText.Label(name, role);
+            label.X = x;
+            label.Y = 0;
+            label.Width = width;
+            label.Height = Height;
+            label.PaddingLeft = 4;
+            label.PaddingRight = 4;
             AddChild(label);
 
             return label;

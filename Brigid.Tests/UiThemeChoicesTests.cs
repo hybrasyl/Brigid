@@ -84,9 +84,9 @@ public sealed class UiThemeChoicesTests : IDisposable
     [Theory]
     [InlineData(true, ConnectionState.Login, LobbyStart.KeepConnection)]
     [InlineData(false, ConnectionState.Login, LobbyStart.Fresh)]
-    [InlineData(true, ConnectionState.Disconnected, LobbyStart.Fresh)]
-    [InlineData(false, ConnectionState.Disconnected, LobbyStart.Fresh)]
-    public void TheRebuildKeepsTheConnectionOnlyWhenTheLobbyIsReady(bool ready, ConnectionState state, LobbyStart expected)
+    [InlineData(true, ConnectionState.Disconnected, LobbyStart.Offline)]
+    [InlineData(false, ConnectionState.Disconnected, LobbyStart.Offline)]
+    public void TheRebuildKeepsTheConnectionOnlyWhenTheLobbyIsReady_AndAnOfflineLobbyStaysOffline(bool ready, ConnectionState state, LobbyStart expected)
         => Assert.Equal(expected, LobbyLoginScreen.RebuildStart(ready, state));
 
     [Theory]

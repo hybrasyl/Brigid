@@ -107,6 +107,13 @@ public sealed class ThemePicker : UIPanel
         UpdateHint();
     }
 
+    /// <summary>Shows the entry of the stored value, and raises no event. A value that no entry has shows the first entry.</summary>
+    public void ShowStored(string? stored)
+    {
+        Choice.SetSelected(UiThemeChoices.IndexOf(Entries, stored));
+        UpdateHint();
+    }
+
     /// <summary>Chooses an entry, as a click on it does. Internal for the tests.</summary>
     internal void Choose(int index)
     {

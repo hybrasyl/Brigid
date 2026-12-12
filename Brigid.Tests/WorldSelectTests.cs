@@ -29,7 +29,7 @@ public class WorldSelectTests
     private static WorldSelectControl ListOf(params ServerEntry[] servers)
     {
         var list = new WorldSelectControl();
-        list.SetServers(servers);
+        list.SetWorlds(servers);
         list.Show();
         list.List.BindRowsNow();
 
@@ -93,7 +93,7 @@ public class WorldSelectTests
     {
         var list = ListOf(Server(4, "A"), Server(7, "B"));
         byte? picked = null;
-        list.OnServerSelected += id => picked = id;
+        list.OnWorldSelected += id => picked = id;
 
         Row(list, 1).OnClick(new ClickEvent { Button = MouseButton.Left });
 
@@ -106,7 +106,7 @@ public class WorldSelectTests
     {
         var list = ListOf(Server(4, "A"), Server(7, "B"));
         var picked = 0;
-        list.OnServerSelected += _ => picked++;
+        list.OnWorldSelected += _ => picked++;
 
         Row(list, 1).OnClick(new ClickEvent { Button = MouseButton.Right });
 
@@ -119,7 +119,7 @@ public class WorldSelectTests
     {
         var list = ListOf(Server(4, "A"), Server(7, "B"), Server(9, "C"));
         byte? picked = null;
-        list.OnServerSelected += id => picked = id;
+        list.OnWorldSelected += id => picked = id;
 
         list.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
         list.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
@@ -141,7 +141,7 @@ public class WorldSelectTests
     {
         var list = ListOf(Enumerable.Range(1, 30).Select(i => Server((byte)i, $"S{i}")).ToArray());
         byte? picked = null;
-        list.OnServerSelected += id => picked = id;
+        list.OnWorldSelected += id => picked = id;
 
         for (var i = 0; i < 12; i++)
             list.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
@@ -172,7 +172,7 @@ public class WorldSelectTests
     {
         var list = ListOf(Server(4, "A"), Server(7, "B"));
         var picked = 0;
-        list.OnServerSelected += _ => picked++;
+        list.OnWorldSelected += _ => picked++;
         var e = new KeyDownEvent { Key = Keys.Enter, Modifiers = KeyModifiers.Alt };
 
         list.OnKeyDown(e);
@@ -189,7 +189,7 @@ public class WorldSelectTests
         var cancelled = 0;
         var picked = 0;
         list.Cancelled += () => cancelled++;
-        list.OnServerSelected += _ => picked++;
+        list.OnWorldSelected += _ => picked++;
 
         var e = new KeyDownEvent { Key = Keys.Escape };
         list.OnKeyDown(e);
@@ -224,7 +224,7 @@ public class WorldSelectTests
     [Fact]
     public void TheTestWorldsScrollAndHaveUniqueIds()
     {
-        var servers = LobbyLoginScreen.TestServers();
+        var servers = LobbyLoginScreen.TestWorlds();
         var list = ListOf(servers.ToArray());
 
         Assert.True(servers.Count > ServerListModal.MAX_ROWS);

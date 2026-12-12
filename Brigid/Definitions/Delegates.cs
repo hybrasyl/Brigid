@@ -175,9 +175,9 @@ public delegate void FocusChangedHandler(bool focused);
 
 #region Controls/LobbyLogin Delegates
 /// <summary>
-///     A server was selected in the server list.
+///     A world was picked in the world list of the lobby's server table.
 /// </summary>
-public delegate void ServerSelectedHandler(byte serverId);
+public delegate void WorldSelectedHandler(byte worldId);
 
 /// <summary>
 ///     An OK action was confirmed on a dialog.

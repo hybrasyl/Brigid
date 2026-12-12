@@ -39,7 +39,7 @@ public sealed class LobbyLoginScreen : IScreen
     //the longest time that a form waits for the server
     private const double WAIT_TIMEOUT_MS = 20_000;
 
-    //the screen and its menu are made again on every return from the world, after Config and after a theme change; an
+    //the screen and its menu are made again on every return from the world, after a server change and after a theme change; an
     //alert shows on each menu until the player dismisses it, once per process
     private static bool NoSoundAlertDismissed;
     private static bool AssetsAlertDismissed;
@@ -71,7 +71,6 @@ public sealed class LobbyLoginScreen : IScreen
     //a theme choice that the next frame saves and applies (BRIG-218); the rebuild switches the screen, which must not
     //happen inside the input dispatch
     private bool PendingThemeChange;
-    private string? PendingTheme;
     private OkPopupMessageControl LobbyLoginPopupMessage = null!;
     private CertificateTrustPromptControl TrustPrompt = null!;
     private InsecureConnectionPromptControl InsecurePrompt = null!;
@@ -108,12 +107,17 @@ public sealed class LobbyLoginScreen : IScreen
     //the Config panel opens at the start: the lobby is made again after a theme change from the panel
     private readonly bool OpenConfig;
 
+    //the greeting of this connection could not be read; a lobby that keeps the connection shows the alert again
+    private bool GreetingUnreadable;
+
     /// <param name="start">Why the lobby starts.</param>
     /// <param name="openConfig">Opens the Config panel at the start, as after a theme change from the panel (BRIG-218).</param>
-    public LobbyLoginScreen(LobbyStart start = LobbyStart.Fresh, bool openConfig = false)
+    /// <param name="greetingUnreadable">The greeting of the kept connection could not be read, so the alert shows again.</param>
+    public LobbyLoginScreen(LobbyStart start = LobbyStart.Fresh, bool openConfig = false, bool greetingUnreadable = false)
     {
         Start = start;
         OpenConfig = openConfig;
+        GreetingUnreadable = greetingUnreadable && (start == LobbyStart.KeepConnection);
     }
 
     private bool ReturningFromWorld => Start == LobbyStart.ReturningFromWorld;
@@ -215,7 +219,7 @@ public sealed class LobbyLoginScreen : IScreen
         PasswordForm.OnOk += OnPasswordChangeOkClicked;
         PasswordForm.OnCancel += OnPasswordChangeCancelClicked;
 
-        WorldList.OnServerSelected += OnServerSelected;
+        WorldList.OnWorldSelected += OnWorldSelected;
 
         SavedServers = new SavedServersFlow(server => GlobalSettings.IsLobbyServer(server.Host, server.Port), LauncherConfig.Save);
         SavedServers.ServerChosen += server => PendingServerChange = server;
@@ -295,7 +299,14 @@ public sealed class LobbyLoginScreen : IScreen
             //so the menu is ready at once. The homepage URL came to the screen before, so ask for it again
             LobbyReady = true;
             Game.Connection.RequestHomepage();
-        } else
+
+            if (GreetingUnreadable)
+                Menu.Alerts.Add(MenuAlerts.GreetingUnreadable());
+        } else if ((Start == LobbyStart.Offline) && (Game.Connection.State == ConnectionState.Disconnected))
+
+            //a lobby made again with no connection stays offline: the player connects with Reconnect
+            ShowOffline();
+        else
 
             //fresh start, a new server, or the server closed the connection — connect to lobby
             BeginLobbyConnect();
@@ -336,15 +347,14 @@ public sealed class LobbyLoginScreen : IScreen
         //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
         //for the theme when they are made. The change waits while the lobby connects or a panel is on the control stack
         //(a form, a message, the Servers window), so that the rebuild does not drop them
-        if (PendingThemeChange && !ThemeChangeWaits(LobbyReady, Game.Connection.State, Game.Dispatcher.ControlStackCount > 0))
+        if (PendingThemeChange && !ThemeChangeWaits(LobbyReady, Game.Connection.State, Game.Dispatcher.TopControl is { Visible: true }))
         {
             PendingThemeChange = false;
-            ClientSettings.UiTheme = PendingTheme;
-            ClientSettings.Save();
 
-            if (!UiThemeChoices.IsActive(PendingTheme))
+            if (!UiThemeChoices.IsActive(ClientSettings.UiTheme))
             {
-                Game.Screens.Switch(new LobbyLoginScreen(RebuildStart(LobbyReady, Game.Connection.State), Menu.Config.Visible));
+                Game.Screens.Switch(
+                    new LobbyLoginScreen(RebuildStart(LobbyReady, Game.Connection.State), Menu.Config.Visible, GreetingUnreadable));
 
                 return;
             }
@@ -514,6 +524,7 @@ public sealed class LobbyLoginScreen : IScreen
             if (!visible)
                 return;
 
+            config.SetTheme(ClientSettings.UiTheme);
             config.SetFont(FontEngine.Instance.ActiveFontName);
             config.SetShowToasts(ClientSettings.ShowToasts);
             config.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
@@ -742,22 +753,29 @@ public sealed class LobbyLoginScreen : IScreen
     }
 
     /// <summary>
-    ///     Saves <paramref name="theme" /> as the player's theme and applies it in the lobby at once (BRIG-218): at the start
-    ///     of the next frame, the lobby is made again under the new theme, and the lobby connection stays when it is ready.
-    ///     A theme that is already active is only saved.
+    ///     Saves <paramref name="theme" /> as the player's theme at once and applies it in the lobby (BRIG-218): at the
+    ///     start of a frame, the lobby is made again under the new theme, and the lobby connection stays when it is ready.
+    ///     The save comes first, so a lobby that a server change makes before the rebuild also applies the theme. A theme
+    ///     that is already active is only saved.
     /// </summary>
     internal void ChangeTheme(string? theme)
     {
-        PendingTheme = theme;
+        UiThemeChoices.Save(theme);
         PendingThemeChange = true;
     }
 
     /// <summary>
-    ///     How a lobby that is made again starts (after a theme change): the connection stays only when the lobby
-    ///     is ready and on the login server; else the new lobby connects again. Internal for the tests.
+    ///     How a lobby that is made again starts (after a theme change): the connection stays when the lobby is ready and on
+    ///     the login server; a lobby with no connection stays offline; else the new lobby connects again. Internal for the
+    ///     tests.
     /// </summary>
     internal static LobbyStart RebuildStart(bool lobbyReady, ConnectionState state)
-        => lobbyReady && (state == ConnectionState.Login) ? LobbyStart.KeepConnection : LobbyStart.Fresh;
+        => state switch
+        {
+            ConnectionState.Login when lobbyReady => LobbyStart.KeepConnection,
+            ConnectionState.Disconnected => LobbyStart.Offline,
+            _ => LobbyStart.Fresh
+        };
 
     /// <summary>
     ///     True while a theme change must wait: a panel is on the control stack (<paramref name="busy" />), or the lobby is
@@ -771,29 +789,29 @@ public sealed class LobbyLoginScreen : IScreen
     //themes with no panel open
     private void ChangeToNextTheme() => ChangeTheme(UiThemeChoices.NextAfter(UiThemeChoices.Installed(), ClientSettings.UiTheme));
 
-    //the name of the test server list, which is not the list of the lobby
-    private const string TEST_SERVER_LIST = "serverselect_test";
+    //the name of the test world list, which is not the list of the lobby
+    private const string TEST_WORLD_LIST = "worldselect_test";
 
     /// <summary>
     ///     Ctrl+L while the debug overlay is up: the server list with sample worlds (BRIG-217). No server sends more than one
     ///     world now, so the list has no other way to show. A pick or a cancel writes a log line, and sends nothing.
     /// </summary>
-    private void ShowTestServerList()
+    private void ShowTestWorldList()
     {
-        if (Root!.FindChild<WorldSelectControl>(TEST_SERVER_LIST) is not { } list)
+        if (Root!.FindChild<WorldSelectControl>(TEST_WORLD_LIST) is not { } list)
         {
-            list = new WorldSelectControl { Name = TEST_SERVER_LIST, ZIndex = 2 };
-            list.OnServerSelected += id => NoticeDebugLog.Write($"[test server list] picked world {id}; nothing is sent");
-            list.Cancelled += () => NoticeDebugLog.Write("[test server list] cancelled; the connection stays");
+            list = new WorldSelectControl { Name = TEST_WORLD_LIST, ZIndex = 2 };
+            list.OnWorldSelected += id => NoticeDebugLog.Write($"[test world list] picked world {id}; nothing is sent");
+            list.Cancelled += () => NoticeDebugLog.Write("[test world list] cancelled; the connection stays");
             Root.AddChild(list);
         }
 
-        list.SetServers(TestServers());
+        list.SetWorlds(TestWorlds());
         list.Show();
     }
 
     //three named worlds, then enough more that the list scrolls
-    internal static IList<ServerEntry> TestServers()
+    internal static IList<ServerEntry> TestWorlds()
     {
         string[] named = ["Temuair;The main world", "Medenia;A second world", "Test;A world for tests"];
 
@@ -808,7 +826,7 @@ public sealed class LobbyLoginScreen : IScreen
                          .ToList();
     }
 
-    private void OnServerSelected(byte serverId)
+    private void OnWorldSelected(byte serverId)
     {
         var server = ServerList.FirstOrDefault(s => s.Id == serverId);
 
@@ -924,7 +942,7 @@ public sealed class LobbyLoginScreen : IScreen
         //whenever more than one server is advertised, else auto-select the only one
         if (servers.Count > 1)
         {
-            WorldList.SetServers(servers);
+            WorldList.SetWorlds(servers);
 
             //the list does not show over a form or a prompt (ListMustWait)
             if (ListMustWait)
@@ -1097,6 +1115,7 @@ public sealed class LobbyLoginScreen : IScreen
         {
             NoticeDebugLog.Write($"  !!! the greeting does not decompress, so no greeting to show: {ex.Message}");
             Menu.Alerts.Add(MenuAlerts.GreetingUnreadable());
+            GreetingUnreadable = true;
             LobbyReady = true;
 
             return;
@@ -1220,7 +1239,7 @@ public sealed class LobbyLoginScreen : IScreen
             //ctrl+l while the debug overlay is up — the server list with sample worlds (BRIG-217)
             if (DebugOverlay.IsActive && e is { Key: Keys.L, Ctrl: true })
             {
-                Screen.ShowTestServerList();
+                Screen.ShowTestWorldList();
                 e.Handled = true;
 
                 return;

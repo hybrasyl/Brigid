@@ -272,7 +272,7 @@ public static class LauncherConfig
     /// <summary>
     ///     Adds a server (or reselects the matching existing one by host:port) and marks it selected. Returns the entry.
     /// </summary>
-    public static ServerEntry AddOrSelectServer(string host, int port, string? name)
+    private static ServerEntry AddOrSelectServer(string host, int port, string? name)
     {
         var entry = AddServer(host, port, name);
         SelectedServer = entry.Key;
@@ -284,7 +284,7 @@ public static class LauncherConfig
     ///     Adds a server, or returns the saved one with the same <c>host:port</c> (the host ignores case). The selection does
     ///     not change: the Servers window adds a server, and only a pick of it changes the lobby server (BRIG-218).
     /// </summary>
-    public static ServerEntry AddServer(string host, int port, string? name)
+    private static ServerEntry AddServer(string host, int port, string? name)
         => AddServer(new ServerEntry { Host = host, Port = port, Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim() });
 
     /// <summary>Adds <paramref name="server" />, or returns the saved one with the same <c>host:port</c>. The selection does not change.</summary>

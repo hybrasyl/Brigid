@@ -25,7 +25,7 @@ namespace Brigid.Controls.LobbyLogin;
 ///         <see cref="MarkdownView" />, and Story opens its own <see cref="StoryView" />.
 ///     </para>
 ///     <para>
-///         The menu is the tooltip host of its buttons: it draws the tooltip at the cursor over everything in it.
+///         The menu is the tooltip host of its buttons: it draws the tooltip over the hovered button, over everything in it.
 ///     </para>
 /// </summary>
 public sealed class MainMenuControl : UIPanel, ITooltipHost

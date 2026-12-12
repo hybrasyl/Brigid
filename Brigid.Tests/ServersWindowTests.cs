@@ -223,7 +223,8 @@ public class ServersWindowTests
 ///     refuses a server that is saved already and does not change the saved selection; Remove asks first, and moves a
 ///     removed selection to the current server. The save is counted, so no test writes the config file.
 /// </summary>
-[Collection("SettingsFiles")]
+//it uses FontEngine and changes LauncherConfig; the FontEngine collection runs alone, so no other test reads the list
+[Collection("FontEngine")]
 public sealed class SavedServersFlowTests : IDisposable
 {
     private readonly List<ServerEntry> SavedList;

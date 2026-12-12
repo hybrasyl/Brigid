@@ -544,8 +544,8 @@ dotnet run --project Brigid/Brigid.csproj
 ```
 
 > [!NOTE]
-> The client also needs a retail Dark Ages data folder to load its archives from. Point `GlobalSettings.DataPath` at
-> yours before the first run, or the game will fail to start.
+> The client also needs a retail Dark Ages data folder to load its archives from. At the first run, the launcher
+> screen asks for it; `DA_ASSET_PATH` can give it instead (see the environment-variable overrides below).
 
 > [!NOTE]
 > **Linux:** the bundled `libSDL2_mixer.so` links system codec libraries (`libopusfile`, `libmpg123`,

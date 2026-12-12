@@ -108,7 +108,7 @@ public sealed class ConfigPanelControl : FramePanel
         AddHeader("look_header", "Look", x, ref y, width);
 
         //a choice applies at once, so the row has no hint
-        Theme = new ThemePicker(width, ROW_H, themes, ClientSettings.UiTheme, UiThemeChoices.IsActive)
+        Theme = new ThemePicker(width, ROW_H, themes, null, UiThemeChoices.IsActive)
         {
             Name = "theme",
             X = x,
@@ -120,7 +120,7 @@ public sealed class ConfigPanelControl : FramePanel
         AddChild(Theme);
         y += ROW_H + ROW_GAP;
 
-        FontButton = new TextButton(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), FONT_W, ROW_H) { Name = "font", X = x, Y = y };
+        FontButton = new TextButton(ClientChoices.FontLabel(string.Empty), FONT_W, ROW_H) { Name = "font", X = x, Y = y };
         FontButton.Clicked += () => FontRequested?.Invoke();
         AddChild(FontButton);
 
@@ -168,6 +168,9 @@ public sealed class ConfigPanelControl : FramePanel
 
     /// <summary>Sets the box that shows the launcher at each start, with no event.</summary>
     public void SetShowLauncherAtStart(bool show) => ShowLauncherAtStart.Checked = show;
+
+    /// <summary>Shows the stored theme in the theme row.</summary>
+    public void SetTheme(string? stored) => Theme.ShowStored(stored);
 
     /// <summary>Sets the three sliders, with no event.</summary>
     public void SetVolumes(int sound, int music, int ambience) => Volumes.SetVolumes(sound, music, ambience);

@@ -131,7 +131,7 @@ public sealed class ThemePickerTests : IDisposable
 
         Assert.Equal(
             [new(null, "Automatic"), new("stone", "Stone Hall"), new("wood", "wood"), new(AssetPackRegistry.NO_UI_THEME, "None")],
-            OptionsModalControl.ThemeEntries());
+            UiThemeChoices.Installed());
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class ThemePickerTests : IDisposable
         RegisterTheme("stone-a", 100, "Stone");
         RegisterTheme("stone-b", 100, "stone");
 
-        Assert.Equal(["Automatic", "Stone (stone-a)", "stone (stone-b)", "None"], OptionsModalControl.ThemeEntries().Select(entry => entry.Label));
+        Assert.Equal(["Automatic", "Stone (stone-a)", "stone (stone-b)", "None"], UiThemeChoices.Installed().Select(entry => entry.Label));
     }
 
     [Fact]

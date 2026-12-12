@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
+using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
@@ -191,7 +192,9 @@ public class ConfigPanelTests
         config.SetVolumes(3, 7, 0);
         config.SetWindowSize(2, 3);
         config.SetShowLauncherAtStart(true);
+        config.SetTheme(AssetPackRegistry.NO_UI_THEME);
 
+        Assert.Equal(config.Theme.Choice.Entries.Count - 1, config.Theme.Choice.SelectedIndex);
         Assert.Equal("Font : Iosevka", config.FontText);
         Assert.False(config.ShowToasts.Checked);
         Assert.True(config.ShowLauncherAtStart.Checked);

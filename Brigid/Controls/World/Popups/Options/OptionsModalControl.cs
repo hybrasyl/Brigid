@@ -146,7 +146,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         ThemeChoice = new ThemePicker(
             pane.Width,
             CheckBox.DEFAULT_SIZE,
-            ThemeEntries(),
+            UiThemeChoices.Installed(),
             ClientSettings.UiTheme,
             UiThemeChoices.IsActive,
             THEME_HINT)
@@ -157,7 +157,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             ZIndex = 1
         };
 
-        ThemeChoice.ThemeChosen += ChooseTheme;
+        ThemeChoice.ThemeChosen += UiThemeChoices.Save;
         content.AddChild(ThemeChoice);
 
         for (var i = 0; i < UserOptions.SETTING_COUNT; i++)
@@ -468,20 +468,11 @@ public sealed class OptionsModalControl : CenteredModalPanel
         RefreshLabel(index);
     }
 
-    /// <summary>The theme entries for the registered themes (<see cref="UiThemeChoices.EntriesFor" />). Internal for the tests.</summary>
-    internal static List<UiThemeChoices.Entry> ThemeEntries() => UiThemeChoices.Installed();
-
     /// <summary>The hint of the theme row: the choice applies at the next lobby (BRIG-218).</summary>
     internal const string THEME_HINT = "Applies at the lobby";
 
     //the choice applies at the next lobby, where the controls are made again under the theme (BRIG-218); the picker shows
     //a hint until then
-    private static void ChooseTheme(string? value)
-    {
-        ClientSettings.UiTheme = value;
-        ClientSettings.Save();
-    }
-
     private void CycleFont() => FontButton.SetText(ClientChoices.FontLabel(ClientChoices.CycleFont()));
 
     // ── macros ──

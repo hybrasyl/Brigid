@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
@@ -40,7 +41,7 @@ public sealed class LauncherScreen : IScreen
 
     private const int ROW_HEIGHT = 24;
 
-    //a list shows up to this many rows and scrolls with the wheel, so it stays in the window
+    //a list shows up to this many rows, and fewer when the window ends first; it scrolls with the wheel
     internal const int MAX_LIST_ROWS = 10;
 
     private static readonly Rectangle Panel = new(110, 90, 420, 290);
@@ -154,7 +155,7 @@ public sealed class LauncherScreen : IScreen
         ThemeRows.Clear();
         ResolutionRows.Clear();
 
-        ListScroll = ClampListScroll(ListScroll, ListCount());
+        ListScroll = ClampListScroll(ListScroll, ListCount(), ListRows());
 
         if (CurrentMode == Mode.Dropdown)
             AddListRows(DropdownRows, DropdownButton, LauncherConfig.Servers);
@@ -171,7 +172,7 @@ public sealed class LauncherScreen : IScreen
     {
         var y = button.Bottom;
 
-        for (var i = ListScroll; i < Math.Min(values.Count, ListScroll + MAX_LIST_ROWS); i++)
+        for (var i = ListScroll; i < Math.Min(values.Count, ListScroll + ListRows()); i++)
         {
             rows.Add((new Rectangle(button.X, y, button.Width, ROW_HEIGHT), values[i]));
             y += ROW_HEIGHT;
@@ -187,16 +188,37 @@ public sealed class LauncherScreen : IScreen
             _ => 0
         };
 
-    /// <summary>The first row that a list of <paramref name="count" /> rows can show: the scroll stops at both ends.</summary>
-    internal static int ClampListScroll(int scroll, int count) => Math.Clamp(scroll, 0, Math.Max(0, count - MAX_LIST_ROWS));
+    //the rows that the open list shows: up to MAX_LIST_ROWS, and only the rows that fit between its button and the bottom
+    //of the window
+    private int ListRows() => VisibleListRows(ListButton().Bottom);
+
+    private Rectangle ListButton() =>
+        CurrentMode switch
+        {
+            Mode.ThemeDropdown => ThemeButton,
+            Mode.ResolutionDropdown => ResolutionButton,
+            _ => DropdownButton
+        };
+
+    /// <summary>
+    ///     The rows that a list below a button whose bottom is at <paramref name="top" /> shows: up to
+    ///     <see cref="MAX_LIST_ROWS" />, and only the rows that fit in the window.
+    /// </summary>
+    internal static int VisibleListRows(int top) => Math.Clamp((ChaosGame.VIRTUAL_HEIGHT - top) / ROW_HEIGHT, 1, MAX_LIST_ROWS);
+
+    /// <summary>
+    ///     The first row that a list of <paramref name="count" /> rows, with <paramref name="rows" /> in view, can show: the
+    ///     scroll stops at both ends.
+    /// </summary>
+    internal static int ClampListScroll(int scroll, int count, int rows) => Math.Clamp(scroll, 0, Math.Max(0, count - rows));
 
     /// <summary>The first row of a list that opens with <paramref name="selected" /> in view, at the bottom when it is low.</summary>
-    internal static int OpenListScroll(int selected, int count) => ClampListScroll(selected - MAX_LIST_ROWS + 1, count);
+    internal static int OpenListScroll(int selected, int count, int rows) => ClampListScroll(selected - rows + 1, count, rows);
 
     private void OpenList(Mode mode, int selected)
     {
         CurrentMode = mode;
-        ListScroll = OpenListScroll(selected, ListCount());
+        ListScroll = OpenListScroll(selected, ListCount(), ListRows());
     }
 
     #endregion
@@ -213,7 +235,7 @@ public sealed class LauncherScreen : IScreen
             //the wheel scrolls the open list, as the legacy Value - Delta convention: a positive delta scrolls up
             if ((evt.Kind == BufferedInputKind.MouseWheel) && (CurrentMode != Mode.Main))
             {
-                ListScroll = ClampListScroll(ListScroll - Math.Sign(evt.WheelDelta), ListCount());
+                ListScroll = ClampListScroll(ListScroll - Math.Sign(evt.WheelDelta), ListCount(), ListRows());
 
                 continue;
             }
@@ -385,7 +407,7 @@ public sealed class LauncherScreen : IScreen
 
     private void BrowseForAssetFolder()
     {
-        var picked = ClientChoices.PickDataFolder(Game, AssetPath);
+        var picked = Game.PickFolder("Select your Dark Ages data folder", AssetPath);
 
         if (picked is null)
             return;
@@ -401,7 +423,7 @@ public sealed class LauncherScreen : IScreen
         ThemeChosen = true;
     }
 
-    private void RevalidateAssetPath() => AssetPathValid = ClientChoices.IsDataFolder(AssetPath);
+    private void RevalidateAssetPath() => AssetPathValid = DataContext.IsValidDataDirectory(AssetPath.Trim());
 
     private bool CanConnect() => LauncherConfig.GetSelectedServer() is not null && AssetPathValid;
 
@@ -557,15 +579,16 @@ public sealed class LauncherScreen : IScreen
     private void DrawListScrollBar(IEnumerable<Rectangle> rows)
     {
         var count = ListCount();
+        var visible = ListRows();
         var shown = rows.ToList();
 
         //the rows are laid out at the next update after a list opens
-        if ((count <= MAX_LIST_ROWS) || (shown.Count == 0))
+        if ((count <= visible) || (shown.Count == 0))
             return;
 
         var list = shown.Aggregate(Rectangle.Union);
-        var length = Math.Max(8, list.Height * MAX_LIST_ROWS / count);
-        var top = list.Y + (list.Height - length) * ListScroll / (count - MAX_LIST_ROWS);
+        var length = Math.Max(8, list.Height * visible / count);
+        var top = list.Y + (list.Height - length) * ListScroll / (count - visible);
         Painter.FillRect(new Rectangle(list.Right - 4, top, 3, length), FocusBorder);
     }
 

@@ -1,5 +1,4 @@
 #region
-using Brigid.Data;
 using Brigid.Rendering;
 #endregion
 
@@ -8,8 +7,7 @@ namespace Brigid.Systems;
 /// <summary>
 ///     The changes of the client's own settings that more than one screen makes (BRIG-218): the world's Options and pause
 ///     menu, the lobby's Config panel and the launcher. Each change applies the setting and saves it, so two screens cannot
-///     disagree about a setting. Also the pick and the test of the data folder, which only the launcher changes. The theme
-///     has its own class, <see cref="UiThemeChoices" />.
+///     disagree about a setting. The theme has its own writer, <see cref="UiThemeChoices.Save" />.
 /// </summary>
 public static class ClientChoices
 {
@@ -105,12 +103,6 @@ public static class ClientChoices
 
     /// <summary>The text of a window size: its width and height in pixels.</summary>
     public static string WindowSizeLabel(int multiplier) => $"{ChaosGame.VIRTUAL_WIDTH * multiplier}×{ChaosGame.VIRTUAL_HEIGHT * multiplier}";
-
-    /// <summary>Asks the player for a data folder in the system's folder dialog. Null when the player cancels.</summary>
-    public static string? PickDataFolder(ChaosGame game, string? current) => game.PickFolder("Select your Dark Ages data folder", current);
-
-    /// <summary>True when <paramref name="folder" /> holds the Dark Ages data files.</summary>
-    public static bool IsDataFolder(string? folder) => DataContext.IsValidDataDirectory(folder?.Trim());
 
     /// <summary>The text of the "Show the launcher at start" box, on the launcher and in the Config panel.</summary>
     public const string SHOW_LAUNCHER_AT_START = "Show the launcher at start";

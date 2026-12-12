@@ -12,6 +12,16 @@ namespace Brigid.Systems;
 /// </summary>
 public static class UiThemeChoices
 {
+    /// <summary>
+    ///     Saves <paramref name="value" /> as the player's theme. The one writer of a theme choice: the lobby's Config panel
+    ///     and debug key, and the world's Options. The launcher gives its choice to the asset load, which saves it.
+    /// </summary>
+    public static void Save(string? value)
+    {
+        ClientSettings.UiTheme = value;
+        ClientSettings.Save();
+    }
+
     /// <summary>One entry: the stored value (null for Automatic) and the text that a list shows.</summary>
     public readonly record struct Entry(string? Value, string Label);
 
