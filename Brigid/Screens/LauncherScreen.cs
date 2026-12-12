@@ -60,13 +60,18 @@ public sealed class LauncherScreen : IScreen
     private static readonly Color BadColor = new(225, 130, 120);
 
     private readonly SystemTextPainter Painter = new();
-    private readonly List<(Rectangle Row, ServerEntry Entry)> DropdownRows = [];
+    private readonly List<(Rectangle Row, SavedServer Entry)> DropdownRows = [];
     private readonly List<(Rectangle Row, int Multiplier)> ResolutionRows = [];
     private readonly List<(Rectangle Row, int Index)> ThemeRows = [];
 
     private ChaosGame Game = null!;
 
     private Mode CurrentMode = Mode.Main;
+
+    //the server that the player picked in the list; the config gets it only at Connect, so the other saves of this
+    //screen (the start box, the window size) do not store a pick that the player did not connect with
+    private string? PickedServerKey;
+
     private readonly ScrollModel ListScroll = new();
     private int ResolutionCount;
     private string AssetPath = "";
@@ -90,6 +95,17 @@ public sealed class LauncherScreen : IScreen
     private Rectangle ShowAtStartRow;
 
     public UIPanel? Root => null;
+
+    /// <summary>The server that Connect uses: the pick of the player, else the saved server. Internal for the tests.</summary>
+    internal SavedServer? PickedServer
+        => LauncherConfig.Servers.Find(server => server.Key == PickedServerKey) ?? LauncherConfig.GetSelectedServer();
+
+    /// <summary>Picks a server of the list for Connect, and saves nothing. Internal for the tests.</summary>
+    internal void Pick(SavedServer server)
+    {
+        PickedServerKey = server.Key;
+        CurrentMode = Mode.Main;
+    }
 
     public void Initialize(ChaosGame game)
     {
@@ -295,7 +311,7 @@ public sealed class LauncherScreen : IScreen
     {
         if (DropdownButton.Contains(cursor))
         {
-            OpenList(Mode.Dropdown, LauncherConfig.Servers.FindIndex(server => server.Key == LauncherConfig.SelectedServer));
+            OpenList(Mode.Dropdown, LauncherConfig.Servers.IndexOf(PickedServer!));
 
             return;
         }
@@ -392,8 +408,7 @@ public sealed class LauncherScreen : IScreen
         foreach (var (row, entry) in DropdownRows)
             if (row.Contains(cursor))
             {
-                LauncherConfig.SelectedServer = entry.Key;
-                CurrentMode = Mode.Main;
+                Pick(entry);
 
                 return;
             }
@@ -435,11 +450,11 @@ public sealed class LauncherScreen : IScreen
 
     private void RevalidateAssetPath() => AssetPathValid = DataContext.IsValidDataDirectory(AssetPath.Trim());
 
-    private bool CanConnect() => LauncherConfig.GetSelectedServer() is not null && AssetPathValid;
+    private bool CanConnect() => PickedServer is not null && AssetPathValid;
 
     private void Connect()
     {
-        var server = LauncherConfig.GetSelectedServer();
+        var server = PickedServer;
 
         if (server is null)
             return;
@@ -466,7 +481,7 @@ public sealed class LauncherScreen : IScreen
         Painter.DrawText("Brigid", new Vector2(Panel.X + 20, Panel.Y + 16), TitleColor, TITLE_SIZE);
         Painter.DrawText("Server", new Vector2(Panel.X + 20, Painter.TextTop(DropdownButton, TEXT_SIZE)), LabelColor, TEXT_SIZE);
 
-        var selected = LauncherConfig.GetSelectedServer();
+        var selected = PickedServer;
         Painter.FillRect(DropdownButton, FieldFill);
         Painter.BorderRect(DropdownButton, FieldBorder);
 
@@ -576,7 +591,7 @@ public sealed class LauncherScreen : IScreen
     {
         foreach (var (row, entry) in DropdownRows)
         {
-            var isSelected = entry.Key == LauncherConfig.SelectedServer;
+            var isSelected = entry == PickedServer;
             Painter.FillRect(row, isSelected ? FieldFocusFill : FieldFill);
             Painter.BorderRect(row, FieldBorder);
             DrawClippedEnd(entry.Display, row, Color.White, TEXT_SIZE);

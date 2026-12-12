@@ -1,6 +1,6 @@
 #region
 using Brigid.Controls.Generic;
-using SavedServer = Brigid.Systems.ServerEntry;
+using Brigid.Systems;
 #endregion
 
 namespace Brigid.Controls.LobbyLogin;

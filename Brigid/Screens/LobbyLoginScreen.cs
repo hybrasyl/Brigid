@@ -19,9 +19,6 @@ using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-//two types are named ServerEntry: a saved server of the launcher config, and an entry of the lobby's server table
-using SavedServer = Brigid.Systems.ServerEntry;
-using ServerEntry = DALib.Networking.Packets.Server.ServerEntry;
 #endregion
 
 namespace Brigid.Screens;

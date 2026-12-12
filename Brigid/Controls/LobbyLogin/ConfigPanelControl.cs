@@ -58,8 +58,8 @@ public sealed class ConfigPanelControl : FramePanel
     /// <summary>The theme row. Internal for the tests.</summary>
     internal ThemePicker Theme { get; }
 
-    internal CheckBox ShowToasts { get; }
-    internal CheckBox ShowLauncherAtStart { get; }
+    internal LabeledCheckBox ShowToasts { get; }
+    internal LabeledCheckBox ShowLauncherAtStart { get; }
     internal TextButton CloseButton { get; }
 
     /// <summary>The text of the font button. Internal for the tests.</summary>
@@ -105,13 +105,14 @@ public sealed class ConfigPanelControl : FramePanel
         //look: the theme row is first in the section, so that its open list covers the rows below it
         AddHeader("look_header", "Look", x, ref y, width);
 
-        //a choice applies at once, so the row has no hint
+        //a choice applies at once, so the row has no hint. The open list stays inside the panel with any number of themes
         Theme = new ThemePicker(width, ROW_H, themes, null, UiThemeChoices.IsActive)
         {
             Name = "theme",
             X = x,
             Y = y,
-            ZIndex = 1
+            ZIndex = 1,
+            MaxListRows = (Height - PADDING - y) / ROW_H - 1
         };
 
         Theme.ThemeChosen += value => ThemeChosen?.Invoke(value);
@@ -181,22 +182,10 @@ public sealed class ConfigPanelControl : FramePanel
     }
 
     //a check box and its label to its right, up to right
-    private CheckBox AddCheck(string name, string text, int x, int y, int right)
+    private LabeledCheckBox AddCheck(string name, string text, int x, int y, int right)
     {
-        var check = new CheckBox
-        {
-            Name = name,
-            X = x,
-            Y = y + (ROW_H - CheckBox.DEFAULT_SIZE) / 2
-        };
-
+        var check = new LabeledCheckBox(text, right - x, ROW_H, CHECK_LABEL_GAP) { Name = name, X = x, Y = y };
         AddChild(check);
-
-        var label = ThemedText.Label($"{name}_label", ThemeRoles.Text);
-        label.Text = text;
-        var labelX = x + CheckBox.DEFAULT_SIZE + CHECK_LABEL_GAP;
-        label.SetBounds(new Rectangle(labelX, y, right - labelX, ROW_H));
-        AddChild(label);
 
         return check;
     }

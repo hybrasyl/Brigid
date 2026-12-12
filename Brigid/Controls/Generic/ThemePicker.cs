@@ -36,6 +36,16 @@ public sealed class ThemePicker : UIPanel
     /// <summary>The drop-down. Internal for the tests.</summary>
     internal DropDown Choice { get; }
 
+    /// <summary>
+    ///     The most rows that the open list shows (<see cref="DropDown.MaxVisibleRows" />). The host sets it from the space
+    ///     below the row, so that the list stays inside the host with any number of themes.
+    /// </summary>
+    public int MaxListRows
+    {
+        get => Choice.MaxVisibleRows;
+        set => Choice.MaxVisibleRows = value;
+    }
+
     /// <summary>True while the hint shows. Internal for the tests.</summary>
     internal bool ShowsHint => Hint.Visible;
 

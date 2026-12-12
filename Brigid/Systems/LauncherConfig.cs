@@ -11,7 +11,7 @@ namespace Brigid.Systems;
 ///     A saved server the launcher can connect to. <see cref="Name" /> is an optional friendly label; when blank the
 ///     launcher shows <c>host:port</c>. <see cref="Key" /> is the stable identity used to remember the selection.
 /// </summary>
-public sealed class ServerEntry
+public sealed class SavedServer
 {
     public string? Name { get; set; }
     public string Host { get; set; } = "";
@@ -43,9 +43,9 @@ public sealed class ServerEntry
     ///     has one form. The name is trimmed, and an empty name is none. On false, <paramref name="error" /> says what is
     ///     wrong.
     /// </summary>
-    public static bool TryCreate(string? name, string? host, string? port, out ServerEntry server, out string error)
+    public static bool TryCreate(string? name, string? host, string? port, out SavedServer server, out string error)
     {
-        server = new ServerEntry();
+        server = new SavedServer();
         var cleanHost = NormalizeHost(host);
         var cleanPort = port?.Trim() ?? string.Empty;
 
@@ -73,7 +73,7 @@ public sealed class ServerEntry
             return false;
         }
 
-        server = new ServerEntry
+        server = new SavedServer
         {
             Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
             Host = cleanHost,
@@ -123,9 +123,9 @@ public static class LauncherConfig
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    public static List<ServerEntry> Servers { get; private set; } = [];
+    public static List<SavedServer> Servers { get; private set; } = [];
 
-    /// <summary>The <see cref="ServerEntry.Key" /> of the last-selected server, or null. Persisted across launches.</summary>
+    /// <summary>The <see cref="SavedServer.Key" /> of the last-selected server, or null. Persisted across launches.</summary>
     public static string? SelectedServer { get; set; }
 
     public static string? AssetPath { get; set; }
@@ -194,7 +194,7 @@ public static class LauncherConfig
         //migrate the pre-server-list shape: a single Host/Port becomes a list entry
         if (!string.IsNullOrWhiteSpace(model?.Host))
             SelectedServer = AddServer(
-                    new ServerEntry { Host = model.Host, Port = model.Port is { } port && ServerEntry.IsValidPort(port) ? port : DEFAULT_PORT })
+                    new SavedServer { Host = model.Host, Port = model.Port is { } port && SavedServer.IsValidPort(port) ? port : DEFAULT_PORT })
                 .Key;
 
         if (Servers.Count == 0)
@@ -259,14 +259,14 @@ public static class LauncherConfig
     ///     The servers of a new list: Hybrasyl first, so that it is the selection, then the legacy Dark Ages server. A list
     ///     that the player has is not changed.
     /// </summary>
-    internal static List<ServerEntry> DefaultServers() =>
+    internal static List<SavedServer> DefaultServers() =>
     [
         new() { Name = HYBRASYL_NAME, Host = DEFAULT_HOST, Port = DEFAULT_PORT },
         new() { Name = RETAIL_NAME, Host = RETAIL_HOST, Port = DEFAULT_PORT }
     ];
 
     /// <summary>Returns the currently-selected server, falling back to the first entry (or null if the list is empty).</summary>
-    public static ServerEntry? GetSelectedServer()
+    public static SavedServer? GetSelectedServer()
     {
         if (Servers.Count == 0)
             return null;
@@ -279,7 +279,7 @@ public static class LauncherConfig
     ///     The selection does not change: the Servers window adds a server, and only a pick of it changes the lobby server
     ///     (BRIG-218).
     /// </summary>
-    public static ServerEntry AddServer(ServerEntry server)
+    public static SavedServer AddServer(SavedServer server)
     {
         if (FindServer(server.Host, server.Port) is { } existing)
             return existing;
@@ -290,13 +290,13 @@ public static class LauncherConfig
     }
 
     /// <summary>The saved server that is <paramref name="host" />:<paramref name="port" />, or null.</summary>
-    public static ServerEntry? FindServer(string host, int port) => Servers.FirstOrDefault(s => s.IsSame(host, port));
+    public static SavedServer? FindServer(string host, int port) => Servers.FirstOrDefault(s => s.IsSame(host, port));
 
     /// <summary>
     ///     Removes a server. When it was the saved selection, the selection moves to <paramref name="fallback" /> when that is
     ///     saved (the Servers window gives the current lobby server), else to the first server.
     /// </summary>
-    public static void RemoveServer(ServerEntry entry, ServerEntry? fallback = null)
+    public static void RemoveServer(SavedServer entry, SavedServer? fallback = null)
     {
         Servers.Remove(entry);
 
@@ -309,7 +309,7 @@ public static class LauncherConfig
 
     private sealed class Model
     {
-        public List<ServerEntry>? Servers { get; set; }
+        public List<SavedServer>? Servers { get; set; }
         public string? SelectedServer { get; set; }
         public string? AssetPath { get; set; }
         public int? WindowMultiplier { get; set; }

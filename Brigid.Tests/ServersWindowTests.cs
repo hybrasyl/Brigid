@@ -19,16 +19,16 @@ namespace Brigid.Tests;
 [Collection("FontEngine")]
 public class ServersWindowTests
 {
-    private static readonly ServerEntry Kru = new() { Host = "da0.kru.com", Port = 2610 };
-    private static readonly ServerEntry Qa = new() { Name = "Hybrasyl QA", Host = "qa.hybrasyl.com", Port = 2610 };
-    private static readonly ServerEntry Local = new() { Name = "Local", Host = "127.0.0.1", Port = 2611 };
+    private static readonly SavedServer Kru = new() { Host = "da0.kru.com", Port = 2610 };
+    private static readonly SavedServer Qa = new() { Name = "Hybrasyl QA", Host = "qa.hybrasyl.com", Port = 2610 };
+    private static readonly SavedServer Local = new() { Name = "Local", Host = "127.0.0.1", Port = 2611 };
 
     public ServersWindowTests() => FontEngine.Initialize(0);
 
     //qa is the lobby server, by the one rule of the same server
-    private static bool IsQa(ServerEntry server) => server.IsSame("QA.Hybrasyl.com ", 2610);
+    private static bool IsQa(SavedServer server) => server.IsSame("QA.Hybrasyl.com ", 2610);
 
-    private static SavedServersControl Window(ServerEntry? select = null)
+    private static SavedServersControl Window(SavedServer? select = null)
     {
         var window = new SavedServersControl();
         window.ShowServers([Kru, Qa, Local], IsQa, select);
@@ -105,7 +105,7 @@ public class ServersWindowTests
     public void AClickSelectsARow()
     {
         var window = Window();
-        var chosen = new List<ServerEntry>();
+        var chosen = new List<SavedServer>();
         window.ServerChosen += chosen.Add;
 
         LeftClick(Row(window, 0));
@@ -120,7 +120,7 @@ public class ServersWindowTests
     public void ADoubleClickOnAnotherServerChoosesIt()
     {
         var window = Window();
-        var chosen = new List<ServerEntry>();
+        var chosen = new List<SavedServer>();
         window.ServerChosen += chosen.Add;
 
         Row(window, 2).OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
@@ -133,7 +133,7 @@ public class ServersWindowTests
     public void ConnectChoosesTheSelectedServer()
     {
         var window = Window(Kru);
-        var chosen = new List<ServerEntry>();
+        var chosen = new List<SavedServer>();
         window.ServerChosen += chosen.Add;
 
         LeftClick(window.ConnectButton);
@@ -190,7 +190,7 @@ public class ServersWindowTests
     public void RemoveAsksForTheSelectedServer()
     {
         var window = Window(Kru);
-        var asked = new List<ServerEntry>();
+        var asked = new List<SavedServer>();
         window.RemoveRequested += asked.Add;
 
         LeftClick(window.RemoveButton);
@@ -227,7 +227,7 @@ public class ServersWindowTests
 [Collection("FontEngine")]
 public sealed class SavedServersFlowTests : IDisposable
 {
-    private readonly List<ServerEntry> SavedList;
+    private readonly List<SavedServer> SavedList;
     private readonly string? SavedSelection;
     private int Saves;
 
@@ -239,8 +239,8 @@ public sealed class SavedServersFlowTests : IDisposable
         SavedSelection = LauncherConfig.SelectedServer;
 
         LauncherConfig.Servers.Clear();
-        LauncherConfig.Servers.Add(new ServerEntry { Host = "da0.kru.com", Port = 2610 });
-        LauncherConfig.Servers.Add(new ServerEntry { Name = "QA", Host = "qa.hybrasyl.com", Port = 2610 });
+        LauncherConfig.Servers.Add(new SavedServer { Host = "da0.kru.com", Port = 2610 });
+        LauncherConfig.Servers.Add(new SavedServer { Name = "QA", Host = "qa.hybrasyl.com", Port = 2610 });
         LauncherConfig.SelectedServer = "qa.hybrasyl.com:2610";
     }
 
@@ -308,7 +308,7 @@ public sealed class SavedServersFlowTests : IDisposable
         Type(flow.AddForm, "", "qa.hybrasyl.com", "70000");
 
         Assert.True(flow.AddForm.Visible);
-        Assert.Equal(ServerEntry.BAD_PORT, flow.AddForm.StatusText);
+        Assert.Equal(SavedServer.BAD_PORT, flow.AddForm.StatusText);
         Assert.Equal(0, Saves);
     }
 
@@ -348,7 +348,7 @@ public sealed class SavedServersFlowTests : IDisposable
     [Fact]
     public void ARemovedSelectionMovesToTheCurrentServer()
     {
-        LauncherConfig.Servers.Insert(0, new ServerEntry { Host = "first.example", Port = 2610 });
+        LauncherConfig.Servers.Insert(0, new SavedServer { Host = "first.example", Port = 2610 });
         LauncherConfig.SelectedServer = "da0.kru.com:2610";
 
         var flow = Flow();
@@ -371,7 +371,7 @@ public sealed class SavedServersFlowTests : IDisposable
     }
 }
 
-/// <summary>BRIG-218: the rules of a server that the player types (<see cref="ServerEntry.TryCreate" />).</summary>
+/// <summary>BRIG-218: the rules of a server that the player types (<see cref="SavedServer.TryCreate" />).</summary>
 public class ServerEntryRulesTests
 {
     [Theory]
@@ -384,7 +384,7 @@ public class ServerEntryRulesTests
     [InlineData("v6", "::1", "2610", "v6", "::1", 2610)]
     public void AValidEntryReadsAsAServer(string? name, string host, string? port, string? expectedName, string expectedHost, int expectedPort)
     {
-        Assert.True(ServerEntry.TryCreate(name, host, port, out var server, out var error));
+        Assert.True(SavedServer.TryCreate(name, host, port, out var server, out var error));
         Assert.Equal(string.Empty, error);
         Assert.Equal(expectedName, server.Name);
         Assert.Equal(expectedHost, server.Host);
@@ -392,26 +392,26 @@ public class ServerEntryRulesTests
     }
 
     [Theory]
-    [InlineData("", "", ServerEntry.NO_HOST)]
-    [InlineData(null, "", ServerEntry.NO_HOST)]
-    [InlineData("   ", "", ServerEntry.NO_HOST)]
-    [InlineData(".", "", ServerEntry.NO_HOST)]
-    [InlineData("bad host", "", ServerEntry.BAD_HOST)]
-    [InlineData("host:2610", "", ServerEntry.BAD_HOST)]
-    [InlineData("qa.hybrasyl.com", "0", ServerEntry.BAD_PORT)]
-    [InlineData("qa.hybrasyl.com", "65536", ServerEntry.BAD_PORT)]
-    [InlineData("qa.hybrasyl.com", "port", ServerEntry.BAD_PORT)]
-    [InlineData("qa.hybrasyl.com", "+2610", ServerEntry.BAD_PORT)]
+    [InlineData("", "", SavedServer.NO_HOST)]
+    [InlineData(null, "", SavedServer.NO_HOST)]
+    [InlineData("   ", "", SavedServer.NO_HOST)]
+    [InlineData(".", "", SavedServer.NO_HOST)]
+    [InlineData("bad host", "", SavedServer.BAD_HOST)]
+    [InlineData("host:2610", "", SavedServer.BAD_HOST)]
+    [InlineData("qa.hybrasyl.com", "0", SavedServer.BAD_PORT)]
+    [InlineData("qa.hybrasyl.com", "65536", SavedServer.BAD_PORT)]
+    [InlineData("qa.hybrasyl.com", "port", SavedServer.BAD_PORT)]
+    [InlineData("qa.hybrasyl.com", "+2610", SavedServer.BAD_PORT)]
     public void AWrongEntryGivesItsError(string? host, string port, string expected)
     {
-        Assert.False(ServerEntry.TryCreate("name", host, port, out _, out var error));
+        Assert.False(SavedServer.TryCreate("name", host, port, out _, out var error));
         Assert.Equal(expected, error);
     }
 
     [Fact]
     public void IsSameIgnoresCaseAndOuterSpaces()
     {
-        var kru = new ServerEntry { Host = "da0.kru.com", Port = 2610 };
+        var kru = new SavedServer { Host = "da0.kru.com", Port = 2610 };
 
         Assert.True(kru.IsSame(" DA0.kru.com ", 2610));
         Assert.False(kru.IsSame("da0.kru.com", 2611));

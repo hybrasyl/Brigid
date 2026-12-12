@@ -33,7 +33,7 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
     private static readonly int Rows = (Enum.GetValues<ChatChannel>().Length + COLUMNS - 1) / COLUMNS;
     private static readonly int ContentHeight = GAP + LABEL_H + GAP + FIELD_H + GAP + LABEL_H + GAP + Rows * ROW_H + GAP;
 
-    private readonly List<(ChatChannel Channel, CheckBox Box, UILabel Label)> Channels = [];
+    private readonly List<(ChatChannel Channel, LabeledCheckBox Check)> Channels = [];
     private readonly UILabel ChannelsLabel;
     private readonly InputSlotPane FieldPane;
     private readonly UILabel NameLabel;
@@ -78,13 +78,11 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
 
         foreach (var channel in Enum.GetValues<ChatChannel>())
         {
-            var id = channel.ToString().ToLowerInvariant();
-            var box = new CheckBox { Name = $"{id}_box" };
-            box.CheckedChanged += _ => RefreshOk();
-            var label = NewLabel($"{id}_label", LabelOf(channel));
+            var check = new LabeledCheckBox(LabelOf(channel), 0, ROW_H) { Name = channel.ToString().ToLowerInvariant() };
+            check.CheckedChanged += _ => RefreshOk();
 
-            AddChild(box);
-            Channels.Add((channel, box, label));
+            AddChild(check);
+            Channels.Add((channel, check));
         }
 
         SetContentHeight(ContentHeight);
@@ -107,7 +105,7 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
     internal string Title { get; private set; } = "New chat tab";
 
     /// <summary>The check box of <paramref name="channel" />.</summary>
-    public CheckBox BoxOf(ChatChannel channel) => Channels.Single(entry => entry.Channel == channel).Box;
+    public LabeledCheckBox BoxOf(ChatChannel channel) => Channels.Single(entry => entry.Channel == channel).Check;
 
     /// <summary>Opens the editor for a new tab.</summary>
     public override void Show() => Show(null);
@@ -124,8 +122,8 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
         NameBox.Text = tab?.Name ?? string.Empty;
         NameBox.ResetUndoHistory();
 
-        foreach (var (channel, box, _) in Channels)
-            box.Checked = tab?.Channels.Contains(channel) ?? false;
+        foreach (var (channel, check) in Channels)
+            check.Checked = tab?.Channels.Contains(channel) ?? false;
 
         RefreshOk();
         base.Show();
@@ -189,13 +187,8 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
 
         for (var i = 0; i < Channels.Count; i++)
         {
-            var (_, box, label) = Channels[i];
             var x = content.X + (i / Rows) * columnWidth;
-            var rowY = y + (i % Rows) * ROW_H;
-
-            box.X = x;
-            box.Y = rowY + (ROW_H - CheckBox.DEFAULT_SIZE) / 2;
-            label.SetBounds(new Rectangle(x + CheckBox.DEFAULT_SIZE + 4, rowY, columnWidth - CheckBox.DEFAULT_SIZE - 4, ROW_H));
+            Channels[i].Check.SetBounds(new Rectangle(x, y + (i % Rows) * ROW_H, columnWidth, ROW_H));
         }
     }
 
@@ -223,7 +216,7 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
 
     //the tab that OK makes from the field and the check boxes
     private ChatTab Candidate()
-        => new(NameBox.Text, Channels.Where(entry => entry.Box.Checked).Select(entry => entry.Channel).ToHashSet());
+        => new(NameBox.Text, Channels.Where(entry => entry.Check.Checked).Select(entry => entry.Channel).ToHashSet());
 
     private UILabel NewLabel(string name, string text)
     {

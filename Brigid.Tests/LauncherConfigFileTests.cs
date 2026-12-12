@@ -1,3 +1,4 @@
+using Brigid.Screens;
 using Brigid.Systems;
 using Xunit;
 
@@ -106,5 +107,22 @@ public sealed class LauncherConfigFileTests : IDisposable
 
         Assert.True(LauncherConfig.ShowLauncherAtStart);
         Assert.Equal("games", LauncherConfig.AssetPath);
+    }
+
+    //a pick in the launcher's server list is for Connect only: a save before Connect (the start box, the window size)
+    //keeps the saved server
+    [Fact]
+    public void ALauncherPickIsNotSavedBeforeConnect()
+    {
+        LauncherConfig.Load(FilePath);
+        var launcher = new LauncherScreen();
+
+        launcher.Pick(LauncherConfig.Servers[1]);
+        LauncherConfig.ShowLauncherAtStart = true;
+        LauncherConfig.Save(FilePath);
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal("da0.kru.com:2610", launcher.PickedServer!.Key);
+        Assert.Equal("production.hybrasyl.com:2610", LauncherConfig.GetSelectedServer()!.Key);
     }
 }

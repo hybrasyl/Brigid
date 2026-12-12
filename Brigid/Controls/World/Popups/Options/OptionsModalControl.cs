@@ -46,7 +46,8 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private const int PANE_GAP = 10;
 
     private const int SETTING_ROW_H = 18;
-    private const int SETTING_LABEL_X = 20;
+    //the space between a setting box and its label
+    private const int SETTING_LABEL_GAP = 6;
     private const int TOAST_GAP = 12;
 
     private const int MACRO_COUNT = 10;
@@ -62,8 +63,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private readonly TabStrip Tabs;
     private readonly UIPanel[] TabPanes = new UIPanel[4];
 
-    private readonly CheckBox[] SettingChecks = new CheckBox[UserOptions.SETTING_COUNT];
-    private readonly UILabel[] SettingLabels = new UILabel[UserOptions.SETTING_COUNT];
+    private readonly LabeledCheckBox[] SettingChecks = new LabeledCheckBox[UserOptions.SETTING_COUNT];
     private readonly string[] SettingBaseNames = new string[UserOptions.SETTING_COUNT];
     private TextButton FontButton = null!;
     private ThemePicker ThemeChoice = null!;
@@ -153,7 +153,8 @@ public sealed class OptionsModalControl : CenteredModalPanel
             Name = "theme",
             X = 0,
             Y = 0,
-            ZIndex = 1
+            ZIndex = 1,
+            MaxListRows = pane.Height / CheckBox.DEFAULT_SIZE - 1
         };
 
         ThemeChoice.ThemeChosen += UiThemeChoices.Save;
@@ -164,12 +165,16 @@ public sealed class OptionsModalControl : CenteredModalPanel
             var index = i;
             var rowY = (i + 1) * SETTING_ROW_H;
 
-            var check = new CheckBox { X = 0, Y = rowY };
+            var check = new LabeledCheckBox(string.Empty, pane.Width, CheckBox.DEFAULT_SIZE, SETTING_LABEL_GAP)
+            {
+                Name = $"setting_{i}",
+                X = 0,
+                Y = rowY
+            };
+
             check.CheckedChanged += _ => ToggleSetting(index);
             SettingChecks[i] = check;
             content.AddChild(check);
-
-            SettingLabels[i] = AddCheckLabel(content, check, pane.Width);
         }
 
         FontButton = new TextButton(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), 220, 16)
@@ -181,19 +186,18 @@ public sealed class OptionsModalControl : CenteredModalPanel
         content.AddChild(FontButton);
 
         //the toasts of the new HUD (BRIG-162), beside the font button: the setting rows fill the pane above it
-        var toastCheck = new CheckBox
+        var toastX = FontButton.Width + TOAST_GAP;
+
+        var toastCheck = new LabeledCheckBox("Show toasts", pane.Width - toastX, CheckBox.DEFAULT_SIZE, SETTING_LABEL_GAP)
         {
             Name = "show_toasts",
-            X = FontButton.Width + TOAST_GAP,
+            X = toastX,
             Y = FontButton.Y + (FontButton.Height - CheckBox.DEFAULT_SIZE) / 2,
             Checked = ClientSettings.ShowToasts
         };
+
         toastCheck.CheckedChanged += ClientChoices.SetShowToasts;
         content.AddChild(toastCheck);
-
-        var toastLabel = AddCheckLabel(content, toastCheck, pane.Width, "show_toasts_label");
-        toastLabel.SetForegroundRole(ThemeRoles.Text);
-        toastLabel.Text = "Show toasts";
 
         //client-local settings draw their text from msg.tbl (see RefreshLabel); only server settings need a
         //name pushed in later via SetSettingName.
@@ -432,29 +436,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             };
         }
 
-        SettingLabels[index].SetForegroundRole(ThemeRoles.Text);
-        SettingLabels[index].Text = text;
-    }
-
-    //the label of a check box: to its right, to the right edge of the pane
-    private static UILabel AddCheckLabel(UIPanel content, CheckBox check, int paneWidth, string name = "")
-    {
-        var label = new UILabel
-        {
-            Name = name,
-            X = check.X + SETTING_LABEL_X,
-            Y = check.Y,
-            Width = paneWidth - check.X - SETTING_LABEL_X,
-            Height = CheckBox.DEFAULT_SIZE,
-            PaddingLeft = 0,
-            PaddingTop = 0,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        content.AddChild(label);
-
-        return label;
+        SettingChecks[index].Text = text;
     }
 
     /// <summary>Sets the display name for a setting (server response for server settings). Refreshes its label.</summary>

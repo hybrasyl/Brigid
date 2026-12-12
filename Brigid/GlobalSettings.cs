@@ -210,7 +210,7 @@ public static class GlobalSettings
     }
 
     private static int ParsePort(string? value)
-        => int.TryParse(value, out var p) && ServerEntry.IsValidPort(p) ? p : LauncherConfig.DEFAULT_PORT;
+        => int.TryParse(value, out var p) && SavedServer.IsValidPort(p) ? p : LauncherConfig.DEFAULT_PORT;
 
     private static bool IsTruthy(string? value)
     {

@@ -40,6 +40,20 @@ public class ConfigPanelTests
         return (new InputDispatcher(registerAsInstance: false), menu);
     }
 
+    //BRIG-218: with many themes, the open theme list stays inside the panel, which clips it
+    [Fact]
+    public void TheOpenThemeListStaysInsideThePanelWithManyThemes()
+    {
+        var themes = Enumerable.Range(0, 40).Select(i => new UiThemeChoices.Entry($"theme{i}", $"Theme {i}")).ToList();
+        var config = new MainMenuControl().Config;
+        var many = new ConfigPanelControl(new Rectangle(config.X, config.Y, config.Width, config.Height), themes);
+
+        many.Theme.Choice.Open();
+
+        var listBottom = many.Theme.Y + many.Theme.Choice.Height;
+        Assert.True(many.Theme.Choice.FirstVisibleRow == 0 && listBottom <= many.Height, $"the list ends at {listBottom}, the panel at {many.Height}");
+    }
+
     [Fact]
     public void EveryChildHasAUniqueName()
     {

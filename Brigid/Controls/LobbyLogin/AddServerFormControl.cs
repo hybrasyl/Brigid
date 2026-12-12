@@ -64,7 +64,7 @@ public sealed class AddServerFormControl : LobbyFormPanel
         SetFieldWidths(content.Width);
     }
 
-    /// <summary>Reads the fields through the rules of <see cref="ServerEntry.TryCreate" />: the server, or the error.</summary>
-    public bool TryRead(out ServerEntry server, out string error)
-        => ServerEntry.TryCreate(NameField.Text, HostField.Text, PortField.Text, out server, out error);
+    /// <summary>Reads the fields through the rules of <see cref="SavedServer.TryCreate" />: the server, or the error.</summary>
+    public bool TryRead(out SavedServer server, out string error)
+        => SavedServer.TryCreate(NameField.Text, HostField.Text, PortField.Text, out server, out error);
 }

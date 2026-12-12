@@ -21,9 +21,9 @@ public sealed class SavedServersFlow
 {
     internal const string ALREADY_SAVED = "This server is in the list already.";
 
-    private readonly Func<ServerEntry, bool> IsCurrent;
+    private readonly Func<SavedServer, bool> IsCurrent;
     private readonly Action Save;
-    private ServerEntry? ServerToRemove;
+    private SavedServer? ServerToRemove;
 
     public SavedServersControl Window { get; } = new();
 
@@ -36,11 +36,11 @@ public sealed class SavedServersFlow
     };
 
     /// <summary>Raised with the saved server that the player picks, when it is not the current server.</summary>
-    public event Action<ServerEntry>? ServerChosen;
+    public event Action<SavedServer>? ServerChosen;
 
     /// <param name="isCurrent">True for the lobby server now.</param>
     /// <param name="save">Saves <see cref="LauncherConfig" />; the tests give one that writes no file.</param>
-    public SavedServersFlow(Func<ServerEntry, bool> isCurrent, Action save)
+    public SavedServersFlow(Func<SavedServer, bool> isCurrent, Action save)
     {
         IsCurrent = isCurrent;
         Save = save;
@@ -69,7 +69,7 @@ public sealed class SavedServersFlow
     }
 
     /// <summary>Shows the window with the saved servers; <paramref name="select" /> is selected, else the current server.</summary>
-    public void Show(ServerEntry? select = null) => Window.ShowServers(LauncherConfig.Servers, IsCurrent, select);
+    public void Show(SavedServer? select = null) => Window.ShowServers(LauncherConfig.Servers, IsCurrent, select);
 
     private void OnAddOk()
     {
@@ -93,7 +93,7 @@ public sealed class SavedServersFlow
         Show(saved);
     }
 
-    private void AskToRemove(ServerEntry server)
+    private void AskToRemove(SavedServer server)
     {
         ServerToRemove = server;
         RemovePrompt.Show($"Remove {server.Display} from the saved servers?");
