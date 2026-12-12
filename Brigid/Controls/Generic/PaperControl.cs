@@ -21,8 +21,8 @@ namespace Brigid.Controls.Generic;
 ///         <item>In the text of a paper, a tab is a line break.</item>
 ///         <item>
 ///             An editable paper raises <see cref="OnSave" /> with its slot and its text when it closes, and when a new paper
-///             takes its place, but only when the player changed the text. The field takes at most 3500 characters; a longer
-///             text from the server goes back as it came when it is not changed. Each paper starts with a new field: no
+///             takes its place, but only when the player changed the text. The field takes at most 3500 characters. A longer
+///             text from the server is not sent when it is not changed, and is cut to 3500 characters when it is. Each paper starts with a new field: no
 ///             undo to the text before it, and no selection.
 ///         </item>
 ///         <item>
@@ -159,11 +159,22 @@ public sealed class PaperControl : CenteredModalPanel
 
     protected override void OnViewportChanged() => Fit();
 
-    //a note that the player did not change is not sent
+    //a note that the player did not change is not sent; a changed note is cut to the retail limit
     private void Save()
     {
         if (NoteBox.Text != OpenedNote)
-            OnSave?.Invoke(NoteSlot, NoteBox.Text.Replace('\n', '\t'));
+            OnSave?.Invoke(NoteSlot, CutToLimit(NoteBox.Text).Replace('\n', '\t'));
+    }
+
+    //the cut does not split a surrogate pair
+    private static string CutToLimit(string text)
+    {
+        if (text.Length <= MAX_NOTE_LENGTH)
+            return text;
+
+        var length = char.IsHighSurrogate(text[MAX_NOTE_LENGTH - 1]) ? MAX_NOTE_LENGTH - 1 : MAX_NOTE_LENGTH;
+
+        return text[..length];
     }
 
     /// <summary>Closes the paper; an editable paper does not save.</summary>

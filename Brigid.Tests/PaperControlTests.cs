@@ -176,10 +176,10 @@ public class PaperControlTests
         Assert.Equal(2, saves.Count);
     }
 
-    //a note that the player did not change is not sent, when it closes or when another paper arrives; a note longer
-    //than the field's limit is not cut
+    //a note that the player did not change is not sent, when it closes or when another paper arrives; a changed note
+    //longer than the field's limit is cut to the limit
     [Fact]
-    public void AnUnchangedNoteIsNotSavedAndALongNoteIsNotCut()
+    public void AnUnchangedNoteIsNotSavedAndALongChangedNoteIsCut()
     {
         var paper = Paper();
         var saves = new List<string>();
@@ -196,7 +196,23 @@ public class PaperControlTests
         paper.NoteField.OnKeyDown(new KeyDownEvent { Key = Keys.Delete });
         paper.Hide();
 
-        Assert.Equal(3999, Assert.Single(saves).Length);
+        Assert.Equal(3500, Assert.Single(saves).Length);
+    }
+
+    //the cut at the limit does not split a surrogate pair
+    [Fact]
+    public void TheCutDoesNotSplitASurrogatePair()
+    {
+        var paper = Paper();
+        var saves = new List<string>();
+        paper.OnSave += (_, text) => saves.Add(text);
+
+        paper.ShowEditablePaper(1, new string('a', 3499) + "\U0001F600" + new string('a', 100), 30, 20);
+        paper.NoteField.OnKeyDown(new KeyDownEvent { Key = Keys.End });
+        paper.NoteField.OnKeyDown(new KeyDownEvent { Key = Keys.Back });
+        paper.Hide();
+
+        Assert.Equal(new string('a', 3499), Assert.Single(saves));
     }
 
     //each paper starts with a new field: no undo to the last paper's text, and no kept selection that takes the first
