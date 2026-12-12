@@ -15,7 +15,12 @@ public enum CharacterFile
     Macros,
     SkillChants,
     SpellChants,
-    ProfileText
+    ProfileText,
+
+    //the files of one server, in the server folder of the character
+    Hotbar,
+    PersonalView,
+    Experience
 }
 
 /// <summary>
@@ -51,12 +56,12 @@ public sealed class LocalPlayerSettingsRepository
     //character folder has one key for every Hybrasyl host (ServerProfileKey), so QA and production share it
     private string ServerDirectory { get; set; } = null!;
 
-    public string ExperiencePath => Path.Combine(ServerDirectory, EXPERIENCE_FILE);
-    public string HotbarPath => Path.Combine(ServerDirectory, HOTBAR_FILE);
+    public string ExperiencePath => Files[CharacterFile.Experience].Path;
+    public string HotbarPath => Files[CharacterFile.Hotbar].Path;
 
     // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
     public bool IsInitialized => PlayerDirectory is not null;
-    public string PersonalViewPath => Path.Combine(ServerDirectory, PERSONAL_VIEW_FILE);
+    public string PersonalViewPath => Files[CharacterFile.PersonalView].Path;
 
     /// <summary>
     ///     Joins a file name to the character folder. Returns false before Initialize, and for a name that is not a
@@ -113,24 +118,27 @@ public sealed class LocalPlayerSettingsRepository
 
         foreach (var file in Enum.GetValues<CharacterFile>())
         {
-            var (name, description) = NameAndDescriptionOf(file);
-            Files[file] = new GuardedFile(Path.Combine(directory, name), description);
+            var (name, description, perServer) = SpecOf(file);
+            Files[file] = new GuardedFile(Path.Combine(perServer ? ServerDirectory : directory, name), description);
         }
 
         DataDiagnostics.Try(() => Directory.CreateDirectory(ServerDirectory), "create profile dir");
     }
 
-    //the file name, and what the file holds in the words of the player
-    private static (string Name, string Description) NameAndDescriptionOf(CharacterFile file)
+    //the file name, what the file holds in the words of the player, and whether it goes in the server folder
+    private static (string Name, string Description, bool PerServer) SpecOf(CharacterFile file)
         => file switch
         {
-            CharacterFile.FamilyList  => (FAMILY_LIST_FILE, "family list"),
-            CharacterFile.FriendList  => (FRIEND_LIST_FILE, "friend list"),
-            CharacterFile.Macros      => (MACRO_FILE, "macros"),
-            CharacterFile.SkillChants => (SKILL_BOOK_FILE, "skill chants"),
-            CharacterFile.SpellChants => (SPELL_BOOK_FILE, "spell chants"),
-            CharacterFile.ProfileText => (PROFILE_TEXT_FILE, "profile text"),
-            _                         => throw new ArgumentOutOfRangeException(nameof(file), file, null)
+            CharacterFile.FamilyList   => (FAMILY_LIST_FILE, "family list", false),
+            CharacterFile.FriendList   => (FRIEND_LIST_FILE, "friend list", false),
+            CharacterFile.Macros       => (MACRO_FILE, "macros", false),
+            CharacterFile.SkillChants  => (SKILL_BOOK_FILE, "skill chants", false),
+            CharacterFile.SpellChants  => (SPELL_BOOK_FILE, "spell chants", false),
+            CharacterFile.ProfileText  => (PROFILE_TEXT_FILE, "profile text", false),
+            CharacterFile.Hotbar       => (HOTBAR_FILE, "hotbar", true),
+            CharacterFile.PersonalView => (PERSONAL_VIEW_FILE, "pinned stats", true),
+            CharacterFile.Experience   => (EXPERIENCE_FILE, "level starts", true),
+            _                          => throw new ArgumentOutOfRangeException(nameof(file), file, null)
         };
 
     /// <summary>
@@ -242,14 +250,12 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     Loads the level starts from Experience.cfg (BRIG-148), in the folder of this server. A file that is absent gives no
-    ///     starts. A file that cannot be read gives null, and the failure is logged: the caller must not write over it.
+    ///     starts. A file that cannot be read gives null, and its save is refused until a read succeeds.
     /// </summary>
-    public SavedExperience? LoadExperience()
-        => ReadLinesOrNull(ExperiencePath, "LoadExperience") is { } lines ? ParseExperience(lines) : null;
+    public SavedExperience? LoadExperience() => ReadLines(CharacterFile.Experience) is { } lines ? ParseExperience(lines) : null;
 
     /// <summary>Saves the level starts to Experience.cfg (BRIG-148), in the folder of this server.</summary>
-    public void SaveExperience(SavedExperience experience)
-        => WriteLinesThroughTemp(ExperiencePath, FormatExperience(experience), "SaveExperience");
+    public SaveResult SaveExperience(SavedExperience experience) => SaveLines(CharacterFile.Experience, FormatExperience(experience));
 
     /// <summary>
     ///     Reads Experience.cfg lines: <c>Level: {level} {start}</c> and <c>Ability: {level} {start}</c>. A line that does not
@@ -306,63 +312,32 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     Loads the pinned stats of Personal View from PersonalView.cfg (BRIG-151), one name for each line. A file that is
-    ///     absent gives no pins. A file that cannot be read gives null, and the failure is logged: the caller must not
-    ///     write over it.
+    ///     absent gives no pins. A file that cannot be read gives null, and its save is refused until a read succeeds.
     /// </summary>
-    public string[]? LoadPersonalViewPins() => ReadLinesOrNull(PersonalViewPath, "LoadPersonalViewPins");
+    public string[]? LoadPersonalViewPins() => ReadLines(CharacterFile.PersonalView);
 
-    /// <summary>Saves the pinned stats of Personal View to PersonalView.cfg (BRIG-151). Returns false on a failure.</summary>
-    public bool SavePersonalViewPins(IEnumerable<string> names)
-        => WriteLinesThroughTemp(PersonalViewPath, names, "SavePersonalViewPins");
+    /// <summary>Saves the pinned stats of Personal View to PersonalView.cfg (BRIG-151).</summary>
+    public SaveResult SavePersonalViewPins(IEnumerable<string> names) => SaveLines(CharacterFile.PersonalView, names);
 
     /// <summary>
     ///     Loads the lines of the hotbar from Hotbar.cfg (BRIG-146). A file that is absent gives no lines. A file that cannot
-    ///     be read gives null, and the failure is logged: the caller must not write over it.
+    ///     be read gives null, and its save is refused until a read succeeds.
     /// </summary>
-    public string[]? LoadHotbar() => ReadLinesOrNull(HotbarPath, "LoadHotbar");
+    public string[]? LoadHotbar() => ReadLines(CharacterFile.Hotbar);
 
-    /// <summary>Saves the lines of the hotbar to Hotbar.cfg (BRIG-146). Returns false on a failure.</summary>
-    public bool SaveHotbar(IEnumerable<string> lines) => WriteLinesThroughTemp(HotbarPath, lines, "SaveHotbar");
+    /// <summary>Saves the lines of the hotbar to Hotbar.cfg (BRIG-146). The hotbar saves at each change, also at each wheel notch.</summary>
+    public SaveResult SaveHotbar(IEnumerable<string> lines) => SaveLines(CharacterFile.Hotbar, lines);
 
-    //the lines of a file: none when the file is absent, and null when it cannot be read (the failure is logged).
-    //File.Exists is also false when the check fails, so the read decides what is absent
-    internal static string[]? ReadLinesOrNull(string path, string what)
+    //the lines of a file: none when it is missing, and null when it cannot be read
+    private string[]? ReadLines(CharacterFile file)
     {
-        try
-        {
-            return File.ReadAllLines(path);
-        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return [];
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            DataDiagnostics.Log?.Invoke($"[data] IO failed ({what}): {ex.GetType().Name}: {ex.Message}");
+        var guarded = Files[file];
+        var lines = guarded.Read(File.ReadAllLines, []);
 
-            return null;
-        }
+        return guarded.IsUnreadable ? null : lines;
     }
 
-    /// <summary>The suffix of the file that a save writes before it replaces the file.</summary>
-    internal const string TEMP_SUFFIX = ".tmp";
-
-    //the hotbar saves at each change, also at each wheel notch: the lines go to a file beside the target, which then
-    //replaces it, so a crash or a write that fails part way keeps the old file. Returns false on a failure
-    internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what)
-    {
-        var temp = path + TEMP_SUFFIX;
-
-        if (DataDiagnostics.Try(
-                () =>
-                {
-                    File.WriteAllLines(temp, lines);
-                    File.Move(temp, path, overwrite: true);
-                }, what))
-            return true;
-
-        DataDiagnostics.Try(() => File.Delete(temp), $"{what} (delete {Path.GetFileName(temp)})");
-
-        return false;
-    }
+    private SaveResult SaveLines(CharacterFile file, IEnumerable<string> lines) => Files[file].Save(path => File.WriteAllLines(path, lines));
 
     /// <summary>
     ///     Loads the family list from Familylist.cfg.

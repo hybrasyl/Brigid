@@ -136,7 +136,7 @@ public static class ClientSettings
         var legacy = GuardedFile.ForSession(legacyPath, FILE_DESCRIPTION);
 
         if (!Load(legacyPath))
-            file.RefuseSavesUntilRead($"the legacy {legacy.FileName} could not be read, and it is tried again at the next start");
+            file.RefuseSavesUntilRead(legacy.FileName);
         else if (!legacy.WasMissing)
             Save(path);
     }

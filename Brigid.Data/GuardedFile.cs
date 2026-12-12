@@ -77,6 +77,15 @@ public sealed class GuardedFile
 
     private volatile bool UnreadableFlag;
 
+    /// <summary>
+    ///     The name of the file whose read failed: this file, or the file that it takes the place of
+    ///     (<see cref="RefuseSavesUntilRead" />). The notice names it, because the player must close the program that
+    ///     holds that file.
+    /// </summary>
+    public string UnreadableFileName => UnreadableSource ?? FileName;
+
+    private volatile string? UnreadableSource;
+
     /// <summary>True when the last read found no file. A file that cannot be read is not missing.</summary>
     public bool WasMissing { get; private set; }
 
@@ -119,6 +128,7 @@ public sealed class GuardedFile
             }, $"read {FileName}");
 
         UnreadableFlag = !ok;
+        UnreadableSource = null;
         WasMissing = ok && missing;
 
         return value;
@@ -154,14 +164,17 @@ public sealed class GuardedFile
             });
 
     /// <summary>
-    ///     Refuses each save of the file, as a failed read does: the file is missing, and the file that it takes the place
-    ///     of could not be read (the legacy <c>Darkages.cfg</c> of <c>brigid.cfg</c>). A save of the defaults would make
-    ///     the file, and the client would not try the other file again.
+    ///     Refuses each save of the file, as a failed read does: the file is missing, and the legacy file that it takes the
+    ///     place of was not taken into it (the legacy <c>Darkages.cfg</c> of <c>brigid.cfg</c>). A save of the defaults
+    ///     would make the file, and the client would not try the legacy file again. Only for a legacy file that the client
+    ///     tries at each start.
     /// </summary>
-    public void RefuseSavesUntilRead(string reason)
+    /// <param name="source">The name or path of the legacy file, as the player can find it.</param>
+    public void RefuseSavesUntilRead(string source)
     {
         UnreadableFlag = true;
-        DataDiagnostics.Log?.Invoke($"[data] {FileName} is not saved this session: {reason}");
+        UnreadableSource = source;
+        DataDiagnostics.Log?.Invoke($"[data] {FileName} is not saved this session: the legacy {source} was not taken into it, and it is tried again at the next start");
     }
 
     /// <summary>

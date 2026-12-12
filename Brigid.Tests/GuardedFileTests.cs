@@ -191,9 +191,10 @@ public sealed class GuardedFileTests : IDisposable
         var file = FileNamed("brigid.cfg");
         ReadText(file);
 
-        file.RefuseSavesUntilRead("the legacy file could not be read");
+        file.RefuseSavesUntilRead("Darkages.cfg");
 
         Assert.Equal(SaveResult.Unreadable, SaveText(file, "defaults"));
+        Assert.Equal("Darkages.cfg", file.UnreadableFileName);
         Assert.False(File.Exists(file.Path));
     }
 

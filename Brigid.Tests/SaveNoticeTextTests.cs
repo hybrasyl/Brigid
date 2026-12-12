@@ -23,6 +23,18 @@ public sealed class SaveNoticeTextTests
             "Brigid did not save your key bindings: keybinds.json could not be read. Close the program that holds it, or let Brigid read its folder, then start Brigid again.",
             MenuAlerts.NotSavedLine(GuardedFile.ForSession(Path.Combine(Folder, "keybinds.json"), "key bindings"), SaveResult.Unreadable));
 
+    //the notice named brigid.cfg, which did not exist yet; the player must close the program that holds Darkages.cfg
+    [Fact]
+    public void ARefusedSaveNamesTheFileWhoseReadFailed()
+    {
+        var file = GuardedFile.ForSession(Path.Combine(Folder, "brigid.cfg"), "settings");
+        file.RefuseSavesUntilRead("Darkages.cfg");
+
+        Assert.Equal(
+            "Brigid did not save your settings: Darkages.cfg could not be read. Close the program that holds it, or let Brigid read its folder, then start Brigid again.",
+            MenuAlerts.NotSavedLine(file, SaveResult.Unreadable));
+    }
+
     [Fact]
     public void AFailedWriteSaysToChangeItAgain()
         => Assert.Equal(

@@ -25,7 +25,10 @@ public sealed class CharacterFileSafetyTests : IDisposable
         [CharacterFile.Macros] = "Macro.cfg",
         [CharacterFile.SkillChants] = "SkillBook.cfg",
         [CharacterFile.SpellChants] = "SpellBook.cfg",
-        [CharacterFile.ProfileText] = "profile.txt"
+        [CharacterFile.ProfileText] = "profile.txt",
+        [CharacterFile.Hotbar] = "Hotbar.cfg",
+        [CharacterFile.PersonalView] = "PersonalView.cfg",
+        [CharacterFile.Experience] = "Experience.cfg"
     };
 
     //good contents for each file, in the format that its loader reads
@@ -36,10 +39,21 @@ public sealed class CharacterFileSafetyTests : IDisposable
         [CharacterFile.Macros] = "Macro1: \"hello\"\n",
         [CharacterFile.SkillChants] = "SkillbookUsed\nAssail\nSkill:Hya!\n",
         [CharacterFile.SpellChants] = "SpellbookUsed\nArmachd\nSpell0:Armachd\n",
-        [CharacterFile.ProfileText] = "A priest of Glioca."
+        [CharacterFile.ProfileText] = "A priest of Glioca.",
+        [CharacterFile.Hotbar] = "version 2\npage 3\n",
+        [CharacterFile.PersonalView] = "Dex\n",
+        [CharacterFile.Experience] = "Level: 5 1000\n"
     };
 
-    private string PathOf(CharacterFile file) => Path.Combine(Folder, FileNames[file]);
+    //the hotbar, the pins and the level starts go in the folder of the server
+    private string PathOf(CharacterFile file)
+        => file switch
+        {
+            CharacterFile.Hotbar       => Settings.HotbarPath,
+            CharacterFile.PersonalView => Settings.PersonalViewPath,
+            CharacterFile.Experience   => Settings.ExperiencePath,
+            _                          => Path.Combine(Folder, FileNames[file])
+        };
 
     private string WriteGood(CharacterFile file)
     {
@@ -59,6 +73,9 @@ public sealed class CharacterFileSafetyTests : IDisposable
             CharacterFile.SkillChants => Settings.LoadSkillChants().Count > 0,
             CharacterFile.SpellChants => Settings.LoadSpellChants().Count > 0,
             CharacterFile.ProfileText => Settings.LoadProfileText().Length > 0,
+            CharacterFile.Hotbar => Settings.LoadHotbar() is { Length: > 0 },
+            CharacterFile.PersonalView => Settings.LoadPersonalViewPins() is { Length: > 0 },
+            CharacterFile.Experience => Settings.LoadExperience()?.Level is not null,
             _                         => throw new ArgumentOutOfRangeException(nameof(file))
         };
 
@@ -72,6 +89,9 @@ public sealed class CharacterFileSafetyTests : IDisposable
             CharacterFile.SkillChants => Settings.SaveSkillChants([]),
             CharacterFile.SpellChants => Settings.SaveSpellChants([]),
             CharacterFile.ProfileText => Settings.SaveProfileText(string.Empty),
+            CharacterFile.Hotbar => Settings.SaveHotbar([]),
+            CharacterFile.PersonalView => Settings.SavePersonalViewPins([]),
+            CharacterFile.Experience => Settings.SaveExperience(new SavedExperience(null, null)),
             _                         => throw new ArgumentOutOfRangeException(nameof(file))
         };
 

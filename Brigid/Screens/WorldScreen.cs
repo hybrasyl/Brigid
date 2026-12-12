@@ -598,7 +598,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         SelfProfileTextEditor.OnSave += text =>
         {
             SetOwnProfileText(text);
-            DataContext.LocalPlayerSettings.SaveProfileText(text);
+
+            if (LocalFilesOpen)
+                DataContext.LocalPlayerSettings.SaveProfileText(text);
         };
 
         AbilityMetadataDetails = new AbilityMetadataDetailsControl

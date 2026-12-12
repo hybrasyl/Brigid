@@ -212,7 +212,8 @@ public sealed class SpellBook
         /// </summary>
         public bool IsOccupied => Name is not null;
 
-        private static string? ParseAbilityName(string? name)
+        /// <summary>The name of an ability with no level: "Assail (Lev:5/100)" is "Assail".</summary>
+        internal static string? ParseAbilityName(string? name)
         {
             if (string.IsNullOrEmpty(name))
                 return null;

@@ -553,31 +553,35 @@ public static class WorldState
     }
 
     /// <summary>
-    ///     After a save of the skill chants: a save that went through reads the file again; the chants of a write that
-    ///     failed stay in the cache, so a slot that the server fills again keeps the chant that the player typed, and the
-    ///     next save writes it. After a refused save (the file could not be read) the file wins at its next read.
+    ///     After a save of the skill chants: the cache takes the saved chants, also from a write that failed, and each skill
+    ///     slot gets its chant from it, so every HUD casts with the typed chant, a slot that the server fills again keeps
+    ///     it, and the next save writes it. After a refused save (the file could not be read) the file wins at its next
+    ///     read. The spell chants do not change: a read of both files lost the typed chants of a spell save that had failed.
     /// </summary>
     public static void SkillChantsSaved(List<SkillChantEntry> entries, SaveResult result)
     {
-        if (result == SaveResult.Saved)
-            ReloadChants();
-        else if ((result == SaveResult.Failed) && ChantsReady)
-            CachedSkillChants = entries;
+        if (!ChantsReady || result is not (SaveResult.Saved or SaveResult.Failed))
+            return;
+
+        CachedSkillChants = entries;
+        ApplySkillChants();
     }
 
-    /// <summary>After a save of the spell chants, as <see cref="SkillChantsSaved" /> does.</summary>
+    /// <summary>After a save of the spell chants, as <see cref="SkillChantsSaved" /> does; the skill chants do not change.</summary>
     public static void SpellChantsSaved(List<SpellChantEntry> entries, SaveResult result)
     {
-        if (result == SaveResult.Saved)
-            ReloadChants();
-        else if ((result == SaveResult.Failed) && ChantsReady)
-            CachedSpellChants = entries;
+        if (!ChantsReady || result is not (SaveResult.Saved or SaveResult.Failed))
+            return;
+
+        CachedSpellChants = entries;
+        ApplySpellChants();
     }
 
     private static bool IsBlockingEntity(WorldEntity entity)
         => (entity.Type == ClientEntityType.Aisling)
            || ((entity.Type == ClientEntityType.Creature) && (entity.CreatureType != CreatureType.WalkThrough));
 
+    //the chant of a skill by its name with no level (SkillSlotData.AbilityName)
     private static string? LookupSkillChant(string? name)
     {
         if (string.IsNullOrEmpty(name) || !ChantsReady)
@@ -625,6 +629,7 @@ public static class WorldState
         return CachedSpellChants;
     }
 
+    //the chant lines of a spell by its name with no level (SpellSlotData.AbilityName)
     private static string[]? LookupSpellChants(string? name)
     {
         if (string.IsNullOrEmpty(name) || !ChantsReady)
@@ -763,7 +768,8 @@ public static class WorldState
     /// <summary>Puts a skill from the server in its slot, with its chant from the file. Internal for the tests.</summary>
     internal static void AddSkill(AddSkillPacket args)
     {
-        var chant = LookupSkillChant(args.Name);
+        //the server sends the name with the level ("Assail (Lev:5/100)"), and the chant file keys the name with no level
+        var chant = LookupSkillChant(SkillBook.SkillSlotData.ParseAbilityName(args.Name));
 
         SkillBook.SetSlot(
             args.Slot,
@@ -775,7 +781,8 @@ public static class WorldState
     /// <summary>Puts a spell from the server in its slot, with its chants from the file. Internal for the tests.</summary>
     internal static void AddSpell(AddSpellPacket args)
     {
-        var chants = LookupSpellChants(args.Name);
+        //as AddSkill: a spell update after each cast carries the level, and a lookup by that name cleared the chants
+        var chants = LookupSpellChants(SpellBook.SpellSlotData.ParseAbilityName(args.Name));
 
         SpellBook.SetSlot(
             args.Slot,

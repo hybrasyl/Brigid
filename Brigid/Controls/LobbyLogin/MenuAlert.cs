@@ -89,12 +89,12 @@ public static class MenuAlerts
         => new(
             NOT_SAVED_ID_PREFIX + file.Path,
             "Not Saved",
-            $"**Brigid did not save your {file.Description}:** `{file.FileName}` {ProblemOf(result)}.\n\n{NextStepFor(file, result)}",
+            $"**Brigid did not save your {file.Description}:** `{file.UnreadableFileName}` {ProblemOf(result)}.\n\n{NextStepFor(file, result)}",
             [new MenuAlertAction("Dismiss")]);
 
     /// <summary>The one-line text of a save that did not go through, for the orange bar in the world.</summary>
     public static string NotSavedLine(GuardedFile file, SaveResult result)
-        => $"Brigid did not save your {file.Description}: {file.FileName} {ProblemOf(result)}. {NextStepFor(file, result)}";
+        => $"Brigid did not save your {file.Description}: {file.UnreadableFileName} {ProblemOf(result)}. {NextStepFor(file, result)}";
 
     private static string ProblemOf(SaveResult result) => result == SaveResult.Unreadable ? "could not be read" : "could not be written";
 

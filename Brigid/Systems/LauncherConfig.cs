@@ -89,10 +89,21 @@ public static class LauncherConfig
     ///     Always ensures at least the default <c>da0.kru.com:2610</c> server exists, and migrates the legacy single
     ///     host/port shape (from the first version of this file) into a list entry.
     /// </summary>
-    public static void Load()
+    public static void Load() => Load(FilePath, LegacyFilePath);
+
+    /// <summary>
+    ///     Copies the legacy config at <paramref name="legacyPath" /> when <paramref name="path" /> is missing or empty,
+    ///     then loads <paramref name="path" />. A legacy file that cannot be copied refuses the saves for the session: a
+    ///     save of the defaults would make the file, and the legacy servers would never be copied. Internal for the tests.
+    /// </summary>
+    internal static void Load(string path, string legacyPath)
     {
-        TryMigrateLegacyConfig();
-        Load(FilePath);
+        var legacyUnread = TakesLegacyConfig(path) && !CopyLegacyConfig(legacyPath, path);
+        Load(path);
+
+        //after the load: its read of the missing file clears a refusal. The full path, because the two files have one name
+        if (legacyUnread)
+            GuardedFile.ForSession(path, FILE_DESCRIPTION).RefuseSavesUntilRead(legacyPath);
     }
 
     /// <summary>True when <paramref name="port" /> is a TCP port that a server can listen on (1 to 65535).</summary>
@@ -124,28 +135,26 @@ public static class LauncherConfig
     }
 
     /// <summary>
-    ///     One-time, best-effort copy of the pre-Erisco config into the new <see cref="AppPaths.AppRoot" /> home. No-op
-    ///     once the new file exists or when there is nothing to migrate. Never throws — a failed migration just falls
-    ///     through to default config on first launch.
+    ///     Copies the pre-Erisco config at <paramref name="legacyPath" /> to <paramref name="path" />. False when the legacy
+    ///     file cannot be read or the copy cannot be written: the caller refuses the saves of <paramref name="path" /> for
+    ///     the session, as a save of the defaults would make the file, and the legacy servers would never be copied. A
+    ///     missing legacy file copies nothing. Internal for the tests.
     /// </summary>
-    private static void TryMigrateLegacyConfig() => TryMigrateLegacyConfig(LegacyFilePath, FilePath);
-
-    /// <summary>Copies the legacy config at <paramref name="legacyPath" /> to <paramref name="path" /> when <see cref="TakesLegacyConfig" />. Internal for the tests.</summary>
-    internal static void TryMigrateLegacyConfig(string legacyPath, string path)
+    internal static bool CopyLegacyConfig(string legacyPath, string path)
     {
-        if (!TakesLegacyConfig(path))
-            return;
+        var legacy = GuardedFile.ForSession(legacyPath, FILE_DESCRIPTION);
+        var bytes = legacy.Read(File.ReadAllBytes, (byte[]?)null);
 
-        //best effort: a missing or locked legacy file gives the default config
-        DataDiagnostics.Try(
-            () =>
-            {
-                if (!File.Exists(legacyPath))
-                    return;
+        if (legacy.IsUnreadable)
+            return false;
 
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.Copy(legacyPath, path, true);
-            }, "copy the legacy launcher config");
+        return bytes is null
+               || GuardedFile.ForSession(path, FILE_DESCRIPTION).Save(
+                   p =>
+                   {
+                       Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+                       File.WriteAllBytes(p, bytes);
+                   }) == SaveResult.Saved;
     }
 
     /// <summary>

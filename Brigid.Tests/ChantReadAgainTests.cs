@@ -45,6 +45,22 @@ public sealed class ChantReadAgainTests : IDisposable
     private static void AddSpell(byte slot, string name)
         => WorldState.AddSpell(new AddSpellPacket { Slot = slot, Icon = 1, Name = name, UseType = default, Prompt = string.Empty, CastLines = 0 });
 
+    //Hybrasyl sends a spell update with the level in the name after each cast; the lookup by that name found no chants, and
+    //the slot lost its chant lines until the next login
+    [Fact]
+    public void AnUpdateWithTheLevelInTheNameKeepsTheChants()
+    {
+        WriteFile("SkillBook.cfg", "SkillbookUsed\nAssail\nSkill:hya\n");
+        WriteFile("SpellBook.cfg", "SpellbookUsed\n" + SpellEntry("Armachd"));
+        EnterWorld();
+
+        AddSkill(1, "Assail (Lev:5/100)");
+        AddSpell(1, "Armachd (Lev:6/100)");
+
+        Assert.Equal("hya", WorldState.SkillBook.GetSlot(1).Chant);
+        Assert.Equal("Armachd", WorldState.SpellBook.GetSlot(1).Chants?[0]);
+    }
+
     [Fact]
     public void AReadAfterALockedSkillFileGivesEverySlotItsChant()
     {
@@ -126,6 +142,38 @@ public sealed class ChantReadAgainTests : IDisposable
         Assert.Equal("typed", WorldState.SpellBook.GetSlot(2).Chants?[0]);
     }
 
+    //a good spell save read both files again, so the typed chant of a skill save that had failed went back to the file's
+    [Fact]
+    public void AGoodSpellSaveKeepsTheTypedChantOfAFailedSkillSave()
+    {
+        WriteFile("SkillBook.cfg", "SkillbookUsed\nAssail\nSkill:hya\n");
+        WriteFile("SpellBook.cfg", "SpellbookUsed\n" + SpellEntry("Armachd"));
+        EnterWorld();
+
+        WorldState.SkillChantsSaved([new SkillChantEntry { Name = "Assail", Chant = "typed" }], SaveResult.Failed);
+        WorldState.SpellChantsSaved([new SpellChantEntry { Name = "Armachd" }], SaveResult.Saved);
+        AddSkill(2, "Assail");
+
+        Assert.Equal("typed", WorldState.SkillBook.GetSlot(2).Chant);
+    }
+
+    //and the other way: a good skill save keeps the typed chants of a spell save that failed
+    [Fact]
+    public void AGoodSkillSaveKeepsTheTypedChantsOfAFailedSpellSave()
+    {
+        WriteFile("SkillBook.cfg", "SkillbookUsed\nAssail\nSkill:hya\n");
+        WriteFile("SpellBook.cfg", "SpellbookUsed\n" + SpellEntry("Armachd"));
+        EnterWorld();
+        var typed = new SpellChantEntry { Name = "Armachd" };
+        typed.Chants[0] = "typed";
+
+        WorldState.SpellChantsSaved([typed], SaveResult.Failed);
+        WorldState.SkillChantsSaved([new SkillChantEntry { Name = "Assail", Chant = "hya" }], SaveResult.Saved);
+        AddSpell(2, "Armachd");
+
+        Assert.Equal("typed", WorldState.SpellBook.GetSlot(2).Chants?[0]);
+    }
+
     //a save that was refused because the file could not be read changes no cache: the file wins at its next read
     [Fact]
     public void ARefusedSaveLeavesTheFileToWin()
@@ -137,6 +185,26 @@ public sealed class ChantReadAgainTests : IDisposable
         AddSkill(2, "Assail");
 
         Assert.Equal("hya", WorldState.SkillBook.GetSlot(2).Chant);
+    }
+
+    //a save that went through only set the panels of the HUD that shows, so the book slots, and the other HUDs that cast
+    //from them, kept the old chants until the server sent the ability again
+    [Fact]
+    public void ASavedChantReachesTheBookSlot()
+    {
+        WriteFile("SkillBook.cfg", "SkillbookUsed\nAssail\nSkill:hya\n");
+        WriteFile("SpellBook.cfg", "SpellbookUsed\n" + SpellEntry("Armachd"));
+        EnterWorld();
+        AddSkill(1, "Assail");
+        AddSpell(1, "Armachd");
+        var typed = new SpellChantEntry { Name = "Armachd" };
+        typed.Chants[0] = "typed";
+
+        WorldState.SkillChantsSaved([new SkillChantEntry { Name = "Assail", Chant = "typed" }], SaveResult.Saved);
+        WorldState.SpellChantsSaved([typed], SaveResult.Failed);
+
+        Assert.Equal("typed", WorldState.SkillBook.GetSlot(1).Chant);
+        Assert.Equal("typed", WorldState.SpellBook.GetSlot(1).Chants?[0]);
     }
 
     //a spell name and its ten chant lines

@@ -113,6 +113,7 @@ public sealed class SettingsFileSafetyTests : IDisposable
 
         Assert.Equal(SaveResult.Unreadable, ClientSettings.Save(path));
         Assert.False(File.Exists(path));
+        Assert.Equal("Darkages.cfg", GuardedFile.ForSession(path, "settings").UnreadableFileName);
     }
 
     [Fact]
@@ -183,9 +184,42 @@ public sealed class SettingsFileSafetyTests : IDisposable
         var legacy = WriteFile("legacy.json", GOOD_LAUNCHER);
         var path = Path.Combine(Folder, "new", "launcher.json");
 
-        LauncherConfig.TryMigrateLegacyConfig(legacy, path);
+        Assert.True(LauncherConfig.CopyLegacyConfig(legacy, path));
 
         Assert.Equal(GOOD_LAUNCHER, File.ReadAllText(path));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    //a legacy launcher config that another program held gave the defaults, and their first save made the new file, so the
+    //legacy servers were never copied
+    [Fact]
+    public void ALegacyLauncherConfigThatCannotBeReadRefusesTheSaves()
+    {
+        var legacy = WriteFile("legacy.json", GOOD_LAUNCHER);
+        var path = Path.Combine(Folder, "new", "launcher.json");
+
+        using (new FileStream(legacy, FileMode.Open, FileAccess.Read, FileShare.None))
+            LauncherConfig.Load(path, legacy);
+
+        Assert.Equal(SaveResult.Unreadable, LauncherConfig.Save(path));
+        Assert.False(File.Exists(path));
+        Assert.Equal(legacy, GuardedFile.ForSession(path, "servers").UnreadableFileName);
+    }
+
+    //a legacy launcher config that was read but not copied also gave the defaults, and their first save made the new file
+    [Fact]
+    public void ALegacyLauncherConfigThatCannotBeCopiedRefusesTheSaves()
+    {
+        var legacy = WriteFile("legacy.json", GOOD_LAUNCHER);
+
+        //a file in the place of the folder: the copy cannot make the folder
+        var path = Path.Combine(WriteFile("new", string.Empty), "launcher.json");
+
+        Assert.False(LauncherConfig.CopyLegacyConfig(legacy, path));
+
+        LauncherConfig.Load(path, legacy);
+
+        Assert.Equal(SaveResult.Unreadable, LauncherConfig.Save(path));
     }
 
     public static TheoryData<string> JsonFiles => new("keybinds.json", "launcher.json", "known-servers.json");
