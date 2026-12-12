@@ -35,6 +35,9 @@ public abstract class ServerListModal : CenteredModalPanel
     /// <summary>The most rows that show; a longer list scrolls.</summary>
     internal const int MAX_ROWS = 10;
 
+    //the scroll bar has two 16 px arrows and a track, so a short list is still 3 rows high
+    internal const int MIN_ROWS = 3;
+
     /// <summary>The width of the name column; the detail takes the rest of the row.</summary>
     internal const int NAME_W = 110;
 
@@ -120,10 +123,10 @@ public abstract class ServerListModal : CenteredModalPanel
     /// <summary>Picks the row at <paramref name="index" />: Enter, or the subclass's own pick.</summary>
     internal abstract void Pick(int index);
 
-    //the panel is as tall as the rows, up to MAX_ROWS, and the list fills the content
+    //the panel is as tall as the rows, from MIN_ROWS to MAX_ROWS, and the list fills the content
     private void FitRows()
     {
-        var rows = Math.Clamp(Rows.Count, 1, MAX_ROWS);
+        var rows = Math.Clamp(Rows.Count, MIN_ROWS, MAX_ROWS);
 
         SetContentHeight(rows * ROW_H + 2 * LIST_GAP);
 

@@ -60,6 +60,11 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     private readonly int RowInsetX;
     private readonly List<TRow> Rows = [];
 
+    //the entry that each row shows (index -1 for an empty row). When a row shows another entry, the list marks itself
+    //rebound: a click can capture a row, a child of a row, or the list through a pass-through row, and the list is
+    //the parent of each
+    private readonly List<(int Index, TItem? Item)> Bound = [];
+
     private bool Dirty;
     private IReadOnlyList<TItem> Items = [];
 
@@ -173,6 +178,9 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
             RemoveChild(Rows[i]);
             Rows.RemoveAt(i);
         }
+
+        if (Bound.Count > count)
+            Bound.RemoveRange(count, Bound.Count - count);
     }
 
     /// <summary>
@@ -274,6 +282,7 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     private void RebindRows()
     {
         var offset = Model.Offset;
+        var moved = false;
 
         for (var i = 0; i < Rows.Count; i++)
         {
@@ -289,8 +298,30 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
                 }
                 : new VirtualRow<TItem> { Kind = VirtualRowKind.Empty };
 
+            moved |= NoteEntry(i, entryIndex < Items.Count ? (entryIndex, Items[entryIndex]) : (-1, default));
             BindRow(Rows[i], slot);
         }
+
+        if (moved)
+            MarkRebound();
+    }
+
+    //true when the row shows another entry than at its last bind
+    private bool NoteEntry(int row, (int Index, TItem? Item) entry)
+    {
+        if (row == Bound.Count)
+        {
+            Bound.Add(entry);
+
+            return false;
+        }
+
+        if ((Bound[row].Index == entry.Index) && EqualityComparer<TItem?>.Default.Equals(Bound[row].Item, entry.Item))
+            return false;
+
+        Bound[row] = entry;
+
+        return true;
     }
 
     // ── scroll ──

@@ -64,6 +64,11 @@ public sealed class AddServerFormControl : LobbyFormPanel
         SetFieldWidths(content.Width);
     }
 
+    /// <summary>The status line of a form that opens: the two fields that the player can leave empty, which the labels have no room to say.</summary>
+    internal static string Hint => $"Name is optional. An empty port is {LauncherConfig.DEFAULT_PORT}.";
+
+    protected override void ResetForm() => ShowStatus(Hint);
+
     /// <summary>Reads the fields through the rules of <see cref="SavedServer.TryCreate" />: the server, or the error.</summary>
     public bool TryRead(out SavedServer server, out string error)
         => SavedServer.TryCreate(NameField.Text, HostField.Text, PortField.Text, out server, out error);

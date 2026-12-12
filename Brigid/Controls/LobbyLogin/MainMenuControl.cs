@@ -94,6 +94,15 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     //a popup covers the menu (SetCovered)
     private bool Covered;
 
+    //the Config panel was open when a hold began, and opens again when the hold ends (HoldConfig)
+    private bool ConfigHeld;
+
+    /// <summary>True while a popup covers the menu (<see cref="SetCovered" />).</summary>
+    public bool IsCovered => Covered;
+
+    /// <summary>True when the Config panel shows, or when a hold hides it and it opens again after.</summary>
+    public bool IsConfigOpen => Config.Visible || ConfigHeld;
+
     public TextButton CreateButton { get; }
     public TextButton ContinueButton { get; }
     public TextButton PasswordButton { get; }
@@ -251,7 +260,8 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     /// <summary>
     ///     Hides the button column, the icon row and the alerts while a popup covers the menu, so that the server greeting
     ///     is the only thing to answer. The title, the background and the status line stay. Call it again with false when
-    ///     the popup closes.
+    ///     the popup closes. A cover holds an open Config panel (<see cref="HoldConfig" />), so it does not float over a
+    ///     menu that waits (a lobby that a theme change made again, and that connects again).
     /// </summary>
     public void SetCovered(bool covered)
     {
@@ -259,6 +269,10 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         Covered = covered;
         Buttons.Visible = !covered;
         Icons.Visible = !covered;
+
+        if (covered)
+            HoldConfig(true);
+
         UpdateAlertsCover();
 
         //the dispatcher gives the hidden button its leave at the next frame; the tooltip goes now, so it does not draw for
@@ -277,6 +291,24 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     {
         SetCovered(true);
         GreetingWaitMs = timeoutMs;
+    }
+
+    /// <summary>
+    ///     Hides an open Config panel while <paramref name="hold" /> is true, and opens it again when a later call gives
+    ///     false. The screen calls it at each update with true while the menu is covered or a modal shows over it, so the
+    ///     panel never shows under the greeting, a form, a prompt or the Servers window.
+    /// </summary>
+    public void HoldConfig(bool hold)
+    {
+        if (hold && Config.Visible)
+        {
+            Config.Close();
+            ConfigHeld = true;
+        } else if (!hold && ConfigHeld)
+        {
+            ConfigHeld = false;
+            Config.Open();
+        }
     }
 
     //the alerts are under the Config panel, so they hide while it is open, as they hide while a popup covers the menu

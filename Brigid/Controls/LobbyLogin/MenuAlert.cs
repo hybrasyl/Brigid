@@ -17,6 +17,7 @@ public static class MenuAlerts
     public const string OFFLINE_ID = "offline";
     public const string GREETING_UNREADABLE_ID = "greetingunreadable";
     public const string ASSETS_UNLISTABLE_ID = "assetsunlistable";
+    public const string CONFIG_NOT_SAVED_ID = "confignotsaved";
 
     /// <summary>The install command for each distribution family, in display order.</summary>
     public static IReadOnlyList<(string Distro, string Command)> InstallCommands { get; } =
@@ -63,6 +64,13 @@ public static class MenuAlerts
             "No Packs",
             $"**Brigid could not read its assets folder,** so it runs with no asset packs: no theme and no pack art.\n\nCheck that your user account can open `{folder}`, then start Brigid again.",
             [new MenuAlertAction("Dismiss")]);
+
+    /// <summary>
+    ///     Tells the player that Brigid did not save its launcher settings (the servers, the data folder, the window size):
+    ///     the file could not be read at the start, or the write failed (<see cref="Brigid.Systems.LauncherConfig.NotSavedNotice" />).
+    /// </summary>
+    public static MenuAlert ConfigNotSaved(string notice)
+        => new(CONFIG_NOT_SAVED_ID, "Not Saved", $"**Your settings were not saved.**\n\n{notice}", [new MenuAlertAction("Dismiss")]);
 
     /// <summary>
     ///     Tells the player that the server sent a greeting (the lobby notice) that does not decompress, so it does not

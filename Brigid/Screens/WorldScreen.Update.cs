@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Models;
 using Brigid.Networking.Definitions;
 using Brigid.Systems;
+using Brigid.ViewModel;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Pathfinder = Brigid.Systems.Pathfinder;
@@ -43,6 +44,14 @@ public sealed partial class WorldScreen
         }
 
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
+
+        //a save of the launcher settings that fails in the world (Alt+Enter saves the window size) tells the player once
+        //the notice itself, as the player can have dismissed the lobby alert; chat shows no markdown
+        if (!ConfigNoticeShown && LauncherConfig.NotSavedNotice is { } notice)
+        {
+            ConfigNoticeShown = true;
+            WorldState.Chat.Add(ChatChannel.System, notice.Replace("`", string.Empty), TextColors.System);
+        }
 
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201)
         Dialogue.Tick(elapsedMs);

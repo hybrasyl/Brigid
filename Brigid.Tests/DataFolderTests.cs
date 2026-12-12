@@ -43,6 +43,7 @@ public sealed class DataFolderTests : IDisposable
         File.Delete(Path.Combine(Root, missing));
 
         Assert.False(DataContext.IsValidDataDirectory(Root));
+        Assert.Contains(Path.GetFileNameWithoutExtension(missing) + ".dat", DataContext.DataDirectoryProblem(Root));
     }
 
     //the installer writes Legend.dat, and an unpacker can write legend.dat

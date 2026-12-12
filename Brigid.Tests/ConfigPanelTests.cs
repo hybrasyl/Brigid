@@ -152,6 +152,42 @@ public class ConfigPanelTests
         Assert.False(menu.Config.Visible);
     }
 
+    //a theme change from the panel made the lobby again, and on a slow server the panel floated over the covered menu
+    [Fact]
+    public void ACoverHoldsThePanel()
+    {
+        var menu = new MainMenuControl();
+        menu.Config.Open();
+
+        menu.CoverUntilGreeting();
+
+        Assert.False(menu.Config.Visible);
+        Assert.True(menu.IsConfigOpen);
+    }
+
+    //a modal or a cover holds the panel, and the end of the hold opens it again
+    [Fact]
+    public void TheEndOfAHoldOpensThePanelAgain()
+    {
+        var menu = new MainMenuControl();
+        menu.Config.Open();
+
+        menu.HoldConfig(true);
+        Assert.False(menu.Config.Visible);
+
+        menu.HoldConfig(true);
+        menu.HoldConfig(false);
+        Assert.True(menu.Config.Visible);
+        Assert.True(menu.IsConfigOpen);
+
+        //a panel that the player closed stays closed after the next hold
+        menu.Config.Close();
+        menu.HoldConfig(true);
+        menu.HoldConfig(false);
+        Assert.False(menu.Config.Visible);
+        Assert.False(menu.IsConfigOpen);
+    }
+
     [Fact]
     public void TheAlertsHideWhileThePanelIsOpen()
     {

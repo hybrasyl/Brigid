@@ -7,6 +7,7 @@ using Brigid.Networking.Definitions;
 using Brigid.Rendering;
 using Brigid.Screens;
 using Brigid.Systems;
+using Microsoft.Xna.Framework.Input;
 using Xunit;
 #endregion
 
@@ -88,6 +89,20 @@ public sealed class UiThemeChoicesTests : IDisposable
     [InlineData(false, ConnectionState.Disconnected, LobbyStart.Offline)]
     public void TheRebuildKeepsTheConnectionOnlyWhenTheLobbyIsReady_AndAnOfflineLobbyStaysOffline(bool ready, ConnectionState state, LobbyStart expected)
         => Assert.Equal(expected, LobbyLoginScreen.RebuildStart(ready, state));
+
+    //Enter behind the open Config panel pressed the last menu button (Homepage, Story), and a held Enter pressed it at
+    //each key repeat
+    [Fact]
+    public void EnterRepeatsTheLastButtonOnlyWithNothingOpenAndOncePerPress()
+    {
+        var enter = new KeyDownEvent { Key = Keys.Enter };
+
+        Assert.True(LobbyLoginScreen.RepeatsLastButton(enter, 0, false, false));
+        Assert.False(LobbyLoginScreen.RepeatsLastButton(enter, 0, false, configOpen: true));
+        Assert.False(LobbyLoginScreen.RepeatsLastButton(new KeyDownEvent { Key = Keys.Enter, IsRepeat = true }, 0, false, false));
+        Assert.False(LobbyLoginScreen.RepeatsLastButton(enter, 1, false, false));
+        Assert.False(LobbyLoginScreen.RepeatsLastButton(enter, 0, true, false));
+    }
 
     [Theory]
     [InlineData(true, ConnectionState.Login, false, false, false)]

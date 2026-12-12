@@ -1,3 +1,4 @@
+using Brigid.Screens;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -68,6 +69,52 @@ public sealed class StartDecisionTests
 
         Assert.False(start.ShowLauncher);
         Assert.Equal(ENV_FOLDER, start.DataFolder);
+    }
+
+    //a config file that could not be read gave the default server, and the client connected to it in place of the
+    //player's server
+    [Fact]
+    public void AConfigFileThatCannotBeReadShowsTheLauncher()
+    {
+        var start = GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, showAtStart: false, configUnreadable: true);
+
+        Assert.True(start.ShowLauncher);
+        Assert.Equal(SAVED_FOLDER, start.DataFolder);
+    }
+
+    //a damaged data file ended each start, and the launcher did not show to choose another folder
+    [Fact]
+    public void AFolderWhoseLoadFailedShowsTheLauncher()
+    {
+        Assert.True(GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, false, loadFailedFolder: SAVED_FOLDER).ShowLauncher);
+        Assert.False(GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, false, loadFailedFolder: "another-folder").ShowLauncher);
+    }
+
+    //Epona is the launcher, and a scripted run names its server and folder
+    [Fact]
+    public void TheEnvironmentRulesGoToTheLobbyAlsoAfterAFailure()
+    {
+        Assert.False(GlobalSettings.DecideStart(false, null, envNoLauncher: true, SAVED_FOLDER, false, true, SAVED_FOLDER).ShowLauncher);
+        Assert.False(GlobalSettings.DecideStart(envHostSet: true, ENV_FOLDER, false, null, false, true, ENV_FOLDER).ShowLauncher);
+    }
+
+    [Theory]
+    [InlineData("games", "games", true)]
+    [InlineData("games", " games ", true)]
+    [InlineData("games", "games/", true)]
+    [InlineData("games", "other", false)]
+    [InlineData("games", null, false)]
+    public void TheSameFolderIgnoresSpacesAndAnEndSeparator(string folder, string? other, bool same)
+        => Assert.Equal(same, GlobalSettings.IsSameFolder(folder, other));
+
+    //the launcher showed with no word of why, so the player did not know that the folder was the problem
+    [Fact]
+    public void TheLauncherSaysWhyItShows()
+    {
+        Assert.Equal(
+            [LauncherScreen.CONFIG_UNREADABLE_NOTICE, LauncherScreen.LOAD_FAILED_NOTICE],
+            LauncherScreen.StartNotices(configUnreadable: true, "games", "games/"));
+        Assert.Empty(LauncherScreen.StartNotices(configUnreadable: false, "games", "other"));
     }
 
     //DA_HOST alone does not choose the data folder, so the option still applies

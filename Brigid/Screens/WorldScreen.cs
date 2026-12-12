@@ -65,6 +65,9 @@ public sealed partial class WorldScreen : IScreen
     private const int DOUBLE_CLICK_CACHE_WINDOW_MS = 550;
 
     private const string SPOUSE_PREFIX = "Spouse: ";
+
+    //the world tells the player once per session that the launcher settings were not saved (LauncherConfig.NotSavedNotice)
+    private static bool ConfigNoticeShown;
     private const string GROUP_MEMBERS_PREFIX = "Group members";
 
     //ambient id of the rain bed on rain-flagged maps (amb_1 in an ambient_sounds pack). ambient beds have no

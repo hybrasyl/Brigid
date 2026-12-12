@@ -14,6 +14,19 @@ namespace Brigid.Tests;
 /// </summary>
 public class DropDownTests
 {
+    //the rows of a long list ended 3 px past the left edge of the scroll bar, and the highlighted row was drawn over it
+    [Theory]
+    [InlineData(4)]
+    [InlineData(10)]
+    public void TheRowsOfAListThatScrollsEndBeforeItsScrollBar(int inset)
+    {
+        var list = new Rectangle(100, 50, 120, 96);
+        var track = DropDown.ScrollTrack(list, inset);
+
+        Assert.True(list.X + DropDown.RowWidth(list, track, scrolls: true) < track.X);
+        Assert.Equal(list.Width, DropDown.RowWidth(list, track, scrolls: false));
+    }
+
     private const int ROW_H = 18;
 
     [Fact]

@@ -42,6 +42,16 @@ public class ServersWindowTests
 
     private static void LeftClick(UIElement element) => element.OnClick(new ClickEvent { Button = MouseButton.Left });
 
+    //with one saved server the list was one row high, and the two arrows of its scroll bar were cramped into 20 px
+    [Fact]
+    public void AListOfOneServerIsThreeRowsHigh()
+    {
+        var window = new SavedServersControl();
+        window.ShowServers([Qa], IsQa, null);
+
+        Assert.Equal(ServerListModal.MIN_ROWS * ServerListModal.ROW_H, window.List.Height);
+    }
+
     [Fact]
     public void TheTitleSaysTheList()
     {
@@ -271,12 +281,13 @@ public sealed class SavedServersFlowTests : IDisposable
         LeftClick(flow.Window.AddButton);
 
         Assert.True(flow.AddForm.Visible);
+        Assert.Equal(AddServerFormControl.Hint, flow.AddForm.StatusText);
 
-        Type(flow.AddForm, "Local", "[::1]", "2611");
+        Type(flow.AddForm, "Local", "127.0.0.1", "2611");
 
         Assert.False(flow.AddForm.Visible);
         Assert.Equal(1, Saves);
-        Assert.Equal("::1:2611", LauncherConfig.Servers[^1].Key);
+        Assert.Equal("127.0.0.1:2611", LauncherConfig.Servers[^1].Key);
         Assert.Equal(2, flow.Window.SelectedIndex);
         Assert.Equal("qa.hybrasyl.com:2610", LauncherConfig.SelectedServer);
     }
@@ -378,10 +389,8 @@ public class ServerEntryRulesTests
     [InlineData(" Local ", "127.0.0.1", "2611", "Local", "127.0.0.1", 2611)]
     [InlineData("", "qa.hybrasyl.com", "", null, "qa.hybrasyl.com", LauncherConfig.DEFAULT_PORT)]
     [InlineData("  ", " da0.kru.com ", " 2610 ", null, "da0.kru.com", 2610)]
-    //one form for one server: no trailing dot, no IPv6 brackets
+    //one form for one server: no trailing dot
     [InlineData(null, "da0.kru.com.", null, null, "da0.kru.com", 2610)]
-    [InlineData("v6", "[::1]", "2610", "v6", "::1", 2610)]
-    [InlineData("v6", "::1", "2610", "v6", "::1", 2610)]
     public void AValidEntryReadsAsAServer(string? name, string host, string? port, string? expectedName, string expectedHost, int expectedPort)
     {
         Assert.True(SavedServer.TryCreate(name, host, port, out var server, out var error));
@@ -398,6 +407,9 @@ public class ServerEntryRulesTests
     [InlineData(".", "", SavedServer.NO_HOST)]
     [InlineData("bad host", "", SavedServer.BAD_HOST)]
     [InlineData("host:2610", "", SavedServer.BAD_HOST)]
+    //the client socket is IPv4 only, so an IPv6 server showed only as offline
+    [InlineData("[::1]", "", SavedServer.NO_IPV6)]
+    [InlineData("::1", "", SavedServer.NO_IPV6)]
     [InlineData("qa.hybrasyl.com", "0", SavedServer.BAD_PORT)]
     [InlineData("qa.hybrasyl.com", "65536", SavedServer.BAD_PORT)]
     [InlineData("qa.hybrasyl.com", "port", SavedServer.BAD_PORT)]

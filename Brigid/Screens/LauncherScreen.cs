@@ -75,7 +75,15 @@ public sealed class LauncherScreen : IScreen
     private readonly ScrollModel ListScroll = new();
     private int ResolutionCount;
     private string AssetPath = "";
-    private bool AssetPathValid;
+
+    //why the data folder is not usable, in words for the player, or null when it is usable; the constructor sets it
+    private string? AssetPathProblem;
+    private bool AssetPathValid => AssetPathProblem is null;
+
+    //the text of the folder problem and the notices below the panel; they change only with the folder, so they are made
+    //then, not at each draw
+    private string AssetPathProblemText = "";
+    private List<string> Notices = [];
     private bool Completed;
 
     //the theme entries and the chosen value; ThemeChosen is set by a choice, which Connect hands on
@@ -448,7 +456,12 @@ public sealed class LauncherScreen : IScreen
         ThemeChosen = true;
     }
 
-    private void RevalidateAssetPath() => AssetPathValid = DataContext.IsValidDataDirectory(AssetPath.Trim());
+    private void RevalidateAssetPath()
+    {
+        AssetPathProblem = DataContext.DataDirectoryProblem(AssetPath.Trim());
+        AssetPathProblemText = $"Not a Dark Ages data folder: {AssetPathProblem}";
+        Notices = StartNotices(LauncherConfig.IsUnreadable, AssetPath, LauncherConfig.LoadFailedFolder);
+    }
 
     private bool CanConnect() => PickedServer is not null && AssetPathValid;
 
@@ -495,6 +508,9 @@ public sealed class LauncherScreen : IScreen
         DrawShowAtStartCheckbox();
         DrawButton(ConnectButton, "Connect", CanConnect(), new Color(60, 110, 70), new Color(110, 180, 120));
 
+        //an open list can reach the bottom of the window, so it draws over the notices below the panel
+        DrawStartNotices();
+
         if (CurrentMode == Mode.Dropdown)
             DrawDropdownList();
 
@@ -504,6 +520,38 @@ public sealed class LauncherScreen : IScreen
         if (CurrentMode == Mode.ResolutionDropdown)
             DrawResolutionDropdownList();
     }
+
+    //why the launcher shows when the player did not ask for it, one line each below the panel
+    private void DrawStartNotices()
+    {
+        var y = Panel.Bottom + 8;
+
+        foreach (var notice in Notices)
+        {
+            DrawClippedEnd(notice, new Rectangle(Panel.X, y, Panel.Width, 16), BadColor, HINT_SIZE);
+            y += 18;
+        }
+    }
+
+    /// <summary>
+    ///     The notices below the panel: the config file could not be read, so the session does not save; the load of the
+    ///     data folder ended the last start. Internal for the tests.
+    /// </summary>
+    internal static List<string> StartNotices(bool configUnreadable, string folder, string? loadFailedFolder)
+    {
+        List<string> notices = [];
+
+        if (configUnreadable)
+            notices.Add(CONFIG_UNREADABLE_NOTICE);
+
+        if (GlobalSettings.IsSameFolder(folder, loadFailedFolder))
+            notices.Add(LOAD_FAILED_NOTICE);
+
+        return notices;
+    }
+
+    internal const string CONFIG_UNREADABLE_NOTICE = "Brigid could not read its settings, so it does not save your choices this session.";
+    internal const string LOAD_FAILED_NOTICE = "The last start could not load this data folder. Repair it, or choose another.";
 
     private void DrawThemeRow()
     {
@@ -570,7 +618,7 @@ public sealed class LauncherScreen : IScreen
             DrawButton(AssetButton, "Change", true, new Color(45, 50, 62), FieldBorder);
         } else
         {
-            DrawClippedFront("not a Dark Ages data folder: a .dat file is missing", pathBox, BadColor, HINT_SIZE);
+            DrawClippedEnd(AssetPathProblemText, pathBox, BadColor, HINT_SIZE);
             DrawButton(AssetButton, "Browse", true, new Color(60, 70, 92), FocusBorder);
         }
     }

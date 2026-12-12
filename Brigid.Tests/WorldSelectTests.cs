@@ -61,7 +61,9 @@ public class WorldSelectTests
         Assert.Equal("The main world", Row(list, 0).Detail);
         Assert.Equal("Test", Row(list, 1).ServerName);
         Assert.Equal(string.Empty, Row(list, 1).Detail);
-        Assert.Equal(2, list.List.VisibleRows);
+
+        //a short list is MIN_ROWS high, so its scroll bar has room for its arrows
+        Assert.Equal(ServerListModal.MIN_ROWS, list.List.VisibleRows);
     }
 
     [Fact]
@@ -69,10 +71,12 @@ public class WorldSelectTests
     {
         var two = ListOf(Server(1, "A"), Server(2, "B"));
         var three = ListOf(Server(1, "A"), Server(2, "B"), Server(3, "C"));
+        var four = ListOf(Server(1, "A"), Server(2, "B"), Server(3, "C"), Server(4, "D"));
         var many = ListOf(Enumerable.Range(1, 30).Select(i => Server((byte)i, $"S{i}")).ToArray());
         var cap = ListOf(Enumerable.Range(1, ServerListModal.MAX_ROWS).Select(i => Server((byte)i, $"S{i}")).ToArray());
 
-        Assert.Equal(ServerListModal.ROW_H, three.Height - two.Height);
+        Assert.Equal(two.Height, three.Height);
+        Assert.Equal(ServerListModal.ROW_H, four.Height - three.Height);
         Assert.Equal(cap.Height, many.Height);
         Assert.Equal(ServerListModal.MAX_ROWS, many.List.VisibleRows);
         Assert.True(many.Height <= 480);

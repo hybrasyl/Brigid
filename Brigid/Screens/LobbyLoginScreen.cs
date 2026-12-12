@@ -41,12 +41,14 @@ public sealed class LobbyLoginScreen : IScreen
     private static bool NoSoundAlertDismissed;
     private static bool AssetsAlertDismissed;
 
+    //the not-saved alert shows until the player dismisses it; each lobby adds it again until then
+    private static bool ConfigAlertDismissed;
+
     private readonly LobbyStart Start;
     private bool AwaitingCharFinalize;
 
-    //the checksum of the greeting that the player accepted, and of the greeting that shows now. A reconnect skips only a
-    //greeting that the player accepted
-    private uint? CachedNoticeCheckSum;
+    //the checksum of the greeting that shows now. A reconnect skips only a greeting that the player accepted
+    //(ChaosGame.AcceptedGreetingCheckSum)
     private uint? ShownNoticeCheckSum;
 
     //flow state. Connecting is true while the lobby connection starts; a form that waits for the server is busy
@@ -62,7 +64,6 @@ public sealed class LobbyLoginScreen : IScreen
     private bool LobbyReady;
 
     private ChaosGame Game = null!;
-    private string? HomepageUrl;
     private bool PendingWorldSwitch;
 
     //a theme choice that the next frame saves and applies (BRIG-218); the rebuild switches the screen, which must not
@@ -187,7 +188,7 @@ public sealed class LobbyLoginScreen : IScreen
 
         Greeting = new ServerGreetingControl();
         Greeting.Accepted += OnLoginAccepted;
-        Greeting.Declined += OnLoginCancelled;
+        Greeting.Declined += OnGreetingDeclined;
 
         //the greeting covers the menu buttons and the alerts until the player answers it. Each lobby connection waits for
         //it with them hidden (BeginLobbyConnect); a return from the world in the Login state gets no greeting
@@ -218,7 +219,7 @@ public sealed class LobbyLoginScreen : IScreen
 
         WorldList.OnWorldSelected += OnWorldSelected;
 
-        SavedServers = new SavedServersFlow(server => GlobalSettings.IsLobbyServer(server.Host, server.Port), LauncherConfig.Save);
+        SavedServers = new SavedServersFlow(server => GlobalSettings.IsLobbyServer(server.Host, server.Port), () => LauncherConfig.Save());
         SavedServers.ServerChosen += server => PendingServerChange = server;
         Menu.ServersButton.Clicked += () => SavedServers.Show();
 
@@ -324,6 +325,9 @@ public sealed class LobbyLoginScreen : IScreen
     /// <inheritdoc />
     public void Update(GameTime gameTime)
     {
+        MaybeAddConfigAlert();
+        RefreshWindowSizeLimit(gameTime);
+
         if (PendingWorldSwitch)
         {
             PendingWorldSwitch = false;
@@ -358,7 +362,7 @@ public sealed class LobbyLoginScreen : IScreen
                 Game.Screens.Switch(
                     new LobbyLoginScreen(
                         RebuildStart(LobbyReady, Game.Connection.State),
-                        Menu.Config.Visible,
+                        Menu.IsConfigOpen,
                         Menu.Alerts.Contains(MenuAlerts.GREETING_UNREADABLE_ID)));
 
                 return;
@@ -369,10 +373,8 @@ public sealed class LobbyLoginScreen : IScreen
         if (PendingServerChange is { } chosen)
         {
             PendingServerChange = null;
-            LauncherConfig.SelectedServer = chosen.Key;
-            LauncherConfig.Save();
 
-            if (Game.UseLobbyServer(chosen.Host, chosen.Port))
+            if (SwitchToServer(chosen, Game.UseLobbyServer))
             {
                 Game.Screens.Switch(new LobbyLoginScreen(LobbyStart.Fresh));
 
@@ -392,10 +394,9 @@ public sealed class LobbyLoginScreen : IScreen
 
         StopWaitsThatTimedOut();
 
-        //a modal (the greeting, a form, a prompt, the Servers window) opens over the middle of the menu, and the Config
-        //panel would show under it; the panel closes, as the player turns to the modal
-        if (Menu.Config.Visible && (Game.Dispatcher.TopModal is not null))
-            Menu.Config.Close();
+        //a cover or a modal (the greeting, a form, a prompt, the Servers window) over the middle of the menu holds the
+        //Config panel: it hides, and opens again when the menu is clear
+        Menu.HoldConfig(Menu.IsCovered || (Game.Dispatcher.TopModal is not null));
 
         if ((PendingGreeting is { } greeting) && !MustWaitFor(Greeting))
         {
@@ -540,7 +541,33 @@ public sealed class LobbyLoginScreen : IScreen
         };
     }
 
-    private void ShowWindowSize(int multiplier) => Menu.Config.SetWindowSize(multiplier, Game.MaxWindowMultiplierForDisplay());
+    private void ShowWindowSize(int multiplier)
+    {
+        ShownWindowLimit = Game.MaxWindowMultiplierForDisplay();
+        Menu.Config.SetWindowSize(multiplier, ShownWindowLimit);
+    }
+
+    //the largest window size that the Config panel shows. A move of the window to another display changes the limit, and
+    //no event tells of the move, so the open panel checks it two times a second
+    private int ShownWindowLimit;
+    private double WindowLimitCheckMs;
+    private const double WINDOW_LIMIT_CHECK_MS = 500;
+
+    private void RefreshWindowSizeLimit(GameTime gameTime)
+    {
+        if (!Menu.Config.Visible)
+            return;
+
+        WindowLimitCheckMs += gameTime.ElapsedGameTime.TotalMilliseconds;
+
+        if (WindowLimitCheckMs < WINDOW_LIMIT_CHECK_MS)
+            return;
+
+        WindowLimitCheckMs = 0;
+
+        if (Game.MaxWindowMultiplierForDisplay() != ShownWindowLimit)
+            ShowWindowSize(Game.CurrentWindowMultiplier);
+    }
 
     private void OnCreateClicked()
     {
@@ -627,7 +654,7 @@ public sealed class LobbyLoginScreen : IScreen
 
     private void OnPasswordChangeCancelClicked() => CloseForm(PasswordForm);
 
-    private void OnHomepageClicked() => Browser.Open(HomepageFor(HomepageUrl));
+    private void OnHomepageClicked() => Browser.Open(HomepageFor(Game.LobbyHomepageUrl));
 
     /// <summary>
     ///     The page that Homepage opens: the URL that the server sent for its homepage request (0x68), else the Hybrasyl
@@ -713,6 +740,17 @@ public sealed class LobbyLoginScreen : IScreen
         Menu.Alerts.Add(MenuAlerts.NoSound(OperatingSystem.IsLinux()));
     }
 
+    //── alert that the launcher settings were not saved, until the player dismisses it; a save can fail while the lobby shows ──
+    private void MaybeAddConfigAlert()
+    {
+        if (ConfigAlertDismissed
+            || (LauncherConfig.NotSavedNotice is not { } notice)
+            || Menu.Alerts.Contains(MenuAlerts.CONFIG_NOT_SAVED_ID))
+            return;
+
+        Menu.Alerts.Add(MenuAlerts.ConfigNotSaved(notice));
+    }
+
     //── alert that the assets folder could not be listed, until the player dismisses it ──
     private void MaybeAddAssetsAlert()
     {
@@ -728,6 +766,8 @@ public sealed class LobbyLoginScreen : IScreen
             NoSoundAlertDismissed = true;
         else if (id == MenuAlerts.ASSETS_UNLISTABLE_ID)
             AssetsAlertDismissed = true;
+        else if (id == MenuAlerts.CONFIG_NOT_SAVED_ID)
+            ConfigAlertDismissed = true;
     }
 
     //── legacy character-data import offer, until the player decides ──
@@ -783,6 +823,27 @@ public sealed class LobbyLoginScreen : IScreen
             ConnectionState.Disconnected => LobbyStart.Offline,
             _ => LobbyStart.Fresh
         };
+
+    /// <summary>
+    ///     Saves <paramref name="chosen" /> as the selected server and makes it the lobby server through
+    ///     <paramref name="useLobbyServer" /> (<c>ChaosGame.UseLobbyServer</c>). True when the lobby server changed, so a
+    ///     new lobby connects to it. Internal for the tests.
+    /// </summary>
+    internal static bool SwitchToServer(SavedServer chosen, Func<string, int, bool> useLobbyServer)
+    {
+        LauncherConfig.SelectedServer = chosen.Key;
+        LauncherConfig.Save();
+
+        return useLobbyServer(chosen.Host, chosen.Port);
+    }
+
+    /// <summary>
+    ///     True when Enter presses the last button that the player clicked again: no panel is on the control stack, the
+    ///     menu does not wait for the greeting, and the Config panel is closed. A held Enter presses it once, not at each
+    ///     key repeat. Internal for the tests.
+    /// </summary>
+    internal static bool RepeatsLastButton(KeyDownEvent e, int controlStackCount, bool waitingForGreeting, bool configOpen)
+        => (e.Key == Keys.Enter) && !e.IsRepeat && (controlStackCount == 0) && !waitingForGreeting && !configOpen;
 
     /// <summary>
     ///     True while a theme change must wait: a panel is on the control stack (<paramref name="busy" />), or the lobby is
@@ -1090,7 +1151,7 @@ public sealed class LobbyLoginScreen : IScreen
         if (!isFullResponse)
         {
             //checksum-only probe — request full notice if we don't have a cached match
-            if (CachedNoticeCheckSum.HasValue && (CachedNoticeCheckSum.Value == checkSum))
+            if (Game.AcceptedGreetingCheckSum == checkSum)
             {
                 //already accepted this notice, skip display and enable buttons
                 NoticeDebugLog.Write("  checksum cache hit, enabling buttons");
@@ -1147,11 +1208,17 @@ public sealed class LobbyLoginScreen : IScreen
     //the greeting hides itself before it raises Accepted
     private void OnLoginAccepted()
     {
-        CachedNoticeCheckSum = ShownNoticeCheckSum;
+        Game.AcceptedGreetingCheckSum = ShownNoticeCheckSum;
         LobbyReady = true;
     }
 
-    private void OnLoginCancelled() => Game.Exit();
+    //a decline closes the connection and leaves the offline menu, not the client, so a new player can still add a private
+    //server from Servers; Exit closes the client
+    private void OnGreetingDeclined()
+    {
+        Game.Connection.Disconnect();
+        ConnectionLost = true;
+    }
 
     private string DecompressNotice(byte[] compressedData)
     {
@@ -1208,7 +1275,7 @@ public sealed class LobbyLoginScreen : IScreen
     {
         //subtype 3 (SetUrlForm) carries the homepage / account URL.
         if (pkt.Form is SetUrlForm setUrl)
-            HomepageUrl = setUrl.Url;
+            Game.LobbyHomepageUrl = setUrl.Url;
     }
     #endregion
 
@@ -1265,10 +1332,12 @@ public sealed class LobbyLoginScreen : IScreen
             }
 
             //enter — repeat last-clicked button when no sub-control is open
-            if ((e.Key == Keys.Enter)
-                && Screen.LastClickedButton is { } button
-                && (Screen.Game.Dispatcher.ControlStackCount == 0)
-                && !Screen.Menu.IsWaitingForGreeting)
+            if (Screen.LastClickedButton is { } button
+                && RepeatsLastButton(
+                    e,
+                    Screen.Game.Dispatcher.ControlStackCount,
+                    Screen.Menu.IsWaitingForGreeting,
+                    Screen.Menu.IsConfigOpen))
             {
                 button.PerformClick();
                 e.Handled = true;

@@ -92,36 +92,69 @@ public static class GlobalSettings
     {
         LauncherConfig.Load();
 
-        var envHost = Environment.GetEnvironmentVariable("DA_HOST");
-        var envPort = Environment.GetEnvironmentVariable("DA_HOST_PORT");
-        var envPath = Environment.GetEnvironmentVariable("DA_ASSET_PATH")?.Trim();
-        var savedPath = LauncherConfig.AssetPath?.Trim();
-        var envNoLauncher = IsTruthy(Environment.GetEnvironmentVariable("DA_NO_LAUNCHER"));
-        var envHostSet = !string.IsNullOrWhiteSpace(envHost);
+        var env = new StartEnvironment(
+            Environment.GetEnvironmentVariable("DA_HOST"),
+            Environment.GetEnvironmentVariable("DA_HOST_PORT"),
+            Environment.GetEnvironmentVariable("DA_ASSET_PATH"),
+            Environment.GetEnvironmentVariable("DA_NO_LAUNCHER"));
+        var resolved = Resolve(env, DataContext.IsValidDataDirectory);
 
-        var start = DecideStart(
-            envHostSet,
-            DataContext.IsValidDataDirectory(envPath) ? envPath : null,
-            envNoLauncher,
-            DataContext.IsValidDataDirectory(savedPath) ? savedPath : null,
-            LauncherConfig.ShowLauncherAtStart);
+        ShowLauncher = resolved.Decision.ShowLauncher;
+        DataPath = resolved.DataPath;
 
-        ShowLauncher = start.ShowLauncher;
-        DataPath = start.DataFolder ?? FirstNonBlank(envPath, savedPath) ?? "";
-
-        if (!start.ShowLauncher)
+        if (resolved.LobbyHost is { } host)
         {
-            var server = LauncherConfig.GetSelectedServer();
-            LobbyHost = envHostSet ? envHost! : (server?.Host ?? LauncherConfig.DEFAULT_HOST);
-            LobbyPort = envHostSet ? ParsePort(envPort) : (server?.Port ?? LauncherConfig.DEFAULT_PORT);
+            LobbyHost = host;
+            LobbyPort = resolved.LobbyPort;
         }
 
         NoticeDebugLog.Write(
-            $"connection config resolved: showLauncher={ShowLauncher} ({start.Reason}), "
+            $"connection config resolved: showLauncher={ShowLauncher} ({resolved.Decision.Reason}), "
             + $"host={(string.IsNullOrEmpty(LobbyHost) ? "(unset)" : LobbyHost)}:{LobbyPort}, "
             + $"assetPath={(string.IsNullOrEmpty(DataPath) ? "(unset)" : DataPath)} "
-            + $"(DA_HOST={envHost ?? "(unset)"}, DA_HOST_PORT={envPort ?? "(unset)"}, DA_ASSET_PATH={envPath ?? "(unset)"}, "
-            + $"DA_NO_LAUNCHER={(envNoLauncher ? "1" : "(unset)")}, ShowLauncherAtStart={LauncherConfig.ShowLauncherAtStart})");
+            + $"(DA_HOST={env.Host ?? "(unset)"}, DA_HOST_PORT={env.Port ?? "(unset)"}, DA_ASSET_PATH={env.AssetPath ?? "(unset)"}, "
+            + $"DA_NO_LAUNCHER={env.NoLauncher ?? "(unset)"}, ShowLauncherAtStart={LauncherConfig.ShowLauncherAtStart}, "
+            + $"LoadFailedFolder={LauncherConfig.LoadFailedFolder ?? "(unset)"})");
+    }
+
+    /// <summary>The environment variables that the start reads: <c>DA_HOST</c>, <c>DA_HOST_PORT</c>, <c>DA_ASSET_PATH</c> and <c>DA_NO_LAUNCHER</c>.</summary>
+    internal readonly record struct StartEnvironment(string? Host, string? Port, string? AssetPath, string? NoLauncher);
+
+    /// <summary>
+    ///     What the start resolves: the decision, the data path, and the lobby server when the launcher does not show
+    ///     (<see cref="LobbyHost" /> is null when it shows: the launcher sets the server at Connect).
+    /// </summary>
+    internal readonly record struct ResolvedStart(StartDecision Decision, string DataPath, string? LobbyHost, int LobbyPort);
+
+    /// <summary>
+    ///     Resolves the start from the environment and the loaded <see cref="LauncherConfig" /> (<see cref="ResolveStart" />).
+    ///     <paramref name="isValidFolder" /> is the data folder check. Internal for the tests.
+    /// </summary>
+    internal static ResolvedStart Resolve(StartEnvironment env, Func<string?, bool> isValidFolder)
+    {
+        var envPath = env.AssetPath?.Trim();
+        var savedPath = LauncherConfig.AssetPath?.Trim();
+        var envHostSet = !string.IsNullOrWhiteSpace(env.Host);
+
+        var start = DecideStart(
+            envHostSet,
+            isValidFolder(envPath) ? envPath : null,
+            IsTruthy(env.NoLauncher),
+            isValidFolder(savedPath) ? savedPath : null,
+            LauncherConfig.ShowLauncherAtStart,
+            LauncherConfig.IsUnreadable,
+            LauncherConfig.LoadFailedFolder);
+
+        var dataPath = start.DataFolder ?? FirstNonBlank(envPath, savedPath) ?? "";
+
+        if (start.ShowLauncher)
+            return new ResolvedStart(start, dataPath, null, 0);
+
+        var server = LauncherConfig.GetSelectedServer();
+
+        return envHostSet
+            ? new ResolvedStart(start, dataPath, env.Host!, ParsePort(env.Port))
+            : new ResolvedStart(start, dataPath, server?.Host ?? LauncherConfig.DEFAULT_HOST, server?.Port ?? LauncherConfig.DEFAULT_PORT);
     }
 
     /// <summary>
@@ -140,10 +173,23 @@ public static class GlobalSettings
     ///             is set. <c>DA_NO_LAUNCHER</c> (Epona), and <c>DA_HOST</c> with a valid <c>DA_ASSET_PATH</c> (scripted runs),
     ///             go to the lobby also when it is set.
     ///         </item>
+    ///         <item>
+    ///             The launcher also shows when the config file could not be read, so the client does not connect to the
+    ///             default server in place of the player's, and when the load of the data folder ended the last start
+    ///             (<see cref="LauncherConfig.LoadFailedFolder" />), so a damaged data file does not end each start. The two
+    ///             environment rules above still go to the lobby.
+    ///         </item>
     ///     </list>
     ///     Pure, for the tests: each folder argument is null when it is not valid.
     /// </summary>
-    internal static StartDecision DecideStart(bool envHostSet, string? validEnvFolder, bool envNoLauncher, string? validSavedFolder, bool showAtStart)
+    internal static StartDecision DecideStart(
+        bool envHostSet,
+        string? validEnvFolder,
+        bool envNoLauncher,
+        string? validSavedFolder,
+        bool showAtStart,
+        bool configUnreadable = false,
+        string? loadFailedFolder = null)
     {
         var folder = validEnvFolder ?? validSavedFolder;
 
@@ -156,7 +202,27 @@ public static class GlobalSettings
         if (envNoLauncher)
             return new StartDecision(false, folder, "env-no-launcher");
 
+        if (configUnreadable)
+            return new StartDecision(true, folder, "config-unreadable");
+
+        if (IsSameFolder(folder, loadFailedFolder))
+            return new StartDecision(true, folder, "last-load-failed");
+
         return showAtStart ? new StartDecision(true, folder, "show-at-start") : new StartDecision(false, folder, "set-up");
+    }
+
+    /// <summary>
+    ///     True when two folder paths name the same folder: no outer spaces and no end separator, and no letter case on
+    ///     Windows and macOS, whose file systems ignore it by default.
+    /// </summary>
+    internal static bool IsSameFolder(string? folder, string? other)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(other))
+            return false;
+
+        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+        return string.Equals(Path.TrimEndingDirectorySeparator(folder.Trim()), Path.TrimEndingDirectorySeparator(other.Trim()), comparison);
     }
 
     /// <summary>

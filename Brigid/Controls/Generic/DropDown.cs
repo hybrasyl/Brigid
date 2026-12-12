@@ -226,13 +226,10 @@ public sealed class DropDown : UIPanel
         }
 
         var inset = ContentInset(ThemeRoles.DropDownList);
-        var rowWidth = list.Width;
+        var track = ScrollTrack(list, inset);
 
-        if (ListScroll.CanScroll)
-        {
-            DrawScrollBar(spriteBatch, list, inset);
-            rowWidth -= SCROLL_BAR_W + 1;
-        }
+        //the rows end before the scroll bar, so a row highlight does not cover it
+        var rowWidth = RowWidth(list, track, ListScroll.CanScroll);
 
         for (var shown = 0; shown < VisibleRows; shown++)
         {
@@ -258,12 +255,21 @@ public sealed class DropDown : UIPanel
 
             DrawRow(spriteBatch, row, Items[i], IconOf(i), color, inset, FontStyle.Regular);
         }
+
+        if (ListScroll.CanScroll)
+            DrawScrollBar(spriteBatch, track);
     }
 
+    /// <summary>The track of the scroll bar of an open list, inside its right inset. Internal for the tests.</summary>
+    internal static Rectangle ScrollTrack(Rectangle list, int inset)
+        => new(list.Right - inset + 1 - SCROLL_BAR_W, list.Y + 1, SCROLL_BAR_W, list.Height - 2);
+
+    /// <summary>The width of the rows of an open list: the full width, or up to 1 px before the scroll bar. Internal for the tests.</summary>
+    internal static int RowWidth(Rectangle list, Rectangle track, bool scrolls) => scrolls ? track.X - 1 - list.X : list.Width;
+
     //the thumb of a list that scrolls: its length and place show the part of the list that shows
-    private void DrawScrollBar(SpriteBatch spriteBatch, Rectangle list, int inset)
+    private void DrawScrollBar(SpriteBatch spriteBatch, Rectangle track)
     {
-        var track = new Rectangle(list.Right - inset + 1 - SCROLL_BAR_W, list.Y + 1, SCROLL_BAR_W, list.Height - 2);
         var thumbHeight = Math.Max(RowHeight / 2, track.Height * ListScroll.Viewport / ListScroll.Extent);
         var thumbY = track.Y + (track.Height - thumbHeight) * ListScroll.Offset / Math.Max(1, ListScroll.Max);
         DrawRectClipped(spriteBatch, new Rectangle(track.X, thumbY, track.Width, thumbHeight), ThemeColor(ThemeRoles.Border));

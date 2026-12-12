@@ -1,5 +1,7 @@
 using Brigid.Controls.Components;
+using Brigid.Controls.Scrolling;
 using Brigid.Definitions;
+using Microsoft.Xna.Framework;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -48,6 +50,76 @@ public class DoubleClickTests : IDisposable
     {
         dispatcher.DispatchMouseButton(root, 10, 10, ms, KeyModifiers.None, button, isPress: true);
         dispatcher.DispatchMouseButton(root, 10, 10, ms, KeyModifiers.None, button, isPress: false);
+    }
+
+    // BRIG-218: two clicks on a row of a list, and the row binds to another entry between them (a wheel turn, an arrow
+    // key or a refresh). The double click picked that entry (the Servers window connected to the second server).
+    [Fact]
+    public void ARebindBetweenTheClicksEndsTheDoubleClick()
+    {
+        var (dispatcher, root) = NewRoot();
+
+        Click(dispatcher, root, MouseButton.Left, 0);
+        root.MarkRebound();
+        Click(dispatcher, root, MouseButton.Left, 100);
+
+        Assert.Empty(root.DoubleClicks);
+    }
+
+    //the click lands on a child of the row, and the row binds
+    [Fact]
+    public void ARebindOfTheParentEndsTheDoubleClickOnAChild()
+    {
+        var (dispatcher, root) = NewRoot();
+        var child = new Panel();
+        root.AddChild(child);
+        child.Laid();
+
+        Click(dispatcher, root, MouseButton.Left, 0);
+        Assert.Empty(child.DoubleClicks);
+        root.MarkRebound();
+        Click(dispatcher, root, MouseButton.Left, 100);
+
+        Assert.Empty(child.DoubleClicks);
+        Assert.Empty(root.DoubleClicks);
+    }
+
+    //two clicks on a list with a scroll between them: the second click is on another entry. The rows of a selectable list
+    //pass clicks through (a panel row takes each click), so the list itself is the captured element, and a rebind of a
+    //row only did not end the pair
+    [Fact]
+    public void AScrollBetweenTwoClicksOnAListIsNoDoubleClick()
+    {
+        var dispatcher = new InputDispatcher(registerAsInstance: false);
+        Dispatchers.Add(dispatcher);
+        using var list = new VirtualizedListView<int, UIPanel>(
+            new Rectangle(0, 0, 100, 30),
+            10,
+            (width, _) => new UIPanel { Width = width, Height = 10, IsPassThrough = true },
+            (_, _) => { })
+        {
+            Selectable = true
+        };
+        list.SetItems(Enumerable.Range(0, 20).ToList());
+        list.BindRowsNow();
+        UiClips.Lay(list);
+        var activated = new List<int>();
+        list.ItemActivated += index => activated.Add(index);
+
+        void ClickList(float ms)
+        {
+            dispatcher.DispatchMouseButton(list, 5, 5, ms, KeyModifiers.None, MouseButton.Left, isPress: true);
+            dispatcher.DispatchMouseButton(list, 5, 5, ms, KeyModifiers.None, MouseButton.Left, isPress: false);
+        }
+
+        ClickList(0);
+        list.ScrollTo(1);
+        list.BindRowsNow();
+        ClickList(100);
+        Assert.Empty(activated);
+
+        ClickList(200);
+        Assert.Equal([1], activated);
     }
 
     private (InputDispatcher Dispatcher, Panel Root) NewRoot()

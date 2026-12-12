@@ -141,6 +141,18 @@ public sealed class ChaosGame : Game
     public bool UseHandCursor { get; set; }
 
     /// <summary>
+    ///     The homepage that the lobby server sent. It stays for each lobby screen of the same server (a theme change makes
+    ///     the lobby again), so Homepage opens it also while offline. A server change clears it.
+    /// </summary>
+    public string? LobbyHomepageUrl { get; set; }
+
+    /// <summary>
+    ///     The checksum of the lobby greeting that the player accepted. A lobby connection to the same server skips that
+    ///     greeting, also from a lobby screen that a theme change made again. A server change clears it.
+    /// </summary>
+    public uint? AcceptedGreetingCheckSum { get; set; }
+
+    /// <summary>
     ///     Shared aisling renderer for compositing player/NPC equipment layers.
     /// </summary>
     public AislingRenderer AislingRenderer { get; } = new();
@@ -548,7 +560,8 @@ public sealed class ChaosGame : Game
     /// </param>
     public void FinishAssetInitialization(LauncherChoices? launcherChoices = null)
     {
-        GlobalSettings.InitializeAssetData();
+        //a data file that is there but damaged throws here; the next start then shows the launcher, not the same end
+        LauncherConfig.LoadDataFolder(GlobalSettings.DataPath, GlobalSettings.InitializeAssetData);
 
         //the lobby host is settled by now (launcher selection or env override), so scope the server-pushed caches
         //before anything reads or writes them.
@@ -579,6 +592,8 @@ public sealed class ChaosGame : Game
             return false;
 
         ScopeServerCaches();
+        LobbyHomepageUrl = null;
+        AcceptedGreetingCheckSum = null;
         DataContext.MetaFiles.ClearCaches();
         CertificateTrustStore.ClearPendingPrompts();
         NoticeDebugLog.Write($"lobby server changed to {GlobalSettings.LobbyHost}:{GlobalSettings.LobbyPort}");
