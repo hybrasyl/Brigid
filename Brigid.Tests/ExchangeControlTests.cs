@@ -296,6 +296,55 @@ public sealed class ExchangeControlTests : IDisposable
         Assert.Equal(1, clicks);
     }
 
+    //BRIG-199: on the new HUD the Trade window shows the exchange, and this window shows it after a switch to a classic HUD
+    [Fact]
+    public void AWindowThatDoesNotShowOnStartShowsTheOpenExchangeLater()
+    {
+        using var window = new ExchangeControl(Viewport, showsOnStart: false);
+
+        WorldState.Exchange.Start(7, "Sabrael");
+        WorldState.Exchange.AddItem(false, 0, 100, DisplayColor.Default, "Apple");
+        WorldState.Exchange.SetGold(true, 250);
+        WorldState.Exchange.SetAccepted(true, null);
+        WorldState.Exchange.RequestAccept();
+
+        Assert.False(window.Visible);
+
+        window.ShowCurrent();
+
+        Assert.True(window.Visible);
+        Assert.True(window.Rows(false)[0].Visible);
+        Assert.Equal(("Sabrael", "Gold: 250", true), window.SideText(true));
+        Assert.True(window.SideText(false).Accepted);
+        Assert.False(window.OkButton.Enabled);
+        Assert.False(window.GoldButton.Enabled);
+        Assert.True(window.CancelButton.Enabled);
+    }
+
+    [Fact]
+    public void ShowCurrentShowsNothingWithNoExchangeOpen()
+    {
+        using var window = new ExchangeControl(Viewport, showsOnStart: false);
+
+        window.ShowCurrent();
+
+        Assert.False(window.Visible);
+    }
+
+    [Fact]
+    public void AnAcceptAfterACancelSendsNothing()
+    {
+        WorldState.Exchange.Start(7, "Sabrael");
+        var accepts = 0;
+        Exchange.OnOk += () => accepts++;
+        WorldState.Exchange.RequestCancel();
+
+        Exchange.OkButton.OnClick(LeftClick());
+
+        Assert.Equal(0, accepts);
+        Assert.False(WorldState.Exchange.IsAcceptSent);
+    }
+
     [Fact]
     public void TheCloseButtonIsHidden_AcceptAndCancelShow()
     {

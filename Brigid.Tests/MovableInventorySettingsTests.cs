@@ -1,0 +1,99 @@
+#region
+using Brigid.Systems;
+using Xunit;
+#endregion
+
+namespace Brigid.Tests;
+
+/// <summary>BRIG-186: the movable inventory window opens as the player left it, from <c>brigid.cfg</c>.</summary>
+[Collection("ClientSettings")]
+public sealed class MovableInventorySettingsTests : IDisposable
+{
+    private readonly string Root = Path.Combine(Path.GetTempPath(), "brigid-inventory-cfg-" + Guid.NewGuid().ToString("N"));
+    private readonly bool SavedOpen = ClientSettings.MovableInventoryOpen;
+    private readonly (int X, int Y)? SavedPlace = ClientSettings.MovableInventoryPlace;
+    private readonly bool SavedVaultView = ClientSettings.VaultIconView;
+
+    public MovableInventorySettingsTests() => Directory.CreateDirectory(Root);
+
+    public void Dispose()
+    {
+        ClientSettings.MovableInventoryOpen = SavedOpen;
+        ClientSettings.MovableInventoryPlace = SavedPlace;
+        ClientSettings.VaultIconView = SavedVaultView;
+        Directory.Delete(Root, true);
+    }
+
+    //BRIG-198: the view of the Vault window comes back as the player left it
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheVaultViewComesBackFromTheFile(bool iconView)
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.VaultIconView = iconView;
+        ClientSettings.Save(path);
+        ClientSettings.VaultIconView = !iconView;
+
+        ClientSettings.Read(path);
+
+        Assert.Equal(iconView, ClientSettings.VaultIconView);
+    }
+
+    [Fact]
+    public void TheOpenStateAndThePlaceComeBackFromTheFile()
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.MovableInventoryOpen = true;
+        ClientSettings.MovableInventoryPlace = (120, 64);
+        ClientSettings.Save(path);
+        ClientSettings.MovableInventoryOpen = false;
+        ClientSettings.MovableInventoryPlace = null;
+
+        ClientSettings.Read(path);
+
+        Assert.True(ClientSettings.MovableInventoryOpen);
+        Assert.Equal((120, 64), ClientSettings.MovableInventoryPlace);
+    }
+
+    [Fact]
+    public void NoPlaceWritesNoPlaceLine()
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.MovableInventoryPlace = null;
+
+        ClientSettings.Save(path);
+
+        Assert.DoesNotContain(File.ReadLines(path), line => line.StartsWith("MovableInventoryPlace", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("120,64", true, 120, 64)]
+    [InlineData(" -5 , 7 ", true, -5, 7)]
+    [InlineData("120", false, 0, 0)]
+    [InlineData("a,b", false, 0, 0)]
+    [InlineData("1,2,3", false, 0, 0)]
+    [InlineData("", false, 0, 0)]
+    public void APlaceIsTwoWholeNumbers(string value, bool parses, int x, int y)
+    {
+        Assert.Equal(parses, ClientSettings.TryParsePlace(value, out var place));
+
+        if (parses)
+            Assert.Equal((x, y), place);
+    }
+
+    //a bad place line keeps the place that was there and does not stop the read
+    [Fact]
+    public void ABadPlaceLineIsSkipped()
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        File.WriteAllLines(path, ["MovableInventoryPlace: here", "MovableInventoryOpen: 1"]);
+        ClientSettings.MovableInventoryPlace = (5, 6);
+        ClientSettings.MovableInventoryOpen = false;
+
+        ClientSettings.Read(path);
+
+        Assert.Equal((5, 6), ClientSettings.MovableInventoryPlace);
+        Assert.True(ClientSettings.MovableInventoryOpen);
+    }
+}

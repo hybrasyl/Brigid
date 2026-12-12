@@ -19,8 +19,9 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-150: the Inventory window of the new HUD. The layout fits the grid of 9 by 8 in the content, also a smaller
-///     content; the slots past the inventory size of today are dimmed; a slot shows its item and the count of a stack; a
+///     BRIG-150, BRIG-186: the Inventory window of the new HUD. The row under the title holds the buttons, the weight
+///     and the gold; the grid of 8 by 8 fills the rest of the content at the widest pitch that fits; the slots past the
+///     inventory size of today are dimmed; a slot shows its item and the count of a stack; a
 ///     double click uses an item, a drag carries its slot, and a drop on another slot swaps; the hover follows the item
 ///     under the pointer; A and Shift+A open and close the window and select the hidden classic inventory.
 /// </summary>
@@ -60,45 +61,78 @@ public class InventoryWindowTests : IDisposable
 
     private static InventorySlotControl SlotOf(InventoryWindowControl window, byte slot) => window.SlotControls[slot - 1];
 
+    //the flat content is 298 by 311: the grid of 8 by 8 fills it at a 37 px pitch, centred across, under the row
     [Fact]
-    public void TheFlatLayoutHasSlots33PxApartAndTheLastLineUnderTheGrid()
+    public void TheFlatLayoutFillsTheContentWithTheGrid()
     {
         var layout = MainHudLayout.InventoryIn(FLAT_WIDTH, FLAT_HEIGHT);
 
-        Assert.Equal(33, layout.Pitch);
-        Assert.Equal(new Rectangle(1, 18, 32, 32), layout.SlotAt(0));
-        Assert.Equal(new Rectangle(1 + 8 * 33, 18, 32, 32), layout.SlotAt(8));
-        Assert.Equal(new Rectangle(1, 18 + 33, 32, 32), layout.SlotAt(9));
+        Assert.Equal(37, layout.Pitch);
+        Assert.Equal(new Rectangle(3, 18, 32, 32), layout.SlotAt(0));
+        Assert.Equal(new Rectangle(3 + 7 * 37, 18, 32, 32), layout.SlotAt(7));
+        Assert.Equal(new Rectangle(3, 18 + 37, 32, 32), layout.SlotAt(8));
         Assert.True(layout.SlotAt(InventoryWindowControl.SLOTS - 1).Right <= FLAT_WIDTH);
-        Assert.True(layout.SlotAt(InventoryWindowControl.SLOTS - 1).Bottom <= layout.Weight.Y);
-        Assert.Equal(FLAT_HEIGHT, layout.Weight.Bottom);
+        Assert.True(layout.SlotAt(InventoryWindowControl.SLOTS - 1).Bottom <= FLAT_HEIGHT);
     }
 
     [Theory]
-    [InlineData(290, 311)]
-    [InlineData(298, 292)]
-    public void ASmallerContentBringsTheSlotsCloser(int width, int height)
+    [InlineData(290, 311, 36)]
+    [InlineData(298, 292, 34)]
+    [InlineData(400, 400, 50)]
+    [InlineData(250, 250, 32)]
+    public void ThePitchIsTheWidestThatFitsAndNotLessThanASlot(int width, int height, int pitch)
     {
         var layout = MainHudLayout.InventoryIn(width, height);
 
-        Assert.Equal(32, layout.Pitch);
-        Assert.True(layout.SlotAt(InventoryWindowControl.SLOTS - 1).Right <= width);
-        Assert.True(layout.SlotAt(InventoryWindowControl.SLOTS - 1).Bottom <= layout.Weight.Y);
+        Assert.Equal(pitch, layout.Pitch);
     }
 
     [Fact]
-    public void TheButtonsAndTheLastLineStayInTheContent()
+    public void TheRowUnderTheTitleHoldsTheButtonsTheWeightAndTheGoldInOrder()
     {
         var layout = MainHudLayout.InventoryIn(FLAT_WIDTH, FLAT_HEIGHT);
+        Rectangle[] row = [layout.QuestItems, layout.Currency, layout.WeightIcon, layout.Weight, layout.Gold, layout.GoldBag, layout.Compact, layout.Home, layout.End];
 
-        Assert.Equal(FLAT_WIDTH, layout.End.Right);
-        Assert.True(layout.Compact.Right < layout.Home.X);
-        Assert.True(layout.Home.Right < layout.End.X);
         Assert.Equal(0, layout.QuestItems.X);
-        Assert.True(layout.Weight.Right <= layout.Gold.X);
-        Assert.True(layout.Gold.Right < layout.GoldBag.X);
-        Assert.True(layout.GoldBag.Right < layout.Currency.X);
-        Assert.Equal(FLAT_WIDTH, layout.Currency.Right);
+        Assert.Equal(FLAT_WIDTH, layout.End.Right);
+
+        for (var i = 1; i < row.Length; i++)
+            Assert.True(row[i - 1].Right <= row[i].X, $"part {i - 1} overlaps part {i}");
+
+        Assert.All(row, part => Assert.True(part.Bottom <= layout.GridTop, "a part of the row reaches the grid"));
+    }
+
+    //the gold is the full amount, so the widest gold of a uint and the widest weight must fit their places in every face
+    //at every layout scale, or a label cuts off digits; measured with no tracking, which is wider than the label draws
+    [Fact]
+    public void TheWidestGoldAndWeightFitTheirPlacesInEveryFace()
+    {
+        var layout = MainHudLayout.InventoryIn(FLAT_WIDTH, FLAT_HEIGHT);
+        var engine = FontEngine.Instance!;
+        var face = engine.ActiveFontIndex;
+
+        try
+        {
+            foreach (var scale in new[] { 1f, 1.5f, 2f, 2.25f, 3f })
+            {
+                engine.SetLayoutScale(scale, scale);
+
+                for (var i = 0; i < engine.FontCount; i++)
+                {
+                    engine.SetActiveFont(i);
+                    var gold = engine.MeasureWidthExact(HudFormat.Number(uint.MaxValue), engine.UiSize, FontStyle.Regular, 0f);
+                    var weight = engine.MeasureWidthExact(HudFormat.Weight(9999, 9999), engine.UiSize, FontStyle.Regular, 0f);
+
+                    Assert.True(gold <= layout.Gold.Width, $"{engine.ActiveFontName} at {scale}: the gold is {gold:F1} px");
+                    Assert.True(weight <= layout.Weight.Width, $"{engine.ActiveFontName} at {scale}: the weight is {weight:F1} px");
+                }
+            }
+        }
+        finally
+        {
+            engine.SetActiveFont(face);
+            engine.SetLayoutScale(1f, 1f);
+        }
     }
 
     [Fact]
@@ -107,7 +141,8 @@ public class InventoryWindowTests : IDisposable
         var (window, _, _) = NewWindow();
 
         Assert.Equal(InventoryWindowControl.SLOTS, window.SlotControls.Count);
-        Assert.Equal(Enumerable.Range(1, 72).Select(i => (byte)i), window.SlotControls.Select(slot => slot.Slot));
+        Assert.Equal(64, InventoryWindowControl.SLOTS);
+        Assert.Equal(Enumerable.Range(1, 64).Select(i => (byte)i), window.SlotControls.Select(slot => slot.Slot));
         Assert.All(window.SlotControls.Take(Inventory.MAX_SLOTS), slot => Assert.True(slot.Usable));
         Assert.All(window.SlotControls.Skip(Inventory.MAX_SLOTS), slot => Assert.False(slot.Usable));
     }
@@ -134,14 +169,6 @@ public class InventoryWindowTests : IDisposable
         Owned.Add(window);
 
         Assert.Equal(string.Empty, window.SlotControls[3].CountShown);
-    }
-
-    [Fact]
-    public void ALargerContentKeepsTheSlots33PxApart()
-    {
-        var layout = MainHudLayout.InventoryIn(400, 400);
-
-        Assert.Equal(33, layout.Pitch);
     }
 
     [Fact]
@@ -417,7 +444,7 @@ public class InventoryWindowTests : IDisposable
     }
 
     [Fact]
-    public void TheLastLineShowsTheWeightAndTheGold()
+    public void TheRowShowsTheWeightAndTheFullGold()
     {
         var (window, _, attributes) = NewWindow();
 
@@ -427,8 +454,8 @@ public class InventoryWindowTests : IDisposable
             Experience = new ExperienceAttributes { Gold = 1_234_567 }
         });
 
-        Assert.Equal("Weight 42/120", window.WeightShown);
-        Assert.Equal("1.2M", window.GoldShown);
+        Assert.Equal("42/120", window.WeightShown);
+        Assert.Equal("1,234,567", window.GoldShown);
     }
 
     private MainHudControl NewHud(out MainHudControlTests.RecordingHud classic)

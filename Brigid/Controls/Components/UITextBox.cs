@@ -443,6 +443,20 @@ public class UITextBox : UIElement
         LastEditKind = EditKind.None;
     }
 
+    /// <summary>
+    ///     Gives the box a new <paramref name="text" /> that the player did not type: the cursor at the start (or at the end),
+    ///     no selection, no scroll, and no undo to the text before it. A box that a new prompt or paper uses again starts
+    ///     with this, so the last text cannot come back and a kept selection does not take the first typed character.
+    /// </summary>
+    public void ResetText(string text = "", bool cursorAtEnd = false)
+    {
+        Text = text;
+        CursorPosition = cursorAtEnd ? text.Length : 0;
+        ClearSelection();
+        ScrollOffset = 0;
+        ResetUndoHistory();
+    }
+
     /// <summary>Reverts the most recent edit group (single level). A second consecutive undo is inert.</summary>
     public void Undo()
     {

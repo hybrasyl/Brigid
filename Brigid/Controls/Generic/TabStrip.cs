@@ -72,6 +72,16 @@ public sealed class TabStrip : UIPanel
         Height = orientation == TabOrientation.Horizontal ? tabHeight : span;
     }
 
+    /// <summary>Enables or greys out the tab at <paramref name="index" />; a disabled tab takes no click.</summary>
+    public void SetTabEnabled(int index, bool enabled)
+    {
+        if ((index >= 0) && (index < Tabs.Length))
+            Tabs[index].SetEnabled(enabled);
+    }
+
+    /// <summary>True when the tab at <paramref name="index" /> is enabled.</summary>
+    public bool IsTabEnabled(int index) => (index >= 0) && (index < Tabs.Length) && Tabs[index].Enabled;
+
     /// <summary>Moves the selection. Pass -1 to clear it. Out-of-range indices clear it too.</summary>
     public void SetSelected(int index)
     {

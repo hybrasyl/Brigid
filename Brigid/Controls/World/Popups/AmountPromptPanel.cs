@@ -15,8 +15,10 @@ namespace Brigid.Controls.World.Popups;
 ///     <see cref="GoldAmountControl" /> derive from it.
 ///     <para>
 ///         The field takes digits only. OK is disabled, and Enter does nothing, while the field is empty. OK and Enter hide
-///         the prompt and raise <see cref="OnConfirm" /> with the amount, when the amount is more than 0; an amount larger
-///         than <see cref="uint.MaxValue" /> becomes <see cref="uint.MaxValue" />. Cancel and Escape hide it. Each close
+///         the prompt and raise <see cref="OnConfirm" /> with the amount, when the amount is more than 0. A prompt can have a
+///         largest amount (the item amount of a trade goes in one byte): a larger amount that the player types shows as the
+///         largest amount in the field, so the player sees what goes. An amount larger than <see cref="uint.MaxValue" />
+///         becomes <see cref="uint.MaxValue" />. Cancel and Escape hide it. Each close
 ///         raises the base <see cref="CenteredModalPanel.OnClose" /> once. A caller centres the prompt with
 ///         <see cref="CenteredModalPanel.SetViewportBounds" /> before it shows it.
 ///     </para>
@@ -32,6 +34,7 @@ public abstract class AmountPromptPanel : CenteredModalPanel
 
     private readonly UILabel Prompt;
     private readonly InputSlotPane FieldPane;
+    private readonly uint MaxAmount;
 
     /// <summary>The number field.</summary>
     public UITextBox AmountTextBox { get; }
@@ -46,11 +49,13 @@ public abstract class AmountPromptPanel : CenteredModalPanel
     /// <param name="title">The text of the title band.</param>
     /// <param name="prompt">The line of text above the field.</param>
     /// <param name="maxLength">The most digits that the field takes.</param>
-    protected AmountPromptPanel(string name, string title, string prompt, int maxLength)
+    /// <param name="maxAmount">The largest amount that the prompt confirms.</param>
+    protected AmountPromptPanel(string name, string title, string prompt, int maxLength, uint maxAmount = uint.MaxValue)
         //SetContentHeight sets the height
         : base(title, PANEL_W, 0, useTheme: true)
     {
         Name = name;
+        MaxAmount = maxAmount;
         IsModal = true;
 
         //Cancel takes the place of Close; OK sits left of it
@@ -112,7 +117,7 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         if (Visible)
             return;
 
-        AmountTextBox.Text = string.Empty;
+        AmountTextBox.ResetText();
         OkButton.SetEnabled(false);
 
         base.Show();
@@ -132,6 +137,10 @@ public abstract class AmountPromptPanel : CenteredModalPanel
     {
         if (Visible)
         {
+            //a larger amount than the prompt takes shows as the largest amount
+            if ((MaxAmount < uint.MaxValue) && ulong.TryParse(AmountTextBox.Text, out var typed) && (typed > MaxAmount))
+                AmountTextBox.ResetText(MaxAmount.ToString(), cursorAtEnd: true);
+
             var hasText = AmountTextBox.Text.Length > 0;
 
             if (OkButton.Enabled != hasText)
@@ -152,7 +161,7 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         Hide();
 
         //the field takes digits only, so the parse fails only when the number is too large for a ulong
-        var amount = ulong.TryParse(text, out var parsed) ? (uint)Math.Min(parsed, uint.MaxValue) : uint.MaxValue;
+        var amount = ulong.TryParse(text, out var parsed) ? (uint)Math.Min(parsed, MaxAmount) : MaxAmount;
 
         if (amount > 0)
             OnConfirm?.Invoke(amount);

@@ -30,6 +30,12 @@ namespace Brigid.Controls.World.Popups.Exchange;
 ///         a lost connection or a world transfer closes it on the client. A second Cancel or Escape raises nothing. The
 ///         control records the cancel in <c>WorldState.Exchange</c>; the screen sends the packet.
 ///     </para>
+///     <para>
+///         The new HUD shows an exchange in its Trade window (BRIG-199). With <c>showsOnStart</c> false the window does
+///         not show itself at the start of an exchange, and its owner (the world screen's <c>TradeWindowSwitch</c>) shows
+///         it with <see cref="ShowCurrent" /> on a classic HUD. The window shows the state of <c>WorldState.Exchange</c>, your accept included, so both windows
+///         agree.
+///     </para>
 /// </summary>
 public sealed class ExchangeControl : CenteredModalPanel
 {
@@ -54,6 +60,7 @@ public sealed class ExchangeControl : CenteredModalPanel
 
     private readonly Side Mine;
     private readonly Side Theirs;
+    private readonly bool ShowsOnStart;
 
     /// <summary>Accept (the legacy OK). It is disabled after a click, until the next exchange starts.</summary>
     public TextButton OkButton { get; }
@@ -63,12 +70,13 @@ public sealed class ExchangeControl : CenteredModalPanel
     /// <summary>The button that sets your gold. It is disabled after you accept or cancel.</summary>
     public TextButton GoldButton { get; }
 
-    public uint OtherUserId => WorldState.Exchange.OtherUserId;
-
-    public ExchangeControl(Rectangle viewportBounds)
+    /// <param name="viewportBounds">The world viewport.</param>
+    /// <param name="showsOnStart">True when the window shows itself at the start of an exchange; false when its owner shows it.</param>
+    public ExchangeControl(Rectangle viewportBounds, bool showsOnStart = true)
         : base("Exchange", CONTENT_W + 2 * PADDING, TITLE_H + 1 + CONTENT_H + BOTTOM_H, useTheme: true)
     {
         Name = "exchange";
+        ShowsOnStart = showsOnStart;
         SetViewportBounds(viewportBounds);
 
         var content = ContentBounds;
@@ -151,9 +159,10 @@ public sealed class ExchangeControl : CenteredModalPanel
     //your accept shows at once, because Hybrasyl confirms your side only when the exchange completes
     private void Accept()
     {
-        OkButton.SetEnabled(false);
-        GoldButton.SetEnabled(false);
-        Mine.AcceptedLabel.Visible = true;
+        if (!WorldState.Exchange.RequestAccept())
+            return;
+
+        ShowState();
         OnOk?.Invoke();
     }
 
@@ -162,10 +171,46 @@ public sealed class ExchangeControl : CenteredModalPanel
         if (!WorldState.Exchange.RequestCancel())
             return;
 
-        OkButton.SetEnabled(false);
-        CancelButton.SetEnabled(false);
-        GoldButton.SetEnabled(false);
+        ShowState();
         OnCancel?.Invoke();
+    }
+
+    /// <summary>Shows the exchange that is open, after a switch to a classic HUD. Nothing when no exchange is open.</summary>
+    public void ShowCurrent()
+    {
+        if (!WorldState.Exchange.IsActive)
+            return;
+
+        ShowExchange();
+        Show();
+    }
+
+    //the whole exchange from the state: the names, the items, the gold, then the accepts and the buttons
+    private void ShowExchange()
+    {
+        var exchange = WorldState.Exchange;
+
+        Mine.Reset();
+        Theirs.Reset();
+        Mine.NameLabel.Text = WorldState.PlayerName;
+        Theirs.NameLabel.Text = exchange.OtherUserName;
+        Mine.SetGold(exchange.MyGold);
+        Theirs.SetGold(exchange.OtherGold);
+        Mine.ItemsChanged();
+        Theirs.ItemsChanged();
+        ShowState();
+    }
+
+    //the accepts and the buttons: Accept and Gold until you accept, and none of the three while a cancel waits
+    private void ShowState()
+    {
+        var exchange = WorldState.Exchange;
+
+        Mine.AcceptedLabel.Visible = exchange.ShowsMyAccept;
+        Theirs.AcceptedLabel.Visible = exchange.IsOtherAccepted;
+        OkButton.SetEnabled(exchange.TakesOffers);
+        GoldButton.SetEnabled(exchange.TakesOffers);
+        CancelButton.SetEnabled(exchange.TakesCancel);
     }
 
     private void OnExchangeClosed(string? message)
@@ -187,14 +232,10 @@ public sealed class ExchangeControl : CenteredModalPanel
 
     private void OnExchangeStarted()
     {
-        Mine.Reset();
-        Theirs.Reset();
-        Mine.NameLabel.Text = WorldState.PlayerName;
-        Theirs.NameLabel.Text = WorldState.Exchange.OtherUserName;
-        OkButton.SetEnabled(true);
-        CancelButton.SetEnabled(true);
-        GoldButton.SetEnabled(true);
-        Show();
+        ShowExchange();
+
+        if (ShowsOnStart)
+            Show();
     }
 
     public override void OnKeyDown(KeyDownEvent e)

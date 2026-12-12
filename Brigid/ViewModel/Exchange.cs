@@ -24,15 +24,29 @@ public sealed class Exchange
     public bool IsCancelPending { get; private set; }
 
     /// <summary>
-    ///     Whether the client sends an item or gold for the exchange: an exchange is active, and no cancel waits for the
-    ///     server.
+    ///     Whether the client sends an item or gold for the exchange: an exchange is active, no cancel waits for the server,
+    ///     and the player did not accept. Hybrasyl refuses an item after an accept, and an offer after your accept would change
+    ///     the trade that you accepted.
     /// </summary>
-    public bool TakesOffers => IsActive && !IsCancelPending;
+    public bool TakesOffers => IsActive && !IsCancelPending && !IsAcceptSent;
+
+    /// <summary>Whether the client can send a cancel: an exchange is active, and no cancel waits for the server.</summary>
+    public bool TakesCancel => IsActive && !IsCancelPending;
 
     /// <summary>
     ///     Whether the server confirmed that you accepted.
     /// </summary>
     public bool IsMyAccepted { get; private set; }
+
+    /// <summary>
+    ///     Whether the player clicked Accept and the client sent it. Hybrasyl confirms your side only when the exchange
+    ///     completes, so the windows show your accept from this. Each exchange window reads it, so a window that shows after a
+    ///     HUD switch shows the same state.
+    /// </summary>
+    public bool IsAcceptSent { get; private set; }
+
+    /// <summary>Whether a window shows your accept: you sent it, or the server confirmed it.</summary>
+    public bool ShowsMyAccept => IsAcceptSent || IsMyAccepted;
 
     /// <summary>
     ///     Whether the server confirmed that the other player accepted.
@@ -90,6 +104,7 @@ public sealed class Exchange
         OtherGold = 0;
         IsMyAccepted = false;
         IsOtherAccepted = false;
+        IsAcceptSent = false;
         IsCancelPending = false;
         MyItems.Clear();
         OtherItems.Clear();
@@ -131,6 +146,21 @@ public sealed class Exchange
     /// </summary>
     public event ExchangeAcceptedHandler? Accepted;
 
+    /// <summary>
+    ///     Records that the player accepted, and returns true: the client sends the Accept request. Returns false, and the
+    ///     client sends nothing, when the exchange takes no offers (none is active, or a cancel waits) or the player accepted
+    ///     already.
+    /// </summary>
+    public bool RequestAccept()
+    {
+        if (!TakesOffers)
+            return false;
+
+        IsAcceptSent = true;
+
+        return true;
+    }
+
     public void RequestAmount(byte fromSlot) => AmountRequested?.Invoke(fromSlot);
 
     /// <summary>
@@ -140,7 +170,7 @@ public sealed class Exchange
     /// </summary>
     public bool RequestCancel()
     {
-        if (!IsActive || IsCancelPending)
+        if (!TakesCancel)
             return false;
 
         IsCancelPending = true;
@@ -190,6 +220,7 @@ public sealed class Exchange
         OtherGold = 0;
         IsMyAccepted = false;
         IsOtherAccepted = false;
+        IsAcceptSent = false;
         IsCancelPending = false;
         MyItems.Clear();
         OtherItems.Clear();

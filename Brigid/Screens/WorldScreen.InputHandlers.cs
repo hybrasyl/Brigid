@@ -51,8 +51,11 @@ public sealed partial class WorldScreen
     {
         var panel = MainHud.Windows.PanelFor(HudWindows.Inventory);
 
+        //the lists open over the inventory that shows: the panel or the movable window
         if (panel.Visible)
             InventoryLists.Open(kind, [], panel.ScreenBounds);
+        else if (MovableInventory.Visible)
+            InventoryLists.Open(kind, [], MovableInventory.ScreenBounds);
     }
 
     //the item under the pointer in the Inventory window of the new hud, or none
@@ -188,8 +191,7 @@ public sealed partial class WorldScreen
         //not fall through to the ground under the window
         if ((slot != 0) && Exchange.Visible && Exchange.ContainsPoint(mouseX, mouseY))
         {
-            if (WorldState.Exchange.TakesOffers)
-                Game.Connection.SendExchangeInteraction(ExchangeRequestType.AddItem, Exchange.OtherUserId, slot);
+            OfferToExchange(slot);
 
             return;
         }
@@ -900,8 +902,16 @@ public sealed partial class WorldScreen
         //OnKeyDown while it's the top of the stack).
         if ((e.Key == Keys.Escape) && (InputDispatcher.Instance?.ControlStackCount == 0))
         {
-            //the panels of the new hud close first, and the next escape opens the menu
-            if ((WorldHud == MainHud) && MainHud.ClosePanels())
+            //on the new hud Escape cancels an open trade, as on the classic exchange window, and waits for the server
+            if (TradeWindows.Escape())
+            {
+                e.Handled = true;
+
+                return;
+            }
+
+            //the panels and the movable inventory of the new hud close first, and the next escape opens the menu
+            if ((WorldHud == MainHud) && (MainHud.ClosePanels() | InventorySwitch.Close()))
             {
                 e.Handled = true;
 
@@ -966,7 +976,7 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
             && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession))
         {
-            Game.Connection.ClickEntity(uint.MaxValue);
+            ClickEntity(uint.MaxValue);
             e.Handled = true;
 
             return;
@@ -1428,6 +1438,14 @@ public sealed partial class WorldScreen
         => entity is { Type: ClientEntityType.Aisling or ClientEntityType.Creature, IsHidden: false }
            && (entity.Id != playerId);
 
+    //a click on an entity is a new request: a list that it brings shows, also after the player closed a list
+    //(NpcWindowSwitch.OnEntityClicked)
+    private void ClickEntity(uint id)
+    {
+        NpcWindows.OnEntityClicked();
+        Game.Connection.ClickEntity(id);
+    }
+
     /// <summary>
     ///     True when F1 (help) passes the popup guard: no popup is open, or the NPC window is the top popup. Any other
     ///     popup on top blocks it.
@@ -1544,13 +1562,13 @@ public sealed partial class WorldScreen
                         var firstEmptySlot = WorldState.Inventory.GetFirstEmptySlot();
                         Game.Connection.PickupItem(entity.TileX, entity.TileY, firstEmptySlot);
                     } else if (entity.Type != ClientEntityType.Aisling)
-                        Game.Connection.ClickEntity(entity.Id);
+                        ClickEntity(entity.Id);
                     else if (ClientSettings.EnableProfileClick)
                     {
                         if (entity.Id == Game.Connection.AislingId)
                             RequestStatusBook(StatusBookTab.Equipment);
                         else
-                            Game.Connection.ClickEntity(entity.Id);
+                            ClickEntity(entity.Id);
                     }
                 } else if (MapRenderer.TryHitTestForeground(MapFile, Camera, e.ScreenX - viewport.X, e.ScreenY - viewport.Y, out var fgX, out var fgY))
                     //retail UX: messageboard signposts open on double-click. Signposts are tile-attached (not broadcast
@@ -1676,7 +1694,10 @@ public sealed partial class WorldScreen
         /// <summary>Nothing: the drop passes on.</summary>
         None,
 
-        /// <summary>The drag ends with no action: a skill of the Abilities window, or an item of the Equipment window.</summary>
+        /// <summary>
+        ///     The drag ends with no action: a skill of the Abilities window, an item of the Equipment window, a hotbar slot, or
+        ///     an item of the Vault window.
+        /// </summary>
         Ends,
 
         /// <summary>A spell of the Abilities window, cast at the aisling or the creature under the pointer.</summary>
@@ -1701,6 +1722,7 @@ public sealed partial class WorldScreen
             GoldDragPayload                      => RootDrop.Gold,
             EquipmentDragPayload                 => RootDrop.Ends,
             HotbarDragPayload                    => RootDrop.Ends,
+            StockDragPayload                     => RootDrop.Ends,
             SlotDragPayload                      => RootDrop.ClassicSlot,
             _                                    => RootDrop.None
         };
@@ -1812,7 +1834,7 @@ public sealed partial class WorldScreen
         var entity = GetEntityAtScreen(mouseX, mouseY);
 
         if (entity?.Type is ClientEntityType.Creature)
-            Game.Connection.ClickEntity(entity.Id);
+            ClickEntity(entity.Id);
         else if (TileHasForeground(tileX, tileY))
             ClickForegroundTile(tileX, tileY);
     }
@@ -1862,7 +1884,7 @@ public sealed partial class WorldScreen
                 mouseX,
                 mouseY,
                 name,
-                () => Game.Connection.ClickEntity(id),
+                () => ClickEntity(id),
                 () => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name),
                 () => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper));
         }
