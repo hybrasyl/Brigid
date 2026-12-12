@@ -21,36 +21,87 @@ public sealed class MetaFileRepository
         Access = FileAccess.Read,
         Mode = FileMode.Open,
         Options = FileOptions.SequentialScan,
-        Share = FileShare.ReadWrite
+        //the sync moves a new file over the old one, which a reader without delete sharing blocks
+        Share = FileShare.ReadWrite | FileShare.Delete
     };
 
-    //reads the server-pushed metafile cache written by ChaosGame; must match its write location
+    //reads the server-pushed metafile cache that MetaFileSync writes; must match its write location
     //(AppPaths.MetaFileDir), which lives under %LOCALAPPDATA% and is scoped per server. Resolved per access, not
     //captured, because this repository is constructed before the connection target is known.
-    private static string MetaFileDirectory => AppPaths.MetaFileDir;
-    private FrozenDictionary<int, ushort>? ItemIndex;
+    private readonly Func<string> DirectoryOf;
+    private string MetaFileDirectory => DirectoryOf();
+    //item name (any case) to the name of the ItemInfo file that holds it
+    private Dictionary<string, string>? ItemIndex;
     private NpcIllustrationMetadata? NpcIllustrationMetadataCache;
+
+    //the names of the last checksum list (any case), or null before the first list of a server. The repository opens a
+    //listed file by its listed name, so the file system matches the case, as the sync's checksum read does
+    private volatile FrozenSet<string>? Listed;
+
+    public MetaFileRepository() : this(() => AppPaths.MetaFileDir) { }
+
+    /// <summary>A repository that reads the metafiles in <paramref name="directory" />, for the tests.</summary>
+    internal MetaFileRepository(string directory) : this(() => directory) { }
+
+    private MetaFileRepository(Func<string> directory) => DirectoryOf = directory;
+
+    /// <summary>
+    ///     Sets the names of the server's last checksum list. The repository then reads only those files, so a stale file
+    ///     that the sync could not delete is not read (BRIG-167).
+    /// </summary>
+    public void SetListedNames(IReadOnlyCollection<string> names) => Listed = names.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     Forgets the names of the last checksum list, so the repository reads every file in the folder, as before the
+    ///     first list of a server. Call it at a server change.
+    /// </summary>
+    public void ForgetListedNames() => Listed = null;
+
+    /// <summary>The names of the last checksum list, or null before the first list, for the tests.</summary>
+    internal IReadOnlyCollection<string>? ListedNamesForTests => Listed;
+
+    //for a lookup by name: the name of the file to read, or null when the list does not name it
+    private string? ListedNameFor(string name)
+        => Listed is not { } listed ? name
+            : listed.TryGetValue(name, out var listedName) ? listedName
+            : null;
+
+    //the files whose names start with the prefix. With a list, the listed files that are there, each opened by its listed
+    //name: a stale file that the prune could not delete is never opened, and a listed file whose name changed case is
+    //found where the file system finds it (the prune cannot delete such a file on Windows either, and the sync then finds
+    //it under the listed name). With no list, every file in the folder but a temporary file that a write left; a folder
+    //that cannot be listed gives none. In name order, so the events of SEvent1, SEvent2 and on keep one order
+    private (string Path, string Name)[] ScanFiles(string prefix)
+    {
+        var directory = MetaFileDirectory;
+        IEnumerable<(string Path, string Name)> files;
+
+        if (Listed is { } listed)
+            files = listed.Where(name => name.StartsWithI(prefix))
+                          .Select(name => (Path: Path.Combine(directory, name), Name: name))
+                          .Where(file => File.Exists(file.Path));
+        else
+        {
+            string[] paths = [];
+
+            //the sync completion builds the item index from the game loop, outside the packet handler's catch
+            if (!Directory.Exists(directory) || !DataDiagnostics.Try(() => paths = Directory.GetFiles(directory), $"list the {prefix} metafiles"))
+                return [];
+
+            files = paths.Select(path => (Path: path, Name: Path.GetFileName(path)))
+                         .Where(file => file.Name.StartsWithI(prefix) && !file.Name.EndsWith(MetaFileCache.TEMP_SUFFIX, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return [.. files.OrderBy(file => file.Name, StringComparer.OrdinalIgnoreCase)];
+    }
 
     /// <summary>
     ///     Builds the item name-to-file index for fast lookups. Must be called once after metadata files are synced to disk.
     /// </summary>
     public void BuildItemIndex()
     {
-        var index = new ConcurrentDictionary<int, ushort>();
-
-        if (!Directory.Exists(MetaFileDirectory))
-        {
-            ItemIndex = index.ToFrozenDictionary();
-
-            return;
-        }
-
-        var files = Directory.GetFiles(MetaFileDirectory)
-                             .Select(f => (Path: f, Name: Path.GetFileName(f)))
-                             .Where(f => f.Name.StartsWithI("ItemInfo"))
-                             .Select(f => (f.Path, Parsed: ushort.TryParse(f.Name.AsSpan("ItemInfo".Length), out var n), Number: n))
-                             .Where(f => f.Parsed)
-                             .ToArray();
+        var index = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var files = ScanFiles("ItemInfo").Where(file => ushort.TryParse(file.Name.AsSpan("ItemInfo".Length), out _));
 
         Parallel.ForEach(
             files,
@@ -60,10 +111,10 @@ public sealed class MetaFileRepository
                     return;
 
                 foreach (var entry in metaFile)
-                    index.TryAdd(StringComparer.OrdinalIgnoreCase.GetHashCode(entry.Key), file.Number);
+                    index.TryAdd(entry.Key, file.Name);
             });
 
-        ItemIndex = index.ToFrozenDictionary();
+        ItemIndex = new Dictionary<string, string>(index, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -81,7 +132,10 @@ public sealed class MetaFileRepository
     /// </summary>
     public MetaFile? Get(string name)
     {
-        var filePath = Path.Combine(MetaFileDirectory, name);
+        if (ListedNameFor(name) is not { } fileName)
+            return null;
+
+        var filePath = Path.Combine(MetaFileDirectory, fileName);
 
         if (!File.Exists(filePath))
             return null;
@@ -115,23 +169,11 @@ public sealed class MetaFileRepository
     /// </summary>
     public IReadOnlyList<MetaFile> GetAll(string prefix)
     {
-        if (!Directory.Exists(MetaFileDirectory))
-            return [];
-
         var results = new List<MetaFile>();
 
-        foreach (var filePath in Directory.GetFiles(MetaFileDirectory))
-        {
-            var fileName = Path.GetFileName(filePath);
-
-            if (!fileName.StartsWithI(prefix))
-                continue;
-
-            if (!TryLoadMetaFile(filePath, out var metaFile))
-                continue;
-
-            results.Add(metaFile);
-        }
+        foreach (var file in ScanFiles(prefix))
+            if (TryLoadMetaFile(file.Path, out var metaFile))
+                results.Add(metaFile);
 
         return results;
     }
@@ -150,20 +192,20 @@ public sealed class MetaFileRepository
         if (ItemIndex is null || (itemNames.Length == 0))
             return new Dictionary<string, ItemMetadataEntry>(StringComparer.OrdinalIgnoreCase);
 
-        //group requested names by file number
-        var fileGroups = new Dictionary<ushort, HashSet<string>>();
+        //group requested names by file. An index from an earlier list can name a file that the last list drops, and that
+        //file is not read
+        var fileGroups = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
         foreach (var name in itemNames)
         {
-            var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(name);
-
-            if (!ItemIndex.TryGetValue(hash, out var fileNumber))
+            //the index can hold a name from an earlier list or a folder scan; the file is opened by its listed name
+            if (!ItemIndex.TryGetValue(name, out var indexedName) || ListedNameFor(indexedName) is not { } fileName)
                 continue;
 
-            if (!fileGroups.TryGetValue(fileNumber, out var names))
+            if (!fileGroups.TryGetValue(fileName, out var names))
             {
                 names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                fileGroups[fileNumber] = names;
+                fileGroups[fileName] = names;
             }
 
             names.Add(name);
@@ -175,7 +217,7 @@ public sealed class MetaFileRepository
             fileGroups,
             group =>
             {
-                var filePath = Path.Combine(MetaFileDirectory, $"ItemInfo{group.Key}");
+                var filePath = Path.Combine(MetaFileDirectory, group.Key);
 
                 if (!File.Exists(filePath))
                     return;

@@ -1,7 +1,7 @@
-using System.IO.Compression;
 using Brigid.Data;
 using DALib.Cryptography;
 using Xunit;
+using static Brigid.Tests.MetaFileTestData;
 
 namespace Brigid.Tests;
 
@@ -22,16 +22,6 @@ public sealed class MetaFileCacheTests : IDisposable
 
     private string[] OnDisk() => Directory.GetFiles(Root).Select(path => Path.GetFileName(path)).Order().ToArray();
 
-    private static byte[] Compress(byte[] data)
-    {
-        using var output = new MemoryStream();
-
-        using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, true))
-            zlib.Write(data);
-
-        return output.ToArray();
-    }
-
     [Fact]
     public void GetChecksum_IsTheCrcOfTheDecompressedFile()
     {
@@ -44,18 +34,40 @@ public sealed class MetaFileCacheTests : IDisposable
     [Theory]
     [InlineData("Absent")]
     [InlineData("../Light")]
-    public void GetChecksum_IsZeroForAnAbsentFileOrARefusedName(string name)
+    public void GetChecksum_IsNullForAnAbsentFileOrARefusedName(string name)
     {
         File.WriteAllBytes(Path.Combine(Root, "Light"), Compress([1]));
 
-        Assert.Equal(0u, MetaFileCache.GetChecksum(Path.Combine(Root, "sub"), name));
+        Assert.Null(MetaFileCache.GetChecksum(Path.Combine(Root, "sub"), name));
     }
 
     [Fact]
-    public void GetChecksum_IsZeroForAFileThatIsNotZlib()
+    public void GetChecksum_IsNullForAFileThatIsNotZlib()
     {
         Touch("Light");
 
+        Assert.Null(MetaFileCache.GetChecksum(Root, "Light"));
+    }
+
+    [Fact]
+    public void GetChecksum_IsNullForAFileThatCannotBeRead()
+    {
+        var path = Path.Combine(Root, "Light");
+        File.WriteAllBytes(path, Compress([1]));
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Null(MetaFileCache.GetChecksum(Root, "Light"));
+    }
+
+    //BRIG-166: a CRC-32 can be 0, so a file that is not there must not read as a checksum of 0
+    [Fact]
+    public void GetChecksum_OfAFileWhoseCrcIsZeroIsZero()
+    {
+        //the CRC-32 of these four bytes is 0
+        byte[] content = [0x9D, 0x0A, 0xD9, 0x6D];
+        File.WriteAllBytes(Path.Combine(Root, "Light"), Compress(content));
+
+        Assert.Equal(0u, CRC32.Calculate(content));
         Assert.Equal(0u, MetaFileCache.GetChecksum(Root, "Light"));
     }
 
@@ -80,6 +92,11 @@ public sealed class MetaFileCacheTests : IDisposable
     public void IsValidPayload_RefusesAnEmptyPayloadForAZeroChecksum()
         => Assert.False(MetaFileCache.IsValidPayload([], 0));
 
+    //one garbage byte decompresses to no data with no error, and must not match a checksum of 0 either
+    [Fact]
+    public void IsValidPayload_RefusesAPayloadThatDecompressesToNothing()
+        => Assert.False(MetaFileCache.IsValidPayload([1], 0));
+
     [Fact]
     public void TryWrite_MakesTheDirectoryWhenItIsNotThere()
     {
@@ -94,6 +111,58 @@ public sealed class MetaFileCacheTests : IDisposable
     {
         Assert.True(MetaFileCache.TryWrite(Root, "Light", [7, 8]));
         Assert.Equal([7, 8], File.ReadAllBytes(Path.Combine(Root, "Light")));
+    }
+
+    [Fact]
+    public void TryWrite_ReplacesTheOldCopyAndLeavesNoTemporaryFile()
+    {
+        File.WriteAllBytes(Path.Combine(Root, "Light"), [1, 2, 3]);
+
+        Assert.True(MetaFileCache.TryWrite(Root, "Light", [7, 8]));
+
+        Assert.Equal([7, 8], File.ReadAllBytes(Path.Combine(Root, "Light")));
+        Assert.Equal(["Light"], OnDisk());
+    }
+
+    //the write went straight over the cache file, so a write that failed part way (a full disk) left a cut file in place
+    //of the old copy. On Linux a write over the file-size limit (EFBIG) arrives as ArgumentOutOfRangeException; it
+    //escaped OnData before the sync counted the failure
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(ArgumentOutOfRangeException))]
+    public void TryWrite_AWriteThatFailsPartWayKeepsTheOldCopy(Type failure)
+    {
+        File.WriteAllBytes(Path.Combine(Root, "Light"), [1, 2, 3]);
+
+        var written = MetaFileCache.TryWrite(Root, "Light", [7, 8, 9, 10], (path, data) =>
+        {
+            File.WriteAllBytes(path, data[..2]);
+
+            throw (Exception)Activator.CreateInstance(failure)!;
+        });
+
+        Assert.False(written);
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(Root, "Light")));
+        Assert.Equal(["Light"], OnDisk());
+    }
+
+    //only a write takes the Linux file-size error as an IO failure; in other work it is a bug, and it goes through
+    [Fact]
+    public void OnlyAWriteTakesTheFileSizeErrorAsAFailure()
+    {
+        Assert.False(DataDiagnostics.TryWrite(() => throw new ArgumentOutOfRangeException("value"), "write"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DataDiagnostics.Try(() => throw new ArgumentOutOfRangeException("index"), "encode"));
+    }
+
+    [Fact]
+    public void PruneUnlisted_DeletesATemporaryFileThatAWriteLeft()
+    {
+        Touch("Light");
+        Touch("Light" + MetaFileCache.TEMP_SUFFIX);
+
+        MetaFileCache.PruneUnlisted(Root, ["Light"]);
+
+        Assert.Equal(["Light"], OnDisk());
     }
 
     [Theory]
