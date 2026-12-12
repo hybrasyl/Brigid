@@ -167,7 +167,8 @@ public sealed class UiRenderer : IDisposable
 
     /// <summary>
     ///     Loads a single EPF frame from setoa.dat (GUI palette) and caches the resulting texture. The first call for a given
-    ///     file bulk-caches all frames.
+    ///     file bulk-caches all frames. A frame past the end of a loaded file gives <see cref="MissingTexture" /> and does
+    ///     not load the file again.
     /// </summary>
     public Texture2D GetEpfTexture(string fileName, int frameIndex)
     {
@@ -175,6 +176,9 @@ public sealed class UiRenderer : IDisposable
 
         if (Cache.TryGetValue(key, out var cached))
             return cached;
+
+        if (EpfFrameCounts.TryGetValue(fileName, out var frameCount) && ((frameIndex < 0) || (frameIndex >= frameCount)))
+            return MissingTexture;
 
         var images = DataContext.UserControls.GetEpfImages(fileName);
 
@@ -254,19 +258,22 @@ public sealed class UiRenderer : IDisposable
         return null;
     }
 
+    /// <summary>The side of a half-size spell icon: the effect bars draw it.</summary>
+    public const int HALF_SPELL_ICON = 15;
+
     /// <summary>
     ///     Renders and caches a half-size (15x15) spell icon for the effect bar. Tries the modern .datf pack first,
     ///     falls back to the legacy EPF sheet. The 15x15 downscale happens on whichever source is used — no 1px offset
     ///     math needed at this size since the icon is being rescaled anyway.
     /// </summary>
-    public Texture2D GetHalfSizeSpellIcon(byte iconId)
+    public Texture2D GetHalfSizeSpellIcon(ushort iconId)
     {
         var key = $"spell_half:{iconId}";
 
         if (Cache.TryGetValue(key, out var cached))
             return cached;
 
-        const int HALF_ICON_SIZE = 15;
+        const int HALF_ICON_SIZE = HALF_SPELL_ICON;
 
         SKImage? sourceImage = null;
         var ownedSource = false;
@@ -299,9 +306,8 @@ public sealed class UiRenderer : IDisposable
         {
             //2x2 box filter samples the top-left (HALF_ICON_SIZE*2)x(HALF_ICON_SIZE*2) of the source.
             //legacy 31x31 EPF drops 1px edge; modern 32x32 .datf drops 2px — imperceptible at 15x15.
-            using var sourceBitmap = SKBitmap.FromImage(sourceImage);
-            var srcPixels = sourceBitmap.Pixels;
-            var halvedPixels = ImageUtil.DownsampleIcon(srcPixels, sourceBitmap.Width, HALF_ICON_SIZE, HALF_ICON_SIZE);
+            //the filter reads a block of (HALF_ICON_SIZE*2) px on each side: a smaller pack icon is first scaled up to it
+            var halvedPixels = HalfSizePixels(sourceImage, HALF_ICON_SIZE);
 
             using var halfBitmap = new SKBitmap(
                 new SKImageInfo(
@@ -322,6 +328,31 @@ public sealed class UiRenderer : IDisposable
             if (ownedSource)
                 sourceImage.Dispose();
         }
+    }
+
+    //the pixels of the half-size icon of an image: side x side, from a block of side * 2 px on each side
+    internal static SKColor[] HalfSizePixels(SKImage image, int side)
+    {
+        using var source = ToDownsampleSource(image, side * 2);
+
+        return ImageUtil.DownsampleIcon(source.Pixels, source.Width, side, side);
+    }
+
+    //the bitmap of an image, scaled up to side size when it is smaller than that on an axis
+    internal static SKBitmap ToDownsampleSource(SKImage image, int size)
+    {
+        if ((image.Width >= size) && (image.Height >= size))
+            return SKBitmap.FromImage(image);
+
+        var scaled = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
+
+        using (var canvas = new SKCanvas(scaled))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawImage(image, new SKRect(0, 0, size, size), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+        }
+
+        return scaled;
     }
 
     /// <summary>
@@ -469,9 +500,10 @@ public sealed class UiRenderer : IDisposable
     ///     legend-mark-icon pack first, falls back to frame <paramref name="iconId" /> of the legacy
     ///     <c>legends.epf</c> sheet (palette 3 of <c>national.dat</c>). Unlike nation badges and ability icons, legend
     ///     mark IDs are <b>0-based</b> — the wire byte is used directly as the EPF frame index, so
-    ///     <c>legend0000.png</c> replaces server icon ID 0.
+    ///     <c>legend0000.png</c> replaces server icon ID 0. A pack can give an id past the last frame of the sheet. Null
+    ///     when no pack and no frame has the id (BRIG-151).
     /// </summary>
-    public Texture2D GetLegendMarkIcon(byte iconId)
+    public Texture2D? GetLegendMarkIcon(byte iconId)
     {
         var key = $"legend:{iconId}";
 
@@ -495,8 +527,8 @@ public sealed class UiRenderer : IDisposable
         //legacy path: frame iconId of legends.epf — GetEpfTexture caches under its own "epf:legends.epf:{i}" key,
         //so we don't re-cache under "legend:{iconId}". The legend: key is reserved for modern-pack results, which
         //means a pack registering mid-session (hypothetical; no hot-reload today) would still be picked up on the
-        //first uncached lookup after registration.
-        return GetEpfTexture("legends.epf", iconId);
+        //first uncached lookup after registration. An id past the last frame gives null, not the missing texture.
+        return iconId < GetEpfFrameCount("legends.epf") ? GetEpfTexture("legends.epf", iconId) : null;
     }
 
     /// <summary>

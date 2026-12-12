@@ -38,14 +38,19 @@ public sealed partial class WorldScreen
         if (args.Id == Game.Connection.AislingId && !string.IsNullOrEmpty(args.Name))
         {
             WorldState.PlayerName = args.Name;
+            WorldState.SelfProfile.SetName(args.Name);
             UpdateHuds(HudOps.SetPlayerName, args.Name);
             UpdateHuds(HudOps.SetServerName, Game.Connection.ServerName);
             var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
-            DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, importLegacy);
+            DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
             LoadPlayerFamilyList();
             LoadPlayerFriendList();
             LoadPlayerMacros();
+            MainHud.ConvertsExperiencePastCap = ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+            LoadPlayerExperience();
+            LoadPersonalViewPins();
+            LoadHotbar();
             WorldState.ReloadChants();
             LoadOwnProfile(args.Name);
 
@@ -74,9 +79,16 @@ public sealed partial class WorldScreen
             //entity.Appearance. (Doing this on Equipment.SlotChanged would race the 0x37 that precedes the 0x33.)
             //Self and other profiles each no-op unless they are the one currently showing this id.
             if (args.Id == Game.Connection.AislingId)
+            {
                 StatusBook.SetPaperdoll(Game.AislingRenderer, in appearance);
-            else
+                MainHud.SetPlayerAppearance(Game.AislingRenderer, in appearance);
+                EquipmentWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
+            } else
                 OtherProfile.RefreshPaperdoll(args.Id, Game.AislingRenderer, in appearance);
+        } else if (args.Id == Game.Connection.AislingId)
+        {
+            MainHud.ClearPlayerAppearance();
+            EquipmentWindow.SetModel(null);
         }
     }
 
@@ -151,7 +163,7 @@ public sealed partial class WorldScreen
             && !IsGameMaster
             && !WorldState.SkillBook.HasSkillByName("swimming"))
         {
-            WorldState.Chat.AddMessage("You need to learn how to swim.", Color.White);
+            WorldState.Chat.Add(ChatChannel.System, "You need to learn how to swim.", TextColors.System);
 
             return;
         }
@@ -254,7 +266,7 @@ public sealed partial class WorldScreen
         };
 
         if (!isNpc || ClientSettings.RecordNpcChat)
-            WorldState.Chat.AddMessage(args.Message, color);
+            WorldState.Chat.Add(PublicChannelOf(messageType, isNpc), args.Message, color);
 
         if (entity is null)
             return;
@@ -262,6 +274,46 @@ public sealed partial class WorldScreen
         var isShout = messageType == PublicMessageType.Shout;
         Overlays.AddChatBubble(args.SourceId, args.Message, isShout);
     }
+
+    /// <summary>The channel of a public message: a shout, the speech of a creature or a merchant, else a say.</summary>
+    internal static ChatChannel PublicChannelOf(PublicMessageType type, bool isNpc)
+        => type == PublicMessageType.Shout ? ChatChannel.Shout
+            : isNpc ? ChatChannel.Npc
+            : ChatChannel.Say;
+
+    /// <summary>
+    ///     The chat channel of a server message, or null for a type that the chat log does not hold (a window, the
+    ///     persistent message, the user options). A group message that is a line of Hybrasyl's combat log is
+    ///     <see cref="ChatChannel.Combat" />. Every other type, also an unknown one, is a system notice.
+    /// </summary>
+    internal static ChatChannel? ServerChannelOf(ServerMessageType type, string text)
+        => type switch
+        {
+            ServerMessageType.Whisper   => ChatChannel.Whisper,
+            ServerMessageType.GroupChat => CombatLog.IsCombatLine(text) ? ChatChannel.Combat : ChatChannel.Group,
+            ServerMessageType.GuildChat => ChatChannel.Guild,
+            ServerMessageType.PersistentMessage
+                or ServerMessageType.ScrollWindow
+                or ServerMessageType.NonScrollWindow
+                or ServerMessageType.WoodenBoard
+                or ServerMessageType.UserOptions
+                or ServerMessageType.ClosePopup => null,
+            _ => ChatChannel.System
+        };
+
+    /// <summary>True for the server message types that the system message pane of the viewport also shows.</summary>
+    internal static bool ShowsInSystemPane(ServerMessageType type)
+        => type is ServerMessageType.Whisper or ServerMessageType.GroupChat or ServerMessageType.GuildChat
+            or ServerMessageType.ActiveMessage;
+
+    private static Color ServerMessageColor(ChatChannel channel)
+        => channel switch
+        {
+            ChatChannel.Whisper                      => TextColors.Whisper,
+            ChatChannel.Group or ChatChannel.Combat => TextColors.GroupChat,
+            ChatChannel.Guild                        => TextColors.GuildChat,
+            _                                        => TextColors.System
+        };
 
     private void HandleServerMessage(SystemMessagePacket args)
     {
@@ -273,44 +325,23 @@ public sealed partial class WorldScreen
             return;
         }
 
-        switch ((ServerMessageType)(byte)args.MessageType)
+        var type = (ServerMessageType)(byte)args.MessageType;
+
+        if (ServerChannelOf(type, args.Message) is { } channel)
         {
-            case ServerMessageType.Whisper:
-                WorldState.Chat.AddMessage(args.Message, TextColors.Whisper);
-                WorldState.Chat.AddOrangeBarMessage(args.Message, TextColors.Whisper);
-                SystemMessagePane.AddMessage(args.Message, TextColors.Whisper);
+            var color = ServerMessageColor(channel);
+            WorldState.Chat.Add(channel, args.Message, color);
 
-                break;
+            //the pane draws an active message in its own default colour
+            //the new hud hides the pane; its tabs hold these messages
+            if (ShowsInSystemPane(type) && SystemMessagePane.Visible)
+                SystemMessagePane.AddMessage(args.Message, channel == ChatChannel.System ? null : color);
 
-            case ServerMessageType.GroupChat:
-                WorldState.Chat.AddMessage(args.Message, TextColors.GroupChat);
-                WorldState.Chat.AddOrangeBarMessage(args.Message, TextColors.GroupChat);
-                SystemMessagePane.AddMessage(args.Message, TextColors.GroupChat);
+            return;
+        }
 
-                break;
-
-            case ServerMessageType.GuildChat:
-                WorldState.Chat.AddMessage(args.Message, TextColors.GuildChat);
-                WorldState.Chat.AddOrangeBarMessage(args.Message, TextColors.GuildChat);
-                SystemMessagePane.AddMessage(args.Message, TextColors.GuildChat);
-
-                break;
-
-            case ServerMessageType.ActiveMessage:
-                WorldState.Chat.AddOrangeBarMessage(args.Message);
-                SystemMessagePane.AddMessage(args.Message);
-
-                break;
-
-            case ServerMessageType.OrangeBar1
-                 or ServerMessageType.OrangeBar2
-                 or ServerMessageType.OrangeBar3
-                 or ServerMessageType.AdminMessage
-                 or ServerMessageType.OrangeBar5:
-                WorldState.Chat.AddOrangeBarMessage(args.Message);
-
-                break;
-
+        switch (type)
+        {
             case ServerMessageType.PersistentMessage:
                 UpdateHuds(HudOps.ShowPersistentMessage, args.Message);
 
@@ -339,11 +370,6 @@ public sealed partial class WorldScreen
             case ServerMessageType.ClosePopup:
                 TextPopup.Hide();
                 MarkdownNotice.Hide();
-
-                break;
-
-            default:
-                WorldState.Chat.AddOrangeBarMessage(args.Message);
 
                 break;
         }
@@ -585,7 +611,7 @@ public sealed partial class WorldScreen
 
         //surface the slot's hover description (e.g. "Apple[ 10 ]") in the HUD bar while the popup
         //is open — matches retail behavior of pinning the operated-on item's tooltip text.
-        WorldHud.SetDescription(WorldState.Inventory.GetSlot(fromSlot).Name);
+        WorldHud.SetDescription(WorldState.Inventory.GetSlot(fromSlot).NameWithCount);
     }
 
     private void HandleExchangeClosed(string? message)
@@ -722,14 +748,14 @@ public sealed partial class WorldScreen
                 //§5.1 / §7.1 (verified round-2). The orange-bar notice is a QoL addition retail omits.
                 if (prompt.ResponseType == GroupResponseType.RecruitAsk)
                 {
-                    WorldState.Chat.AddOrangeBarMessage($"{sourceName} wants to join your group.");
+                    WorldState.Chat.Add(ChatChannel.System, $"{sourceName} wants to join your group.", TextColors.System);
                     Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, sourceName);
 
                     break;
                 }
 
                 //Ask: a standard group invitation.
-                WorldState.Chat.AddOrangeBarMessage($"{sourceName} invites you to join a group.");
+                WorldState.Chat.Add(ChatChannel.System, $"{sourceName} invites you to join a group.", TextColors.System);
 
                 if (!ClientSettings.UseGroupWindow)
                 {
@@ -800,21 +826,26 @@ public sealed partial class WorldScreen
 
     //--- profiles ---
 
-    private void HandleEditableProfileRequest() => Game.Connection.SendEditableProfile(PlayerPortrait, StatusBook.GetProfileText());
+    private void HandleEditableProfileRequest() => Game.Connection.SendEditableProfile(WorldState.SelfProfile.Portrait, WorldState.SelfProfile.ProfileText);
 
-    //the player's own portrait and profile text from the character folder, into the status book. This runs on each map
-    //change, so a changed portrait file shows after the next one; an unchanged portrait is not decoded again
+    //the player's own portrait and profile text from the character folder. SelfProfile holds them, and the status book
+    //shows a copy until BRIG-156 removes it. This runs on each map change, so a changed portrait file shows after the next
+    //one; an unchanged portrait is not decoded again
     private void LoadOwnProfile(string name)
     {
         var portrait = LoadPortraitFile(name);
 
-        if (!portrait.AsSpan().SequenceEqual(PlayerPortrait))
-        {
-            PlayerPortrait = portrait;
+        if (WorldState.SelfProfile.SetPortrait(portrait))
             StatusBook.SetPortrait(portrait);
-        }
 
-        StatusBook.SetProfileText(LoadProfileText());
+        SetOwnProfileText(LoadProfileText());
+    }
+
+    //the one writer of the profile text: SelfProfile, and the copy in the status book
+    private void SetOwnProfileText(string text)
+    {
+        WorldState.SelfProfile.SetProfileText(text);
+        StatusBook.SetProfileText(text);
     }
 
     //the name comes from the server, and the portrait goes back to it in the editable profile, so TryGetFilePath must
@@ -858,6 +889,8 @@ public sealed partial class WorldScreen
         var status = SocialStatusPicker.CurrentStatus;
         StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
 
+        MainHud.SetPlayerClass(args.ClassName);
+
         //populate and show the status book
         StatusBook.SetPlayerInfo(
             WorldHud.PlayerName,
@@ -876,6 +909,10 @@ public sealed partial class WorldScreen
                         .ToList();
 
         StatusBook.SetLegendMarks(marks);
+
+        //the Details window of the new hud reads the profile from state, and the activity log reads its marks (BRIG-151)
+        var nationName = DataContext.MetaFiles.GetNationName(args.NationFlag);
+        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, nationName, marks);
 
         //ability metadata (skills/spells from sclass file)
         var abilityMetadata = DataContext.MetaFiles.GetAbilityMetadata(args.Class);
@@ -920,8 +957,8 @@ public sealed partial class WorldScreen
 
         //group open state — server is source of truth, sync all ui
         StatusBook.SetGroupOpen(args.CanGroup);
-        WorldState.UserOptions.SetValue(12, args.CanGroup);
-        WorldHud.SetGroupOpen(args.CanGroup);
+        WorldState.UserOptions.SetValue(GROUP_OPEN_OPTION, args.CanGroup);
+        UpdateHuds(HudOps.SetGroupOpen, args.CanGroup);
 
         //group members — parse groupstring into state, ui subscribes via event
         if (!string.IsNullOrEmpty(args.GroupStatusText))
@@ -1296,7 +1333,7 @@ public sealed partial class WorldScreen
     //--- health / effects / light ---
 
     private void HandleEffect(StatusBarPacket args)
-        => UpdateHuds(HudOps.SetEffect, (byte)args.Icon, (EffectColor)(byte)args.Color);
+        => UpdateHuds(HudOps.SetEffect, args.Icon, (EffectColor)(byte)args.Color);
 
     private void HandleHealthBar(HealthBarPacket args)
     {
@@ -1401,8 +1438,13 @@ public sealed partial class WorldScreen
     }
 
     //the logout completed: Exit Game closes the client, and every other logout goes to the login screen
+    //the session ended with a logout, not a lost connection
+    private bool LoggedOut;
+
     private void EndLogout()
     {
+        LoggedOut = true;
+
         if (ExitFlow.CompleteLogout())
             Game.Exit();
         else
@@ -1457,7 +1499,7 @@ public sealed partial class WorldScreen
 
     //--- helpers ---
 
-    private static Color MapMarkColor(MarkColor color)
+    internal static Color MapMarkColor(MarkColor color)
     {
         if (color == MarkColor.Invisible)
             return Color.Transparent;

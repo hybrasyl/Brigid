@@ -22,13 +22,12 @@ public sealed class SystemMessagePanel : ExpandablePanel
     private const int GLYPH_HEIGHT = 12;
     private readonly ScrollBarControl Bar;
     private readonly ScrollBarBinder Binder;
-    private readonly IReadOnlyList<Chat.OrangeBarMessage> History;
+    private readonly IReadOnlyList<ChatEntry> History;
     //the wrapped lines of History; the scroll model counts these lines, not the messages
     private readonly WrappedHistory Wrapped = new();
     private readonly FontGenerationStamp LayoutStamp = new();
-    //the messages added since the last wrap, and whether the next wrap must start again (a clear). The Chat events set
-    //them, not a change in History.Count: the history is a ring buffer, and its count stops changing when it is full
-    private int AddedSinceWrap;
+    //whether the next wrap must start again (a clear). Wrapped counts the new messages from the Chat events, not from a
+    //change in History.Count: the history is a ring buffer, and its count stops changing when it is full
     private bool RewrapAll = true;
     //the font generation at the last update: a window drag changes it at each frame, and the full wrap waits until it
     //stays for one update
@@ -94,7 +93,7 @@ public sealed class SystemMessagePanel : ExpandablePanel
 
         AddChild(Bar);
 
-        WorldState.Chat.OrangeBarMessageAdded += OnOrangeBarMessageAdded;
+        WorldState.Chat.EntryAdded += Wrapped.Note;
         WorldState.Chat.Cleared += OnChatCleared;
     }
 
@@ -148,15 +147,13 @@ public sealed class SystemMessagePanel : ExpandablePanel
 
     public override void Dispose()
     {
-        WorldState.Chat.OrangeBarMessageAdded -= OnOrangeBarMessageAdded;
+        WorldState.Chat.EntryAdded -= Wrapped.Note;
         WorldState.Chat.Cleared -= OnChatCleared;
 
         base.Dispose();
     }
 
     private void OnChatCleared() => RewrapAll = true;
-
-    private void OnOrangeBarMessageAdded(Chat.OrangeBarMessage _) => AddedSinceWrap++;
 
     private void RefreshDisplay()
     {
@@ -250,7 +247,7 @@ public sealed class SystemMessagePanel : ExpandablePanel
         var layoutSettled = LayoutStamp.Changed && (generation == SeenGeneration);
         SeenGeneration = generation;
 
-        if (RewrapAll || (AddedSinceWrap > 0) || layoutSettled)
+        if (RewrapAll || Wrapped.HasPending || layoutSettled)
         {
             var wasAtBottom = Model.Offset == 0;
             RenderedScrollOffset = -1;
@@ -260,9 +257,8 @@ public sealed class SystemMessagePanel : ExpandablePanel
                 Wrapped.Rebuild(History, LineWidth);
                 LayoutStamp.Mark();
             } else
-                Wrapped.Append(History, AddedSinceWrap, LineWidth);
+                Wrapped.CatchUp(History, LineWidth);
 
-            AddedSinceWrap = 0;
             RewrapAll = false;
 
             Model.SetMetrics(Wrapped.Lines.Count, MaxVisibleLines);

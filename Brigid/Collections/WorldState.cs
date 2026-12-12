@@ -63,6 +63,12 @@ public static class WorldState
     /// </summary>
     public static PlayerAttributes Attributes { get; } = new();
 
+    /// <summary>The player's own profile: the facts of the self profile, the portrait and the profile text (BRIG-151).</summary>
+    public static SelfProfile SelfProfile { get; } = new();
+
+    /// <summary>The activity log of the session, which the Details window shows (BRIG-151). It reads its own sources.</summary>
+    public static ActivityLog Activity { get; } = new(Attributes, SelfProfile);
+
     /// <summary>
     ///     Authoritative bulletin board / mail state.
     /// </summary>
@@ -123,6 +129,9 @@ public static class WorldState
     ///     Authoritative spell book state with cooldown timers.
     /// </summary>
     public static SpellBook SpellBook { get; } = new();
+
+    /// <summary>The hotbar of the new HUD (BRIG-146). It reads the books, the inventory and the equipment, so it comes after them.</summary>
+    public static Hotbar Hotbar { get; } = new(SkillBook, SpellBook, Inventory, Equipment);
 
     /// <summary>
     ///     Authoritative server-controlled user option toggles.
@@ -327,8 +336,11 @@ public static class WorldState
         Inventory.Clear();
         SkillBook.Clear();
         SpellBook.Clear();
+        Hotbar.Reset();
         Equipment.Clear();
         Attributes.Clear();
+        SelfProfile.Clear();
+        Activity.Clear();
         Chat.Clear();
         Board.CloseSession();
         Group.ResetAll();

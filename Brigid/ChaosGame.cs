@@ -115,7 +115,7 @@ public sealed class ChaosGame : Game
 
     private readonly GraphicsDeviceManager Graphics;
     private static string MetaFilePath => AppPaths.MetaFileDir;
-    private readonly MetaFileSync MetaSync;
+    private readonly MetaFileSession MetaSync;
     private readonly List<IServerPacket> PacketBuffer = [];
 
     //the host of the dev modules (BRIG-29); null unless BRIGID_DEV_MODULES is set
@@ -221,10 +221,11 @@ public sealed class ChaosGame : Game
 
         //the friendly server name drives the window-title suffix; refresh from the write itself so no caller has to remember
         Connection.ServerNameChanged += UpdateWindowTitle;
-        MetaSync = new MetaFileSync(
+        MetaSync = new MetaFileSession(
             static () => MetaFilePath,
             name => Connection.SendMetaDataRequest(MetaDataRequestType.DataByName, name),
-            () => OnMetaDataSyncComplete?.Invoke());
+            () => OnMetaDataSyncComplete?.Invoke(),
+            static () => DataContext.MetaFiles);
         Connection.OnMetaData += HandleMetaData;
         Connection.OnWorldEntryComplete += () => Connection.SendMetaDataRequest(MetaDataRequestType.AllCheckSums);
         Connection.StateChanged += OnConnectionStateChanged;
@@ -663,7 +664,7 @@ public sealed class ChaosGame : Game
             return false;
 
         ScopeServerCaches();
-        DataContext.MetaFiles.ClearCaches();
+        MetaSync.ServerChanged();
         CertificateTrustStore.ClearPendingPrompts();
         NoticeDebugLog.Write($"lobby server changed to {GlobalSettings.LobbyHost}:{GlobalSettings.LobbyPort}");
 
@@ -992,6 +993,11 @@ public sealed class ChaosGame : Game
         PacketBuffer.Clear();
         Connection.ProcessPackets(PacketBuffer);
 
+        //the metafile sync runs on this thread, and only while the connection is in World: a loss, a logout and a world
+        //transfer each leave World, and each world entry asks for a new list. The state is read here, because a close
+        //raises StateChanged on the network thread
+        MetaSync.Update(Connection.State);
+
         Screens.Update(gameTime);
 
         base.Update(gameTime);
@@ -1003,12 +1009,12 @@ public sealed class ChaosGame : Game
         switch (pkt)
         {
             case ServerPackets.MetafileChecksumsPacket checksums:
-                MetaSync.OnChecksums(checksums.Entries?.Select(entry => (entry.Name, entry.Checksum)));
+                MetaSync.OnChecksums(Connection.State, checksums.Entries?.Select(entry => (entry.Name, entry.Checksum)));
 
                 break;
 
             case ServerPackets.MetafileDataPacket data:
-                MetaSync.OnData(data.Name, data.Checksum, data.Data);
+                MetaSync.OnData(Connection.State, data.Name, data.Checksum, data.Data);
 
                 break;
         }

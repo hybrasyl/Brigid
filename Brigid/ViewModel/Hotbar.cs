@@ -1,0 +1,387 @@
+#region
+using System.Globalization;
+using Chaos.DarkAges.Definitions;
+using Chaos.Extensions.Common;
+#endregion
+
+namespace Brigid.ViewModel;
+
+/// <summary>What a hotbar entry uses: a skill, a spell or an item.</summary>
+public enum HotbarKind
+{
+    Skill,
+    Spell,
+    Item
+}
+
+/// <summary>
+///     An entry of the hotbar (BRIG-146): a kind and a name, which are its key, and the icon that the slot shows also while
+///     the ability or the item is gone. The name of an ability is its name without the level text, so a level gain keeps
+///     the entry; the name of an item is its name without the stack count, so two stacks of one item are one entry.
+/// </summary>
+public sealed record HotbarEntry(HotbarKind Kind, string Name, ushort Sprite = 0, DisplayColor Color = DisplayColor.Default)
+{
+    /// <summary>True when <paramref name="other" /> has the same key: the same kind, and the same name in any case.</summary>
+    public bool SameKey(HotbarEntry other) => (Kind == other.Kind) && Name.EqualsI(other.Name);
+}
+
+/// <summary>What the slot of an entry shows now (<see cref="Hotbar.StateOf" />).</summary>
+/// <param name="Slot">The book or inventory slot that holds the entry, or null while it is gone.</param>
+/// <param name="Sprite">The icon sprite.</param>
+/// <param name="Color">The colour of an item icon.</param>
+/// <param name="Count">The number of an item; 0 for an ability.</param>
+/// <param name="Cooldown">The cooldown of an ability, 0 = ready and 1 = just started; 0 for an item.</param>
+public readonly record struct HotbarEntryState(byte? Slot, ushort Sprite, DisplayColor Color, uint Count, float Cooldown)
+{
+    /// <summary>True while the book or the inventory does not have the entry: its slot shows dimmed.</summary>
+    public bool IsGone => Slot is null;
+}
+
+/// <summary>
+///     The hotbar of the new HUD (BRIG-146, D4, D14): <see cref="PAGES" /> pages of <see cref="SLOTS" /> entries, and the
+///     page that shows. An entry keeps a kind and a name, not a slot, because the server moves an ability or an item to
+///     another slot on a swap; <see cref="Resolve" /> gives the slot that holds it now.
+/// </summary>
+/// <remarks>
+///     An entry stays while its ability is not in its book or the inventory has none of its item, and its slot shows
+///     dimmed (Sabrael, 2026-11-18 for items, 2026-11-19 for abilities). The server sends a swap in a book as a removal and
+///     an add, so an entry does not empty when its ability leaves. At the end of a session that ends with a logout,
+///     <see cref="DropGoneEntries" /> empties the gone entries, so a dimmed slot lasts until the next login; an item that
+///     the player wears is not gone. A session that ends without a clean unload (a crash) skips the sweep, and the dimmed
+///     slot lasts one more session. Each server has its own hotbar file (the character folder has a folder for each
+///     server), so the sweep sees only the entries of its server.
+/// </remarks>
+public sealed class Hotbar
+{
+    public const int PAGES = 10;
+    public const int SLOTS = 12;
+
+    /// <summary>
+    ///     The time after the load of the hotbar, at the world entry, after which the books and the inventory are settled:
+    ///     the server sends them slot by slot at the world entry, and sends no slot for an empty inventory.
+    /// </summary>
+    public const int SETTLE_MS = 5000;
+
+    /// <summary>The version of the hotbar file. A client loads no entry of a file of a later version.</summary>
+    public const int FILE_VERSION = 2;
+
+    private const string VERSION_KEY = "version";
+    private const string PAGE_KEY = "page";
+
+    private readonly HotbarEntry?[,] Entries = new HotbarEntry?[PAGES, SLOTS];
+    private readonly SkillBook Skills;
+    private readonly SpellBook Spells;
+    private readonly Inventory Items;
+    private readonly Equipment Worn;
+    private readonly Func<long> Clock;
+
+    //the slot and the count of each entry key, as a lookup found them; a change of a book or the inventory clears it, so
+    //the hotbar does not search the books by name at each frame
+    private readonly Dictionary<(HotbarKind Kind, string Name), (byte? Slot, uint Count)> Found = new(KeyComparer.Instance);
+
+    private long? LoadedAt;
+
+    /// <param name="clock">The time in milliseconds; null for <see cref="Environment.TickCount64" />.</param>
+    public Hotbar(SkillBook skills, SpellBook spells, Inventory items, Equipment worn, Func<long>? clock = null)
+    {
+        Skills = skills;
+        Spells = spells;
+        Items = items;
+        Worn = worn;
+        Clock = clock ?? (() => Environment.TickCount64);
+
+        Skills.SlotChanged += _ => Found.Clear();
+        Spells.SlotChanged += _ => Found.Clear();
+        Skills.Cleared += Found.Clear;
+        Spells.Cleared += Found.Clear;
+        Items.SlotChanged += _ => Found.Clear();
+        Items.Cleared += Found.Clear;
+    }
+
+    /// <summary>The page that shows, from 0.</summary>
+    public int Page { get; private set; }
+
+    /// <summary>Raised after the player changes an entry or the page, or an entry empties; not after a load or a reset.</summary>
+    public event Action? Changed;
+
+    /// <summary>The entry at <paramref name="index" /> of <paramref name="page" />, or null.</summary>
+    public HotbarEntry? Get(int page, int index) => InRange(page, index) ? Entries[page, index] : null;
+
+    /// <summary>The entry at <paramref name="index" /> of the page that shows, or null.</summary>
+    public HotbarEntry? Get(int index) => Get(Page, index);
+
+    /// <summary>Puts <paramref name="entry" /> at <paramref name="index" /> of <paramref name="page" />, in place of the entry there.</summary>
+    public void Set(int page, int index, HotbarEntry entry)
+    {
+        if (!InRange(page, index) || string.IsNullOrWhiteSpace(entry.Name) || (Entries[page, index] == entry))
+            return;
+
+        Entries[page, index] = entry;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Empties <paramref name="index" /> of <paramref name="page" />.</summary>
+    public void Clear(int page, int index)
+    {
+        if (!InRange(page, index) || (Entries[page, index] is null))
+            return;
+
+        Entries[page, index] = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    ///     Swaps two entries. The positions are absolute, so a drag keeps its source when the page changes during the drag.
+    /// </summary>
+    public void Move(int fromPage, int from, int toPage, int to)
+    {
+        if (!InRange(fromPage, from) || !InRange(toPage, to) || ((fromPage == toPage) && (from == to)))
+            return;
+
+        (Entries[fromPage, from], Entries[toPage, to]) = (Entries[toPage, to], Entries[fromPage, from]);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Shows <paramref name="page" />; a page past the last wraps to the first, and before the first to the last.</summary>
+    public void SetPage(int page)
+    {
+        var wrapped = ((page % PAGES) + PAGES) % PAGES;
+
+        if (wrapped == Page)
+            return;
+
+        Page = wrapped;
+        Changed?.Invoke();
+    }
+
+    /// <summary>The entry for the skill in book slot <paramref name="slot" />, or null for an empty slot.</summary>
+    public HotbarEntry? EntryForSkill(byte slot)
+    {
+        ref readonly var skill = ref Skills.GetSlot(slot);
+
+        return string.IsNullOrWhiteSpace(skill.AbilityName) ? null : new HotbarEntry(HotbarKind.Skill, skill.AbilityName, skill.Sprite);
+    }
+
+    /// <summary>The entry for the spell in book slot <paramref name="slot" />, or null for an empty slot.</summary>
+    public HotbarEntry? EntryForSpell(byte slot)
+    {
+        ref readonly var spell = ref Spells.GetSlot(slot);
+
+        return string.IsNullOrWhiteSpace(spell.AbilityName) ? null : new HotbarEntry(HotbarKind.Spell, spell.AbilityName, spell.Sprite);
+    }
+
+    /// <summary>The entry for the item in inventory slot <paramref name="slot" />, or null for an empty slot.</summary>
+    public HotbarEntry? EntryForItem(byte slot)
+    {
+        ref readonly var item = ref Items.GetSlot(slot);
+
+        return !item.IsOccupied || string.IsNullOrWhiteSpace(item.Name)
+            ? null
+            : new HotbarEntry(HotbarKind.Item, item.Name, item.Sprite, item.Color);
+    }
+
+    /// <summary>
+    ///     The book or inventory slot that holds <paramref name="entry" /> now, or null when the book or the inventory does
+    ///     not have it. For an item it is the first slot of the item.
+    /// </summary>
+    public byte? Resolve(HotbarEntry entry) => Find(entry).Slot;
+
+    //the slot and the count of an entry: from the lookups since the last change of a book or the inventory, else a search
+    private (byte? Slot, uint Count) Find(HotbarEntry entry)
+    {
+        var key = (entry.Kind, entry.Name);
+
+        if (Found.TryGetValue(key, out var found))
+            return found;
+
+        found = entry.Kind switch
+        {
+            HotbarKind.Skill => (Skills.FindSlot(entry.Name), 0),
+            HotbarKind.Spell => (Spells.FindSlot(entry.Name), 0),
+            _                => (Items.FindSlot(entry.Name), CountOf(entry.Name))
+        };
+
+        Found[key] = found;
+
+        return found;
+    }
+
+    /// <summary>The number of an item in the inventory: the sum of its stacks, and 1 for each item that does not stack.</summary>
+    public uint CountOf(string itemName)
+    {
+        uint count = 0;
+
+        for (byte slot = 1; slot <= Inventory.MAX_SLOTS; slot++)
+        {
+            ref readonly var item = ref Items.GetSlot(slot);
+
+            if (item.IsOccupied && (item.Name?.EqualsI(itemName) == true))
+                count += item.Stackable ? item.Count : 1;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    ///     What the slot of <paramref name="entry" /> shows now: the slot that holds it (null while it is gone), the icon
+    ///     (the icon of that slot, else the icon that the entry keeps), the count of an item, and the cooldown of an ability
+    ///     (0 = ready, 1 = just started).
+    /// </summary>
+    public HotbarEntryState StateOf(HotbarEntry entry)
+    {
+        var (found, count) = Find(entry);
+
+        if (found is not { } slot)
+            return new HotbarEntryState(null, entry.Sprite, entry.Color, 0, 0);
+
+        switch (entry.Kind)
+        {
+            case HotbarKind.Skill:
+                return new HotbarEntryState(slot, Skills.GetSlot(slot).Sprite, DisplayColor.Default, 0, Skills.GetCooldownPercent(slot));
+
+            case HotbarKind.Spell:
+                return new HotbarEntryState(slot, Spells.GetSlot(slot).Sprite, DisplayColor.Default, 0, Spells.GetCooldownPercent(slot));
+
+            default:
+                ref readonly var item = ref Items.GetSlot(slot);
+
+                return new HotbarEntryState(slot, item.Sprite, item.Color, count, 0);
+        }
+    }
+
+    //true when the player wears an item of this name
+    private bool IsWorn(string itemName) => Worn.GetAll().Values.Any(item => item.Name.EqualsI(itemName));
+
+    /// <summary>
+    ///     At the end of a session that ends with a logout: empties each item entry whose item the player neither carries
+    ///     nor wears, and each ability entry whose ability is not in its book. It does nothing until <see cref="SETTLE_MS" />
+    ///     after the load, so a session that ends during the world entry keeps the entries whose ability or item has not
+    ///     arrived yet.
+    /// </summary>
+    public void DropGoneEntries()
+    {
+        if (LoadedAt is not { } loadedAt || (Clock() - loadedAt < SETTLE_MS))
+            return;
+
+        if (EmptyWhere(entry => (Resolve(entry) is null) && ((entry.Kind != HotbarKind.Item) || !IsWorn(entry.Name))))
+            Changed?.Invoke();
+    }
+
+    /// <summary>Empties every entry and shows the first page, for the next character; raises no change, because nothing saves it.</summary>
+    public void Reset()
+    {
+        Array.Clear(Entries);
+        Page = 0;
+        Found.Clear();
+        LoadedAt = null;
+    }
+
+    /// <summary>
+    ///     The lines of the hotbar file: <c>version N</c>, <c>page N</c>, then one line for each entry,
+    ///     <c>page index kind sprite color name</c>, with the page and the index from 0.
+    /// </summary>
+    public IEnumerable<string> Format()
+    {
+        yield return FormattableString.Invariant($"{VERSION_KEY} {FILE_VERSION}");
+        yield return FormattableString.Invariant($"{PAGE_KEY} {Page}");
+
+        for (var page = 0; page < PAGES; page++)
+            for (var index = 0; index < SLOTS; index++)
+                if (Entries[page, index] is { } entry)
+                    yield return FormattableString.Invariant(
+                        $"{page} {index} {entry.Kind.ToString().ToLowerInvariant()} {entry.Sprite} {(byte)entry.Color} {entry.Name}");
+    }
+
+    /// <summary>
+    ///     Reads the lines of the hotbar file in place of the entries, at the world entry; a line that does not parse is
+    ///     skipped. It raises no change, so a load does not write the file again. A file of a version after
+    ///     <see cref="FILE_VERSION" /> (a newer client wrote it) loads no entry, and the result is false: the caller must not
+    ///     write over it. A name keeps its spaces.
+    /// </summary>
+    public bool Load(IEnumerable<string> lines)
+    {
+        Array.Clear(Entries);
+        Page = 0;
+        LoadedAt = Clock();
+
+        var all = lines.ToArray();
+
+        if (all.Select(line => line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
+               .Any(parts => (parts.Length == 2) && (parts[0] == VERSION_KEY) && (!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var version) || (version > FILE_VERSION))))
+            return false;
+
+        foreach (var line in all)
+        {
+            var setting = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if ((setting.Length == 2) && (setting[0] == PAGE_KEY) && TryNumber(setting[1], PAGES, out var shown))
+            {
+                Page = shown;
+
+                continue;
+            }
+
+            //Format writes one space between the fields, so the name is the rest of the line, with its own spaces
+            var parts = line.Split(' ', 6);
+
+            if ((parts.Length == 6)
+                && TryNumber(parts[0], PAGES, out var page)
+                && TryNumber(parts[1], SLOTS, out var index)
+                && TryKind(parts[2], out var kind)
+                && TryNumber(parts[3], ushort.MaxValue + 1, out var sprite)
+                && TryNumber(parts[4], byte.MaxValue + 1, out var color)
+                && !string.IsNullOrWhiteSpace(parts[5]))
+                Entries[page, index] = new HotbarEntry(kind, parts[5], (ushort)sprite, (DisplayColor)color);
+        }
+
+        return true;
+    }
+
+    private static bool TryNumber(string text, int count, out int value)
+        => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) && (value < count);
+
+    //only the names that Format writes; Enum.TryParse would also take a number or a list
+    private static bool TryKind(string text, out HotbarKind kind)
+    {
+        foreach (var candidate in Enum.GetValues<HotbarKind>())
+            if (candidate.ToString().ToLowerInvariant() == text)
+            {
+                kind = candidate;
+
+                return true;
+            }
+
+        kind = default;
+
+        return false;
+    }
+
+    private static bool InRange(int page, int index) => page is >= 0 and < PAGES && index is >= 0 and < SLOTS;
+
+    private bool EmptyWhere(Func<HotbarEntry, bool> match)
+    {
+        var emptied = false;
+
+        for (var page = 0; page < PAGES; page++)
+            for (var index = 0; index < SLOTS; index++)
+                if ((Entries[page, index] is { } entry) && match(entry))
+                {
+                    Entries[page, index] = null;
+                    emptied = true;
+                }
+
+        return emptied;
+    }
+
+    //an entry key: the kind, and the name in any case, as HotbarEntry.SameKey compares them
+    private sealed class KeyComparer : IEqualityComparer<(HotbarKind Kind, string Name)>
+    {
+        public static readonly KeyComparer Instance = new();
+
+        public bool Equals((HotbarKind Kind, string Name) x, (HotbarKind Kind, string Name) y)
+            => (x.Kind == y.Kind) && StringComparer.OrdinalIgnoreCase.Equals(x.Name, y.Name);
+
+        public int GetHashCode((HotbarKind Kind, string Name) key)
+            => HashCode.Combine(key.Kind, StringComparer.OrdinalIgnoreCase.GetHashCode(key.Name));
+    }
+}

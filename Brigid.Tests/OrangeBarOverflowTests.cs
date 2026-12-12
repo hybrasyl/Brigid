@@ -29,7 +29,7 @@ public sealed class OrangeBarOverflowTests
         FontEngine.Initialize(0);
         Assert.True(TextRenderer.MeasureWidth(LONG) > WIDTH, "the message must be wider than a line");
 
-        var lines = Wrap([new Chat.OrangeBarMessage(LONG, Color.Orange)]);
+        var lines = Wrap([Entry(LONG, Color.Orange)]);
 
         Assert.True(lines.Count > 1);
         Assert.All(lines, line => Assert.Equal(Color.Orange, line.Color));
@@ -41,11 +41,11 @@ public sealed class OrangeBarOverflowTests
     public void TheHistoryKeepsTheOrderAndAnEmptyMessage()
     {
         FontEngine.Initialize(0);
-        Chat.OrangeBarMessage[] history =
+        ChatEntry[] history =
         [
-            new("first", Color.Orange),
-            new(string.Empty, Color.White),
-            new("last", Color.Cyan)
+            Entry("first", Color.Orange),
+            Entry(string.Empty, Color.White),
+            Entry("last", Color.Cyan)
         ];
 
         var lines = Wrap(history);
@@ -59,7 +59,7 @@ public sealed class OrangeBarOverflowTests
     public void AnAppendGivesTheLinesOfAFullWrap()
     {
         FontEngine.Initialize(0);
-        var history = new CircularBuffer<Chat.OrangeBarMessage>(4);
+        var history = new CircularBuffer<ChatEntry>(4);
         var wrapped = new WrappedHistory();
         wrapped.Rebuild(history, WIDTH);
 
@@ -67,12 +67,12 @@ public sealed class OrangeBarOverflowTests
 
         for (var i = 0; i < texts.Length; i++)
         {
-            history.Add(new Chat.OrangeBarMessage(texts[i], i % 2 == 0 ? Color.Orange : Color.Cyan));
+            history.Add(Entry(texts[i], i % 2 == 0 ? Color.Orange : Color.Cyan));
 
             //two messages at once on every third message, as when the panel was hidden for a while
             if ((i % 3 == 1) && (i + 1 < texts.Length))
             {
-                history.Add(new Chat.OrangeBarMessage(texts[++i], Color.White));
+                history.Add(Entry(texts[++i], Color.White));
                 wrapped.Append(history, 2, WIDTH);
             } else
                 wrapped.Append(history, 1, WIDTH);
@@ -85,19 +85,51 @@ public sealed class OrangeBarOverflowTests
     public void MoreNewMessagesThanTheHistoryHoldsWrapsItAll()
     {
         FontEngine.Initialize(0);
-        var history = new CircularBuffer<Chat.OrangeBarMessage>(2);
+        var history = new CircularBuffer<ChatEntry>(2);
         var wrapped = new WrappedHistory();
         wrapped.Rebuild(history, WIDTH);
 
         foreach (var text in new[] { "a", "b", LONG })
-            history.Add(new Chat.OrangeBarMessage(text, Color.Orange));
+            history.Add(Entry(text, Color.Orange));
 
         wrapped.Append(history, 3, WIDTH);
 
         Assert.Equal(Wrap(history), wrapped.Lines);
     }
 
-    private static List<Chat.OrangeBarMessage> Wrap(IReadOnlyList<Chat.OrangeBarMessage> history)
+    //the history panel counted every entry of the chat log: a Say counted as a new message, and the next wrap dropped the
+    //lines of a message that the history still held
+    [Fact]
+    public void OnlyTheEntriesOfTheOrangeBarAreCounted()
+    {
+        FontEngine.Initialize(0);
+        var chat = new Chat();
+        var history = chat.GetOrangeBarHistory();
+        var wrapped = new WrappedHistory();
+        chat.EntryAdded += wrapped.Note;
+        wrapped.Rebuild(history, WIDTH);
+
+        chat.Add(ChatChannel.Say, "said", Color.White);
+        chat.Add(ChatChannel.Shout, "shouted", Color.Yellow);
+        chat.Add(ChatChannel.Npc, "spoken", Color.White);
+
+        Assert.False(wrapped.HasPending);
+
+        chat.Add(ChatChannel.System, LONG, Color.Orange);
+        chat.Add(ChatChannel.Say, "said again", Color.White);
+        chat.Add(ChatChannel.Whisper, "whispered", Color.Cyan);
+
+        Assert.True(wrapped.HasPending);
+        wrapped.CatchUp(history, WIDTH);
+
+        Assert.False(wrapped.HasPending);
+        Assert.Equal(Wrap(history), wrapped.Lines);
+    }
+
+    //the history holds only the channels of the orange bar; the tests use one
+    private static ChatEntry Entry(string text, Color color) => new(text, color, ChatChannel.System);
+
+    private static List<ChatEntry> Wrap(IReadOnlyList<ChatEntry> history)
     {
         var wrapped = new WrappedHistory();
         wrapped.Rebuild(history, WIDTH);

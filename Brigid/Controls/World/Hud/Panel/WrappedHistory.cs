@@ -15,13 +15,32 @@ internal sealed class WrappedHistory
 {
     //the number of lines of each message in Lines, in history order
     private readonly List<int> LineCounts = [];
-    private readonly List<Chat.OrangeBarMessage> WrappedLines = [];
+    //the entries that the orange bar history took since the last wrap (Note)
+    private int Pending;
+    private readonly List<ChatEntry> WrappedLines = [];
 
-    internal IReadOnlyList<Chat.OrangeBarMessage> Lines => WrappedLines;
+    internal IReadOnlyList<ChatEntry> Lines => WrappedLines;
+
+    /// <summary>True when the history took entries that are not wrapped yet.</summary>
+    internal bool HasPending => Pending > 0;
+
+    /// <summary>
+    ///     Counts an entry of the chat log (<see cref="Chat.EntryAdded" />) when the orange bar history takes it, as
+    ///     <see cref="Chat.Add" /> does. <see cref="CatchUp" /> wraps the counted entries.
+    /// </summary>
+    internal void Note(ChatEntry entry)
+    {
+        if (Chat.ShowsInOrangeBar(entry.Channel))
+            Pending++;
+    }
+
+    /// <summary>Wraps the entries that <see cref="Note" /> counted since the last wrap.</summary>
+    internal void CatchUp(IReadOnlyList<ChatEntry> history, int width) => Append(history, Pending, width);
 
     /// <summary>Wraps all of <paramref name="history" /> at <paramref name="width" />.</summary>
-    internal void Rebuild(IReadOnlyList<Chat.OrangeBarMessage> history, int width)
+    internal void Rebuild(IReadOnlyList<ChatEntry> history, int width)
     {
+        Pending = 0;
         LineCounts.Clear();
         WrappedLines.Clear();
 
@@ -33,7 +52,7 @@ internal sealed class WrappedHistory
     ///     Wraps the last <paramref name="added" /> messages of <paramref name="history" />, and removes the lines of the
     ///     messages that left the start of the history. More messages than the history holds wraps all of it.
     /// </summary>
-    internal void Append(IReadOnlyList<Chat.OrangeBarMessage> history, int added, int width)
+    internal void Append(IReadOnlyList<ChatEntry> history, int added, int width)
     {
         var dropped = LineCounts.Count + added - history.Count;
 
@@ -44,6 +63,7 @@ internal sealed class WrappedHistory
             return;
         }
 
+        Pending = 0;
         WrappedLines.RemoveRange(0, LineCounts.Take(dropped).Sum());
         LineCounts.RemoveRange(0, dropped);
 
@@ -51,7 +71,7 @@ internal sealed class WrappedHistory
             Add(history[i], width);
     }
 
-    private void Add(Chat.OrangeBarMessage message, int width)
+    private void Add(ChatEntry message, int width)
     {
         var wrapped = TextRenderer.WrapLines(message.Text, width);
 

@@ -46,6 +46,38 @@ public static class ThemeRoles
     public const string FrameSign = "frame.sign";
     public const string FramePopup = "frame.popup";
 
+    //the new HUD (BRIG-144): the bar over the world, the area under it, the strips beside it, and a box of the top bar
+    public const string HudTopBar = "hud.top_bar";
+    public const string HudBottomBar = "hud.bottom_bar";
+    public const string HudSideEdge = "hud.side_edge";
+    public const string HudBox = "hud.box";
+    public const string HudChatBox = "hud.chat_box";
+    public const string HudChatScrollTrack = "hud.chat_scroll.track";
+    public const string HudChatScrollThumb = "hud.chat_scroll.thumb";
+
+    //the health, mana and experience meters of the new HUD (BRIG-148): a track and a fill for each meter, and the fill
+    //of the experience meter at the level cap
+    public const string HudHealthTrack = "hud.health.track";
+    public const string HudHealthFill = "hud.health.fill";
+    public const string HudManaTrack = "hud.mana.track";
+    public const string HudManaFill = "hud.mana.fill";
+    public const string HudExperienceTrack = "hud.experience.track";
+    public const string HudExperienceFill = "hud.experience.fill";
+    public const string HudExperienceCapFill = "hud.experience.cap_fill";
+
+    //the effect bar of the new HUD (BRIG-147): the strip, and the slot of each effect
+    public const string HudEffectBar = "hud.effect_bar";
+    public const string HudEffectSlot = "hud.effect_bar.slot";
+
+    //a slot of the Inventory window of the new HUD (BRIG-150)
+    public const string HudInventorySlot = "hud.inventory.slot";
+
+    //a slot of the Equipment window of the new HUD (BRIG-151); a theme with no part for it draws its inventory slot
+    public const string HudEquipmentSlot = "hud.equipment.slot";
+
+    //a slot of the hotbar of the new HUD (BRIG-146, D27); a theme with no part for it draws its inventory slot
+    public const string HudHotbarSlot = "hud.hotbar.slot";
+
     //content roles: icons, drawn on every host through IconArt, not only on a themed host
     //social status icons, one image for each status
     public const string StatusAwake = "icon.status.awake";
@@ -57,6 +89,75 @@ public static class ThemeRoles
     public const string StatusGroupHunting = "icon.status.group_hunting";
     public const string StatusNeedHelp = "icon.status.need_help";
 
+    //the icons of the top bar of the new HUD (BRIG-144)
+    public const string IconHudLatencyNone = "icon.hud.latency.none";
+    public const string IconHudLatencyGood = "icon.hud.latency.good";
+    public const string IconHudLatencyFair = "icon.hud.latency.fair";
+    public const string IconHudLatencyPoor = "icon.hud.latency.poor";
+    public const string IconHudSecure = "icon.hud.secure";
+    public const string IconHudGold = "icon.hud.gold";
+    public const string IconHudWeight = "icon.hud.weight";
+    public const string IconHudMail = "icon.hud.mail";
+    public const string IconHudParcel = "icon.hud.parcel";
+
+    //the buttons of the chat box of the new HUD (BRIG-145)
+    public const string IconChatHide = "icon.chat.hide";
+    public const string IconChatShow = "icon.chat.show";
+    public const string IconChatAdd = "icon.chat.add";
+
+    //the icons of the window buttons of the new HUD (BRIG-144)
+    public const string IconWindowAbilities = "icon.window.abilities";
+    public const string IconWindowInventory = "icon.window.inventory";
+    public const string IconWindowEquipment = "icon.window.equipment";
+    public const string IconWindowMastery = "icon.window.mastery";
+    public const string IconWindowQuests = "icon.window.quests";
+    public const string IconWindowMenu = "icon.window.menu";
+    public const string IconWindowMail = "icon.window.mail";
+    public const string IconWindowCommunity = "icon.window.community";
+    public const string IconWindowMap = "icon.window.map";
+    public const string IconWindowGroup = "icon.window.group";
+    public const string IconWindowScreenshot = "icon.window.screenshot";
+
+    //the gold bag of the Inventory window of the new HUD (BRIG-150), which a drag drops or gives gold from
+    public const string IconInventoryGoldBag = "icon.inventory.gold_bag";
+
+    //the button of a compact window panel of the new HUD that changes the sides of the compact panels (BRIG-150)
+    public const string IconPanelSwapSides = "icon.panel.swap_sides";
+
+    //the button in the title row of a window panel of the new HUD that opens the Legend window (BRIG-151): a book
+    public const string IconPanelLegend = "icon.panel.legend";
+
+    //the arrows of the stat raise of the Details window of the new HUD (BRIG-151)
+    public const string IconDetailsRaise = "icon.details.raise";
+    public const string IconDetailsLower = "icon.details.lower";
+
+    //the page arrows of the hotbar of the new HUD (BRIG-146)
+    public const string IconHotbarPageUp = "icon.hotbar.page_up";
+    public const string IconHotbarPageDown = "icon.hotbar.page_down";
+
+    //the empty-slot outlines of the Equipment window of the new HUD (BRIG-151), one for each slot
+    public const string IconEquipmentEarrings = "icon.equipment.earrings";
+    public const string IconEquipmentHelm = "icon.equipment.helm";
+    public const string IconEquipmentNecklace = "icon.equipment.necklace";
+    public const string IconEquipmentArmor = "icon.equipment.armor";
+    public const string IconEquipmentLeftRing = "icon.equipment.left_ring";
+    public const string IconEquipmentLeftGlove = "icon.equipment.left_glove";
+    public const string IconEquipmentBelt = "icon.equipment.belt";
+    public const string IconEquipmentBoots = "icon.equipment.boots";
+    public const string IconEquipmentCape = "icon.equipment.cape";
+    public const string IconEquipmentRightRing = "icon.equipment.right_ring";
+    public const string IconEquipmentRightGlove = "icon.equipment.right_glove";
+    public const string IconEquipmentGreaves = "icon.equipment.greaves";
+    public const string IconEquipmentMount = "icon.equipment.mount";
+    public const string IconEquipmentWeapon = "icon.equipment.weapon";
+    public const string IconEquipmentOffhand = "icon.equipment.offhand";
+    public const string IconEquipmentTrinket = "icon.equipment.trinket";
+    public const string IconEquipmentVanityHelm = "icon.equipment.vanity_helm";
+    public const string IconEquipmentVanityArmor = "icon.equipment.vanity_armor";
+    public const string IconEquipmentAccessory1 = "icon.equipment.accessory_1";
+    public const string IconEquipmentAccessory2 = "icon.equipment.accessory_2";
+    public const string IconEquipmentAccessory3 = "icon.equipment.accessory_3";
+
     //colours
     public const string Text = "text";
     public const string TextDisabled = "text.disabled";
@@ -67,6 +168,7 @@ public static class ThemeRoles
     public const string Border = "border";
     public const string RowHover = "row.hover";
     public const string RowSelected = "row.selected";
+    public const string RowAlternate = "row.alternate";
     public const string InputText = "input.text";
     public const string InputFocus = "input.focus";
 
@@ -76,7 +178,73 @@ public static class ThemeRoles
     /// <summary>The colour roles, in the order that the primitive gallery shows them.</summary>
     public static readonly string[] Colours =
     [
-        Text, TextDisabled, TextSelected, TextTitle, TextError, Divider, Border, RowHover, RowSelected, InputText, InputFocus
+        Text, TextDisabled, TextSelected, TextTitle, TextError, Divider, Border, RowHover, RowSelected, RowAlternate, InputText, InputFocus
+    ];
+
+    /// <summary>
+    ///     The surfaces of the new HUD (BRIG-144): its bars, the strips beside the world, the box of the top bar, and the
+    ///     chat box with its scroll bar. The HUD shows them, not the primitive gallery, which has no space for the parts of one screen.
+    /// </summary>
+    public static readonly string[] HudSurfaces =
+        [HudTopBar, HudBottomBar, HudSideEdge, HudBox, HudChatBox, HudChatScrollTrack, HudChatScrollThumb];
+
+    /// <summary>The parts of the meters of the new HUD (BRIG-148), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] HudMeters =
+        [HudHealthTrack, HudHealthFill, HudManaTrack, HudManaFill, HudExperienceTrack, HudExperienceFill, HudExperienceCapFill];
+
+    /// <summary>The parts of the effect bar of the new HUD (BRIG-147), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] HudEffects = [HudEffectBar, HudEffectSlot];
+
+    /// <summary>The parts of the Inventory window of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] HudInventory = [HudInventorySlot];
+
+    /// <summary>The parts of the Equipment window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] HudEquipment = [HudEquipmentSlot];
+
+    /// <summary>The parts of the hotbar of the new HUD (BRIG-146), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] HudHotbar = [HudHotbarSlot];
+
+    /// <summary>
+    ///     The icons of the window buttons of the new HUD (BRIG-144), in the order of the row. A button is
+    ///     <c>icon.window.</c> and the id of its window.
+    /// </summary>
+    public static readonly string[] WindowIcons =
+    [
+        IconWindowAbilities, IconWindowInventory, IconWindowEquipment, IconWindowMastery, IconWindowQuests, IconWindowMenu,
+        IconWindowMail, IconWindowCommunity, IconWindowMap, IconWindowGroup, IconWindowScreenshot
+    ];
+
+    /// <summary>The icons of the top bar of the new HUD, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] HudIcons =
+    [
+        IconHudLatencyNone, IconHudLatencyGood, IconHudLatencyFair, IconHudLatencyPoor, IconHudSecure, IconHudGold, IconHudWeight,
+        IconHudMail, IconHudParcel
+    ];
+
+    /// <summary>The icons of the chat box of the new HUD, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd];
+
+    /// <summary>The icons of the Inventory window of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] InventoryIcons = [IconInventoryGoldBag];
+
+    /// <summary>The icons of the window panels of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] PanelIcons = [IconPanelSwapSides, IconPanelLegend];
+
+    /// <summary>The arrows of the stat raise of the Details window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] DetailsIcons = [IconDetailsRaise, IconDetailsLower];
+
+    /// <summary>The page arrows of the hotbar of the new HUD (BRIG-146), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] HotbarIcons = [IconHotbarPageUp, IconHotbarPageDown];
+
+    /// <summary>
+    ///     The empty-slot outlines of the Equipment window of the new HUD (BRIG-151), in the order of its slots, which the HUD
+    ///     shows, not the primitive gallery.
+    /// </summary>
+    public static readonly string[] EquipmentIcons =
+    [
+        IconEquipmentEarrings, IconEquipmentHelm, IconEquipmentNecklace, IconEquipmentArmor, IconEquipmentLeftRing, IconEquipmentLeftGlove, IconEquipmentBelt,
+        IconEquipmentBoots, IconEquipmentCape, IconEquipmentRightRing, IconEquipmentRightGlove, IconEquipmentGreaves, IconEquipmentMount, IconEquipmentWeapon,
+        IconEquipmentOffhand, IconEquipmentTrinket, IconEquipmentVanityHelm, IconEquipmentVanityArmor, IconEquipmentAccessory1, IconEquipmentAccessory2, IconEquipmentAccessory3
     ];
 
     /// <summary>The social status icon parts, indexed by the wire value of the status (awake is 0).</summary>
