@@ -27,6 +27,9 @@ public sealed class ServerEntry
     internal const string BAD_HOST = "The host is not a valid host name or address.";
     internal const string BAD_PORT = "The port is a number from 1 to 65535.";
 
+    /// <summary>True when <paramref name="port" /> is a TCP port that a server can use: 1 to 65535.</summary>
+    public static bool IsValidPort(int port) => port is >= 1 and <= 65535;
+
     /// <summary>
     ///     True when this server is <paramref name="host" />:<paramref name="port" />: the one rule of the same server
     ///     (<c>GlobalSettings.IsSameServer</c>, no letter case and no outer spaces in the host).
@@ -63,7 +66,7 @@ public sealed class ServerEntry
         var portNumber = LauncherConfig.DEFAULT_PORT;
 
         if ((cleanPort.Length > 0)
-            && !(int.TryParse(cleanPort, NumberStyles.None, CultureInfo.InvariantCulture, out portNumber) && portNumber is >= 1 and <= 65535))
+            && !(int.TryParse(cleanPort, NumberStyles.None, CultureInfo.InvariantCulture, out portNumber) && IsValidPort(portNumber)))
         {
             error = BAD_PORT;
 
@@ -190,7 +193,9 @@ public static class LauncherConfig
 
         //migrate the pre-server-list shape: a single Host/Port becomes a list entry
         if (!string.IsNullOrWhiteSpace(model?.Host))
-            AddOrSelectServer(model.Host, model.Port is >= 1 and <= 65535 ? model.Port.Value : DEFAULT_PORT, null);
+            SelectedServer = AddServer(
+                    new ServerEntry { Host = model.Host, Port = model.Port is { } port && ServerEntry.IsValidPort(port) ? port : DEFAULT_PORT })
+                .Key;
 
         if (Servers.Count == 0)
             Servers = DefaultServers();
@@ -270,24 +275,10 @@ public static class LauncherConfig
     }
 
     /// <summary>
-    ///     Adds a server (or reselects the matching existing one by host:port) and marks it selected. Returns the entry.
+    ///     Adds <paramref name="server" />, or returns the saved one with the same <c>host:port</c> (the host ignores case).
+    ///     The selection does not change: the Servers window adds a server, and only a pick of it changes the lobby server
+    ///     (BRIG-218).
     /// </summary>
-    private static ServerEntry AddOrSelectServer(string host, int port, string? name)
-    {
-        var entry = AddServer(host, port, name);
-        SelectedServer = entry.Key;
-
-        return entry;
-    }
-
-    /// <summary>
-    ///     Adds a server, or returns the saved one with the same <c>host:port</c> (the host ignores case). The selection does
-    ///     not change: the Servers window adds a server, and only a pick of it changes the lobby server (BRIG-218).
-    /// </summary>
-    private static ServerEntry AddServer(string host, int port, string? name)
-        => AddServer(new ServerEntry { Host = host, Port = port, Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim() });
-
-    /// <summary>Adds <paramref name="server" />, or returns the saved one with the same <c>host:port</c>. The selection does not change.</summary>
     public static ServerEntry AddServer(ServerEntry server)
     {
         if (FindServer(server.Host, server.Port) is { } existing)

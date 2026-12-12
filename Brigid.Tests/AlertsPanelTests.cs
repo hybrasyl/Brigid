@@ -260,6 +260,19 @@ public class AlertsPanelTests
         Assert.True(panel.Remove(MenuAlerts.OFFLINE_ID));
     }
 
+    //the lobby rebuild of a theme change shows the unreadable-greeting alert again only while it still shows
+    [Fact]
+    public void ContainsIsTrueOnlyWhileTheAlertShows()
+    {
+        var panel = new AlertsPanel();
+
+        Assert.False(panel.Contains(MenuAlerts.GREETING_UNREADABLE_ID));
+        panel.Add(MenuAlerts.GreetingUnreadable());
+        Assert.True(panel.Contains(MenuAlerts.GREETING_UNREADABLE_ID));
+        panel.Remove(MenuAlerts.GREETING_UNREADABLE_ID);
+        Assert.False(panel.Contains(MenuAlerts.GREETING_UNREADABLE_ID));
+    }
+
     [Fact]
     public void TheInstallCommandsCoverTheThreeDistroFamilies()
         => Assert.Equal(["apt", "dnf", "pacman"], MenuAlerts.InstallCommands.Select(c => c.Command.Split(' ')[1]));

@@ -2,7 +2,6 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Definitions;
-using Brigid.Rendering;
 using Microsoft.Xna.Framework.Input;
 #endregion
 

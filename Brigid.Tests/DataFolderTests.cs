@@ -61,6 +61,26 @@ public sealed class DataFolderTests : IDisposable
     [InlineData("   ")]
     public void ABlankPathIsNotValid(string? path) => Assert.False(DataContext.IsValidDataDirectory(path));
 
+    //a folder with no npc folder names the archive that it does not have, not a failed listing
+    [Fact]
+    public void AFolderWithNoNpcFolderLogsTheMissingArchive()
+    {
+        Directory.Delete(Path.Combine(Root, "npc"), recursive: true);
+        var lines = new List<string>();
+        var log = DataDiagnostics.Log;
+        DataDiagnostics.Log = lines.Add;
+
+        try
+        {
+            Assert.False(DataContext.IsValidDataDirectory(Root));
+        } finally
+        {
+            DataDiagnostics.Log = log;
+        }
+
+        Assert.Equal([$"[data] {Root} is not a data folder: it has no npcbase.dat"], lines);
+    }
+
     [Fact]
     public void AFolderThatDoesNotExistIsNotValid() => Assert.False(DataContext.IsValidDataDirectory(Path.Combine(Root, "absent")));
 

@@ -3,7 +3,6 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Data;
-using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
@@ -471,8 +470,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
     /// <summary>The hint of the theme row: the choice applies at the next lobby (BRIG-218).</summary>
     internal const string THEME_HINT = "Applies at the lobby";
 
-    //the choice applies at the next lobby, where the controls are made again under the theme (BRIG-218); the picker shows
-    //a hint until then
     private void CycleFont() => FontButton.SetText(ClientChoices.FontLabel(ClientChoices.CycleFont()));
 
     // ── macros ──

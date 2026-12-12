@@ -90,14 +90,23 @@ public sealed class UiThemeChoicesTests : IDisposable
         => Assert.Equal(expected, LobbyLoginScreen.RebuildStart(ready, state));
 
     [Theory]
-    [InlineData(true, ConnectionState.Login, false, false)]
-    [InlineData(true, ConnectionState.Login, true, true)]
-    [InlineData(false, ConnectionState.Connecting, false, true)]
-    [InlineData(false, ConnectionState.Lobby, false, true)]
-    [InlineData(false, ConnectionState.Login, false, true)]
-    [InlineData(false, ConnectionState.Disconnected, false, false)]
-    public void AThemeChangeWaitsWhileTheLobbyConnectsOrIsBusy(bool ready, ConnectionState state, bool busy, bool waits)
-        => Assert.Equal(waits, LobbyLoginScreen.ThemeChangeWaits(ready, state, busy));
+    [InlineData(true, ConnectionState.Login, false, false, false)]
+    [InlineData(true, ConnectionState.Login, true, false, true)]
+    [InlineData(false, ConnectionState.Connecting, false, true, true)]
+    [InlineData(false, ConnectionState.Lobby, false, true, true)]
+    [InlineData(false, ConnectionState.Login, false, true, true)]
+    [InlineData(false, ConnectionState.Disconnected, false, true, false)]
+    //the greeting wait ended with no greeting: the change does not wait for a greeting that does not come
+    [InlineData(false, ConnectionState.Connecting, false, false, false)]
+    [InlineData(false, ConnectionState.Login, false, false, false)]
+    [InlineData(false, ConnectionState.Login, true, false, true)]
+    public void AThemeChangeWaitsWhileTheLobbyWaitsForItsGreetingOrIsBusy(
+        bool ready,
+        ConnectionState state,
+        bool busy,
+        bool waitingForGreeting,
+        bool waits)
+        => Assert.Equal(waits, LobbyLoginScreen.ThemeChangeWaits(ready, state, busy, waitingForGreeting));
 
     //a live change gives the theme art the new pack, so a part of the old pack does not stay in its caches
     [Fact]

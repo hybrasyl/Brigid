@@ -199,7 +199,7 @@ public class ConfigPanelTests
         Assert.False(config.ShowToasts.Checked);
         Assert.True(config.ShowLauncherAtStart.Checked);
         Assert.Equal((3, 7, 0), config.VolumesShown);
-        Assert.Equal("1280×960", config.WindowSizeText);
+        Assert.Equal("1280×960", config.WindowSizeStepper.ValueText);
     }
 
     //a size stops at its ends, so the button that points past an end is disabled

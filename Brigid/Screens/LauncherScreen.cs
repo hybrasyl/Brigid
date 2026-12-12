@@ -1,10 +1,12 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Scrolling;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
+using Brigid.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #endregion
@@ -65,7 +67,8 @@ public sealed class LauncherScreen : IScreen
     private ChaosGame Game = null!;
 
     private Mode CurrentMode = Mode.Main;
-    private int ListScroll;
+    private readonly ScrollModel ListScroll = new();
+    private int ResolutionCount;
     private string AssetPath = "";
     private bool AssetPathValid;
     private bool Completed;
@@ -155,26 +158,27 @@ public sealed class LauncherScreen : IScreen
         ThemeRows.Clear();
         ResolutionRows.Clear();
 
-        ListScroll = ClampListScroll(ListScroll, ListCount(), ListRows());
+        ListScroll.SetMetrics(ListCount(), ListRows());
 
         if (CurrentMode == Mode.Dropdown)
-            AddListRows(DropdownRows, DropdownButton, LauncherConfig.Servers);
+            AddListRows(DropdownRows, DropdownButton, static i => LauncherConfig.Servers[i]);
 
         if (CurrentMode == Mode.ThemeDropdown)
-            AddListRows(ThemeRows, ThemeButton, Enumerable.Range(0, ThemeEntries.Count).ToList());
+            AddListRows(ThemeRows, ThemeButton, static i => i);
 
         if (CurrentMode == Mode.ResolutionDropdown)
-            AddListRows(ResolutionRows, ResolutionButton, Enumerable.Range(1, Game.MaxWindowMultiplierForDisplay()).ToList());
+            AddListRows(ResolutionRows, ResolutionButton, static i => i + 1);
     }
 
     //the rows of the open list below its button, from the first row that the scroll shows
-    private void AddListRows<T>(List<(Rectangle Row, T Value)> rows, Rectangle button, IReadOnlyList<T> values)
+    private void AddListRows<T>(List<(Rectangle Row, T Value)> rows, Rectangle button, Func<int, T> valueAt)
     {
         var y = button.Bottom;
+        var end = Math.Min(ListScroll.Extent, ListScroll.Offset + ListScroll.Viewport);
 
-        for (var i = ListScroll; i < Math.Min(values.Count, ListScroll + ListRows()); i++)
+        for (var i = ListScroll.Offset; i < end; i++)
         {
-            rows.Add((new Rectangle(button.X, y, button.Width, ROW_HEIGHT), values[i]));
+            rows.Add((new Rectangle(button.X, y, button.Width, ROW_HEIGHT), valueAt(i)));
             y += ROW_HEIGHT;
         }
     }
@@ -184,7 +188,7 @@ public sealed class LauncherScreen : IScreen
         {
             Mode.Dropdown => LauncherConfig.Servers.Count,
             Mode.ThemeDropdown => ThemeEntries.Count,
-            Mode.ResolutionDropdown => Game.MaxWindowMultiplierForDisplay(),
+            Mode.ResolutionDropdown => ResolutionCount,
             _ => 0
         };
 
@@ -206,19 +210,16 @@ public sealed class LauncherScreen : IScreen
     /// </summary>
     internal static int VisibleListRows(int top) => Math.Clamp((ChaosGame.VIRTUAL_HEIGHT - top) / ROW_HEIGHT, 1, MAX_LIST_ROWS);
 
-    /// <summary>
-    ///     The first row that a list of <paramref name="count" /> rows, with <paramref name="rows" /> in view, can show: the
-    ///     scroll stops at both ends.
-    /// </summary>
-    internal static int ClampListScroll(int scroll, int count, int rows) => Math.Clamp(scroll, 0, Math.Max(0, count - rows));
-
-    /// <summary>The first row of a list that opens with <paramref name="selected" /> in view, at the bottom when it is low.</summary>
-    internal static int OpenListScroll(int selected, int count, int rows) => ClampListScroll(selected - rows + 1, count, rows);
-
+    //opens a list with its selection in view, at the bottom of the view when it is low
     private void OpenList(Mode mode, int selected)
     {
         CurrentMode = mode;
-        ListScroll = OpenListScroll(selected, ListCount(), ListRows());
+
+        if (mode == Mode.ResolutionDropdown)
+            ResolutionCount = Game.MaxWindowMultiplierForDisplay();
+
+        ListScroll.SetMetrics(ListCount(), ListRows());
+        ListScroll.ScrollTo(selected - ListScroll.Viewport + 1);
     }
 
     #endregion
@@ -232,10 +233,10 @@ public sealed class LauncherScreen : IScreen
         //timing-dependent and diverged by platform (dead on Windows, fine on macOS).
         foreach (var evt in InputBuffer.Events)
         {
-            //the wheel scrolls the open list, as the legacy Value - Delta convention: a positive delta scrolls up
+            //the wheel scrolls the open list one row a notch
             if ((evt.Kind == BufferedInputKind.MouseWheel) && (CurrentMode != Mode.Main))
             {
-                ListScroll = ClampListScroll(ListScroll - Math.Sign(evt.WheelDelta), ListCount(), ListRows());
+                ListScroll.WheelNotch(evt.WheelDelta);
 
                 continue;
             }
@@ -407,7 +408,16 @@ public sealed class LauncherScreen : IScreen
 
     private void BrowseForAssetFolder()
     {
-        var picked = Game.PickFolder("Select your Dark Ages data folder", AssetPath);
+        var picked = FolderPicker.Pick("Select your Dark Ages data folder", AssetPath);
+
+        //the dialog ran its own message loop while the game loop waited; drop what the SDL watcher buffered in that time
+        //(for example the click that closed the dialog), so that it is not a click on the launcher at the next frame
+        InputBuffer.DiscardPending();
+
+        //the picker is another process on macOS (osascript) and on Linux (zenity or kdialog), and it can keep the
+        //activation when it closes. On macOS the hide of the system cursor then has no effect, and the OS cursor draws over
+        //the game cursor. Raising the window when it is already in front does nothing, so raise it on every platform
+        Game.RaiseWindow();
 
         if (picked is null)
             return;
@@ -504,7 +514,7 @@ public sealed class LauncherScreen : IScreen
             DrawClippedEnd(ThemeEntries[index].Label, row, Color.White, TEXT_SIZE);
         }
 
-        DrawListScrollBar(ThemeRows.Select(row => row.Row));
+        DrawListScrollBar();
     }
 
     private void DrawResolutionRow()
@@ -529,7 +539,7 @@ public sealed class LauncherScreen : IScreen
             DrawClippedEnd(ClientChoices.WindowSizeLabel(multiplier), row, Color.White, TEXT_SIZE);
         }
 
-        DrawListScrollBar(ResolutionRows.Select(row => row.Row));
+        DrawListScrollBar();
     }
 
     private void DrawAssetRow()
@@ -572,23 +582,20 @@ public sealed class LauncherScreen : IScreen
             DrawClippedEnd(entry.Display, row, Color.White, TEXT_SIZE);
         }
 
-        DrawListScrollBar(DropdownRows.Select(row => row.Row));
+        DrawListScrollBar();
     }
 
     //a thin bar at the right of a list that scrolls: its length and place show the rows in view
-    private void DrawListScrollBar(IEnumerable<Rectangle> rows)
+    private void DrawListScrollBar()
     {
-        var count = ListCount();
-        var visible = ListRows();
-        var shown = rows.ToList();
-
-        //the rows are laid out at the next update after a list opens
-        if ((count <= visible) || (shown.Count == 0))
+        if (!ListScroll.CanScroll)
             return;
 
-        var list = shown.Aggregate(Rectangle.Union);
-        var length = Math.Max(8, list.Height * visible / count);
-        var top = list.Y + (list.Height - length) * ListScroll / (count - visible);
+        //the rows touch, so the list is the view of the model below the button
+        var button = ListButton();
+        var list = new Rectangle(button.X, button.Bottom, button.Width, ListScroll.Viewport * ROW_HEIGHT);
+        var length = Math.Max(8, list.Height * ListScroll.Viewport / ListScroll.Extent);
+        var top = list.Y + (list.Height - length) * ListScroll.Offset / ListScroll.Max;
         Painter.FillRect(new Rectangle(list.Right - 4, top, 3, length), FocusBorder);
     }
 

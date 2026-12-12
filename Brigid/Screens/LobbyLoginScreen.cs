@@ -19,7 +19,7 @@ using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-//disambiguates from Brigid.Systems.ServerEntry (the launcher's server-list model)
+//two types are named ServerEntry: a saved server of the launcher config, and an entry of the lobby's server table
 using SavedServer = Brigid.Systems.ServerEntry;
 using ServerEntry = DALib.Networking.Packets.Server.ServerEntry;
 #endregion
@@ -81,8 +81,8 @@ public sealed class LobbyLoginScreen : IScreen
     //the Servers window of the Servers icon, with its Add form and its remove prompt (BRIG-218)
     private SavedServersFlow SavedServers = null!;
 
-    //a greeting that arrived while the Servers window, its form or its prompt was open; it shows when they close, so
-    //that it is not under them and does not take their keys
+    //a greeting that arrived while another panel was on the control stack (the Servers window, its form or its prompt,
+    //the About text or the Story); it shows when they close, so that it is not under them and does not take their keys
     private string? PendingGreeting;
 
     //a saved server that the player picked; the next frame makes it the lobby server and connects to it
@@ -107,8 +107,8 @@ public sealed class LobbyLoginScreen : IScreen
     //the Config panel opens at the start: the lobby is made again after a theme change from the panel
     private readonly bool OpenConfig;
 
-    //the greeting of this connection could not be read; a lobby that keeps the connection shows the alert again
-    private bool GreetingUnreadable;
+    //the greeting of the kept connection could not be read, and its alert was still shown; the new lobby shows it again
+    private readonly bool GreetingUnreadable;
 
     /// <param name="start">Why the lobby starts.</param>
     /// <param name="openConfig">Opens the Config panel at the start, as after a theme change from the panel (BRIG-218).</param>
@@ -345,16 +345,24 @@ public sealed class LobbyLoginScreen : IScreen
         }
 
         //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
-        //for the theme when they are made. The change waits while the lobby connects or a panel is on the control stack
-        //(a form, a message, the Servers window), so that the rebuild does not drop them
-        if (PendingThemeChange && !ThemeChangeWaits(LobbyReady, Game.Connection.State, Game.Dispatcher.TopControl is { Visible: true }))
+        //for the theme when they are made. The change waits while the lobby waits for its greeting or a panel is on the
+        //control stack (a form, a message, the Servers window), so that the rebuild does not drop them
+        if (PendingThemeChange
+            && !ThemeChangeWaits(
+                LobbyReady,
+                Game.Connection.State,
+                Game.Dispatcher.TopControl is { Visible: true },
+                Menu.IsWaitingForGreeting))
         {
             PendingThemeChange = false;
 
             if (!UiThemeChoices.IsActive(ClientSettings.UiTheme))
             {
                 Game.Screens.Switch(
-                    new LobbyLoginScreen(RebuildStart(LobbyReady, Game.Connection.State), Menu.Config.Visible, GreetingUnreadable));
+                    new LobbyLoginScreen(
+                        RebuildStart(LobbyReady, Game.Connection.State),
+                        Menu.Config.Visible,
+                        Menu.Alerts.Contains(MenuAlerts.GREETING_UNREADABLE_ID)));
 
                 return;
             }
@@ -392,7 +400,7 @@ public sealed class LobbyLoginScreen : IScreen
         if (Menu.Config.Visible && (Game.Dispatcher.TopModal is not null))
             Menu.Config.Close();
 
-        if ((PendingGreeting is { } greeting) && !SavedServers.IsOpen)
+        if ((PendingGreeting is { } greeting) && !MustWaitFor(Greeting))
         {
             PendingGreeting = null;
             Greeting.Show(greeting);
@@ -485,11 +493,13 @@ public sealed class LobbyLoginScreen : IScreen
     #region Button Handlers
     private bool AnyFormOpen => LoginForm.Visible || PasswordForm.Visible || Creator.Visible;
 
-    //the server list waits for every other panel on the control stack: a form (a form that timed out stays open while the
-    //lobby connects again), a prompt, a message, the About text (which is not modal) or the Story. The list goes on the
-    //control stack, so over such a panel it would take the keys and the clicks that the panel waits for. The insecure
-    //connection prompt opens at the connection, before the server table comes
-    private bool ListMustWait => Game.Dispatcher.TopControl is { Visible: true } top && (top != WorldList);
+    //a panel that goes on the control stack (the server list, the greeting) waits for every other visible panel on it: a
+    //form (a form that timed out stays open while the lobby connects again), a prompt, a message, the Servers window, the
+    //About text (which is not modal) or the Story. Over such a panel it would take the keys and the clicks that the panel
+    //waits for. The insecure connection prompt opens at the connection, before the server table comes
+    private bool MustWaitFor(UIPanel panel) => Game.Dispatcher.TopControl is { Visible: true } top && (top != panel);
+
+    private bool ListMustWait => MustWaitFor(WorldList);
 
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;
@@ -779,11 +789,15 @@ public sealed class LobbyLoginScreen : IScreen
 
     /// <summary>
     ///     True while a theme change must wait: a panel is on the control stack (<paramref name="busy" />), or the lobby is
-    ///     connecting and is not ready, so that a rebuild would drop the connection and show the greeting again. Internal
-    ///     for the tests.
+    ///     connecting, is not ready and still waits for the greeting, so that a rebuild would drop the connection and show
+    ///     the greeting again. When the greeting wait ends with no greeting, the change does not wait: the new lobby connects
+    ///     again. Internal for the tests.
     /// </summary>
-    internal static bool ThemeChangeWaits(bool lobbyReady, ConnectionState state, bool busy)
-        => busy || (!lobbyReady && state is ConnectionState.Connecting or ConnectionState.Lobby or ConnectionState.Login);
+    internal static bool ThemeChangeWaits(bool lobbyReady, ConnectionState state, bool busy, bool waitingForGreeting)
+        => busy
+           || (!lobbyReady
+               && waitingForGreeting
+               && state is ConnectionState.Connecting or ConnectionState.Lobby or ConnectionState.Login);
 
     //Ctrl+T while the debug overlay is up: the next installed theme, then the flat look, so that a test steps through the
     //themes with no panel open
@@ -1115,15 +1129,14 @@ public sealed class LobbyLoginScreen : IScreen
         {
             NoticeDebugLog.Write($"  !!! the greeting does not decompress, so no greeting to show: {ex.Message}");
             Menu.Alerts.Add(MenuAlerts.GreetingUnreadable());
-            GreetingUnreadable = true;
             LobbyReady = true;
 
             return;
         }
 
-        if (SavedServers.IsOpen)
+        if (MustWaitFor(Greeting))
         {
-            NoticeDebugLog.Write("  the Servers window is open, so the greeting waits for it to close");
+            NoticeDebugLog.Write("  a panel is open, so the greeting waits for it to close");
             PendingGreeting = noticeText;
 
             return;

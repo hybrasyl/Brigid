@@ -93,15 +93,9 @@ public static class ThemeArt
     /// </summary>
     public static bool HasUsablePart(string role)
     {
-        var pack = AssetPackRegistry.GetUiThemePack();
+        var pack = ActivePack();
 
-        if (pack is null)
-            return false;
-
-        if (!ReferenceEquals(pack, CachedPack))
-            ResetForPack(pack);
-
-        return GetSource(pack, role) is not null;
+        return pack is not null && GetSource(pack, role) is not null;
     }
 
     /// <summary>
@@ -260,12 +254,13 @@ public static class ThemeArt
         return TextureConverter.ToTexture2D(composite);
     }
 
-    //the active theme pack, or null. A change of theme empties the caches first
+    //the active theme pack, or null. A change of theme empties the caches first, also a change to no theme, so the art of
+    //the old theme does not stay in memory
     private static UiThemePack? ActivePack()
     {
         var pack = AssetPackRegistry.GetUiThemePack();
 
-        if (pack is not null && !ReferenceEquals(pack, CachedPack))
+        if (!ReferenceEquals(pack, CachedPack))
             ResetForPack(pack);
 
         return pack;
@@ -283,7 +278,7 @@ public static class ThemeArt
     }
 
     //sources are only read while a texture is composited, so they can go at once; textures wait out the delay
-    private static void ResetForPack(UiThemePack pack)
+    private static void ResetForPack(UiThemePack? pack)
     {
         Textures.Clear();
 

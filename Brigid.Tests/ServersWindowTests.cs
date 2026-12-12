@@ -360,20 +360,6 @@ public sealed class SavedServersFlowTests : IDisposable
     }
 
     [Fact]
-    public void IsOpenWhileAnyPartShows()
-    {
-        var flow = Flow();
-        Assert.False(flow.IsOpen);
-
-        flow.Show();
-        Assert.True(flow.IsOpen);
-
-        flow.Window.Hide();
-        flow.AddForm.Show();
-        Assert.True(flow.IsOpen);
-    }
-
-    [Fact]
     public void ThePartsHaveUniqueNames()
     {
         var root = new UIPanel { Name = "root", Width = 640, Height = 480 };

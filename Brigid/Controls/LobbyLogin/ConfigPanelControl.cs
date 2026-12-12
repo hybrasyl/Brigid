@@ -62,10 +62,8 @@ public sealed class ConfigPanelControl : FramePanel
     internal CheckBox ShowLauncherAtStart { get; }
     internal TextButton CloseButton { get; }
 
-    /// <summary>The text of the font button and the window size. Internal for the tests.</summary>
+    /// <summary>The text of the font button. Internal for the tests.</summary>
     internal string FontText => FontButton.Text;
-
-    internal string WindowSizeText => WindowSize.ValueText;
 
     /// <summary>The volumes that the sliders show. Internal for the tests.</summary>
     internal (int Sound, int Music, int Ambience) VolumesShown => (Volumes.Sound, Volumes.Music, Volumes.Ambience);

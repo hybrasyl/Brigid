@@ -73,7 +73,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private readonly LinkLabel UpdateNotice;
 
     //the buttons that need a lobby connection. Story, Exit and the icons work without one.
-    private readonly ButtonBase[] ConnectionButtons;
+    private readonly TextButton[] ConnectionButtons;
 
     //the last state that SetButtonsEnabled gave the connection buttons; null before the first call
     private bool? ConnectionButtonsEnabled;

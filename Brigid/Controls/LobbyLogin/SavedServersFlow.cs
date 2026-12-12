@@ -60,9 +60,6 @@ public sealed class SavedServersFlow
         };
     }
 
-    /// <summary>True while the window, the Add form or the remove prompt shows.</summary>
-    public bool IsOpen => Window.Visible || AddForm.Visible || RemovePrompt.Visible;
-
     /// <summary>Adds the window, the form and the prompt to <paramref name="root" />, in their draw order.</summary>
     public void AddTo(UIPanel root)
     {
