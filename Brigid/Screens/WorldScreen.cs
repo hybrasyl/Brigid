@@ -71,7 +71,7 @@ public sealed partial class WorldScreen : IScreen
     //legacy data, so without a pack entry the bed is a silent no-op
     private const int RAIN_AMBIENT_ID = 1;
 
-    private readonly CastingSystem CastingSystem = new();
+    private readonly CastingSystem CastingSystem = new(spell => WorldState.SpellBook.CastLinesOf(spell.Slot, spell.AbilityName));
 
     private readonly WorldDebugRenderer DebugRenderer = new();
 
@@ -928,6 +928,8 @@ public sealed partial class WorldScreen : IScreen
 
         if (HotbarUnsaved)
             SaveHotbar();
+
+        SaveUnsavedChants();
 
         //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops
         DiaryWindow.SaveEdit();

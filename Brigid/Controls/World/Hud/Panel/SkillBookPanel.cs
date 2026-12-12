@@ -118,10 +118,6 @@ public sealed class SkillBookPanel : PanelBase
             var icon = RenderIcon(data.Sprite);
             control.NormalTexture = icon.Texture;
             control.TextureOffset = new Vector2(icon.OffsetX, icon.OffsetY);
-
-            if (control is SkillSlot skillSlot)
-                skillSlot.Chant = data.Chant ?? string.Empty;
-
             SetSlotName(slot, data.Name);
         } else
         {

@@ -150,14 +150,14 @@ public sealed partial class WorldScreen
     //w: the boards and the mail; on the new hud the Mail window on the Inbox
     private void ToggleBoards()
     {
+        ForceCloseOtherTogglePanels(Keys.W);
+
         if (WorldHud == MainHud)
         {
             MainHud.Windows.Toggle(HudWindows.Mail);
 
             return;
         }
-
-        ForceCloseOtherTogglePanels(Keys.W);
 
         if (BoardsModal.Visible)
             WorldState.Board.CloseSession();
@@ -177,6 +177,8 @@ public sealed partial class WorldScreen
     //r: the status picker; on the new hud the Social tab of the Community window, which has the status drop-down
     private void ToggleSocialStatus()
     {
+        ForceCloseOtherTogglePanels(Keys.R);
+
         if (WorldHud == MainHud)
         {
             if (StatusKeyShowsSocialTab(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
@@ -187,21 +189,20 @@ public sealed partial class WorldScreen
             return;
         }
 
-        ForceCloseOtherTogglePanels(Keys.R);
         ToggleSocialStatusPicker();
     }
 
     //e: the aisling list; on the new hud the Community window
     private void ToggleWorldList()
     {
+        ForceCloseOtherTogglePanels(Keys.E);
+
         if (WorldHud == MainHud)
         {
             MainHud.Windows.Toggle(HudWindows.Community);
 
             return;
         }
-
-        ForceCloseOtherTogglePanels(Keys.E);
 
         if (WorldList.Visible)
             WorldList.Close();
@@ -326,56 +327,21 @@ public sealed partial class WorldScreen
 
     //--- skills / spells ---
 
-    //a use of a skill or a spell reads the book, on every HUD (BRIG-187): the books hold the chants, the spell types, the
-    //cast lines and the cooldowns
-    private void HandleSkillSlotClicked(byte slot)
-    {
-        if (WorldState.SkillBook.IsOnCooldown(slot))
-            return;
-
-        var chant = WorldState.SkillBook.GetSlot(slot).Chant;
-
-        if (!string.IsNullOrEmpty(chant))
-            Game.Connection.SendChant(chant);
-
-        Game.Connection.UseSkill(slot);
-    }
+    //a use of a skill or a spell reads the book, on every HUD (BRIG-187)
+    private void HandleSkillSlotClicked(byte slot) => AbilityUse.UseSkill(slot, WorldState.SkillBook, Game.Connection);
 
     private void HandleSpellSlotClicked(byte slot)
     {
-        if (SpellCast.Of(slot, WorldState.SpellBook.GetSlot(slot)) is not { } spell)
-            return;
+        var player = WorldState.GetPlayerEntity();
 
-        if (WorldState.SpellBook.IsOnCooldown(slot))
-            return;
-
-        switch (spell.Use)
-        {
-            case SpellUse.CastNow:
-                Game.Connection.UseSpell(slot);
-
-                break;
-
-            case SpellUse.ChantOnSelf:
-            {
-                CastingSystem.BeginTargeting(spell);
-
-                var player = WorldState.GetPlayerEntity();
-
-                CastingSystem.SelectTarget(
-                    Game.Connection.AislingId,
-                    player?.TileX ?? 0,
-                    player?.TileY ?? 0,
-                    Game.Connection);
-
-                break;
-            }
-
-            case SpellUse.Target:
-                CastingSystem.BeginTargeting(spell);
-
-                break;
-        }
+        AbilityUse.UseSpell(
+            slot,
+            WorldState.SpellBook,
+            CastingSystem,
+            Game.Connection,
+            Game.Connection.AislingId,
+            player?.TileX ?? 0,
+            player?.TileY ?? 0);
     }
 
     /// <summary>
@@ -649,6 +615,12 @@ public sealed partial class WorldScreen
 
         var icon = isSpell ? UiRenderer.Instance?.GetSpellIcon(view.Sprite) : UiRenderer.Instance?.GetSkillIcon(view.Sprite);
 
+        //before the chant file of the kind was read, an edit is not taken: the popup shows the lines and does not edit them
+        var canEdit = isSpell ? WorldState.SpellChantFile is not null : WorldState.SkillChantFile is not null;
+
+        if (!canEdit)
+            WorldState.Chat.Add(ChatChannel.System, CHANTS_NOT_READ, TextColors.System);
+
         CastablePopup.Show(
             slot,
             view.Name,
@@ -656,7 +628,8 @@ public sealed partial class WorldScreen
             icon?.Texture,
             view.Chants,
             view.Lines,
-            isSpell);
+            isSpell,
+            canEdit);
     }
 
     //--- chant editing ---
@@ -668,33 +641,56 @@ public sealed partial class WorldScreen
                 ability.OnRightClick += s => ShowCastablePopup(ability is SpellSlot, s);
     }
 
-    private void HandleChantSet(byte slot, string[] chantLines, bool isSpell) => EditChants(slot, chantLines, isSpell, CharacterFolderReady);
+    private void HandleChantSet(string name, string[] chantLines, bool isSpell)
+    {
+        var saved = EditChants(name, chantLines, isSpell, CharacterFolderReady);
+
+        if (saved is null)
+            return;
+
+        if (isSpell)
+            SpellChantsUnsaved = saved == false;
+        else
+            SkillChantsUnsaved = saved == false;
+    }
+
+    /// <summary>The message of a castable popup that opens before the chant file of its kind was read for this character.</summary>
+    internal const string CHANTS_NOT_READ = "The chant file of this character is not read. You cannot change its chants now.";
 
     /// <summary>
-    ///     An edited chant from the castable popup: it goes to the book, then to the character file and the chant cache. The
-    ///     popup gives the lines that the spell casts; the lines after them keep their chants (<see cref="SpellBook.SetChants" />).
-    ///     The cache keeps the edit, so a slot that the server fills again keeps it, also when the save did not go through or
-    ///     did not occur. Before the character folder of
-    ///     this character is ready (<paramref name="canSave" />) nothing is saved: the folder can still be the one of the
-    ///     character before a logout.
+    ///     An edited chant from the castable popup, by the ability's name: it goes to the chant cache and to each book slot
+    ///     that holds the ability, then to the character file. The popup gives the lines that the spell casts; the lines after
+    ///     them keep their chants. Before the chant file of the kind was read for this character, the edit changes nothing
+    ///     and the method returns null: a save would write the chants of the other abilities as blank, or the chants of the
+    ///     character before a logout. Else it returns whether the save went through. Before the character folder of this
+    ///     character is ready (<paramref name="canSave" />) nothing is saved.
     /// </summary>
-    internal static void EditChants(byte slot, string[] chantLines, bool isSpell, bool canSave)
+    internal static bool? EditChants(string name, string[] chantLines, bool isSpell, bool canSave)
     {
         if (isSpell)
-        {
-            WorldState.SpellBook.SetChants(slot, chantLines);
-            var spells = WorldState.KeepSpellChants(WorldState.SpellBook.ChantEntries());
+            return WorldState.EditSpellChants(name, chantLines) is { } spells
+                ? canSave && DataContext.LocalPlayerSettings.SaveSpellChants(spells)
+                : null;
 
-            if (canSave)
-                DataContext.LocalPlayerSettings.SaveSpellChants(spells);
-        } else
-        {
-            WorldState.SkillBook.SetChant(slot, chantLines.Length > 0 ? chantLines[0] : string.Empty);
-            var skills = WorldState.KeepSkillChants(WorldState.SkillBook.ChantEntries());
+        return WorldState.EditSkillChant(name, chantLines.Length > 0 ? chantLines[0] : string.Empty) is { } skills
+            ? canSave && DataContext.LocalPlayerSettings.SaveSkillChants(skills)
+            : null;
+    }
 
-            if (canSave)
-                DataContext.LocalPlayerSettings.SaveSkillChants(skills);
-        }
+    //the last save of a chant file failed; the end of the session tries it again, as the hotbar's, so the edit is not lost
+    private bool SkillChantsUnsaved;
+    private bool SpellChantsUnsaved;
+
+    private void SaveUnsavedChants()
+    {
+        if (!CharacterFolderReady)
+            return;
+
+        if (SkillChantsUnsaved && WorldState.SkillChantFile is { } skills)
+            SkillChantsUnsaved = !DataContext.LocalPlayerSettings.SaveSkillChants(skills);
+
+        if (SpellChantsUnsaved && WorldState.SpellChantFile is { } spells)
+            SpellChantsUnsaved = !DataContext.LocalPlayerSettings.SaveSpellChants(spells);
     }
 
     //--- cache / persistence helpers ---
@@ -737,17 +733,16 @@ public sealed partial class WorldScreen
         EquipmentWindow.SetPins(PersonalStats.Parse(lines ?? []));
     }
 
-    //the chants of the character file go into the books once for this screen's character, as the hotbar: a read at each map
-    //change would put the file's chants over an edit whose save did not go through (BRIG-187)
-    private bool ChantsLoaded;
-
+    //the chants of the character files go into the books. A file that was read is not read again, so a map change does not
+    //put the file's chants over an edit whose save did not go through; a file that could not be read is read again at the
+    //next display of the player (BRIG-187). A castable popup that shows closes when the file of its kind loads: it shows
+    //the chants of before the load, and does not edit them
     private void LoadChants()
     {
-        if (ChantsLoaded)
-            return;
+        var (spells, skills) = WorldState.LoadChants();
 
-        ChantsLoaded = true;
-        WorldState.ReloadChants();
+        if (CastablePopup.Visible && (CastablePopup.ShowsSpell ? spells : skills))
+            CastablePopup.Hide();
     }
 
     //the hotbar, once for this screen's character, as the pins of Personal View (BRIG-146)

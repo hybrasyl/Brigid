@@ -30,9 +30,15 @@ public static class WorldState
     private static int SortVersion;
     private static int LastSortedVersion = -1;
 
-    //cached chant data — loaded once per login, invalidated on save
-    private static List<SkillChantEntry>? CachedSkillChants;
-    private static List<SpellChantEntry>? CachedSpellChants;
+    /// <summary>
+    ///     The skill chants of this character to save: the entries of SkillBook.cfg with the edits of the session; null until
+    ///     the file was read. Before the read an ability has no chant, so the chants of the character before a logout do not
+    ///     show, and an edit is not taken, so a save does not write the other chants as blank (BRIG-187).
+    /// </summary>
+    public static List<SkillChantEntry>? SkillChantFile { get; private set; }
+
+    /// <summary>The spell chants of this character to save, from SpellBook.cfg, as <see cref="SkillChantFile" />.</summary>
+    public static List<SpellChantEntry>? SpellChantFile { get; private set; }
 
     /// <summary>
     ///     The player's entity ID, assigned by the server.
@@ -555,14 +561,11 @@ public static class WorldState
     /// </summary>
     public static bool HasGroundItemAt(int tileX, int tileY) => GetGroundItemAt(tileX, tileY) is not null;
 
-    /// <summary>
-    ///     Invalidates the cached chant data, forcing a reload on the next spell/skill addition. Call after chant editing is
-    ///     saved.
-    /// </summary>
+    /// <summary>Forgets the chants of the character: the next character's files are read again (<see cref="LoadChants()" />).</summary>
     public static void InvalidateChantCache()
     {
-        CachedSkillChants = null;
-        CachedSpellChants = null;
+        SkillChantFile = null;
+        SpellChantFile = null;
     }
 
     private static bool IsBlockingEntity(WorldEntity entity)
@@ -570,79 +573,69 @@ public static class WorldState
            || ((entity.Type == ClientEntityType.Creature) && (entity.CreatureType != CreatureType.WalkThrough));
 
     /// <summary>
-    ///     After an edit of a skill chant: the chant file's entries with the book's (<see cref="MergeChants{T}" />). The cache
-    ///     holds them, so a slot that the server fills again (after a use, or a swap) keeps the edit, also when the save did
-    ///     not go through. The world screen saves the list that this returns.
+    ///     An edit of the chant of skill <paramref name="name" /> (with no level): the chant cache takes it, and so does each
+    ///     book slot that holds the skill. The cache keeps it, so a slot that the server fills again (after a use, or a
+    ///     swap) keeps the edit, also when the save did not go through. An ability that went away while its editor was open
+    ///     keeps the edit in the cache, and a slot that another ability took does not get it. Returns the entries to save,
+    ///     or null before SkillBook.cfg was read: then nothing changes.
     /// </summary>
-    public static List<SkillChantEntry> KeepSkillChants(List<SkillChantEntry> book)
-        => CachedSkillChants = MergeChants(CachedSkillChants ?? FileOrNull(settings => settings.LoadSkillChants()), book, entry => entry.Name);
+    public static List<SkillChantEntry>? EditSkillChant(string name, string chant)
+    {
+        if (SkillChantFile is null)
+            return null;
 
-    /// <summary>After an edit of a spell chant, as <see cref="KeepSkillChants" /> does.</summary>
-    public static List<SpellChantEntry> KeepSpellChants(List<SpellChantEntry> book)
-        => CachedSpellChants = MergeChants(CachedSpellChants ?? FileOrNull(settings => settings.LoadSpellChants()), book, entry => entry.Name);
+        for (byte slot = 1; slot <= SkillBook.MAX_SLOTS; slot++)
+            if (SkillBook.GetSlot(slot).AbilityName is { } held && held.EqualsI(name))
+                SkillBook.SetChant(slot, chant);
+
+        return SkillChantFile = WithEntry(SkillChantFile, new SkillChantEntry { Name = name, Chant = chant }, entry => entry.Name);
+    }
 
     /// <summary>
-    ///     The entries of the chant file with the entries of the book: an ability that the book does not hold now keeps its
-    ///     entry (a spell of an item that the player took off), and the book's entry replaces the file's entry of the same name.
+    ///     An edit of the first chant lines of spell <paramref name="name" />, as <see cref="EditSkillChant" />; the lines
+    ///     after <paramref name="lines" /> keep their chants.
     /// </summary>
-    internal static List<T> MergeChants<T>(IReadOnlyList<T>? file, List<T> book, Func<T, string> nameOf)
-        => [.. (file ?? []).Where(entry => !book.Exists(held => nameOf(held).EqualsI(nameOf(entry)))), .. book];
+    public static List<SpellChantEntry>? EditSpellChants(string name, string[] lines)
+    {
+        if (SpellChantFile is null)
+            return null;
 
-    private static T? FileOrNull<T>(Func<LocalPlayerSettingsRepository, T> load) where T : class
-        => DataContext.LocalPlayerSettings is { IsInitialized: true } settings ? load(settings) : null;
+        var chants = SpellBook.WithFirstLines(EntryOf(SpellChantFile, name, entry => entry.Name)?.Chants, lines);
+
+        for (byte slot = 1; slot <= SpellBook.MAX_SLOTS; slot++)
+            if (SpellBook.GetSlot(slot).AbilityName is { } held && held.EqualsI(name))
+                SpellBook.SetChants(slot, chants);
+
+        return SpellChantFile = WithEntry(SpellChantFile, new SpellChantEntry { Name = name, Chants = chants }, entry => entry.Name);
+    }
+
+    /// <summary>
+    ///     The entries of a chant file with <paramref name="entry" /> in the place of the entry of the same name. The other
+    ///     entries stay, also of an ability that the book does not hold now (a spell of an item that the player took off).
+    /// </summary>
+    internal static List<T> WithEntry<T>(IReadOnlyList<T> entries, T entry, Func<T, string> nameOf)
+        => [.. entries.Where(held => !nameOf(held).EqualsI(nameOf(entry))), entry];
+
+    //the entry of an ability in a chant file, by its name with no level
+    private static T? EntryOf<T>(IReadOnlyList<T> entries, string? name, Func<T, string> nameOf) where T : class
+        => string.IsNullOrEmpty(name) ? null : entries.FirstOrDefault(entry => nameOf(entry).EqualsI(name));
 
     /// <summary>
     ///     The chant of a skill in the chant file's entries, by the name that the server sends ("Assail (Lev:5/100)"). The
     ///     file keys a skill by its name with no level (BRIG-187).
     /// </summary>
     internal static string? SkillChantOf(IReadOnlyList<SkillChantEntry> entries, string? serverName)
-    {
-        var name = SkillBook.SkillSlotData.ParseAbilityName(serverName);
-
-        if (string.IsNullOrEmpty(name))
-            return null;
-
-        foreach (var entry in entries)
-            if (entry.Name.EqualsI(name))
-                return entry.Chant;
-
-        return null;
-    }
+        => EntryOf(entries, SkillBook.SkillSlotData.ParseAbilityName(serverName), entry => entry.Name)?.Chant;
 
     /// <summary>The chant lines of a spell in the chant file's entries, by the name that the server sends, as <see cref="SkillChantOf" />.</summary>
     internal static string[]? SpellChantsOf(IReadOnlyList<SpellChantEntry> entries, string? serverName)
-    {
-        var name = SpellBook.SpellSlotData.ParseAbilityName(serverName);
+        => EntryOf(entries, SpellBook.SpellSlotData.ParseAbilityName(serverName), entry => entry.Name)?.Chants;
 
-        if (string.IsNullOrEmpty(name))
-            return null;
+    //the chant of a skill that the server sends: none before SkillBook.cfg of this character was read
+    internal static string? LookupSkillChant(string? name) => SkillChantFile is { } entries ? SkillChantOf(entries, name) : null;
 
-        foreach (var entry in entries)
-            if (entry.Name.EqualsI(name))
-                return entry.Chants;
-
-        return null;
-    }
-
-    private static string? LookupSkillChant(string? name)
-    {
-        if (string.IsNullOrEmpty(name) || !DataContext.LocalPlayerSettings.IsInitialized)
-            return null;
-
-        CachedSkillChants ??= DataContext.LocalPlayerSettings.LoadSkillChants();
-
-        return SkillChantOf(CachedSkillChants, name);
-    }
-
-    private static string[]? LookupSpellChants(string? name)
-    {
-        if (string.IsNullOrEmpty(name) || !DataContext.LocalPlayerSettings.IsInitialized)
-            return null;
-
-        CachedSpellChants ??= DataContext.LocalPlayerSettings.LoadSpellChants();
-
-        return SpellChantsOf(CachedSpellChants, name);
-    }
+    //the chant lines of a spell that the server sends, as LookupSkillChant
+    internal static string[]? LookupSpellChants(string? name) => SpellChantFile is { } entries ? SpellChantsOf(entries, name) : null;
 
     /// <summary>
     ///     Marks the entity sort buffer as dirty so the next <see cref="GetSortedEntities" /> call re-sorts. Call when entity
@@ -651,47 +644,43 @@ public static class WorldState
     public static void MarkSortDirty() => SortVersion++;
 
     /// <summary>
-    ///     Re-applies chant data to all occupied skill/spell slots. Call after PlayerData becomes available (first
-    ///     DisplayAisling for the player).
+    ///     Reads the chant file of each kind that was not read for this character, and gives its chants to the book slots of
+    ///     the kind. Each file is read on its own: a file that cannot be read stays not ready (no chant, no edit, no save), and
+    ///     a later call reads it again. A file that was read is not read again, so an edit whose save did not go through is
+    ///     kept. Returns the kinds whose file was read in this call. Call after the character folder of this character is open
+    ///     (the display of the player).
     /// </summary>
-    public static void ReloadChants()
+    public static (bool Spells, bool Skills) LoadChants()
+        => LoadChants(
+            () => DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.LoadSpellChants() : null,
+            () => DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.LoadSkillChants() : null);
+
+    //as above, with the reads of the two files
+    internal static (bool Spells, bool Skills) LoadChants(Func<List<SpellChantEntry>?> readSpells, Func<List<SkillChantEntry>?> readSkills)
     {
-        InvalidateChantCache();
+        var loaded = (Spells: false, Skills: false);
 
-        for (byte i = 1; i <= SpellBook.MAX_SLOTS; i++)
+        if ((SpellChantFile is null) && (readSpells() is { } spells))
         {
-            var spell = SpellBook.GetSlot(i);
+            SpellChantFile = spells;
+            loaded.Spells = true;
 
-            if (spell.IsOccupied)
-            {
-                var chants = LookupSpellChants(spell.AbilityName);
-
-                SpellBook.SetSlot(
-                    i,
-                    spell.Sprite,
-                    spell.Name,
-                    spell.SpellType,
-                    spell.Prompt,
-                    spell.CastLines,
-                    chants);
-            }
+            for (byte i = 1; i <= SpellBook.MAX_SLOTS; i++)
+                if (SpellBook.GetSlot(i).AbilityName is { } name)
+                    SpellBook.SetChants(i, SpellBook.ChantLinesOf(EntryOf(spells, name, entry => entry.Name)?.Chants));
         }
 
-        for (byte i = 1; i <= SkillBook.MAX_SLOTS; i++)
+        if ((SkillChantFile is null) && (readSkills() is { } skills))
         {
-            var skill = SkillBook.GetSlot(i);
+            SkillChantFile = skills;
+            loaded.Skills = true;
 
-            if (skill.IsOccupied)
-            {
-                var chant = LookupSkillChant(skill.AbilityName);
-
-                SkillBook.SetSlot(
-                    i,
-                    skill.Sprite,
-                    skill.Name,
-                    chant);
-            }
+            for (byte i = 1; i <= SkillBook.MAX_SLOTS; i++)
+                if (SkillBook.GetSlot(i).AbilityName is { } name)
+                    SkillBook.SetChant(i, EntryOf(skills, name, entry => entry.Name)?.Chant ?? string.Empty);
         }
+
+        return loaded;
     }
 
     /// <summary>

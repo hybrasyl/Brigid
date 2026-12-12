@@ -74,11 +74,16 @@ public sealed class CastablePopupControl : CenteredModalPanel
 
     private CastableTab Active = CastableTab.Lines;
 
-    private byte EditingSlot;
+    //the ability of the editor, by its name: a slot can hold another ability before the save (BRIG-187)
+    private string EditingName = string.Empty;
     private bool IsSpell;
+    private bool CanEdit;
     private int LineCount;
 
-    /// <summary>Raised when the chant lines are committed. Parameters: slot (1-based), lines, isSpell.</summary>
+    /// <summary>True when the popup shows a spell, false for a skill.</summary>
+    public bool ShowsSpell => IsSpell;
+
+    /// <summary>Raised when the chant lines are committed. Parameters: the ability's name (with no level), lines, isSpell.</summary>
     public event ChantSetHandler? OnChantSet;
 
     public CastablePopupControl()
@@ -218,7 +223,8 @@ public sealed class CastablePopupControl : CenteredModalPanel
 
     /// <summary>
     ///     Opens the popup for a castable slot, on the Lines tab. <paramref name="chants" /> may be shorter than
-    ///     <paramref name="lineCount" />; missing lines start empty.
+    ///     <paramref name="lineCount" />; missing lines start empty. When <paramref name="canEdit" /> is false, the lines are
+    ///     read-only and Save is disabled.
     /// </summary>
     public void Show(
         byte slot,
@@ -227,16 +233,22 @@ public sealed class CastablePopupControl : CenteredModalPanel
         Texture2D? icon,
         string[] chants,
         int lineCount,
-        bool isSpell)
+        bool isSpell,
+        bool canEdit = true)
     {
-        EditingSlot = slot;
+        EditingName = name;
         IsSpell = isSpell;
+        CanEdit = canEdit;
         LineCount = Math.Clamp(lineCount, 0, MAX_LINES);
 
         SetTitle(name);
+        SaveButton.SetEnabled(canEdit);
 
         for (var i = 0; i < MAX_LINES; i++)
+        {
             TextInputs[i].Text = i < Math.Min(LineCount, chants.Length) ? chants[i] : string.Empty;
+            TextInputs[i].IsReadOnly = !canEdit;
+        }
 
         LineScroll.SetMetrics(LineCount, VISIBLE_LINES);
         LineScroll.ScrollToStart();
@@ -266,12 +278,16 @@ public sealed class CastablePopupControl : CenteredModalPanel
 
     private void Confirm()
     {
-        var chants = new string[LineCount];
+        if (CanEdit)
+        {
+            var chants = new string[LineCount];
 
-        for (var i = 0; i < LineCount; i++)
-            chants[i] = TextInputs[i].Text;
+            for (var i = 0; i < LineCount; i++)
+                chants[i] = TextInputs[i].Text;
 
-        OnChantSet?.Invoke(EditingSlot, chants, IsSpell);
+            OnChantSet?.Invoke(EditingName, chants, IsSpell);
+        }
+
         Hide();
     }
 
