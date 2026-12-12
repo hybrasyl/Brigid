@@ -53,9 +53,10 @@ public sealed class ServerSelectControl : CenteredModalPanel
     /// <summary>Raised when the player closes the list with no server: Cancel or Escape.</summary>
     public event Action? Cancelled;
 
-    public ServerSelectControl()
+    /// <param name="title">The title; the debug list says that it is a test list.</param>
+    public ServerSelectControl(string title = "Servers")
         //the list is a child of the lobby root, not of the menu, so it sets the theme itself
-        : base("Servers", PANEL_W, 0, useTheme: true)
+        : base(title, PANEL_W, 0, useTheme: true)
     {
         Name = "serverselect";
         IsModal = true;
@@ -112,10 +113,13 @@ public sealed class ServerSelectControl : CenteredModalPanel
         return row;
     }
 
-    /// <summary>Picks the server at <paramref name="index" />: hides the list and raises <see cref="OnServerSelected" />.</summary>
+    /// <summary>
+    ///     Picks the server at <paramref name="index" />: hides the list and raises <see cref="OnServerSelected" />. A hidden
+    ///     list picks nothing, so a click that ends after Enter picked a server does not pick a second one.
+    /// </summary>
     internal void Pick(int index)
     {
-        if ((index < 0) || (index >= Servers.Count))
+        if (!Visible || (index < 0) || (index >= Servers.Count))
             return;
 
         var id = Servers[index].Id;

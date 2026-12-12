@@ -16,14 +16,17 @@ public sealed class MapLoadingBar : FramePanel
     private const int PANEL_W = 310;
     private const int PANEL_H = 87;
 
-    //the title and the bar, centred as one block; the 23 px margin is the legacy margin of the bar, which clears a themed border
+    //the 23 px margin is the legacy margin of the bar, which clears a themed border
     internal const int MARGIN = 23;
-    private const int TITLE_H = 24;
-    private const int TITLE_SIZE = 16;
+
+    //the bar is at the y of the legacy _nloadm bar, and the title is above it. the 16 px display line is about 21 px
+    //high, so the title box is 24 px and goes into the margin; the empty top of the line is in the margin, not the ink
+    private const int BAR_Y = 44;
     private const int BAR_H = 10;
-    private const int GAP = 7;
-    private const int TITLE_Y = (PANEL_H - (TITLE_H + GAP + BAR_H)) / 2;
-    private const int BAR_Y = TITLE_Y + TITLE_H + GAP;
+    private const int GAP = 2;
+    private const int TITLE_SIZE = 16;
+    private const int TITLE_H = 24;
+    private const int TITLE_Y = BAR_Y - GAP - TITLE_H;
 
     //cosmetic fill pacing. the visible wait during a world transfer is the network reconnect, which has no
     //real per-unit progress, so the bar eases asymptotically toward a sub-full cap to convey "working". the

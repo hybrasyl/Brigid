@@ -3,6 +3,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
+using SkiaSharp;
 using Xunit;
 #endregion
 
@@ -67,6 +68,28 @@ public class ProgressBarControlTests
     [Fact]
     public void TheFlatFillIsInsideTheBorder()
         => Assert.Equal(new Rectangle(5, 402, 201, 14), ProgressBarControl.FlatFillArea(new Rectangle(4, 401, 203, 16)));
+
+    //a theme with a sliced progress.track and no progress.fill: the flat fill painted over the track's border. The widest
+    //inset is not the answer: slices of 6, 1, 6, 1 on a 10 px bar would leave a fill of -2 px
+    [Fact]
+    public void ASliceHasFourInsetsAndItsBorderIsTheWidest()
+    {
+        var slice = new SKRectI(24, 4, 24, 4);
+
+        Assert.Equal(new SKRectI(6, 1, 6, 1), ThemeLayout.LayoutSliceInsets(slice, 64, 16, 4f));
+        Assert.Equal(6, ThemeLayout.LayoutSliceBorder(slice, 64, 16, 4f));
+    }
+
+    //slices of 6 px on the 10 px loading bar left no inside, and the bar showed no progress
+    [Fact]
+    public void ABarWithNoRoomInsideTheThemeInsetsTakesTheFlatArea()
+    {
+        var bounds = new Rectangle(23, 44, 264, 10);
+
+        Assert.Equal(new Rectangle(29, 45, 252, 8), ProgressBarControl.FlatFillAreaIn(bounds, new Rectangle(29, 45, 252, 8)));
+        Assert.Equal(ProgressBarControl.FlatFillArea(bounds), ProgressBarControl.FlatFillAreaIn(bounds, new Rectangle(29, 50, 252, -2)));
+        Assert.Equal(ProgressBarControl.FlatFillArea(bounds), ProgressBarControl.FlatFillAreaIn(bounds, null));
+    }
 
     [Fact]
     public void TheGapsOfTheSegmentsAreAtEvenFractionsOfTheWidth()

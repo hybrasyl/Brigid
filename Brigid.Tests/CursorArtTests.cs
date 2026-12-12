@@ -106,6 +106,78 @@ public sealed class CursorArtTests : IDisposable
         Assert.Equal(new Vector2(CursorArt.BUILT_IN_SIZE), size);
     }
 
+    //a thin line fell between the pixels that nearest filtering sampled at a smaller size: the review's crosshair had no
+    //visible pixel at 1x and 2x, and the system cursor stayed hidden. A draw that shrinks the art now filters
+    [Fact]
+    public void AThinLineOfANearestThemeCursorShowsAtEverySize()
+    {
+        using var bitmap = new SKBitmap(64, 64);
+        bitmap.Erase(SKColors.Transparent);
+
+        for (var i = 0; i < 64; i++)
+        {
+            bitmap.SetPixel(i, 31, SKColors.White);
+            bitmap.SetPixel(31, i, SKColors.White);
+        }
+
+        InstallTheme("""{ "density": 4, "filter": "nearest", "parts": { "cursor.pointer": { "file": "p.png" } } }""", ("p.png", Encode(bitmap)));
+
+        foreach (var scale in new[] { 1f, 1.5f, 2f, 3f })
+        {
+            var size = (int)(16 * scale);
+            using var composite = ThemeArt.CompositeActivePart(ThemeRoles.CursorPointer, size, size, scale, scale, requireVisible: true);
+
+            Assert.True(composite is not null && ThemeArt.HasVisiblePixel(composite), $"no visible pixel at {scale}x");
+        }
+    }
+
+    //a part with no visible pixel at the size that it draws at gives Brigid's own cursor there: an alpha of 1 shrinks to 0
+    [Fact]
+    public void ACursorCompositeWithNoVisiblePixelIsNotUsed()
+    {
+        using var bitmap = new SKBitmap(64, 64);
+        bitmap.Erase(SKColors.Transparent);
+        bitmap.SetPixel(10, 10, new SKColor(255, 255, 255, 1));
+        InstallTheme("""{ "density": 4, "parts": { "cursor.pointer": { "file": "p.png" } } }""", ("p.png", Encode(bitmap)));
+
+        Assert.Null(ThemeArt.CompositeActivePart(ThemeRoles.CursorPointer, 16, 16, 1f, 1f, requireVisible: true));
+
+        using var anyPart = ThemeArt.CompositeActivePart(ThemeRoles.CursorPointer, 16, 16, 1f, 1f);
+        Assert.NotNull(anyPart);
+    }
+
+    //a nine-slice part took one filter from its art scale, so an edge that shrinks to fit a narrow control kept nearest
+    //sampling and skipped its thin lines. Each piece now takes the filter of its own scale
+    [Fact]
+    public void AShrunkEdgeOfANearestSlicedPartFilters()
+    {
+        using var bitmap = new SKBitmap(64, 8);
+        bitmap.Erase(SKColors.Transparent);
+
+        for (var x = 4; x < 60; x += 2)
+            for (var y = 0; y < 4; y++)
+                bitmap.SetPixel(x, y, SKColors.White);
+
+        InstallTheme(
+            """{ "density": 1, "filter": "nearest", "parts": { "frame.panel": { "file": "f.png", "slice": [4, 4, 4, 4] } } }""",
+            ("f.png", Encode(bitmap)));
+
+        using var composite = ThemeArt.CompositeActivePart(ThemeRoles.FramePanel, 30, 8, 1f, 1f);
+        var alpha = ThemeArt.ReadAlpha(composite!)!;
+        var edge = Enumerable.Range(4, 22).Select(x => alpha[x]);
+
+        Assert.Contains(edge, value => value is > 0 and < 255);
+    }
+
+    //a nearest theme keeps its pixels where the art is enlarged, and filters where it shrinks
+    [Theory]
+    [InlineData(UiThemeFilter.Nearest, 2f, 2f, SKFilterMode.Nearest)]
+    [InlineData(UiThemeFilter.Nearest, 1f, 1f, SKFilterMode.Nearest)]
+    [InlineData(UiThemeFilter.Nearest, 0.75f, 2f, SKFilterMode.Linear)]
+    [InlineData(UiThemeFilter.Linear, 2f, 2f, SKFilterMode.Linear)]
+    public void NearestSamplingIsOnlyForADrawThatEnlarges(UiThemeFilter filter, float scaleX, float scaleY, SKFilterMode expected)
+        => Assert.Equal(expected, ThemeArt.SamplingFor(filter, scaleX, scaleY).Filter);
+
     [Fact]
     public void WithNoArtThereIsNoCursor()
     {
@@ -180,6 +252,14 @@ public sealed class CursorArtTests : IDisposable
                               .ToArray();
 
         Assert.Equal([14, 17, 20, 23], edges);
+    }
+
+    private static byte[] Encode(SKBitmap bitmap)
+    {
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+
+        return data.ToArray();
     }
 
     private void InstallTheme(string json, params (string Name, byte[] Bytes)[] entries)

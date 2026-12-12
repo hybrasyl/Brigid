@@ -206,6 +206,46 @@ public class ServerSelectTests
         Assert.Equal(0, picked);
     }
 
+    //hold the mouse on server B, press Enter for A, then release: both picks went out, and the client took B's name
+    [Fact]
+    public void AHiddenListPicksNothing()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+        List<byte> picked = [];
+        list.OnServerSelected += picked.Add;
+
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+        Row(list, 1).OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal([4], picked);
+    }
+
+    //the list waits for another panel that shows on the control stack, and does not take its keys and clicks
+    [Fact]
+    public void TheListWaitsForAnotherPanelThatShows()
+    {
+        var list = new ServerSelectControl();
+        var form = new UIPanel { Visible = true };
+
+        Assert.True(LobbyLoginScreen.MustListWait(form, list));
+        Assert.False(LobbyLoginScreen.MustListWait(list, list));
+        Assert.False(LobbyLoginScreen.MustListWait(null, list));
+
+        form.Visible = false;
+        Assert.False(LobbyLoginScreen.MustListWait(form, list));
+    }
+
+    //the test list opens only from the debug overlay
+    [Fact]
+    public void CtrlLOpensTheTestListOnlyWithTheDebugOverlay()
+    {
+        var ctrlL = new KeyDownEvent { Key = Keys.L, Modifiers = KeyModifiers.Ctrl };
+
+        Assert.True(LobbyLoginScreen.OpensTestServerList(ctrlL, true));
+        Assert.False(LobbyLoginScreen.OpensTestServerList(ctrlL, false));
+        Assert.False(LobbyLoginScreen.OpensTestServerList(new KeyDownEvent { Key = Keys.L }, true));
+    }
+
     //the screen hides the list when the connection goes, which is not a cancel by the player
     [Fact]
     public void AHideByTheScreenIsQuiet()

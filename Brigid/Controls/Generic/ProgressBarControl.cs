@@ -91,6 +91,14 @@ public class ProgressBarControl : UIPanel
     internal static Rectangle FlatFillArea(Rectangle bounds) => new(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2);
 
     /// <summary>
+    ///     The area of the flat fill on a track: inside the four insets of a sliced theme track
+    ///     (<paramref name="themeInside" />), so the fill does not paint over the border art; else <see cref="FlatFillArea" />.
+    ///     A bar that is too small for the insets has no inside, and takes the flat area, so it still shows its progress.
+    /// </summary>
+    internal static Rectangle FlatFillAreaIn(Rectangle bounds, Rectangle? themeInside)
+        => themeInside is { Width: > 0, Height: > 0 } inside ? inside : FlatFillArea(bounds);
+
+    /// <summary>
     ///     The x of gap <paramref name="index" /> (from 1 to <paramref name="segments" /> - 1) between the segments of
     ///     <paramref name="area" />, a 1 px line at the end of each segment but the last. The segments share the width, and the
     ///     gaps are at its even fractions.
@@ -99,13 +107,16 @@ public class ProgressBarControl : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (!TryDrawThemePart(spriteBatch, TrackRole, bounds))
+        var themedTrack = TryDrawThemePart(spriteBatch, TrackRole, bounds);
+
+        if (!themedTrack)
             DrawFlatChrome(spriteBatch, bounds);
 
         if (TryDrawThemePart(spriteBatch, FillRole, bounds, shown: FillIn(bounds, Fraction)))
             return;
 
-        var area = FlatFillArea(bounds);
+        Rectangle? themeInside = themedTrack && TryGetThemeInside(TrackRole, bounds, out var inside) ? inside : null;
+        var area = FlatFillAreaIn(bounds, themeInside);
 
         //a bar of 2 px or less has no room inside its border
         if ((area.Width <= 0) || (area.Height <= 0))

@@ -25,13 +25,29 @@ public class MapLoadingBarTests
         foreach (var child in window.Children)
         {
             Assert.True(child.X >= MapLoadingBar.MARGIN, $"{child.Name} starts left of the margin");
-            Assert.True(child.Y >= MapLoadingBar.MARGIN, $"{child.Name} starts above the margin");
+            //the title box goes up to 5 px into the margin: that is the empty top of the display line, above the capitals
+            var top = child.Name == "title" ? MapLoadingBar.MARGIN - 5 : MapLoadingBar.MARGIN;
+            Assert.True(child.Y >= top, $"{child.Name} starts above the margin");
             Assert.True(child.X + child.Width <= window.Width - MapLoadingBar.MARGIN, $"{child.Name} ends right of the margin");
             Assert.True(child.Y + child.Height <= window.Height - MapLoadingBar.MARGIN, $"{child.Name} ends below the margin");
         }
 
         Assert.IsType<DisplayTitle>(window.FindChild<DisplayTitle>("title"));
         Assert.Same(window.Bar, window.FindChild<ProgressBarControl>("bar"));
+    }
+
+    //the bar moved 10 px down from the legacy bar when the title and the bar were centred as one block
+    [Fact]
+    public void TheBarIsAtTheYOfTheLegacyBarUnderTheTitle()
+    {
+        using var window = new MapLoadingBar();
+        var title = window.FindChild<DisplayTitle>("title")!;
+
+        Assert.Equal(44, window.Bar.Y);
+        Assert.True(title.Y + title.Height < window.Bar.Y, "the title overlaps the bar");
+
+        //the title clips to its box, and a 16 px display line is about 21 px high
+        Assert.True(title.Height >= 24, "the title box clips the line");
     }
 
     [Fact]

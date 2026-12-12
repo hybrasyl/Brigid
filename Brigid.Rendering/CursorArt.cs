@@ -18,8 +18,9 @@ namespace Brigid.Rendering;
 ///         point on the pointer position, is the part's <c>hotspot</c> in <c>theme.json</c>; with none,
 ///         <see cref="ScanHotspot" /> finds it from the image. A theme part that is too large, has no visible pixel or does not
 ///         draw gives Brigid's own cursor. Like a theme part, the cursor is composited at its native pixel size and drawn with
-///         the inverse of the pass scale, at the exact pointer position, so it is sharp and moves by native pixels. It keeps
-///         its shape in a window that is not 4:3. Call only from the UI thread.
+///         the inverse of the pass scale, at the exact pointer position, so it is sharp and moves by native pixels. A theme
+///         part with no visible pixel at the size that it draws at gives Brigid's own cursor at that size. It keeps its
+///         shape in a window that is not 4:3. Call only from the UI thread.
 ///     </para>
 /// </summary>
 public static class CursorArt
@@ -177,7 +178,7 @@ public static class CursorArt
         var scale = MathF.Min(scaleX, scaleY);
 
         var texture = fromTheme
-            ? ThemeArt.GetPartTexture(role, native.Width, native.Height, scale, scale)
+            ? ThemeArt.GetPartTexture(role, native.Width, native.Height, scale, scale, requireVisible: true)
             : BuiltInArt.GetTexture(role, native.Width, native.Height);
 
         if (texture is null)
@@ -229,18 +230,10 @@ public static class CursorArt
     //the ScanHotspot of the image's alpha; false when the pixels do not decode
     private static bool TryScanImage(SKImage image, out SKPointI? hotspot)
     {
-        hotspot = null;
-        var info = new SKImageInfo(image.Width, image.Height, SKColorType.Alpha8, SKAlphaType.Premul);
+        var alpha = ThemeArt.ReadAlpha(image);
+        hotspot = alpha is null ? null : ScanHotspot(alpha, image.Width);
 
-        using var bitmap = new SKBitmap(info);
-        using var pixmap = bitmap.PeekPixels();
-
-        if (!image.ReadPixels(pixmap, 0, 0))
-            return false;
-
-        hotspot = ScanHotspot(bitmap.GetPixelSpan(), image.Width);
-
-        return true;
+        return alpha is not null;
     }
 
     private static int RoundHalfUp(float value) => (int)MathF.Floor(value + 0.5f);

@@ -401,7 +401,13 @@ public sealed class LobbyLoginScreen : IScreen
     //lobby connects again), a prompt, a message, the About text (which is not modal) or the Story. The list goes on the
     //control stack, so over such a panel it would take the keys and the clicks that the panel waits for. The insecure
     //connection prompt opens at the connection, before the server table comes
-    private bool ListMustWait => Game.Dispatcher.TopControl is { Visible: true } top && (top != ServerSelectControl);
+    private bool ListMustWait => MustListWait(Game.Dispatcher.TopControl, ServerSelectControl);
+
+    /// <summary>True when <paramref name="top" />, the top of the control stack, is another panel that shows. Internal for the tests.</summary>
+    internal static bool MustListWait(UIPanel? top, UIPanel list) => top is { Visible: true } && (top != list);
+
+    /// <summary>True for Ctrl+L while the debug overlay is up: the test server list. Internal for the tests.</summary>
+    internal static bool OpensTestServerList(KeyDownEvent e, bool debugOverlay) => debugOverlay && e is { Key: Keys.L, Ctrl: true };
 
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;
@@ -637,6 +643,9 @@ public sealed class LobbyLoginScreen : IScreen
     //the name of the test server list, which is not the list of the lobby
     private const string TEST_SERVER_LIST = "serverselect_test";
 
+    //the title of the test server list, so that it is not taken for the server's list
+    private const string TEST_SERVER_LIST_TITLE = "Servers (test)";
+
     /// <summary>
     ///     Ctrl+L while the debug overlay is up: the server list with sample worlds (BRIG-217). No server sends more than one
     ///     world now, so the list has no other way to show. A pick or a cancel writes a log line, and sends nothing.
@@ -645,7 +654,7 @@ public sealed class LobbyLoginScreen : IScreen
     {
         if (Root!.FindChild<ServerSelectControl>(TEST_SERVER_LIST) is not { } list)
         {
-            list = new ServerSelectControl { Name = TEST_SERVER_LIST, ZIndex = 2 };
+            list = new ServerSelectControl(TEST_SERVER_LIST_TITLE) { Name = TEST_SERVER_LIST, ZIndex = 2 };
             list.OnServerSelected += id => NoticeDebugLog.Write($"[test server list] picked world {id}; nothing is sent");
             list.Cancelled += () => NoticeDebugLog.Write("[test server list] cancelled; the connection stays");
             Root.AddChild(list);
@@ -1062,7 +1071,7 @@ public sealed class LobbyLoginScreen : IScreen
             }
 
             //ctrl+l while the debug overlay is up — the server list with sample worlds (BRIG-217)
-            if (DebugOverlay.IsActive && e is { Key: Keys.L, Ctrl: true })
+            if (OpensTestServerList(e, DebugOverlay.IsActive))
             {
                 Screen.ShowTestServerList();
                 e.Handled = true;

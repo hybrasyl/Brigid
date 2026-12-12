@@ -30,7 +30,7 @@ public static class ThemeArt
 
     private static readonly Dictionary<string, SourcePart?> Sources = new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly ThemeTextureCache<(string Role, int Width, int Height, float ScaleX, float ScaleY), Texture2D> Textures =
+    private static readonly ThemeTextureCache<(string Role, int Width, int Height, float ScaleX, float ScaleY, bool RequireVisible), Texture2D> Textures =
         new(MAX_CACHED_TEXTURES,
             MAX_CACHED_BYTES,
             static texture => (long)texture.Width * texture.Height * 4,
@@ -64,12 +64,24 @@ public static class ThemeArt
     /// </summary>
     public static bool TryGetSliceBorder(string role, out int border)
     {
-        border = 0;
+        var sliced = TryGetSliceInsets(role, out var insets);
+        border = sliced ? ThemeLayout.Widest(insets) : 0;
+
+        return sliced;
+    }
+
+    /// <summary>
+    ///     Gets the four logical insets of the border art of a sliced part (<see cref="ThemeLayout.LayoutSliceInsets" />).
+    ///     False when the active theme has no part for <paramref name="role" />, or does not slice it.
+    /// </summary>
+    public static bool TryGetSliceInsets(string role, out SKRectI insets)
+    {
+        insets = SKRectI.Empty;
 
         if (ActivePack() is not { } pack || GetSource(pack, role) is not { Part.Slice: { } slice } source)
             return false;
 
-        border = ThemeLayout.LayoutSliceBorder(slice, source.Image.Width, source.Image.Height, pack.Theme.Density);
+        insets = ThemeLayout.LayoutSliceInsets(slice, source.Image.Width, source.Image.Height, pack.Theme.Density);
 
         return true;
     }
@@ -218,7 +230,11 @@ public static class ThemeArt
     ///     The part for <paramref name="role" /> composited at a native size for the pass scale, from the cache, or null when
     ///     the active theme has no usable part. The texture belongs to the cache; draw it in this frame only.
     /// </summary>
-    internal static Texture2D? GetPartTexture(string role, int width, int height, float scaleX, float scaleY)
+    /// <remarks>
+    ///     With <paramref name="requireVisible" />, a composite that has no visible pixel at that size is null too, so the
+    ///     caller can draw other art (the cursor, BRIG-217).
+    /// </remarks>
+    internal static Texture2D? GetPartTexture(string role, int width, int height, float scaleX, float scaleY, bool requireVisible = false)
     {
         var pack = ActivePack();
 
@@ -227,12 +243,27 @@ public static class ThemeArt
 
         //a static make: a draw that finds its texture in the cache makes no closure
         return Textures.GetOrCreate(
-            (role, width, height, scaleX, scaleY),
+            (role, width, height, scaleX, scaleY, requireVisible),
             pack,
-            static (key, themePack) => MakeTexture(themePack, key.Role, key.Width, key.Height, key.ScaleX, key.ScaleY));
+            static (key, themePack) => MakeTexture(themePack, key.Role, key.Width, key.Height, key.ScaleX, key.ScaleY, key.RequireVisible));
     }
 
-    private static Texture2D? MakeTexture(UiThemePack pack, string role, int width, int height, float scaleX, float scaleY)
+    private static Texture2D? MakeTexture(UiThemePack pack, string role, int width, int height, float scaleX, float scaleY, bool requireVisible)
+    {
+        using var composite = CompositePart(pack, role, width, height, scaleX, scaleY, requireVisible);
+
+        return composite is null ? null : TextureConverter.ToTexture2D(composite);
+    }
+
+    /// <summary>
+    ///     The part for <paramref name="role" /> of the active theme composited at a native size, as the texture cache
+    ///     uploads it, or null when it cannot be drawn (see <see cref="GetPartTexture" />). Internal for the tests.
+    /// </summary>
+    internal static SKImage? CompositeActivePart(string role, int width, int height, float scaleX, float scaleY, bool requireVisible = false)
+        => ActivePack() is { } pack ? CompositePart(pack, role, width, height, scaleX, scaleY, requireVisible) : null;
+
+    //the part composited at a native size, or null
+    private static SKImage? CompositePart(UiThemePack pack, string role, int width, int height, float scaleX, float scaleY, bool requireVisible)
     {
         var source = GetSource(pack, role);
 
@@ -241,7 +272,7 @@ public static class ThemeArt
 
         var theme = pack.Theme;
 
-        using var composite = Composite(
+        var composite = Composite(
             source.Part,
             source.Image,
             width,
@@ -257,7 +288,15 @@ public static class ThemeArt
             return null;
         }
 
-        return TextureConverter.ToTexture2D(composite);
+        if (requireVisible && !HasVisiblePixel(composite))
+        {
+            DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack.Manifest.PackId}': part '{role}' has no visible pixel at {width}x{height}");
+            composite.Dispose();
+
+            return null;
+        }
+
+        return composite;
     }
 
     //the active theme pack, or null. A change of theme empties the caches first
@@ -308,9 +347,6 @@ public static class ThemeArt
         float artScaleY,
         UiThemeFilter filter = UiThemeFilter.Linear)
     {
-        //the halving steps of Reduce always filter; the filter applies to the last draw, which is where art is enlarged
-        var sampling = new SKSamplingOptions(filter == UiThemeFilter.Nearest ? SKFilterMode.Nearest : SKFilterMode.Linear, SKMipmapMode.None);
-
         var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var surface = SKSurface.Create(info);
 
@@ -321,9 +357,9 @@ public static class ThemeArt
         canvas.Clear(SKColors.Transparent);
 
         if (part.Slice is { } insets)
-            DrawNineSlice(canvas, image, insets, part.Tile, width, height, artScaleX, artScaleY, sampling);
+            DrawNineSlice(canvas, image, insets, part.Tile, width, height, artScaleX, artScaleY, filter);
         else
-            DrawFitted(canvas, image, part.Fit, width, height, sampling);
+            DrawFitted(canvas, image, part.Fit, width, height, filter);
 
         return surface.Snapshot();
     }
@@ -337,7 +373,7 @@ public static class ThemeArt
         int height,
         float artScaleX,
         float artScaleY,
-        SKSamplingOptions sampling)
+        UiThemeFilter filter)
     {
         //the layout clamps the insets in the same way (ThemeLayout.LayoutSliceBorder), so the border that it keeps clear
         //is the border that the draw makes
@@ -362,9 +398,15 @@ public static class ThemeArt
             if (piece is null)
                 continue;
 
+            //an edge or the centre can shrink when the part enlarges, so each piece takes the filter of its own scale
             if (!tile || patch.IsCorner)
             {
-                canvas.DrawImage(piece, new SKRect(0, 0, piece.Width, piece.Height), patch.Destination, sampling, paint);
+                var stretch = SamplingFor(
+                    filter,
+                    Math.Min(artScaleX, patch.Destination.Width / patch.Source.Width),
+                    Math.Min(artScaleY, patch.Destination.Height / patch.Source.Height));
+
+                canvas.DrawImage(piece, new SKRect(0, 0, piece.Width, piece.Height), patch.Destination, stretch, paint);
 
                 continue;
             }
@@ -375,14 +417,18 @@ public static class ThemeArt
             var matrix = SKMatrix.CreateScale(tileScaleX, tileScaleY)
                                  .PostConcat(SKMatrix.CreateTranslation(patch.Destination.Left, patch.Destination.Top));
 
-            using var shader = piece.ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat, sampling, matrix);
+            using var shader = piece.ToShader(
+                SKShaderTileMode.Repeat,
+                SKShaderTileMode.Repeat,
+                SamplingFor(filter, Math.Min(artScaleX, tileScaleX), Math.Min(artScaleY, tileScaleY)),
+                matrix);
             using var tilePaint = new SKPaint();
             tilePaint.Shader = shader;
             canvas.DrawRect(patch.Destination, tilePaint);
         }
     }
 
-    private static void DrawFitted(SKCanvas canvas, SKImage image, UiThemeFit fit, int width, int height, SKSamplingOptions sampling)
+    private static void DrawFitted(SKCanvas canvas, SKImage image, UiThemeFit fit, int width, int height, UiThemeFilter filter)
     {
         var source = fit == UiThemeFit.Cover
             ? ThemeLayout.CoverSource(image.Width, image.Height, width, height)
@@ -407,7 +453,7 @@ public static class ThemeArt
                 source.Bottom * reducedScaleY);
 
         using var paint = new SKPaint();
-        canvas.DrawImage(reduced ?? image, source, destination, sampling, paint);
+        canvas.DrawImage(reduced ?? image, source, destination, SamplingFor(filter, destination.Width / source.Width, destination.Height / source.Height), paint);
     }
 
     /// <summary>
@@ -423,10 +469,33 @@ public static class ThemeArt
             return null;
 
         surface.Canvas.Clear(SKColors.Transparent);
-        DrawFitted(surface.Canvas, image, UiThemeFit.Stretch, width, height, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+        DrawFitted(surface.Canvas, image, UiThemeFit.Stretch, width, height, UiThemeFilter.Linear);
 
         return surface.Snapshot();
     }
+
+    /// <summary>
+    ///     The sampling of the last draw of a part, at <paramref name="scaleX" /> by <paramref name="scaleY" /> output pixels
+    ///     for each pixel that it draws from. <see cref="UiThemeFilter.Nearest" /> keeps the pixels of art that the draw
+    ///     enlarges; a draw that shrinks the art filters, because a nearest sample skips source pixels, and a thin line can
+    ///     then go away (BRIG-217). The halving steps of <see cref="Reduce" /> always filter. Internal for the tests.
+    /// </summary>
+    internal static SKSamplingOptions SamplingFor(UiThemeFilter filter, float scaleX, float scaleY)
+        => new(
+            (filter == UiThemeFilter.Nearest) && (scaleX >= 1f) && (scaleY >= 1f) ? SKFilterMode.Nearest : SKFilterMode.Linear,
+            SKMipmapMode.None);
+
+    /// <summary>The alpha of each pixel of <paramref name="image" />, row by row; null when its pixels do not decode.</summary>
+    internal static byte[]? ReadAlpha(SKImage image)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(image.Width, image.Height, SKColorType.Alpha8, SKAlphaType.Premul));
+        using var pixmap = bitmap.PeekPixels();
+
+        return image.ReadPixels(pixmap, 0, 0) ? bitmap.GetPixelSpan().ToArray() : null;
+    }
+
+    /// <summary>True when <paramref name="image" /> has a pixel that is not fully transparent.</summary>
+    internal static bool HasVisiblePixel(SKImage image) => ReadAlpha(image) is { } alpha && alpha.AsSpan().IndexOfAnyExcept((byte)0) >= 0;
 
     /// <summary>
     ///     Halves the image until the remaining scale on each axis is 0.5 or more. A bilinear sample at exactly half size
