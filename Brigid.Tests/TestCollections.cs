@@ -10,6 +10,10 @@ namespace Brigid.Tests;
 [CollectionDefinition("AssetPackRegistry", DisableParallelization = true)]
 public sealed class AssetPackRegistryCollection;
 
+// ClientSettings is static: ClientSettings.Read sets the settings of a file. The tests that read a settings file run alone.
+[CollectionDefinition("ClientSettings", DisableParallelization = true)]
+public sealed class ClientSettingsCollection;
+
 // DataDiagnostics.Log is static. The tests that replace it run alone.
 [CollectionDefinition("DataDiagnostics", DisableParallelization = true)]
 public sealed class DataDiagnosticsCollection;
@@ -27,6 +31,10 @@ public sealed class FontEngineCollection;
 // series with each other; the other tests do not read them.
 [CollectionDefinition("GameClientTimeouts")]
 public sealed class GameClientTimeoutsCollection;
+
+// InputBuffer is static: its held keys and its buffered events. The tests that give it an SDL event run alone.
+[CollectionDefinition("InputBuffer", DisableParallelization = true)]
+public sealed class InputBufferCollection;
 
 // UITextBox keeps one static FocusedTextBox, and a focused box removes the focus from any other.
 // InputDispatcher.Instance is static too, and an open DropDown writes to it. The tests that focus a text box or use the
