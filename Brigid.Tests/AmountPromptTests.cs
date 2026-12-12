@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Popups;
 using Brigid.Definitions;
 using Brigid.Rendering;
@@ -283,16 +284,17 @@ public class AmountPromptTests
     public void AQuestionOfOneLineIsCentredInItsRow()
     {
         var prompt = new GoldAmountControl();
-        var label = prompt.FindChild<UILabel>("prompt")!;
+        var question = prompt.FindChild<ScrollView>("question")!;
 
         prompt.ShowForExchange();
 
-        Assert.Equal(prompt.ContentBounds.Y + 1, label.Y);
-        Assert.Equal(TextRenderer.CHAR_HEIGHT, label.Height);
+        Assert.Equal(prompt.ContentBounds.Y + 1, question.Y);
+        Assert.Equal(TextRenderer.CHAR_HEIGHT, question.Height);
+        Assert.False(question.Bar.Visible);
         Assert.Equal(prompt.ContentBounds.Y + 14 + 6, prompt.AmountTextBox.Parent!.Y);
     }
 
-    //the NPC's text wraps and the prompt grows to fit it, up to the line limit; the field and the buttons stay under it
+    //the NPC's text wraps and the prompt grows to fit it; the field and the buttons stay under it
     [Fact]
     public void ALongQuestionWrapsAndThePromptGrows()
     {
@@ -301,15 +303,15 @@ public class AmountPromptTests
 
         prompt.ShowForNpc(GoldAction.Deposit, text);
 
-        var label = prompt.FindChild<UILabel>("prompt")!;
-        var lines = label.Height / TextRenderer.CHAR_HEIGHT;
+        var question = prompt.FindChild<ScrollView>("question")!;
+        var lines = question.Height / TextRenderer.CHAR_HEIGHT;
         var field = prompt.AmountTextBox.Parent!;
 
         Assert.True(lines >= 2);
-        Assert.Equal(prompt.ContentBounds.Y, label.Y);
+        Assert.Equal(prompt.ContentBounds.Y, question.Y);
         Assert.Equal(84 - 14 + lines * TextRenderer.CHAR_HEIGHT, prompt.Height);
         Assert.Equal(210, prompt.Width);
-        Assert.Equal(label.Y + label.Height + 6, field.Y);
+        Assert.Equal(question.Y + question.Height + 6, field.Y);
         Assert.True(field.Y + field.Height <= prompt.OkButton.Y);
 
         //the next use of one line has the 84 px height again
@@ -319,14 +321,51 @@ public class AmountPromptTests
         Assert.Equal(84, prompt.Height);
     }
 
+    //a question of many lines is not cut: the prompt grows to fit all of it while the viewport has room
     [Fact]
-    public void AVeryLongQuestionIsCutAtTheLineLimit()
+    public void AQuestionOfManyLinesShowsWhole()
     {
         var prompt = new GoldAmountControl();
 
-        prompt.ShowForNpc(GoldAction.Withdraw, string.Join(" ", Enumerable.Repeat("You have many coins in the vault.", 20)));
+        prompt.ShowForNpc(GoldAction.Withdraw, string.Join(" ", Enumerable.Repeat("You have many coins in the vault.", 8)));
 
-        Assert.Equal(84 - 14 + AmountPromptPanel.MAX_PROMPT_LINES * TextRenderer.CHAR_HEIGHT, prompt.Height);
+        var question = prompt.FindChild<ScrollView>("question")!;
+        var label = prompt.FindChild<UILabel>("prompt")!;
+        var lines = label.ContentHeight / TextRenderer.CHAR_HEIGHT;
+
+        Assert.True(lines > 4);
+        Assert.False(question.Bar.Visible);
+        Assert.Equal(lines * TextRenderer.CHAR_HEIGHT, question.Height);
+        Assert.Equal(84 - 14 + lines * TextRenderer.CHAR_HEIGHT, prompt.Height);
+    }
+
+    //a question longer than the viewport has room for fills the viewport, shows a bar beside it, and the wheel scrolls it
+    [Fact]
+    public void AQuestionLongerThanTheViewportScrolls()
+    {
+        var prompt = new GoldAmountControl();
+        prompt.SetViewportBounds(new Rectangle(0, 0, 640, 160));
+
+        prompt.ShowForNpc(GoldAction.Withdraw, string.Join(" ", Enumerable.Repeat("You have many coins in the vault.", 40)));
+
+        var question = prompt.FindChild<ScrollView>("question")!;
+        var label = prompt.FindChild<UILabel>("prompt")!;
+
+        Assert.True(question.Bar.Visible);
+        Assert.True(prompt.Height <= 160);
+        Assert.True(prompt.Height > 160 - TextRenderer.CHAR_HEIGHT);
+        Assert.Equal(question.Width - ScrollBarControl.DEFAULT_WIDTH, label.Width);
+        Assert.Equal(0, question.Model.Offset);
+
+        prompt.OnMouseScroll(new MouseScrollEvent { Delta = -1 });
+
+        Assert.True(question.Model.Offset > 0);
+
+        //a larger viewport shows the whole question again, with no bar
+        prompt.SetViewportBounds(new Rectangle(0, 0, 640, 2000));
+
+        Assert.False(question.Bar.Visible);
+        Assert.Equal(label.ContentHeight, question.Height);
     }
 
     //Cancel, X, Escape and OK with an amount of 0 raise OnCancel; OK with an amount and Hide do not
@@ -369,5 +408,25 @@ public class AmountPromptTests
         prompt.Hide();
         Assert.False(prompt.Visible);
         Assert.Equal(4, cancels);
+    }
+
+    //the NPC's Gold prompt passes the hud keys on to the screen, from its field and from the modal; other keys stay in it
+    [Fact]
+    public void APassedKeyGoesOnFromTheFieldAndThePrompt()
+    {
+        var prompt = new GoldAmountControl { PassesKey = e => e.Key == Keys.OemQuestion };
+        prompt.ShowForNpc(GoldAction.Deposit, "How much?");
+
+        var passed = new KeyDownEvent { Key = Keys.OemQuestion };
+        prompt.AmountTextBox.OnKeyDown(passed);
+        prompt.OnKeyDown(passed);
+
+        Assert.True(prompt.AmountTextBox.IsFocused);
+        Assert.False(passed.Handled);
+
+        var other = new KeyDownEvent { Key = Keys.Q };
+        prompt.OnKeyDown(other);
+
+        Assert.True(other.Handled);
     }
 }

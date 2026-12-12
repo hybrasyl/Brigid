@@ -18,6 +18,9 @@ public sealed class DialogTextEntryPanel : FramedDialogPanelBase
     private readonly UILabel? PrologLabel;
     private readonly UITextBox? TextInput;
 
+    /// <summary>The text field, or null when the prefab has none.</summary>
+    internal UITextBox? Field => TextInput;
+
     public DialogTextEntryPanel()
         : base("lnpcd4", false)
     {
@@ -74,9 +77,8 @@ public sealed class DialogTextEntryPanel : FramedDialogPanelBase
 
         if (TextInput is not null)
         {
-            TextInput.Text = string.Empty;
+            TextInput.ResetText();
             TextInput.MaxLength = maxLength > 0 ? maxLength : 255;
-            TextInput.CursorPosition = 0;
             TextInput.IsFocused = true;
         }
 

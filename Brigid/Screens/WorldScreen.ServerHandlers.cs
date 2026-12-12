@@ -440,6 +440,13 @@ public sealed partial class WorldScreen
     {
         var dialog = WorldState.NpcInteraction.CurrentDialog;
 
+        if (dialog is not null && Dialogue.AnswersPlayerClose(dialog.SourceId))
+        {
+            CloseHiddenNpcAnswer(dialog);
+
+            return;
+        }
+
         if (dialog is not null)
             Dialogue.Show(dialog);
         else
@@ -460,6 +467,17 @@ public sealed partial class WorldScreen
         ShowNpcDialogue();
     }
 
+    //the answer to a reply that waited when the player closed the dialogue does not show: a dialogue closes with the
+    //echo of its step, and the merchant windows take it as a close of the dialogue (their wait ends, and a Vault withdraw
+    //or deposit asks for its list again). A dialogue that shows now (another NPC) keeps its state
+    private void CloseHiddenNpcAnswer(NpcDialogPacket? dialog)
+    {
+        NpcSteps.CloseAnswer(dialog);
+
+        if (!Dialogue.IsOpen)
+            SendNpcMenuStep(NpcWindows.OnDialogue(closed: true));
+    }
+
     //the options of an options menu, for the menu state of the NPC
     private static List<MerchantMenuOption> MerchantOptionsOf(NpcMenuPacket menu)
         => NpcDialogue.OptionsOf(menu.Menu)?.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList() ?? [];
@@ -470,6 +488,14 @@ public sealed partial class WorldScreen
 
         if (menu is null)
             return;
+
+        //the answer to a reply that waited when the player closed the dialogue does not show; a menu closes with no packet
+        if (Dialogue.AnswersPlayerClose(menu.SourceId))
+        {
+            CloseHiddenNpcAnswer(null);
+
+            return;
+        }
 
         //the menu state of the NPC (BRIG-198): a pick of the merchant windows that waited for this list goes once the
         //list is known; on the new hud a shop's buy or sell list shows in the Merchant window, a bank's list in the Vault,

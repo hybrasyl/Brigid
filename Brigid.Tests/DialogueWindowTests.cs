@@ -136,11 +136,7 @@ public sealed class DialogueWindowTests : IDisposable
         var picks = new List<int>();
         Window.OptionPicked += picks.Add;
 
-        var options = Window.FindChild<UIPanel>("options")!;
-        typeof(VirtualizedListView<DialogueChoice, DialogueChoiceRow>)
-            .GetMethod("RebindRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .Invoke(options, null);
-        LayClips(Window);
+        var options = LayOptions();
 
         var x = options.ScreenX + 5;
         var y = options.ScreenY + DialogueWindowControl.ROW_H + 3;
@@ -152,6 +148,18 @@ public sealed class DialogueWindowTests : IDisposable
         dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
 
         Assert.Equal([1], picks);
+    }
+
+    //binds the option rows and lays the clips, as a frame does, so the dispatcher can hit a row
+    private UIPanel LayOptions()
+    {
+        var options = Window.FindChild<UIPanel>("options")!;
+        typeof(VirtualizedListView<DialogueChoice, DialogueChoiceRow>)
+            .GetMethod("RebindRows", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(options, null);
+        LayClips(Window);
+
+        return options;
     }
 
     [Fact]
@@ -621,5 +629,225 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.False(Window.Visible);
         Assert.False(Window.ShowsPuzzle);
         Assert.Equal(0, answers);
+    }
+
+    private static void TypeIn(UITextBox box, string text)
+    {
+        box.IsFocused = true;
+
+        foreach (var c in text)
+            box.OnTextInput(new TextInputEvent { Character = c });
+    }
+
+    private void ShowPrompt(byte length = 20)
+        => Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "Name:", InputLength = length, BottomCaption = "" }));
+
+    //the classic panels trim the text and send nothing when it is empty; Enter pressed once too often as a prompt
+    //arrives sends nothing
+    [Fact]
+    public void APromptSendsItsTextTrimmedAndNothingWhenEmpty()
+    {
+        ShowPrompt();
+        var submitted = new List<string>();
+        Window.TextSubmitted += submitted.Add;
+
+        Window.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+        TypeIn(Window.Prompt.Field, "   ");
+        Button("ok").PerformClick();
+        TypeIn(Window.Prompt.Field, "ab  ");
+        Window.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal(["ab"], submitted);
+    }
+
+    [Theory]
+    [InlineData("", "secret")]
+    [InlineData("brigid", "")]
+    [InlineData("  ", "secret")]
+    public void TheProtectedPromptSendsNothingWhenAFieldIsEmpty(string id, string password)
+    {
+        Show(Dialog(DialogType.Protected));
+        var submitted = 0;
+        Window.ProtectedSubmitted += (_, _) => submitted++;
+
+        TypeIn(Window.ProtectedPrompt.IdField, id);
+        TypeIn(Window.ProtectedPrompt.PasswordField, password);
+        Button("ok").PerformClick();
+
+        Assert.Equal(0, submitted);
+    }
+
+    [Fact]
+    public void TheProtectedPromptTrimsBothFields()
+    {
+        Show(Dialog(DialogType.Protected));
+        (string Id, string Password)? submitted = null;
+        Window.ProtectedSubmitted += (id, password) => submitted = (id, password);
+
+        TypeIn(Window.ProtectedPrompt.IdField, " brigid ");
+        TypeIn(Window.ProtectedPrompt.PasswordField, "secret ");
+        Window.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal(("brigid", "secret"), submitted);
+    }
+
+    //the ID and the password take 50 characters, as the classic fields do; an input length of 0 takes 255
+    [Fact]
+    public void TheFieldsTakeTheClassicLengths()
+    {
+        Show(Dialog(DialogType.Protected));
+
+        Assert.Equal(50, Window.ProtectedPrompt.IdField.MaxLength);
+        Assert.Equal(50, Window.ProtectedPrompt.PasswordField.MaxLength);
+
+        TypeIn(Window.ProtectedPrompt.PasswordField, new string('p', 60));
+
+        Assert.Equal(50, Window.ProtectedPrompt.PasswordField.Text.Length);
+
+        ShowPrompt(length: 0);
+
+        Assert.Equal(255, Window.Prompt.Field.MaxLength);
+    }
+
+    //a password does not stay for the next prompt: the fields are new, and an undo does not bring the last text back
+    [Fact]
+    public void APasswordIsNotKeptForTheNextPrompt()
+    {
+        Show(Dialog(DialogType.Protected));
+        TypeIn(Window.ProtectedPrompt.IdField, "brigid");
+        TypeIn(Window.ProtectedPrompt.PasswordField, "secret");
+        Button("ok").PerformClick();
+
+        Show(Dialog(DialogType.Protected));
+        Window.ProtectedPrompt.PasswordField.Undo();
+        Window.ProtectedPrompt.IdField.Undo();
+
+        Assert.Equal("", Window.ProtectedPrompt.IdField.Text);
+        Assert.Equal("", Window.ProtectedPrompt.PasswordField.Text);
+
+        ShowPrompt();
+        TypeIn(Window.Prompt.Field, "first");
+        Window.Prompt.Field.SelectAll();
+        ShowPrompt();
+        TypeIn(Window.Prompt.Field, "X");
+        Window.Prompt.Field.Undo();
+        Window.Prompt.Field.Undo();
+
+        Assert.Equal("", Window.Prompt.Field.Text);
+    }
+
+    //Enter and Space pick the first option of a menu, as in the classic session; while a reply waits they do nothing
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Space)]
+    public void EnterAndSpacePickTheFirstOption(Keys key)
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
+        var picks = new List<int>();
+        Window.OptionPicked += picks.Add;
+
+        var e = new KeyDownEvent { Key = key };
+        Window.OnKeyDown(e);
+
+        Assert.True(e.Handled);
+        Assert.Equal([0], picks);
+
+        Dialogue.TryBeginReply();
+        var waiting = new KeyDownEvent { Key = key };
+        Window.OnKeyDown(waiting);
+
+        Assert.True(waiting.Handled);
+        Assert.Equal([0], picks);
+    }
+
+    //a HUD switch takes the answer that the player typed, and puts it in the prompt of the other window
+    [Fact]
+    public void ATypedAnswerGoesBackInThePrompt()
+    {
+        ShowPrompt();
+        TypeIn(Window.Prompt.Field, "half");
+
+        Assert.Equal([Window.Prompt.Field], Window.AnswerFields);
+
+        var typed = Window.Prompt.Field.Text;
+        Window.Hide();
+        ShowPrompt();
+        Window.Prompt.Field.TakeTypedText(typed);
+
+        Assert.Equal("half", Window.Prompt.Field.Text);
+        Assert.Equal(4, Window.Prompt.Field.CursorPosition);
+
+        Show(Dialog(DialogType.Protected));
+
+        Assert.Equal([Window.ProtectedPrompt.IdField, Window.ProtectedPrompt.PasswordField], Window.AnswerFields);
+
+        Show(Dialog(DialogType.Normal));
+
+        Assert.Empty(Window.AnswerFields);
+    }
+
+    //the Gold modal takes digits only, and a field no more than its length
+    [Fact]
+    public void ATypedAnswerFitsTheFieldItGoesTo()
+    {
+        var digits = new UITextBox { DigitsOnly = true, MaxLength = 3 };
+        digits.TakeTypedText("1a2b3c4");
+
+        Assert.Equal("123", digits.Text);
+        Assert.Equal(3, digits.CursorPosition);
+    }
+
+    private (InputDispatcher Dispatcher, int X, int Y) PressFirstOption(string[] options)
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = options }));
+        var list = LayOptions();
+
+        var x = list.ScreenX + 5;
+        var y = list.ScreenY + 3;
+        var dispatcher = new InputDispatcher(registerAsInstance: false);
+        dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
+
+        return (dispatcher, x, y);
+    }
+
+    //a press on the first option, a wheel turn, and the release: another option is under the pointer, and nothing goes
+    [Fact]
+    public void AWheelTurnDuringAClickPicksNothing()
+    {
+        var picks = new List<int>();
+        Window.OptionPicked += picks.Add;
+        var (dispatcher, x, y) = PressFirstOption(["1", "2", "3", "4", "5", "6", "7"]);
+
+        using (dispatcher)
+        {
+            Window.FindChild<UIPanel>("options")!.OnMouseScroll(new MouseScrollEvent { Delta = -1 });
+            dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
+        }
+
+        Assert.Empty(picks);
+    }
+
+    //a new menu that comes during the click: its first option is not the option that the player pressed
+    [Fact]
+    public void ANewMenuDuringAClickPicksNothing()
+    {
+        var picks = new List<int>();
+        Window.OptionPicked += picks.Add;
+        var (dispatcher, x, y) = PressFirstOption(["Yes", "No"]);
+
+        using (dispatcher)
+        {
+            Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Buy", "Sell"] }));
+            dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
+        }
+
+        Assert.Empty(picks);
+
+        //the next click picks as before
+        using var next = new InputDispatcher(registerAsInstance: false);
+        next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
+        next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
+
+        Assert.Equal([0], picks);
     }
 }

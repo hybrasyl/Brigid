@@ -125,8 +125,26 @@ internal sealed class ToastQueue
         MovePlaces(motion);
 
         while ((ShownList.Count < MAX_SHOWN) && Waiting.TryDequeue(out var next))
+        {
+            if (Admits?.Invoke(next) == false)
+            {
+                Refused?.Invoke(next);
+
+                continue;
+            }
+
             ShownList.Insert(0, new ShownToast(next));
+        }
     }
+
+    /// <summary>
+    ///     Decides again for a toast that waited, when its place comes: false gives it to <see cref="Refused" /> and it does
+    ///     not show (the player turned toasts or its source off while it waited). Null shows each toast.
+    /// </summary>
+    public Func<Toast, bool>? Admits { get; set; }
+
+    /// <summary>Raised for a toast that waited and that <see cref="Admits" /> refused.</summary>
+    public event Action<Toast>? Refused;
 
     /// <summary>Makes <paramref name="shown" /> fall and go, from where it is.</summary>
     public void Close(ShownToast shown)

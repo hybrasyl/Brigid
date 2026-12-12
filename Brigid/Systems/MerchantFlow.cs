@@ -32,8 +32,9 @@ internal sealed class MerchantFlow
     private readonly Dictionary<MerchantOption, MerchantMenuOption> MainOptions = [];
     private string? MainMenuArgs;
     private string? LastOptionText;
+    //the pick that waits for its list, and the time since a main-menu option went (null while none waits)
     private MerchantRequest? Pending;
-    private long PendingSince;
+    private long? WaitSince;
     private ShownList? Shown;
     private uint? Source;
 
@@ -75,15 +76,19 @@ internal sealed class MerchantFlow
     /// <summary>True when the last menu was a merchant main menu (an options menu with a merchant option).</summary>
     public bool LastWasMainMenu { get; private set; }
 
-    /// <summary>True while a request waits for its list, for <see cref="WAIT_MS" /> at most.</summary>
+    /// <summary>
+    ///     True while a main-menu option that went waits for its answer, for <see cref="WAIT_MS" /> at most. One option goes
+    ///     at a time: on a retail server the option's text names the answer, so a second option before the answer would
+    ///     name the first answer wrongly.
+    /// </summary>
     public bool IsWaiting
     {
         get
         {
-            if ((Pending is not null) && (Clock() - PendingSince >= WAIT_MS))
-                Pending = null;
+            if (WaitSince is { } since && (Clock() - since >= WAIT_MS))
+                EndWait();
 
-            return Pending is not null;
+            return WaitSince is not null;
         }
     }
 
@@ -108,7 +113,7 @@ internal sealed class MerchantFlow
         }
 
         var pending = IsWaiting ? Pending : null;
-        Pending = null;
+        EndWait();
         var openedBy = LastOptionText;
         LastOptionText = null;
         Shown = null;
@@ -164,15 +169,22 @@ internal sealed class MerchantFlow
     /// <summary>A dialogue from the NPC (0x30), such as a prompt or a refusal: no list shows, and a waiting request ends.</summary>
     public void OnDialog()
     {
-        Pending = null;
+        EndWait();
         LastOptionText = null;
         Shown = null;
         GoldEntryShown = null;
         LastWasMainMenu = false;
     }
 
-    /// <summary>The player picked an option of a menu in the dialogue: its text names the next list on a retail server.</summary>
-    public void OnOptionPicked(string text) => LastOptionText = text;
+    /// <summary>
+    ///     The player picked an option of a menu in the dialogue: its text names the next list on a retail server, and it
+    ///     waits for its answer, as an option of a window does.
+    /// </summary>
+    public void OnOptionPicked(string text)
+    {
+        LastOptionText = text;
+        WaitSince = Clock();
+    }
 
     /// <summary>The window closed the list on the client, as retail closes a merchant list with no packet: no list shows.</summary>
     public void OnListClosed() => Shown = null;
@@ -185,7 +197,7 @@ internal sealed class MerchantFlow
         KnownLists.Clear();
         MainMenuArgs = null;
         LastOptionText = null;
-        Pending = null;
+        EndWait();
         Shown = null;
         GoldEntryShown = null;
         Source = null;
@@ -230,10 +242,7 @@ internal sealed class MerchantFlow
             return null;
 
         if (request.IsPick)
-        {
             Pending = request;
-            PendingSince = Clock();
-        }
 
         return Select(option);
     }
@@ -250,12 +259,19 @@ internal sealed class MerchantFlow
         return Select(option);
     }
 
-    //a main-menu option goes: its text names the list that comes, on a retail server
+    //a main-menu option goes: its text names the list that comes, on a retail server, and it waits for its answer
     private MerchantStep Select(MerchantMenuOption option)
     {
         LastOptionText = option.Text;
+        WaitSince = Clock();
 
         return MerchantStep.Option(option.Pursuit, MainMenuArgs);
+    }
+
+    private void EndWait()
+    {
+        Pending = null;
+        WaitSince = null;
     }
 
     //the form of a pick is the form that the client sends for that list type today: a catalog by name, the player's
@@ -325,6 +341,11 @@ internal sealed class MerchantFlow
         [0xFF40] = MerchantListKind.Repair
     };
 
+    private static readonly string[] GoldWords = ["gold", "coin", "coins", "money"];
+
+    //the other words of a bank's withdraw or deposit option: what it moves, and an article
+    private static readonly HashSet<string> BankOptionWords = [..GoldWords, "item", "items", "a", "an", "the", "my", "some"];
+
     //the pursuit of the Hybrasyl gold text entries (server Objects/Merchant.cs, MerchantMenuItem)
     private static readonly Dictionary<ushort, MerchantOption> HybrasylGoldEntries = new()
     {
@@ -342,17 +363,23 @@ internal sealed class MerchantFlow
             ? HybrasylOptions.TryGetValue(option.Pursuit, out var kind) ? kind : null
             : OptionKindOfText(option.Text);
 
-    /// <summary>What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no merchant list.</summary>
+    /// <summary>
+    ///     What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no
+    ///     merchant list. A withdraw or a deposit is a bank's own option only: the verb and what it moves, such as "Withdraw
+    ///     Item" or "Deposit Gold", so a script's option such as "Ask about the gold deposit" opens no bank list or gold entry.
+    /// </summary>
     public static MerchantOption? OptionKindOfText(string text)
     {
         var words = new HashSet<string>(Regex.Split(text.ToLowerInvariant(), "[^a-z]+").Where(word => word.Length > 0));
         bool Has(params string[] any) => any.Any(words.Contains);
-        var gold = Has("gold", "coin", "coins", "money");
+        var gold = Has(GoldWords);
 
-        if (Has("withdraw"))
+        bool BankOption(string verb) => Has(verb) && words.All(word => (word == verb) || BankOptionWords.Contains(word));
+
+        if (BankOption("withdraw"))
             return gold ? MerchantOption.WithdrawGold : MerchantOption.Withdraw;
 
-        if (Has("deposit"))
+        if (BankOption("deposit"))
             return gold ? MerchantOption.DepositGold : MerchantOption.Deposit;
 
         if (Has("forget"))

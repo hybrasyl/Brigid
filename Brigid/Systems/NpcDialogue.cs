@@ -83,7 +83,9 @@ internal sealed record SayReply(string Text) : NpcReply;
 ///     </list>
 ///     <para>
 ///         The retail server drops a connection whose dialog id is more than one step away from its own, so one reply waits
-///         at a time (<see cref="TryBeginReply" />): the next dialogue or menu, or 5 s with no answer, ends the wait.
+///         at a time (<see cref="TryBeginReply" />): the next dialogue or menu, or 5 s with no answer, ends the wait. A close
+///         by the player while a reply waits sends nothing; it waits for the answer, and the answer then closes with no show
+///         (<see cref="CloseByPlayer" />, <see cref="AnswersPlayerClose" />), so the two replies do not cross.
 ///     </para>
 /// </summary>
 internal sealed class NpcDialogue
@@ -92,6 +94,10 @@ internal sealed class NpcDialogue
     public const double REPLY_TIMEOUT_MS = 5000;
 
     private double WaitedMs;
+
+    //the NPC whose dialogue the player closed while a reply waited, and the time since: its answer closes with no show
+    private uint? ClosedSource;
+    private double ClosedMs;
 
     /// <summary>What the dialogue asks of the player.</summary>
     public NpcDialogueState State { get; private set; }
@@ -169,6 +175,15 @@ internal sealed class NpcDialogue
 
     /// <summary>True while a reply waits for its answer.</summary>
     public bool Waiting { get; private set; }
+
+    /// <summary>
+    ///     True when the reply that waits, or that waited last, picked a bank's withdraw option. A retail server answers a
+    ///     withdraw from an empty bank with nothing, so the timeout of this wait gets a notice.
+    /// </summary>
+    public bool WaitIsWithdraw { get; private set; }
+
+    /// <summary>The notice for the timeout of a withdraw (<see cref="WaitIsWithdraw" />).</summary>
+    public const string EMPTY_BANK_NOTICE = "If you see this: server lag, or no items in the bank. Try again.";
 
     /// <summary>Takes the state of a dialogue (<c>0x30</c>). A Close dialogue ends the dialogue.</summary>
     public void Show(NpcDialogPacket packet)
@@ -305,7 +320,50 @@ internal sealed class NpcDialogue
     //--- the replies ---
 
     /// <summary>The reply of a close: the echo of a dialogue, or null for a menu.</summary>
-    public NpcReply? Close() => IsDialogOpcode && SourceId is { } source ? new DialogReply(ObjectType, source, PursuitId, DialogId) : null;
+    public NpcReply? Close() => Dialog is { } dialog ? CloseOf(dialog) : null;
+
+    /// <summary>The echo that closes <paramref name="packet" />, or null for a Close dialogue. It does not read the state.</summary>
+    public static NpcReply? CloseOf(NpcDialogPacket packet)
+        => packet.DialogType is NpcDialogType.Close ? null : new DialogReply(packet.ObjectType, packet.SourceId, packet.PursuitId, packet.DialogId);
+
+    /// <summary>
+    ///     The player closes the dialogue, and it ends. Returns the close to send now (<see cref="Close" />). While a reply
+    ///     of a dialogue (<c>0x30</c>) waits, nothing goes: the answer to that reply is still to come, and a close of the
+    ///     page before it would be a second reply. That answer then closes with no show (<see cref="AnswersPlayerClose" />).
+    ///     A menu closes with no packet, so the answer to a reply of a menu shows.
+    /// </summary>
+    public NpcReply? CloseByPlayer()
+    {
+        var crosses = Waiting && IsDialogOpcode;
+        var reply = Waiting ? null : Close();
+        ClosedSource = crosses ? SourceId : null;
+        ClosedMs = 0;
+        End();
+
+        return reply;
+    }
+
+    /// <summary>
+    ///     The player sends a new request (a click on an entity, a step of an NPC window): its answer shows, so the wait for
+    ///     the answer to a close (<see cref="AnswersPlayerClose" />) ends. A server that did not answer the reply before the
+    ///     close cannot hide the answer to the new request.
+    /// </summary>
+    public void ForgetPlayerClose() => ClosedSource = null;
+
+    /// <summary>
+    ///     True when a dialogue or menu from <paramref name="source" /> answers a reply that waited when the player closed
+    ///     the dialogue (<see cref="CloseByPlayer" />), in the time of a reply. It does not show: the caller closes it
+    ///     (<see cref="CloseOf" />). One answer is taken.
+    /// </summary>
+    public bool AnswersPlayerClose(uint source)
+    {
+        if (ClosedSource != source)
+            return false;
+
+        ClosedSource = null;
+
+        return true;
+    }
 
     /// <summary>The next page: the dialog id + 1.</summary>
     public NpcReply? Next() => Step(1);
@@ -382,21 +440,34 @@ internal sealed class NpcDialogue
     /// <summary>
     ///     Starts a reply: true when no reply waits, and then the next reply waits until <see cref="Show(NpcDialogPacket)" />,
     ///     <see cref="Show(NpcMenuPacket)" />, <see cref="End" /> or the timeout. False drops the step.
+    ///     <paramref name="withdraw" /> marks a pick of a bank's withdraw option (<see cref="WaitIsWithdraw" />).
     /// </summary>
-    public bool TryBeginReply()
+    public bool TryBeginReply(bool withdraw = false)
     {
         if (Waiting)
             return false;
 
         Waiting = true;
         WaitedMs = 0;
+        WaitIsWithdraw = withdraw;
 
         return true;
     }
 
-    /// <summary>Counts the wait; returns true when the timeout ends it, so the step can go again.</summary>
+    /// <summary>
+    ///     Counts the wait; returns true when the timeout ends it, so the step can go again. The wait for the answer to a
+    ///     close by the player (<see cref="CloseByPlayer" />) also ends after the timeout.
+    /// </summary>
     public bool Tick(double elapsedMs)
     {
+        if (ClosedSource is not null)
+        {
+            ClosedMs += elapsedMs;
+
+            if (ClosedMs >= REPLY_TIMEOUT_MS)
+                ClosedSource = null;
+        }
+
         if (!Waiting)
             return false;
 
@@ -440,5 +511,6 @@ internal sealed class NpcDialogue
         IllustrationIndex = 0;
         Waiting = false;
         WaitedMs = 0;
+        WaitIsWithdraw = false;
     }
 }

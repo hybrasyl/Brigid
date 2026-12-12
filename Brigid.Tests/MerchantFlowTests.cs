@@ -119,6 +119,11 @@ public class MerchantFlowTests
     [InlineData("Ask the seller", null)]
     [InlineData("A prefix", null)]
     [InlineData("Talk", null)]
+    [InlineData("Deposit Money", MerchantOption.DepositGold)]
+    [InlineData("Withdraw an item", MerchantOption.Withdraw)]
+    [InlineData("Ask about the gold deposit", null)]
+    [InlineData("Deposit the ring for the quest", null)]
+    [InlineData("Withdraw from the guild", null)]
     public void AnOptionIsKnownByTheWordsOfItsText(string text, MerchantOption? kind) => Assert.Equal(kind, MerchantFlow.OptionKindOfText(text));
 
     //a menu with Hybrasyl pursuits is read by its pursuits only: the text does not count, also when it would match
@@ -312,13 +317,15 @@ public class MerchantFlowTests
     }
 
     [Fact]
-    public void ATabSendsTheOptionOfItsListAndNothingWaits()
+    public void ATabSendsTheOptionOfItsListAndWaitsForIt()
     {
         var flow = WithMainMenu(RetailVendor);
 
         Assert.Equal(MerchantStep.Option(0x0013, null), flow.Request(MerchantRequest.Show(MerchantListKind.Sell)));
-        Assert.False(flow.IsWaiting);
+        Assert.True(flow.IsWaiting);
+        Assert.Null(flow.Request(MerchantRequest.Show(MerchantListKind.Buy)));
         Assert.Null(flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0050, []));
+        Assert.False(flow.IsWaiting);
         Assert.Equal(MerchantListKind.Sell, flow.ListShown);
     }
 
@@ -432,13 +439,52 @@ public class MerchantFlowTests
     }
 
     [Fact]
-    public void TheGoldOptionsGoAsOptions()
+    public void TheGoldOptionsGoAsOptionsAndWaitForTheirAnswer()
     {
         var flow = WithMainMenu(HybrasylVendor);
 
         Assert.True(flow.HasOption(MerchantOption.WithdrawGold));
         Assert.Equal(MerchantStep.Option(0xFF04, null), flow.RequestOption(MerchantOption.WithdrawGold));
+        Assert.True(flow.IsWaiting);
+
+        flow.OnMenu(NPC, MenuType.TextEntry, 0xFF24, []);
+
         Assert.False(flow.IsWaiting);
+    }
+
+    //Deposit, then Withdraw before the first answer, on a retail server: the second option does not go, so the
+    //answer keeps the name of the option that it answers
+    [Fact]
+    public void ASecondGoldOptionWaitsForTheFirstAnswer()
+    {
+        var flow = WithMainMenu([new("Deposit Gold", 0x0031), new("Withdraw Gold", 0x0032)]);
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
+        Assert.False(flow.CanRequestOption(MerchantOption.WithdrawGold));
+        Assert.Null(flow.RequestOption(MerchantOption.WithdrawGold));
+
+        flow.OnMenu(NPC, MenuType.TextEntryWithArgs, 0x0040, []);
+
+        Assert.Equal(MerchantOption.DepositGold, flow.GoldEntryShown);
+    }
+
+    //a server that does not answer does not lock the options
+    [Fact]
+    public void AnOptionCanGoAgainAfterTheWait()
+    {
+        var now = 0L;
+        var flow = new MerchantFlow(() => now);
+        flow.OnMenu(NPC, MenuType.Menu, 0, [new("Deposit Gold", 0x0031)]);
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
+
+        now = MerchantFlow.WAIT_MS - 1;
+
+        Assert.Null(flow.RequestOption(MerchantOption.DepositGold));
+
+        now = MerchantFlow.WAIT_MS;
+
+        Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
     }
 
     //the vault's gold buttons grey out while a request waits, as the tabs do, and for an option that the NPC lacks
@@ -562,6 +608,18 @@ public class MerchantFlowTests
 
         flow.OnOptionPicked("Deposit coins at the shrine");
         flow.OnMenu(NPC, MenuType.TextEntry, 0x0042, []);
+
+        Assert.Null(flow.GoldEntryShown);
+    }
+
+    //a script's option that names gold and a deposit is no bank option, so the text entry after it takes any text
+    [Fact]
+    public void AScriptOptionThatNamesAGoldDepositOpensNoGoldEntry()
+    {
+        var flow = WithMainMenu(RetailVendor);
+
+        flow.OnOptionPicked("Ask about the gold deposit");
+        flow.OnMenu(NPC, MenuType.TextEntry, 0x0040, []);
 
         Assert.Null(flow.GoldEntryShown);
     }

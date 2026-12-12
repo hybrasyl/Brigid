@@ -979,10 +979,32 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
             && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow))
         {
-            Game.Connection.ClickEntity(uint.MaxValue);
+            ClickEntity(uint.MaxValue);
             e.Handled = true;
 
             return;
+        }
+
+        //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the other hud's
+        //window (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
+        //takes only digits, so it passes the two keys on (NpcGold.PassesKey)
+        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow, NpcGold))
+        {
+            if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
+            {
+                SwapHudLayout();
+                e.Handled = true;
+
+                return;
+            }
+
+            if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
+            {
+                ToggleMainHud();
+                e.Handled = true;
+
+                return;
+            }
         }
 
         //stack guard: suppress all game hotkeys when a popup is active
@@ -1200,24 +1222,6 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_FriendsList))
         {
             OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
-            e.Handled = true;
-
-            return;
-        }
-
-        // — swap hud layout (small <-> large)
-        if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
-        {
-            SwapHudLayout();
-            e.Handled = true;
-
-            return;
-        }
-
-        //shift+/ — the new hud and back, while it is built
-        if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
-        {
-            ToggleMainHud();
             e.Handled = true;
 
             return;
@@ -1473,6 +1477,14 @@ public sealed partial class WorldScreen
     ///     the Dialogue window) is the top popup. Any other
     ///     popup on top blocks it.
     /// </summary>
+    //a click on an entity is a new request: its answer shows, also after the player closed a dialogue while a reply
+    //waited (NpcDialogue.ForgetPlayerClose)
+    private void ClickEntity(uint id)
+    {
+        Dialogue.ForgetPlayerClose();
+        Game.Connection.ClickEntity(id);
+    }
+
     internal static bool IsHelpAllowed(int stackCount, UIPanel? top, params UIPanel?[] npcWindows)
         => (stackCount == 0) || ((top is not null) && npcWindows.Contains(top));
 
@@ -1585,13 +1597,13 @@ public sealed partial class WorldScreen
                         var firstEmptySlot = WorldState.Inventory.GetFirstEmptySlot();
                         Game.Connection.PickupItem(entity.TileX, entity.TileY, firstEmptySlot);
                     } else if (entity.Type != ClientEntityType.Aisling)
-                        Game.Connection.ClickEntity(entity.Id);
+                        ClickEntity(entity.Id);
                     else if (ClientSettings.EnableProfileClick)
                     {
                         if (entity.Id == Game.Connection.AislingId)
                             RequestStatusBook(StatusBookTab.Equipment);
                         else
-                            Game.Connection.ClickEntity(entity.Id);
+                            ClickEntity(entity.Id);
                     }
                 } else if (MapRenderer.TryHitTestForeground(MapFile, Camera, e.ScreenX - viewport.X, e.ScreenY - viewport.Y, out var fgX, out var fgY))
                     //retail UX: messageboard signposts open on double-click. Signposts are tile-attached (not broadcast
@@ -1857,7 +1869,7 @@ public sealed partial class WorldScreen
         var entity = GetEntityAtScreen(mouseX, mouseY);
 
         if (entity?.Type is ClientEntityType.Creature)
-            Game.Connection.ClickEntity(entity.Id);
+            ClickEntity(entity.Id);
         else if (TileHasForeground(tileX, tileY))
             ClickForegroundTile(tileX, tileY);
     }
@@ -1907,7 +1919,7 @@ public sealed partial class WorldScreen
                 mouseX,
                 mouseY,
                 name,
-                () => Game.Connection.ClickEntity(id),
+                () => ClickEntity(id),
                 () => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name),
                 () => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper));
         }

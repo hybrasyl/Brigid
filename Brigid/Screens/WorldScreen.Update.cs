@@ -44,11 +44,15 @@ public sealed partial class WorldScreen
 
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
 
-        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201)
-        Dialogue.Tick(elapsedMs);
+        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201). A retail
+        //bank answers a withdraw from an empty bank with nothing, so that timeout gets the notice of the classic session,
+        //which shows its own
+        if (Dialogue.Tick(elapsedMs) && Dialogue.WaitIsWithdraw && DialogueWindow.Visible)
+            ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server) and an open exchange (a cancel that waits would wait forever)
+        //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable
+        //paper (its slot names an item of the old server, so its save would write to another item)
         if (Game.Connection.State != ConnectionState.World)
         {
             if (ExitFlow.IsConfirming)
@@ -56,6 +60,9 @@ public sealed partial class WorldScreen
 
             if (WorldState.Exchange.IsActive)
                 WorldState.Exchange.Close();
+
+            if (Notepad.IsEditable)
+                Notepad.Discard();
         }
 
         //the confirmation confirms by itself when its time ends. After the confirm, a logout goes through

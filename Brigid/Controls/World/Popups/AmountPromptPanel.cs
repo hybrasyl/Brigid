@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.Scrolling;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
@@ -24,7 +25,8 @@ namespace Brigid.Controls.World.Popups;
 ///     </para>
 ///     <para>
 ///         A question of one line keeps the 84 px height. A longer question (the server's text of a gold entry) wraps, and
-///         the prompt grows to fit it, up to <see cref="MAX_PROMPT_LINES" /> lines.
+///         the prompt grows to fit it, up to the height of its viewport. A question that is still longer shows a scroll bar,
+///         and the wheel scrolls it.
 ///     </para>
 /// </summary>
 public abstract class AmountPromptPanel : CenteredModalPanel
@@ -34,9 +36,8 @@ public abstract class AmountPromptPanel : CenteredModalPanel
     private const int GAP = 6;
     private const int PROMPT_H = 14;
     private const int FIELD_H = 18;
-    /// <summary>The most lines of the question; a longer question is cut.</summary>
-    internal const int MAX_PROMPT_LINES = 4;
 
+    private readonly ScrollView Question;
     private readonly UILabel Prompt;
     private readonly InputSlotPane FieldPane;
     private readonly FontGenerationStamp Fitted = new();
@@ -75,11 +76,14 @@ public abstract class AmountPromptPanel : CenteredModalPanel
             Text = prompt,
             Height = PROMPT_H,
             WordWrap = true,
-            VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
         Prompt.SetForegroundRole(ThemeRoles.Text);
-        AddChild(Prompt);
+
+        Question = new ScrollView { Name = "question" };
+        Question.AddChild(Prompt);
+        Question.SetSource(new LabelScrollSource(Prompt));
+        AddChild(Question);
 
         FieldPane = new InputSlotPane { Name = "field" };
 
@@ -111,25 +115,29 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         LayoutContent();
     }
 
-    //the question above the field, both the width of the content area; the height fits the wrapped question
+    //the question above the field, both the width of the content area; the height fits the wrapped question, up to the
+    //room that the viewport leaves, and a longer question scrolls beside its bar
     protected override void LayoutContent()
     {
         var content = ContentBounds;
+        var chrome = ContentTop + (Height - BottomBarTop);
+        var maxLines = Math.Max(1, (ViewportBounds.Height - chrome - GAP - FIELD_H) / TextRenderer.CHAR_HEIGHT);
 
-        Prompt.X = content.X;
-        Prompt.Y = content.Y;
-        Prompt.Width = content.Width;
+        var lines = WrapQuestion(content.Width);
+        Question.Bar.Visible = lines > maxLines;
 
-        //a new width or a new FontEngine generation wraps the question again
-        Prompt.Text = Prompt.Text;
+        if (Question.Bar.Visible)
+            WrapQuestion(content.Width - ScrollBarControl.DEFAULT_WIDTH);
+
         Fitted.Mark();
 
         //a wrapped label draws from its top, so one line sits at the centre of its 14 px row by its place
-        var lines = Math.Clamp(Prompt.ContentHeight / TextRenderer.CHAR_HEIGHT, 1, MAX_PROMPT_LINES);
-        var textHeight = lines * TextRenderer.CHAR_HEIGHT;
+        var textHeight = Math.Min(lines, maxLines) * TextRenderer.CHAR_HEIGHT;
         var promptHeight = Math.Max(PROMPT_H, textHeight);
-        Prompt.Y = content.Y + (promptHeight - textHeight) / 2;
-        Prompt.Height = textHeight;
+        Question.SetBounds(new Rectangle(content.X, content.Y + (promptHeight - textHeight) / 2, content.Width, textHeight));
+        Prompt.SetBounds(new Rectangle(0, 0, Question.ContentWidth, textHeight));
+        Question.Sync();
+        Question.ScrollToStart();
         SetContentHeight(promptHeight + GAP + FIELD_H);
 
         FieldPane.X = content.X;
@@ -139,13 +147,31 @@ public abstract class AmountPromptPanel : CenteredModalPanel
         AmountTextBox.Width = content.Width;
     }
 
+    //wraps the question at width, for a new width or a new FontEngine generation; returns its number of lines
+    private int WrapQuestion(int width)
+    {
+        Prompt.Width = width;
+        Prompt.Text = Prompt.Text;
+
+        return Math.Max(1, Prompt.ContentHeight / TextRenderer.CHAR_HEIGHT);
+    }
+
+    protected override void OnViewportChanged() => LayoutContent();
+
+    //the wheel scrolls a question that is longer than the prompt, from anywhere on the prompt
+    public override void OnMouseScroll(MouseScrollEvent e)
+    {
+        Question.OnMouseScroll(e);
+        e.Handled = true;
+    }
+
     /// <summary>Shows the prompt with an empty field and the cursor in it.</summary>
     public override void Show()
     {
         if (Visible)
             return;
 
-        AmountTextBox.Text = string.Empty;
+        AmountTextBox.ResetText();
         OkButton.SetEnabled(false);
 
         base.Show();
@@ -207,8 +233,21 @@ public abstract class AmountPromptPanel : CenteredModalPanel
             OnCancel?.Invoke();
     }
 
+    /// <summary>
+    ///     The keys that the prompt and its field pass on to the screen (<see cref="UITextBox.PassesKey" />): true passes
+    ///     the key. Null takes every key.
+    /// </summary>
+    public Func<KeyDownEvent, bool>? PassesKey
+    {
+        get => AmountTextBox.PassesKey;
+        set => AmountTextBox.PassesKey = value;
+    }
+
     public override void OnKeyDown(KeyDownEvent e)
     {
+        if (PassesKey?.Invoke(e) == true)
+            return;
+
         //Alt+Enter changes the window size; it must not confirm the prompt
         if ((e.Key == Keys.Enter) && !e.Alt)
         {

@@ -423,4 +423,88 @@ public sealed class NpcDialogueTests
         Assert.False(dialogue.Waiting);
         Assert.False(dialogue.Tick(10000));
     }
+
+    //a close while a reply waits sends nothing and waits for the answer for the time of a reply, no longer
+    [Fact]
+    public void ThePlayersCloseWaitsForTheAnswerOnlyForTheTimeout()
+    {
+        var dialogue = Showing(Dialog(DialogType.Normal));
+        dialogue.TryBeginReply();
+
+        Assert.Null(dialogue.CloseByPlayer());
+        Assert.False(dialogue.IsOpen);
+        Assert.False(dialogue.Waiting);
+
+        dialogue.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.False(dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    [Fact]
+    public void ThePlayersCloseWithNoWaitSendsTheEchoAndWaitsForNothing()
+    {
+        var dialogue = Showing(Dialog(DialogType.Normal));
+
+        Assert.Equal(new DialogReply(CREATURE, SOURCE, PURSUIT, DIALOG), dialogue.CloseByPlayer());
+        Assert.False(dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    //a menu closes with no packet, so nothing crosses: the answer to a pick of a menu shows (a retail bank that does not
+    //answer a withdraw from an empty bank cannot hide the next menu of the NPC)
+    [Fact]
+    public void ACloseWhileAMenuWaitsHidesNoAnswer()
+    {
+        var dialogue = Showing(Menu(MenuType.Menu, new OptionsMenu { Options = [new NpcMenuOption("Withdraw Item", 3)] }));
+        dialogue.TryBeginReply(withdraw: true);
+
+        Assert.Null(dialogue.CloseByPlayer());
+        Assert.False(dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    //a new request (a click on the NPC) ends the wait for the answer to the close, so its answer shows
+    [Fact]
+    public void ANewRequestEndsTheWaitForTheAnswerToTheClose()
+    {
+        var dialogue = Showing(Dialog(DialogType.Normal));
+        dialogue.TryBeginReply();
+        dialogue.CloseByPlayer();
+
+        dialogue.ForgetPlayerClose();
+
+        Assert.False(dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    [Fact]
+    public void TheAnswerOfAnotherNpcIsNotTheAnswerToTheClose()
+    {
+        var dialogue = Showing(Dialog(DialogType.Normal));
+        dialogue.TryBeginReply();
+        dialogue.CloseByPlayer();
+
+        Assert.False(dialogue.AnswersPlayerClose(SOURCE + 1));
+        Assert.True(dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    //the mark stays after the timeout, which reads it, and the next reply or dialogue clears it
+    [Fact]
+    public void TheWithdrawMarkLastsUntilTheNextReply()
+    {
+        var dialogue = Showing(Dialog(DialogType.Normal));
+
+        dialogue.TryBeginReply(withdraw: true);
+
+        Assert.True(dialogue.WaitIsWithdraw);
+        Assert.True(dialogue.Tick(NpcDialogue.REPLY_TIMEOUT_MS));
+        Assert.True(dialogue.WaitIsWithdraw);
+
+        dialogue.TryBeginReply();
+
+        Assert.False(dialogue.WaitIsWithdraw);
+
+        dialogue.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        dialogue.TryBeginReply(withdraw: true);
+        dialogue.Show(Dialog(DialogType.Normal));
+
+        Assert.False(dialogue.WaitIsWithdraw);
+    }
 }

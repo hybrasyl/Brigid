@@ -208,6 +208,9 @@ public sealed partial class WorldScreen : IScreen
 
     //the NPC dialogue or menu that shows, and the replies of each step (BRIG-201); the new hud shows it in its window
     private readonly NpcDialogue Dialogue = new();
+
+    //the steps of the player in the dialogue, which send its replies
+    private NpcDialogueSteps NpcSteps = null!;
     private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
     private Action? PendingBoardSuccessAction;
@@ -335,6 +338,8 @@ public sealed partial class WorldScreen : IScreen
 
         TileCursorTexture = CreateTileCursorTexture(graphicsDevice, new Color(247, 142, 24));
         TileCursorDragTexture = CreateTileCursorTexture(graphicsDevice, new Color(100, 149, 237));
+
+        NpcSteps = new NpcDialogueSteps(Dialogue, new NpcConnection(Game.Connection));
 
         //overlay panels — zindex: -2 sub-panels, -1 slide panels, 0 standard (default), 1 popups, 2 context menu
         NpcSession = new NpcSessionControl();
@@ -513,8 +518,9 @@ public sealed partial class WorldScreen : IScreen
         {
             ZIndex = 2
         };
-        NpcGold.OnConfirm += amount => SubmitNpcText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
         NpcGold.OnCancel += CloseNpcDialogue;
+        NpcGold.PassesKey = e => Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud);
 
         ItemAmount = new ItemAmountControl
         {
