@@ -40,7 +40,7 @@ public class VaultWindowTests : IDisposable
             owned.Dispose();
     }
 
-    private static MerchantStockEntry Entry(string name, int count, string category = "")
+    private static MerchantStockEntry Entry(string name, uint count, string category = "")
         => new(name, null, count, category);
 
     private static readonly MerchantStockEntry[] Items =
@@ -158,6 +158,25 @@ public class VaultWindowTests : IDisposable
         Assert.Equal("Weapons", window.Items.SelectedCategory);
     }
 
+    //a withdraw takes the row of a last item off at once, before the list comes again; a row with more items stays
+    [Fact]
+    public void AWithdrawOfTheLastItemTakesItsRowOffAtOnce()
+    {
+        var window = NewWindow();
+        window.ShowItems([Entry("Sword", 1, "Weapons"), Entry("Apple", 40, "Food")]);
+
+        window.TakeLast("Apple");
+        window.TakeLast("Sword");
+
+        Assert.Equal(["Apple"], window.Items.ShownEntries.Select(entry => entry.Name));
+        Assert.Equal(string.Empty, window.EmptyHintShown);
+
+        window.ShowItems([Entry("Sword", 1, "Weapons")]);
+        window.TakeLast("Sword");
+
+        Assert.Equal("The vault is empty.", window.EmptyHintShown);
+    }
+
     [Fact]
     public void AnEmptyVaultSaysSoOnlyOnceItsListCame()
     {
@@ -208,12 +227,61 @@ public class VaultWindowTests : IDisposable
     public void TheWheelMovesTheIconViewByOneLineOfSlots()
     {
         var window = NewWindow();
-        window.ShowItems(Enumerable.Range(1, 60).Select(i => Entry($"Item {i:D2}", i, "Tools")).ToArray());
+        window.ShowItems(Enumerable.Range(1, 60).Select(i => Entry($"Item {i:D2}", (uint)i, "Tools")).ToArray());
         window.SetIconView(true);
 
         window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 200 });
 
         Assert.Equal("Item 06", window.Items.Slots[0].Entry?.Name);
+    }
+
+    //the list comes again between the two clicks of a double click (the refresh after the last withdraw): the same item
+    //with a new count keeps the first click, also in a scrolled list; another item under the pointer does not
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void AListAgainBetweenTheClicksKeepsTheClickOnTheSameItem(bool otherItem, int doubleClicks)
+    {
+        using var dispatcher = new InputDispatcher();
+        var root = new UIPanel { Width = 640, Height = 480 };
+        var window = NewWindow();
+        root.AddChild(window);
+        var entries = Enumerable.Range(1, 40).Select(i => Entry($"Item {i:D2}", (uint)i + 1, "Tools")).ToArray();
+        var withdrawn = new List<string>();
+        window.WithdrawRequested += withdrawn.Add;
+        window.ShowItems(entries);
+        window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 200 });
+        SetClipRects(root);
+        var row = window.Items.Rows[2];
+        var name = row.Entry!.Name;
+        var (x, y) = (row.ScreenX + 20, row.ScreenY + 5);
+
+        dispatcher.DispatchMouseButton(root, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
+        dispatcher.DispatchMouseButton(root, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
+
+        var again = entries.Select(entry => entry with { Count = entry.Count - 1 }).ToList();
+
+        if (otherItem)
+            again.RemoveAt(0);
+
+        window.ShowItems(again, keepPlace: true);
+        dispatcher.DispatchMouseButton(root, x, y, 100, KeyModifiers.None, MouseButton.Left, isPress: true);
+        dispatcher.DispatchMouseButton(root, x, y, 100, KeyModifiers.None, MouseButton.Left, isPress: false);
+
+        Assert.Equal(doubleClicks, withdrawn.Count);
+
+        if (doubleClicks > 0)
+            Assert.Equal([name], withdrawn);
+    }
+
+    //a hit test reads the clip rectangle, which a draw sets: set it on the whole tree
+    private static void SetClipRects(UIElement element)
+    {
+        typeof(UIElement).GetMethod("UpdateClipRect", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(element, null);
+
+        if (element is UIPanel panel)
+            foreach (var child in panel.Children)
+                SetClipRects(child);
     }
 
     [Fact]
@@ -243,9 +311,9 @@ public class VaultWindowTests : IDisposable
         window.WithdrawRequested += withdrawn.Add;
         window.ShowItems(Items);
 
-        window.Items.Rows[1].OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
+        MerchantWindowTests.DoubleClick(window.Items.Rows[1]);
         window.SetIconView(true);
-        window.Items.Slots[0].OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
+        MerchantWindowTests.DoubleClick(window.Items.Slots[0]);
 
         Assert.Equal(["Bread", "Apple"], withdrawn);
     }

@@ -34,6 +34,7 @@ public class NpcWindowSwitchTests
 
     private readonly HudWindowHost Windows;
     private readonly Dictionary<byte, string> Items = new() { [3] = "Apple" };
+    private readonly HashSet<string> GoneFromVault = [];
     private readonly NpcWindowSwitch Switch;
     private bool SessionShows;
     private bool MovableShows;
@@ -48,7 +49,9 @@ public class NpcWindowSwitchTests
             new MerchantFlow(() => Now),
             () => SessionShows,
             () => MovableShows,
-            slot => Items.GetValueOrDefault(slot));
+            slot => Items.GetValueOrDefault(slot),
+            () => Now,
+            name => !GoneFromVault.Contains(name));
 
         foreach (var window in HudWindows.NpcWindows)
             Windows.BindPanel(window, new Brigid.Controls.Components.UIPanel(), closed: () => Switch.OnWindowClosed(window));
@@ -83,7 +86,7 @@ public class NpcWindowSwitchTests
 
         //the withdraw waits for the list, and the list is a withdraw list again
         Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.Withdraw("Apple"));
-        Assert.Equal(MerchantStep.Name(0xFF21, "Apple"), WithdrawList());
+        Assert.Equal(MerchantStep.Name(0xFF21, "Apple"), Switch.VaultStep(opened: false, WithdrawList()));
 
         Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.OnDialogue(closed: true));
         Assert.False(Switch.VaultItemSent);
@@ -160,7 +163,8 @@ public class NpcWindowSwitchTests
         Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.Offer(MerchantListKind.Deposit, 3));
         Items[3] = "Sword";
 
-        Assert.Null(DepositList(3));
+        Assert.Null(Switch.VaultStep(opened: false, DepositList(3)));
+        Assert.False(Switch.VaultBusy);
     }
 
     [Fact]
@@ -169,19 +173,265 @@ public class NpcWindowSwitchTests
         ShowVault();
         Switch.Offer(MerchantListKind.Deposit, 3);
 
-        Assert.Equal(MerchantStep.ItemSlot(0xFF23, 3), DepositList(3));
+        Assert.Equal(MerchantStep.ItemSlot(0xFF23, 3, "Apple"), Switch.VaultStep(opened: false, DepositList(3)));
         Assert.True(Switch.VaultItemSent);
     }
 
+    //the list takes the item that each slot that it names held when it came. A swap makes it stale: it refuses nothing,
+    //and a pick asks for the list again and goes on the new list
     [Fact]
-    public void TheListThatShowsRefusesASlotThatItDoesNotName()
+    public void TheListThatShowsRefusesAnItemThatItDoesNotTake_AStaleListAsksAgain()
     {
+        Items[1] = "Pear";
+        Items[5] = "Sword";
         MainMenu();
-        DepositList(1, 2);
+        DepositList(1, 3);
 
         Assert.True(Switch.Refuses(MerchantListKind.Deposit, 5));
         Assert.False(Switch.Refuses(MerchantListKind.Deposit, 1));
         Assert.False(Switch.Refuses(MerchantListKind.Sell, 5));
+
+        (Items[1], Items[5]) = (Items[5], Items[1]);
+
+        Assert.False(Switch.Refuses(MerchantListKind.Deposit, 1));
+        Assert.False(Switch.Refuses(MerchantListKind.Deposit, 5));
+        Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.Offer(MerchantListKind.Deposit, 5));
+        Assert.Equal(MerchantStep.ItemSlot(0xFF23, 5, "Pear"), Switch.VaultStep(opened: false, DepositList(3, 5)));
+    }
+
+    // one send of the Vault at a time
+
+    //a second withdraw while the first one waits for its answer goes after the list that comes after the answer
+    [Fact]
+    public void AWithdrawWhileTheVaultWaitsGoesAfterTheListComesAgain()
+    {
+        ShowVault();
+
+        Assert.Equal(MerchantStep.Name(0xFF21, "Apple"), Switch.Withdraw("Apple"));
+        Assert.Null(Switch.Withdraw("Pear"));
+        Assert.Equal(1, Switch.VaultQueued);
+
+        //Hybrasyl ends the withdraw with a close; the Vault asks for its list again and waits for it
+        Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.OnDialogue(closed: true));
+        Assert.True(Switch.VaultBusy);
+        Assert.Null(Switch.Withdraw("Rose"));
+
+        WithdrawList();
+
+        Assert.Equal(MerchantStep.Name(0xFF21, "Pear"), Switch.VaultStep(opened: false, waitedPick: null));
+        Assert.Equal(1, Switch.VaultQueued);
+        Assert.True(Switch.VaultItemSent);
+    }
+
+    //more clicks than items: a waiting withdraw of an item that the list that came no longer has does not go
+    [Fact]
+    public void AWaitingWithdrawOfAnItemThatTheListNoLongerHasDoesNotGo()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+        Switch.Withdraw("Apple");
+        Switch.Withdraw("Pear");
+
+        Switch.OnDialogue(closed: true);
+        GoneFromVault.Add("Apple");
+        WithdrawList();
+
+        Assert.Equal(MerchantStep.Name(0xFF21, "Pear"), Switch.VaultStep(opened: false, waitedPick: null));
+        Assert.Equal(0, Switch.VaultQueued);
+    }
+
+    //retail answers each withdraw with the main menu; the second withdraw goes only after the first one's list, so each
+    //main menu is kept and none shows over the Vault
+    [Fact]
+    public void FastRetailWithdrawsKeepEachMainMenu()
+    {
+        Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank);
+        Flow.OnOptionPicked("Withdraw Item");
+        Switch.OnMenu(NPC, MenuType.ShowItems, 0x0050, []);
+        Switch.Open(HudWindows.Vault);
+
+        Assert.NotNull(Switch.Withdraw("Apple"));
+        Assert.Null(Switch.Withdraw("Pear"));
+
+        Assert.Equal(MerchantStep.Option(0x0021, null), Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank));
+        Assert.Equal(NpcMenuWindow.Kept, Switch.WindowFor(newHud: true));
+
+        Switch.OnMenu(NPC, MenuType.ShowItems, 0x0050, []);
+
+        Assert.Equal(MerchantStep.Name(0x0050, "Pear"), Switch.VaultStep(opened: false, waitedPick: null));
+        Assert.NotNull(Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBank));
+        Assert.Equal(NpcMenuWindow.Kept, Switch.WindowFor(newHud: true));
+    }
+
+    //a deposit that waited goes only while its slot still holds the item
+    [Fact]
+    public void AWaitingDepositWhoseItemMovedDoesNotGo()
+    {
+        ShowVault();
+        Switch.Withdraw("Pear");
+        Assert.Null(Switch.Offer(MerchantListKind.Deposit, 3));
+        Items.Remove(3);
+
+        Switch.OnDialogue(closed: true);
+        WithdrawList();
+
+        Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.VaultStep(opened: false, waitedPick: null));
+        Assert.Null(Switch.VaultStep(opened: false, DepositList(5)));
+        Assert.Equal(0, Switch.VaultQueued);
+        Assert.False(Switch.VaultBusy);
+    }
+
+    //the sender drops a pick whose slot no longer holds the item: the Vault waits for no answer, and the next send goes
+    [Fact]
+    public void ADroppedPickLetsTheNextSendGo()
+    {
+        ShowVault();
+        Assert.Equal(MerchantStep.Name(0xFF21, "Apple"), Switch.Withdraw("Apple"));
+        Assert.Null(Switch.Offer(MerchantListKind.Deposit, 3));
+
+        Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.OnPickDropped());
+        Assert.Equal(0, Switch.VaultQueued);
+    }
+
+    //retail answers a gold deposit or withdraw with the main menu too: the Vault keeps it, and its gold buttons wait
+    [Fact]
+    public void ARetailMainMenuAfterAVaultGoldOptionIsKept()
+    {
+        Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBankWithGold);
+        Flow.OnOptionPicked("Withdraw Item");
+        Switch.OnMenu(NPC, MenuType.ShowItems, 0x0050, []);
+        Switch.Open(HudWindows.Vault);
+
+        Assert.Equal(MerchantStep.Option(0x0024, null), Switch.Gold(MerchantOption.DepositGold));
+        Assert.False(Switch.CanRequestGold(MerchantOption.WithdrawGold));
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0x0060, []);
+
+        Assert.Equal(MerchantStep.Option(0x0021, null), Switch.OnMenu(NPC, MenuType.Menu, 0, RetailBankWithGold));
+        Assert.Equal(NpcMenuWindow.Kept, Switch.WindowFor(newHud: true));
+    }
+
+    //Hybrasyl answers a refused gold amount with a "Go back" menu: it shows in the dialogue, and the Vault keeps its options
+    [Fact]
+    public void ARefusedGoldAmountShowsAndKeepsTheVaultOptions()
+    {
+        ShowVault();
+        Switch.Gold(MerchantOption.WithdrawGold);
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0xFF24, []);
+
+        Assert.Null(Switch.OnMenu(NPC, MenuType.Menu, 0, [new MerchantMenuOption("Go back", 0xFF04)]));
+
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+        Assert.False(Switch.VaultBusy);
+        Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.Withdraw("Apple"));
+    }
+
+    //a withdraw that went through takes its row at the answer; a refused one keeps its row
+    [Fact]
+    public void AWithdrawThatWentThroughTakesItsRow_ARefusedOneDoesNot()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+
+        Assert.Null(Switch.TakeWithdrawn());
+
+        Switch.OnDialogue(closed: true);
+
+        Assert.Equal("Apple", Switch.TakeWithdrawn());
+        Assert.Null(Switch.TakeWithdrawn());
+
+        Switch.VaultStep(opened: false, WithdrawList());
+        Switch.Withdraw("Pear");
+        Switch.OnMenu(NPC, MenuType.Menu, 0, []);
+
+        Assert.Null(Switch.TakeWithdrawn());
+    }
+
+    //a server can send nothing (a request from out of range): the Vault does not stay locked, and the sends that waited
+    //do not go; an answer ends the wait, because a prompt for the amount can show for longer
+    [Fact]
+    public void ASendWithNoAnswerEndsAfterTheLongestWait()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+        Switch.Withdraw("Pear");
+
+        Now += NpcWindowSwitch.VAULT_WAIT_MS - 1;
+        Assert.True(Switch.VaultBusy);
+
+        Now += 1;
+        Assert.False(Switch.VaultBusy);
+        Assert.Equal(0, Switch.VaultQueued);
+
+        Switch.Withdraw("Apple");
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0xFF22, []);
+        Now += NpcWindowSwitch.VAULT_WAIT_MS;
+
+        Assert.True(Switch.VaultBusy);
+    }
+
+    //a stale list that no option opens again stays: a pick on it goes while its own slot still holds its item
+    [Fact]
+    public void AStaleListThatNoOptionOpensStaysAndTakesItsPicks()
+    {
+        Items[5] = "Rose";
+        Switch.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0042, [], slots: [3, 5]);
+        var kind = Flow.ListShown!.Value;
+        Items[5] = "Sword";
+
+        Assert.True(Switch.Refuses(kind, 5));
+        Assert.Equal(MerchantStep.ItemSlot(0x0042, 3, "Apple"), Switch.Offer(kind, 3));
+    }
+
+    //Escape at the Vault's "how many?" ends its send, and the withdraw keeps its row; with nothing waiting, the next main
+    //menu shows
+    [Fact]
+    public void TheCloseOfTheSessionEndsTheSendOfTheVault()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0xFF22, []);
+
+        Assert.Null(Switch.OnSessionClosed());
+
+        Assert.False(Switch.VaultBusy);
+        Assert.Null(Switch.TakeWithdrawn());
+        Assert.Null(Switch.OnMenu(NPC, MenuType.Menu, 0, ShopAndBank));
+        Assert.Equal(NpcMenuWindow.Session, Switch.WindowFor(newHud: true));
+    }
+
+    //the sends that wait behind the prompt still go: the Vault asks for its list again, and the next one goes with it
+    [Fact]
+    public void TheCloseOfTheSessionKeepsTheSendsThatWait()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+        Switch.Withdraw("Pear");
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0xFF22, []);
+
+        Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.OnSessionClosed());
+        Assert.Equal(1, Switch.VaultQueued);
+        Assert.Null(Switch.TakeWithdrawn());
+
+        Assert.Equal(MerchantStep.Name(0xFF21, "Pear"), Switch.VaultStep(opened: false, WithdrawList()));
+    }
+
+    //a click on the NPC is a new request: a list that it brings shows, also after the player closed a list
+    [Fact]
+    public void AClickOnTheNpcShowsTheListThatItBrings()
+    {
+        MainMenu();
+        Switch.OnMenu(NPC, MenuType.ShowSkills, 0xFF30, []);
+        Switch.Open(HudWindows.NpcList);
+        Windows.Close(HudWindows.NpcList);
+
+        Switch.OnMenu(NPC, MenuType.ShowSkills, 0xFF30, []);
+
+        Assert.Equal(NpcMenuWindow.None, Switch.WindowFor(newHud: true));
+
+        Switch.OnEntityClicked();
+        Switch.OnMenu(NPC, MenuType.ShowSkills, 0xFF30, []);
+
+        Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
     }
 
     // the windows
@@ -265,6 +515,15 @@ public class NpcWindowSwitchTests
         new("Withdraw Item", 0x0021),
         new("Deposit Item", 0x0022),
         new("Talk", 0x0023)
+    ];
+
+    //a retail bank with the gold options
+    private static readonly MerchantMenuOption[] RetailBankWithGold =
+    [
+        new("Withdraw Item", 0x0021),
+        new("Deposit Item", 0x0022),
+        new("Deposit Gold", 0x0024),
+        new("Withdraw Gold", 0x0025)
     ];
 
     //retail answers a withdraw or a deposit with the NPC's main menu, not a close: the Vault keeps it and asks for its

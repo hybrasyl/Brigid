@@ -681,7 +681,7 @@ public sealed class BankShopPanel : FramePanel
             AddChild(CountLabel);
         }
 
-        public void SetEntry(IconTexture? icon, string name, int count)
+        public void SetEntry(IconTexture? icon, string name, uint count)
         {
             IconImage.Texture = icon?.Texture;
             IconImage.TextureOffset = icon?.Offset ?? Vector2.Zero;

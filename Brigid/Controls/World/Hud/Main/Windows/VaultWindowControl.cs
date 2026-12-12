@@ -134,6 +134,22 @@ internal sealed class VaultWindowControl : HudWindowContent
         ShowEmptyHint();
     }
 
+    /// <summary>
+    ///     A withdraw of <paramref name="name" /> went: the row of its last item goes at once, so it does not show until the
+    ///     list comes again with the counts of the server. A refusal brings it back with that list.
+    /// </summary>
+    public void TakeLast(string name)
+    {
+        if (!Browser.RemoveLast(name))
+            return;
+
+        EntryCount--;
+        ShowEmptyHint();
+    }
+
+    /// <summary>True when the withdraw list that shows has an item named <paramref name="name" />.</summary>
+    public bool HasItem(string name) => Browser.Has(name);
+
     /// <summary>A vault whose withdraw list has not come yet: no items show, and no line says that it is empty.</summary>
     public void ForgetItems()
     {

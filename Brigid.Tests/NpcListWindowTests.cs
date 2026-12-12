@@ -248,7 +248,7 @@ public class NpcListWindowTests : IDisposable
 
         window.RowControls[0].OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
 
-        Assert.Equal([MerchantRequest.PickSlot(MerchantListKind.Repair, 4)], picked);
+        Assert.Equal([MerchantRequest.PickSlot(MerchantListKind.Repair, 4, "Sword")], picked);
     }
 
     // the scroll
@@ -318,12 +318,15 @@ public class NpcListWindowTests : IDisposable
     public void APickGoesByNameOnALearnListOrACatalog(MerchantListKind kind, bool playerItems)
         => Assert.Equal(MerchantRequest.PickName(kind, "Rose"), NpcListContent.RequestFor(kind, playerItems, new NpcListEntry("Rose", 3, null)));
 
+    //a pick by slot carries the ability or the item that the player picked, which the sender checks in the slot
     [Theory]
-    [InlineData(MerchantListKind.ForgetSkill, false)]
-    [InlineData(MerchantListKind.ForgetSpell, false)]
-    [InlineData(MerchantListKind.Repair, true)]
-    public void APickGoesBySlotOnAForgetListOrTheItemsOfThePlayer(MerchantListKind kind, bool playerItems)
-        => Assert.Equal(MerchantRequest.PickSlot(kind, 3), NpcListContent.RequestFor(kind, playerItems, new NpcListEntry("Rose", 3, null)));
+    [InlineData(MerchantListKind.ForgetSkill, false, "Rose")]
+    [InlineData(MerchantListKind.ForgetSpell, false, "Rose")]
+    [InlineData(MerchantListKind.Repair, true, "Rose Petal")]
+    public void APickGoesBySlotOnAForgetListOrTheItemsOfThePlayer(MerchantListKind kind, bool playerItems, string item)
+        => Assert.Equal(
+            MerchantRequest.PickSlot(kind, 3, item),
+            NpcListContent.RequestFor(kind, playerItems, new NpcListEntry("Rose", 3, null, Item: "Rose Petal")));
 
     //the server's follow-up menus (Yes/No, the requirements, the empty success menu) end the list in the menu state; the
     //window's own kind opens it again, and the pick waits for it

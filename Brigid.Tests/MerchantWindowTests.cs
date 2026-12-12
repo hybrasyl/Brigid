@@ -36,7 +36,7 @@ public class MerchantWindowTests : IDisposable
             owned.Dispose();
     }
 
-    private static MerchantStockEntry Entry(string name, int price, string category = "")
+    private static MerchantStockEntry Entry(string name, uint price, string category = "")
         => new(name, null, price, category);
 
     private static readonly MerchantStockEntry[] Stock =
@@ -148,10 +148,26 @@ public class MerchantWindowTests : IDisposable
         window.BuyRequested += bought.Add;
         window.ShowBuy(Stock);
 
-        window.Items.Rows[1].OnDoubleClick(new DoubleClickEvent());
+        DoubleClick(window.Items.Rows[1]);
 
         Assert.Equal(["Bread"], bought);
     }
+
+    //a price is unsigned on the wire: a price above the largest int shows in full, not as 0
+    [Fact]
+    public void APriceAboveTheLargestIntShowsInFull()
+    {
+        var window = NewWindow();
+
+        window.ShowBuy([Entry("Crown", 3_000_000_000, "Treasure")]);
+
+        Assert.Equal("3,000,000,000", window.Items.Rows[0].CountShown);
+    }
+
+    //a double click of the left button on a row or a slot (InputDispatcher ends a double click whose row changed between
+    //the clicks: DoubleClickTests)
+    internal static void DoubleClick(Brigid.Controls.Components.UIElement element)
+        => element.OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
 
     [Fact]
     public void AnItemOfTheInventoryDroppedOnTheWindowOrASoldSlotSellsIt()
@@ -265,7 +281,7 @@ public class MerchantWindowTests : IDisposable
     public void ThePointerOnARowRaisesTheHoverAndTheHoverFollowsTheRows()
     {
         var window = NewWindow();
-        var many = Enumerable.Range(1, 30).Select(i => Entry($"Item {i}", i, "Food")).ToArray();
+        var many = Enumerable.Range(1, 30).Select(i => Entry($"Item {i}", (uint)i, "Food")).ToArray();
         var hovers = new List<string?>();
         window.HoverChanged += entry => hovers.Add(entry?.Name);
         window.ShowBuy(many);
@@ -292,7 +308,7 @@ public class MerchantWindowTests : IDisposable
     public void TheSameBuyListAgainKeepsItsPlace()
     {
         var window = NewWindow();
-        var many = Enumerable.Range(1, 30).Select(i => Entry($"Item {i}", i, "Tools")).Concat([Entry("Apple", 5, "Food")]).ToArray();
+        var many = Enumerable.Range(1, 30).Select(i => Entry($"Item {i}", (uint)i, "Tools")).Concat([Entry("Apple", 5, "Food")]).ToArray();
         window.ShowBuy(many);
         window.Items.SelectCategory(1);
         window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 200 });
@@ -312,7 +328,7 @@ public class MerchantWindowTests : IDisposable
     public void TheWheelOverTheCategoriesMovesTheCategories()
     {
         var window = NewWindow();
-        var many = Enumerable.Range(1, 20).Select(i => Entry($"Item {i}", i, $"Category {i:D2}")).ToArray();
+        var many = Enumerable.Range(1, 20).Select(i => Entry($"Item {i}", (uint)i, $"Category {i:D2}")).ToArray();
         window.ShowBuy(many);
 
         window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 10 });
@@ -367,11 +383,12 @@ public class MerchantWindowTests : IDisposable
         => Assert.Equal(result, NpcMenuRoute.DoubleClickOf(merchantOpen, tab, vaultOpen));
 
     [Theory]
-    [InlineData("Apple", "Apple", true)]
-    [InlineData("Apple", "Sword", false)]
-    [InlineData("Apple", null, false)]
-    public void AWaitedOfferGoesOnlyWhenItsSlotHoldsTheSameItem(string offered, string? now, bool goes)
-        => Assert.Equal(goes, NpcMenuRoute.WaitedOfferStillFits(offered, now));
+    [InlineData("Apple", "Apple", false, true)]
+    [InlineData("Apple", "Sword", false, false)]
+    [InlineData("Apple", null, false, false)]
+    [InlineData("Apple", "Apple", true, false)]
+    public void APickBySlotGoesOnlyWhenItsSlotHoldsTheSameItemAndNoMoveWaits(string picked, string? now, bool moveWaits, bool goes)
+        => Assert.Equal(goes, NpcMenuRoute.PickStillFits(picked, now, moveWaits));
 
     // the layout and the hooks
 

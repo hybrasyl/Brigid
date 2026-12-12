@@ -126,6 +126,37 @@ public class InventorySwapsTests
         Assert.False(swaps.Holds(1));
     }
 
+    //a slow server can take more than the wait of one swap to answer every swap of a compact: each update keeps the lock
+    [Fact]
+    public void EachUpdateOfTheBatchKeepsTheLock()
+    {
+        var swaps = new InventorySwaps(() => Now);
+        swaps.SentBatch([(2, 1), (4, 3)]);
+
+        Now += InventorySwaps.WAIT_MS - 1;
+        swaps.Answered(1);
+        Now += InventorySwaps.WAIT_MS - 1;
+
+        Assert.True(swaps.Locked);
+
+        Now += 1;
+        Assert.False(swaps.Locked);
+    }
+
+    //a new world entry: the server answers no swap of the last one
+    [Fact]
+    public void AClearEndsTheHoldsAndTheLock()
+    {
+        var swaps = new InventorySwaps(() => Now);
+        swaps.Sent(4, 6);
+        swaps.SentBatch([(2, 1)]);
+
+        swaps.Clear();
+
+        Assert.False(swaps.Locked);
+        Assert.False(swaps.Holds(4));
+    }
+
     [Fact]
     public void ANewBatchReplacesTheUpdatesThatTheOldBatchWaitedFor()
     {

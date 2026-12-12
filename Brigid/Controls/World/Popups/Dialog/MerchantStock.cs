@@ -51,7 +51,7 @@ internal static class MerchantStock
                 new MerchantStockEntry(
                     item.Name,
                     iconSource(item.Sprite, (DisplayColor)item.Color),
-                    (int)item.Cost,
+                    item.Cost,
                     meta?.Category ?? string.Empty,
                     meta?.Description ?? string.Empty,
                     meta?.Level,
@@ -115,7 +115,7 @@ internal static class MerchantStock
 internal sealed record MerchantStockEntry(
     string Name,
     IconTexture? Icon,
-    int Count,
+    uint Count,
     string Category = "",
     string Description = "",
     int? Level = null,

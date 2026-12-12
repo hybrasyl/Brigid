@@ -94,4 +94,31 @@ public class DoubleClickTests : IDisposable
 
         Assert.Equal([MouseButton.Left], root.DoubleClicks);
     }
+
+    //a wheel turn between the clicks can move other content under the pointer (a list row shows another entry)
+    [Fact]
+    public void AWheelTurnBetweenTheClicksEndsTheDoubleClick()
+    {
+        var (dispatcher, root) = NewRoot();
+
+        Click(dispatcher, root, MouseButton.Left, 0);
+        dispatcher.DispatchEvents(root, [BufferedInputEvent.ForMouseWheel(-1, 10, 10, KeyModifiers.None)], 50);
+        Click(dispatcher, root, MouseButton.Left, 100);
+
+        Assert.Empty(root.DoubleClicks);
+    }
+
+    //a control whose content changed under the pointer forgets the last click on it
+    [Fact]
+    public void AForgottenClickIsNoFirstClick()
+    {
+        var (dispatcher, root) = NewRoot();
+
+        Click(dispatcher, root, MouseButton.Left, 0);
+        dispatcher.ForgetClick(root);
+        Click(dispatcher, root, MouseButton.Left, 100);
+        Click(dispatcher, root, MouseButton.Left, 200);
+
+        Assert.Equal([MouseButton.Left], root.DoubleClicks);
+    }
 }

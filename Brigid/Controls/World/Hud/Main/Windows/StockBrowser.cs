@@ -104,6 +104,26 @@ internal sealed class StockBrowser : UIPanel
         Rebuild(keepPlace);
     }
 
+    /// <summary>
+    ///     Takes off the entry named <paramref name="name" /> when it holds one item or none, and keeps the category and the
+    ///     scroll. False when no such entry shows.
+    /// </summary>
+    public bool RemoveLast(string name)
+    {
+        var index = Entries.FindIndex(entry => (entry.Name == name) && (entry.Count <= 1));
+
+        if (index < 0)
+            return false;
+
+        Entries.RemoveAt(index);
+        Rebuild(keepPlace: true);
+
+        return true;
+    }
+
+    /// <summary>True when an entry named <paramref name="name" /> shows in the list, whatever the filter.</summary>
+    public bool Has(string name) => Entries.Exists(entry => entry.Name == name);
+
     /// <summary>Shows only the entries whose name contains <paramref name="text" />, ignoring case; an empty text shows all.</summary>
     public void SetFilter(string text)
     {
@@ -243,6 +263,7 @@ internal sealed class StockBrowser : UIPanel
     //the categories of the entries that match the filter; the category that showed stays when it still has entries
     private void Rebuild(bool keepPlace)
     {
+        var before = ItemNamesShown();
         var category = keepPlace ? SelectedCategory : null;
         var categoryRow = CategoryScroll.Offset;
         var itemRow = ItemScroll.Offset;
@@ -260,6 +281,26 @@ internal sealed class StockBrowser : UIPanel
             ItemScroll.ScrollTo(itemRow);
         } else
             CategoryScroll.ScrollToStart();
+
+        ForgetClicksOnChangedItems(before);
+    }
+
+    //the item that each row and slot shows, rows first
+    private string?[] ItemNamesShown() => [..ItemRows.Select(row => row.Entry?.Name), ..IconSlots.Select(slot => slot.Entry?.Name)];
+
+    //a row or a slot that shows another item after a new list forgets its last click, so a click on the last item and a
+    //click on this one are not a double click. Only the end of the rebuild counts: the placement at the top on the way
+    //back to the scroll shows other items for a moment, and a new count of the same item keeps the click
+    private void ForgetClicksOnChangedItems(string?[] before)
+    {
+        if (InputDispatcher.Instance is not { } dispatcher)
+            return;
+
+        var after = ItemNamesShown();
+
+        for (var i = 0; i < after.Length; i++)
+            if ((i >= before.Length) || (before[i] != after[i]))
+                dispatcher.ForgetClick(i < ItemRows.Count ? ItemRows[i] : IconSlots[i - ItemRows.Count]);
     }
 
     //the rows scroll by one entry; the grid scrolls by one line of slots
@@ -393,7 +434,7 @@ internal sealed class StockRow : UIPanel
     {
         Entry = entry;
         NameText.Text = entry?.Name ?? string.Empty;
-        CountText.Text = entry is null ? string.Empty : HudFormat.Number((ulong)Math.Max(0, entry.Count));
+        CountText.Text = entry is null ? string.Empty : HudFormat.Number(entry.Count);
     }
 
     public override void SetBounds(Rectangle bounds)
@@ -480,7 +521,7 @@ internal sealed class StockIconSlot : HudItemSlotControl
     {
         Entry = entry;
         SetIcon(entry?.Icon);
-        ShowCount(entry is null ? 0 : (uint)Math.Max(0, entry.Count));
+        ShowCount(entry?.Count ?? 0);
     }
 
     public override void OnDoubleClick(DoubleClickEvent e)
@@ -506,3 +547,4 @@ internal sealed class StockIconSlot : HudItemSlotControl
 
     protected override void OnPointer(bool entered) => PointerChanged?.Invoke(Entry, entered);
 }
+

@@ -55,6 +55,44 @@ public class AmountPromptTests
         Assert.Equal(5, prompt.ItemSlot);
     }
 
+    //the item amount of a trade goes in one byte: a larger amount shows as 255 in the field, and 255 goes
+    [Fact]
+    public void TheItemAmountShowsAndConfirmsAtMost255()
+    {
+        var prompt = new ItemAmountControl();
+        uint? confirmed = null;
+        prompt.OnConfirm += amount => confirmed = amount;
+        prompt.ShowForSlot(5);
+
+        Type(prompt.AmountTextBox, "300");
+        prompt.Update(new GameTime());
+
+        Assert.Equal("255", prompt.AmountTextBox.Text);
+
+        prompt.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        Assert.Equal(255u, confirmed);
+    }
+
+    //a request for another item while the prompt shows starts it again: the half-typed amount does not go to that item
+    [Fact]
+    public void ARequestForAnotherItemClearsTheTypedAmount()
+    {
+        var prompt = new ItemAmountControl();
+        prompt.ShowForSlot(5);
+        Type(prompt.AmountTextBox, "12");
+
+        prompt.ShowForSlot(5);
+
+        Assert.Equal("12", prompt.AmountTextBox.Text);
+
+        prompt.ShowForSlot(9);
+
+        Assert.Equal(string.Empty, prompt.AmountTextBox.Text);
+        Assert.Equal(9, prompt.ItemSlot);
+        Assert.True(prompt.Visible);
+    }
+
     [Fact]
     public void OkIsDisabledWhileTheFieldIsEmpty()
     {

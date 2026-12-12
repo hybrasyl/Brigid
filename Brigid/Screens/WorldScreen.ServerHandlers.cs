@@ -443,6 +443,7 @@ public sealed partial class WorldScreen
         //a dialogue ends a request of the merchant windows that waited for a list; a close after a withdraw or a deposit
         //of the Vault asks for its items again
         var refresh = NpcWindows.OnDialogue(closed: dialog is not { DialogType: not NpcDialogType.Close });
+        TakeWithdrawnRow();
 
         if (dialog is null || (dialog.DialogType == NpcDialogType.Close))
         {
@@ -491,6 +492,7 @@ public sealed partial class WorldScreen
             //the Vault keeps the retail main menu that answered its withdraw or deposit, and asks for its list again
             case NpcMenuWindow.Kept:
                 NpcSession.HideAll();
+                TakeWithdrawnRow();
                 SendNpcMenuStep(waitedPick);
 
                 return;

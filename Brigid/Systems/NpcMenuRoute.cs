@@ -35,12 +35,12 @@ internal static class NpcMenuRoute
             : InventoryDoubleClick.Use;
 
     /// <summary>
-    ///     True when an offer of an item that waited for its list (a sell or a deposit) can go: the slot still holds the item
-    ///     that the player offered. A swap during the wait would otherwise offer another item, and the server's offer does not
-    ///     name it.
+    ///     True when a pick by slot (a sell, a deposit, a repair, a forget) can go: the slot still holds the item or the
+    ///     ability that the player picked, and no move of the slot waits for the server (<paramref name="moveWaits" />). A
+    ///     swap or a compact would otherwise send another item or ability, and the pick names only the slot.
     /// </summary>
-    public static bool WaitedOfferStillFits(string? offeredItem, string? itemInSlotNow)
-        => string.Equals(offeredItem, itemInSlotNow, StringComparison.Ordinal);
+    public static bool PickStillFits(string? picked, string? inSlotNow, bool moveWaits)
+        => !moveWaits && string.Equals(picked, inSlotNow, StringComparison.Ordinal);
 }
 
 /// <summary>The window that shows an NPC menu (<see cref="NpcMenuRoute" />).</summary>

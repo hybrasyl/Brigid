@@ -430,6 +430,17 @@ public sealed class InputDispatcher : IDisposable
     public void SwallowPress(int eventIndex) => SwallowedPresses.Add(eventIndex);
 
     /// <summary>
+    ///     The next click on <paramref name="element" /> is a first click, not the second click of a double click. A control
+    ///     whose content changes under the pointer (a list row that shows another entry) calls it, so that two clicks on two
+    ///     entries are not a double click.
+    /// </summary>
+    public void ForgetClick(UIElement element)
+    {
+        if (LastClickTarget == element)
+            LastClickTarget = null;
+    }
+
+    /// <summary>
     ///     Dispatches the frame's events in their order, except the presses that <see cref="SwallowPress" /> named, and
     ///     then forgets those. Internal for the tests.
     /// </summary>
@@ -456,6 +467,9 @@ public sealed class InputDispatcher : IDisposable
 
                 case BufferedInputKind.MouseWheel:
                 {
+                    //a wheel turn can move other content under the pointer: the next click is a first click
+                    LastClickTarget = null;
+
                     //per-event wheel dispatch — hit-test at the captured cursor position
                     //so a scroll that lands in a different panel than the frame-end cursor
                     //is still routed correctly.

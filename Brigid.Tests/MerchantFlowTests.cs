@@ -422,22 +422,73 @@ public class MerchantFlowTests
         Assert.Equal(MerchantStep.Option(0xFF02, "token"), flow.Request(MerchantRequest.Show(MerchantListKind.Sell)));
     }
 
-    //a sell list names the slots that may be sold; a pick of another slot sends nothing, at once or when the list comes
+    //a sell list names the slots that may be sold, and takes the item that each of them held when it came; a pick of
+    //another item, or of an item in a slot that the list does not name, sends nothing, at once or when the list comes
     [Fact]
-    public void APickOfASlotThatTheSellListDoesNotNameSendsNothing()
+    public void APickThatTheSellListDoesNotTakeSendsNothing()
     {
         var flow = WithMainMenu(HybrasylVendor);
-        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [1, 2, 5]);
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple"), (5, "Pear"), (9, "Rose")));
 
-        Assert.True(flow.ListNamesSlot(2));
-        Assert.False(flow.ListNamesSlot(3));
-        Assert.Null(flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 3)));
-        Assert.Equal(MerchantStep.ItemSlot(0xFF14, 5), flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 5)));
+        Assert.True(flow.ListTakes(5, "Pear"));
+        Assert.False(flow.ListTakes(5, "Apple"));
+        Assert.False(flow.ListTakes(4, "Pear"));
+        Assert.False(flow.ListTakes(5, null));
+        Assert.Null(flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 3, "Sword")));
+        Assert.Equal(MerchantStep.ItemSlot(0xFF14, 9, "Rose"), flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 9, "Rose")));
 
         flow.OnListClosed();
-        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 4));
+        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 4, "Sword"));
 
-        Assert.Null(flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [1, 2]));
+        Assert.Null(flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple"))));
+    }
+
+    //a swap, a compact or a use changes a slot that the list names: the list is stale, and a pick asks for it again
+    [Fact]
+    public void AListWhoseSlotsChangedIsStale()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple"), (5, "Pear")));
+        Dictionary<byte, string> now = new() { [3] = "Apple", [5] = "Pear", [7] = "Rose" };
+
+        Assert.False(flow.ListIsStale(slot => now.GetValueOrDefault(slot)));
+
+        now[5] = "Rose";
+        Assert.True(flow.ListIsStale(slot => now.GetValueOrDefault(slot)));
+
+        now.Remove(5);
+        Assert.True(flow.ListIsStale(slot => now.GetValueOrDefault(slot)));
+    }
+
+    private static Dictionary<byte, string> Items(params (byte Slot, string Item)[] items)
+        => items.ToDictionary(item => item.Slot, item => item.Item);
+
+    //the items of a sell or deposit list can change after it came, so its tab asks for it again; a catalog tab does not
+    [Fact]
+    public void TheTabOfAListOfThePlayersItemsAsksForTheListAgain()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple")));
+
+        Assert.Equal(MerchantStep.Option(0xFF02, null), flow.Request(MerchantRequest.Show(MerchantListKind.Sell)));
+    }
+
+    //Hybrasyl answers a refused gold amount with one option, "Go back", that has the pursuit of the gold option: it is not
+    //a main menu, so the other options stay
+    [Theory]
+    [InlineData(0xFF04)]
+    [InlineData(0xFF06)]
+    public void TheGoBackMenuOfARefusedGoldAmountKeepsTheMainMenu(int pursuit)
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        flow.OnMenu(NPC, MenuType.Menu, 0, [new MerchantMenuOption("Go back", (ushort)pursuit)]);
+
+        Assert.False(flow.LastWasMainMenu);
+        Assert.True(flow.CanShow(MerchantListKind.Withdraw));
+        Assert.True(flow.CanShow(MerchantListKind.Deposit));
+        Assert.True(flow.HasOption(MerchantOption.DepositGold));
+        Assert.True(flow.HasOption(MerchantOption.WithdrawGold));
     }
 
     // the NPC

@@ -511,7 +511,7 @@ public sealed partial class WorldScreen : IScreen
                 ExchangeRequestType.AddStackableItem,
                 WorldState.Exchange.OtherUserId,
                 ItemAmount.ItemSlot,
-                (byte)Math.Min(amount, byte.MaxValue));
+                (byte)amount);
         };
 
         ItemAmount.OnClose += () => WorldHud.SetDescription(null);

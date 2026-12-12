@@ -173,8 +173,9 @@ public sealed partial class WorldScreen
     {
         NpcSession.OnClose += () =>
         {
-            //the menu state of the NPC ends with its session, unless the Merchant or Vault window still shows its list
-            NpcWindows.OnSessionClosed();
+            //the menu state of the NPC ends with its session, unless the Merchant or Vault window still shows its list; the
+            //sends that wait for the Vault go after it asks for its list again
+            var vaultStep = NpcWindows.OnSessionClosed();
 
             //only 0x30 dialogs are closed by echoing the current pursuitId/pursuitIndex back (0x3A-dialog-use.md).
             //Merchant menus (bank/shop, 0x2F shown / 0x39 responses) are NOT part of the dialog-pursuit state machine
@@ -186,12 +187,14 @@ public sealed partial class WorldScreen
                     sourceId,
                     NpcSession.PursuitId,
                     NpcSession.DialogId);
+
+            SendNpcMenuStep(vaultStep);
         };
 
         NpcSession.OnTop += () =>
         {
             if (NpcSession.SourceId is { } sourceId)
-                Game.Connection.ClickEntity(sourceId);
+                ClickEntity(sourceId);
         };
 
         NpcSession.OnNext += () =>
@@ -909,7 +912,8 @@ public sealed partial class WorldScreen
             NpcMenus,
             () => NpcSession.Visible,
             () => MovableInventory.Visible,
-            slot => WorldState.Inventory.GetSlot(slot).Name);
+            slot => WorldState.Inventory.GetSlot(slot).Name,
+            vaultHas: name => VaultWindow.HasItem(name));
 
         //the Merchant window: its tabs, buys and sells
         MerchantWindow = new MerchantWindowControl(NpcMenus.CanShow);
@@ -921,10 +925,10 @@ public sealed partial class WorldScreen
         Root!.AddChild(StockTooltip);
 
         //the Vault window: withdraws, deposits and the gold; the view is kept in the settings
-        VaultWindow = new VaultWindowControl(NpcMenus.CanRequestOption);
-        VaultWindow.WithdrawRequested += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
+        VaultWindow = new VaultWindowControl(NpcWindows.CanRequestGold);
+        VaultWindow.WithdrawRequested += WithdrawFromVault;
         VaultWindow.DepositRequested += slot => OfferInventorySlot(MerchantListKind.Deposit, slot);
-        VaultWindow.GoldRequested += option => SendNpcMenuStep(NpcMenus.RequestOption(option));
+        VaultWindow.GoldRequested += option => SendNpcMenuStep(NpcWindows.Gold(option));
         VaultWindow.HoverChanged += ShowStockTooltip;
         VaultWindow.ViewChanged += iconView =>
         {
@@ -1068,7 +1072,7 @@ public sealed partial class WorldScreen
         window.HoverChanged += ShowInventoryWindowTooltip;
         window.ListRequested += OpenInventoryList;
         window.UnequipRequested += Game.Connection.Unequip;
-        window.StockDropped += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
+        window.StockDropped += WithdrawFromVault;
     }
 
     //a double click on an item of the inventory uses it, or offers it while the Merchant window shows its Sell tab, the
@@ -1125,11 +1129,31 @@ public sealed partial class WorldScreen
         SendNpcMenuStep(NpcWindows.Offer(kind, slot));
     }
 
-    //a step of the menu state goes to the NPC of the last menu, in the reply form that the step names
+    //a withdraw of the Vault, now or after the answer that the Vault waits for
+    private void WithdrawFromVault(string name) => SendNpcMenuStep(NpcWindows.Withdraw(name));
+
+    //the answer to a send of the Vault came: a withdraw that went through takes the last item of its row off at once,
+    //before the list that comes after it shows the counts of the server
+    private void TakeWithdrawnRow()
+    {
+        if (NpcWindows.TakeWithdrawn() is { } name)
+            VaultWindow.TakeLast(name);
+    }
+
+    //a step of the menu state goes to the NPC of the last menu, in the reply form that the step names. A pick by slot
+    //goes only while the slot still holds what the player picked, and no move of the slot waits: a swap or a compact can
+    //have put another item or ability there
     private void SendNpcMenuStep(MerchantStep? step)
     {
         if (step is not { } send)
             return;
+
+        if (!PickStillFits(send))
+        {
+            SendNpcMenuStep(NpcWindows.OnPickDropped());
+
+            return;
+        }
 
         switch (send.Kind)
         {
@@ -1141,16 +1165,28 @@ public sealed partial class WorldScreen
                 Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, args: [send.Text ?? string.Empty]);
 
                 break;
-            case MerchantStepKind.ItemSlot:
-                Game.Connection.SendItemMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, send.SlotNumber);
-
-                break;
-            case MerchantStepKind.Slot:
-                Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, send.SlotNumber);
+            case MerchantStepKind.ItemSlot or MerchantStepKind.Slot:
+                Game.Connection.SendSlotMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, send.Panel, send.SlotNumber);
 
                 break;
         }
     }
+
+    private bool PickStillFits(MerchantStep step)
+        => step is not { Kind: MerchantStepKind.ItemSlot or MerchantStepKind.Slot, Text: { } picked }
+           || NpcMenuRoute.PickStillFits(
+               picked,
+               NameInSlot(step.Panel, step.SlotNumber),
+               Game.Connection.HoldsSlot(step.Panel, step.SlotNumber));
+
+    private static string? NameInSlot(PanelType panel, byte slot)
+        => panel switch
+        {
+            PanelType.Inventory => WorldState.Inventory.GetSlot(slot).Name,
+            PanelType.SkillBook => WorldState.SkillBook.GetSlot(slot).Name,
+            PanelType.SpellBook => WorldState.SpellBook.GetSlot(slot).Name,
+            _ => null
+        };
 
     //the stock row under the pointer in the Merchant or Vault window shows its tooltip
     private void ShowStockTooltip(MerchantStockEntry? entry) => ShowItemTooltip(entry is null ? null : MerchantStock.TooltipLines(entry));
