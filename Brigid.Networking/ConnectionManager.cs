@@ -1472,14 +1472,8 @@ public sealed class ConnectionManager : IDisposable
     /// </summary>
     public bool CompactInventory(IReadOnlyList<(byte From, byte To)> swaps)
     {
-        if ((swaps.Count == 0) || (State != ConnectionState.World))
+        if ((State != ConnectionState.World) || !TryLockForCompact(swaps))
             return false;
-
-        foreach (var (from, to) in swaps)
-            if (HoldsSlot(PanelType.Inventory, from) || HoldsSlot(PanelType.Inventory, to))
-                return false;
-
-        Swaps.SentBatch(swaps);
 
         foreach (var (from, to) in swaps)
             Client.Send(
@@ -1489,6 +1483,24 @@ public sealed class ConnectionManager : IDisposable
                     Slot1 = from,
                     Slot2 = to
                 });
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Locks the inventory for the swaps of a compact, when no slot of them is held (<see cref="HoldsSlot" />). False,
+    ///     with nothing locked, for no swaps or a held slot. Internal for the tests.
+    /// </summary>
+    internal bool TryLockForCompact(IReadOnlyList<(byte From, byte To)> swaps)
+    {
+        if (swaps.Count == 0)
+            return false;
+
+        foreach (var (from, to) in swaps)
+            if (HoldsSlot(PanelType.Inventory, from) || HoldsSlot(PanelType.Inventory, to))
+                return false;
+
+        Swaps.SentBatch(swaps);
 
         return true;
     }
