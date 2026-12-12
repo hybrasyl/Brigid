@@ -1,5 +1,6 @@
 #region
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using Brigid.Data.Models;
 #endregion
@@ -30,9 +31,14 @@ public enum CharacterFile
 /// </remarks>
 public sealed class LocalPlayerSettingsRepository
 {
+    private const string EXPERIENCE_FILE = "Experience.cfg";
+    private const string LEVEL_KEY = "Level";
+    private const string ABILITY_KEY = "Ability";
     private const string FAMILY_LIST_FILE = "Familylist.cfg";
     private const string FRIEND_LIST_FILE = "Friendlist.cfg";
+    private const string HOTBAR_FILE = "Hotbar.cfg";
     private const string MACRO_FILE = "Macro.cfg";
+    private const string PERSONAL_VIEW_FILE = "PersonalView.cfg";
     private const string SKILL_BOOK_FILE = "SkillBook.cfg";
     private const string SPELL_BOOK_FILE = "SpellBook.cfg";
     private const string PROFILE_TEXT_FILE = "profile.txt";
@@ -41,8 +47,16 @@ public sealed class LocalPlayerSettingsRepository
     //the files of this character, made again at each open, so that a new character or session reads each file again
     private readonly Dictionary<CharacterFile, GuardedFile> Files = [];
 
+    //the folder of this character's files that belong to one server: the hotbar, the level starts and the pins. The
+    //character folder has one key for every Hybrasyl host (ServerProfileKey), so QA and production share it
+    private string ServerDirectory { get; set; } = null!;
+
+    public string ExperiencePath => Path.Combine(ServerDirectory, EXPERIENCE_FILE);
+    public string HotbarPath => Path.Combine(ServerDirectory, HOTBAR_FILE);
+
     // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
     public bool IsInitialized => PlayerDirectory is not null;
+    public string PersonalViewPath => Path.Combine(ServerDirectory, PERSONAL_VIEW_FILE);
 
     /// <summary>
     ///     Joins a file name to the character folder. Returns false before Initialize, and for a name that is not a
@@ -71,13 +85,14 @@ public sealed class LocalPlayerSettingsRepository
     ///     Initializes the repository for a specific character on a specific server. Character config lives under
     ///     <c>{AppPaths.ProfilesDir}/{serverKey}/{characterName}</c> (writable per-user location, keyed by server so the
     ///     same name on different servers doesn't collide). Creates the directory, imports any legacy config from the old
-    ///     in-game-folder location on first use, and ensures the default files exist.
+    ///     in-game-folder location on first use, and ensures the default files exist. The files that belong to one server
+    ///     go in a folder of the character folder named after <paramref name="server" /> (the host and the server name).
     /// </summary>
-    public void Initialize(string characterName, string serverKey, bool importLegacy)
+    public void Initialize(string characterName, string serverKey, string server, bool importLegacy)
     {
         //the character name is server-supplied — sanitize it before it becomes a path segment so a hostile/odd name
         //can't escape the profiles root. The legacy import still reads the raw-named legacy folder as its source.
-        Open(AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName)));
+        Open(AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName)), server);
 
         //only pull in the old in-game-folder config if the user opted into the one-time import
         if (importLegacy)
@@ -88,10 +103,12 @@ public sealed class LocalPlayerSettingsRepository
         EnsureFileExists(MACRO_FILE);
     }
 
-    //a new character or session reads every file again, so a file that could not be read gets another try
-    private void Open(string directory)
+    //a new character or session reads every file again, so a file that could not be read gets another try. The files
+    //that belong to one server go in a folder of the character folder named after the server (the host and its name)
+    private void Open(string directory, string server)
     {
         PlayerDirectory = directory;
+        ServerDirectory = Path.Combine(directory, FileNames.ToSafeName(server));
         Files.Clear();
 
         foreach (var file in Enum.GetValues<CharacterFile>())
@@ -100,11 +117,8 @@ public sealed class LocalPlayerSettingsRepository
             Files[file] = new GuardedFile(Path.Combine(directory, name), description);
         }
 
-        DataDiagnostics.Try(() => Directory.CreateDirectory(PlayerDirectory), "create profile dir");
+        DataDiagnostics.Try(() => Directory.CreateDirectory(ServerDirectory), "create profile dir");
     }
-
-    /// <summary>Opens the repository on a folder, with no legacy import and no default files, for the tests.</summary>
-    internal void OpenForTests(string directory) => Open(directory);
 
     //the file name, and what the file holds in the words of the player
     private static (string Name, string Description) NameAndDescriptionOf(CharacterFile file)
@@ -118,6 +132,12 @@ public sealed class LocalPlayerSettingsRepository
             CharacterFile.ProfileText => (PROFILE_TEXT_FILE, "profile text"),
             _                         => throw new ArgumentOutOfRangeException(nameof(file), file, null)
         };
+
+    /// <summary>
+    ///     Uses <paramref name="folder" /> as the character folder and its folder for <paramref name="server" />, with no
+    ///     import and no default files.
+    /// </summary>
+    internal void UseFolderForTests(string folder, string server = "test.example Test") => Open(folder, server);
 
     /// <summary>
     ///     True when the old in-game-folder location holds per-character config worth importing — a subdirectory of
@@ -218,6 +238,130 @@ public sealed class LocalPlayerSettingsRepository
         }
 
         return entries;
+    }
+
+    /// <summary>
+    ///     Loads the level starts from Experience.cfg (BRIG-148), in the folder of this server. A file that is absent gives no
+    ///     starts. A file that cannot be read gives null, and the failure is logged: the caller must not write over it.
+    /// </summary>
+    public SavedExperience? LoadExperience()
+        => ReadLinesOrNull(ExperiencePath, "LoadExperience") is { } lines ? ParseExperience(lines) : null;
+
+    /// <summary>Saves the level starts to Experience.cfg (BRIG-148), in the folder of this server.</summary>
+    public void SaveExperience(SavedExperience experience)
+        => WriteLinesThroughTemp(ExperiencePath, FormatExperience(experience), "SaveExperience");
+
+    /// <summary>
+    ///     Reads Experience.cfg lines: <c>Level: {level} {start}</c> and <c>Ability: {level} {start}</c>. A line that does not
+    ///     parse, or a key that is absent, gives null for that start.
+    /// </summary>
+    internal static SavedExperience ParseExperience(IReadOnlyList<string> lines)
+    {
+        SavedLevelStart? level = null;
+        SavedLevelStart? ability = null;
+
+        foreach (var line in lines)
+        {
+            var colon = line.IndexOf(':');
+
+            if (colon < 0)
+                continue;
+
+            var parts = line[(colon + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if ((parts.Length != 2)
+                || !byte.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                || !ulong.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var start))
+                continue;
+
+            switch (line[..colon].Trim())
+            {
+                case LEVEL_KEY:
+                    level = new SavedLevelStart(number, start);
+
+                    break;
+                case ABILITY_KEY:
+                    ability = new SavedLevelStart(number, start);
+
+                    break;
+            }
+        }
+
+        return new SavedExperience(level, ability);
+    }
+
+    /// <summary>Formats the level starts as Experience.cfg lines; <see cref="ParseExperience" /> reads them back.</summary>
+    internal static string[] FormatExperience(SavedExperience experience)
+    {
+        var lines = new List<string>();
+
+        if (experience.Level is { } level)
+            lines.Add(FormattableString.Invariant($"{LEVEL_KEY}: {level.Level} {level.Start}"));
+
+        if (experience.Ability is { } ability)
+            lines.Add(FormattableString.Invariant($"{ABILITY_KEY}: {ability.Level} {ability.Start}"));
+
+        return lines.ToArray();
+    }
+
+    /// <summary>
+    ///     Loads the pinned stats of Personal View from PersonalView.cfg (BRIG-151), one name for each line. A file that is
+    ///     absent gives no pins. A file that cannot be read gives null, and the failure is logged: the caller must not
+    ///     write over it.
+    /// </summary>
+    public string[]? LoadPersonalViewPins() => ReadLinesOrNull(PersonalViewPath, "LoadPersonalViewPins");
+
+    /// <summary>Saves the pinned stats of Personal View to PersonalView.cfg (BRIG-151). Returns false on a failure.</summary>
+    public bool SavePersonalViewPins(IEnumerable<string> names)
+        => WriteLinesThroughTemp(PersonalViewPath, names, "SavePersonalViewPins");
+
+    /// <summary>
+    ///     Loads the lines of the hotbar from Hotbar.cfg (BRIG-146). A file that is absent gives no lines. A file that cannot
+    ///     be read gives null, and the failure is logged: the caller must not write over it.
+    /// </summary>
+    public string[]? LoadHotbar() => ReadLinesOrNull(HotbarPath, "LoadHotbar");
+
+    /// <summary>Saves the lines of the hotbar to Hotbar.cfg (BRIG-146). Returns false on a failure.</summary>
+    public bool SaveHotbar(IEnumerable<string> lines) => WriteLinesThroughTemp(HotbarPath, lines, "SaveHotbar");
+
+    //the lines of a file: none when the file is absent, and null when it cannot be read (the failure is logged).
+    //File.Exists is also false when the check fails, so the read decides what is absent
+    internal static string[]? ReadLinesOrNull(string path, string what)
+    {
+        try
+        {
+            return File.ReadAllLines(path);
+        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return [];
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            DataDiagnostics.Log?.Invoke($"[data] IO failed ({what}): {ex.GetType().Name}: {ex.Message}");
+
+            return null;
+        }
+    }
+
+    /// <summary>The suffix of the file that a save writes before it replaces the file.</summary>
+    internal const string TEMP_SUFFIX = ".tmp";
+
+    //the hotbar saves at each change, also at each wheel notch: the lines go to a file beside the target, which then
+    //replaces it, so a crash or a write that fails part way keeps the old file. Returns false on a failure
+    internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what)
+    {
+        var temp = path + TEMP_SUFFIX;
+
+        if (DataDiagnostics.Try(
+                () =>
+                {
+                    File.WriteAllLines(temp, lines);
+                    File.Move(temp, path, overwrite: true);
+                }, what))
+            return true;
+
+        DataDiagnostics.Try(() => File.Delete(temp), $"{what} (delete {Path.GetFileName(temp)})");
+
+        return false;
     }
 
     /// <summary>

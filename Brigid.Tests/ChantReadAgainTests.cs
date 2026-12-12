@@ -18,7 +18,7 @@ public sealed class ChantReadAgainTests : IDisposable
 
     public ChantReadAgainTests()
     {
-        Settings.OpenForTests(Folder);
+        Settings.UseFolderForTests(Folder);
         DataContext.UseLocalPlayerSettingsForTests(Settings);
         WorldState.ResetAll();
     }

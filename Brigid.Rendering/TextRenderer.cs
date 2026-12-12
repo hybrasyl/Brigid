@@ -303,6 +303,39 @@ public static class TextRenderer
         => string.IsNullOrEmpty(text) ? 0 : FontEngine.Instance.MeasureWidth(text, FontEngine.Instance.UiSize, style);
 
     /// <summary>
+    ///     <paramref name="text" /> when it fits <paramref name="width" />, else its longest start that fits with the
+    ///     ellipsis ("…") after it. <paramref name="measure" /> gives a width at the size and spacing of the draw. A start
+    ///     never ends in half of a surrogate pair.
+    /// </summary>
+    public static string FitWithEllipsis(string text, int width, Func<string, int> measure)
+    {
+        if (string.IsNullOrEmpty(text) || (measure(text) <= width))
+            return text;
+
+        //the width grows with the length, so a binary search finds the longest cut that fits; a cut does not split a
+        //surrogate pair
+        var best = "…";
+        var low = 0;
+        var high = text.Length - 1;
+
+        while (low <= high)
+        {
+            var length = (low + high) / 2;
+            var cut = (length > 0) && char.IsLowSurrogate(text[length]) ? length - 1 : length;
+            var candidate = text[..cut].TrimEnd() + "…";
+
+            if (measure(candidate) <= width)
+            {
+                best = candidate;
+                low = length + 1;
+            } else
+                high = length - 1;
+        }
+
+        return best;
+    }
+
+    /// <summary>
     ///     Clips <paramref name="text" /> to at most <paramref name="maxChars" /> characters, appending a single-glyph
     ///     ellipsis ("…") when it overflows so the result never exceeds the budget. One home for the truncation rule so
     ///     list/tab/label sites share the same ellipsis instead of each rolling their own "…" vs "..." variant.

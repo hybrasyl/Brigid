@@ -14,7 +14,7 @@ public sealed class CharacterFileSafetyTests : IDisposable
     private readonly string Folder = Path.Combine(Path.GetTempPath(), "brigid-charfile-" + Guid.NewGuid().ToString("N"));
     private readonly LocalPlayerSettingsRepository Settings = new();
 
-    public CharacterFileSafetyTests() => Settings.OpenForTests(Folder);
+    public CharacterFileSafetyTests() => Settings.UseFolderForTests(Folder);
 
     public void Dispose() => Directory.Delete(Folder, true);
 
@@ -112,7 +112,7 @@ public sealed class CharacterFileSafetyTests : IDisposable
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
             LoadFindsContents(file);
 
-        Settings.OpenForTests(Folder);
+        Settings.UseFolderForTests(Folder);
 
         Assert.True(LoadFindsContents(file));
         Assert.Equal(SaveResult.Saved, SaveEmpty(file));
@@ -132,7 +132,7 @@ public sealed class CharacterFileSafetyTests : IDisposable
 
         try
         {
-            Settings.OpenForTests(otherFolder);
+            Settings.UseFolderForTests(otherFolder);
 
             Assert.Equal(SaveResult.Saved, SaveEmpty(file));
         } finally
