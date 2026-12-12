@@ -10,7 +10,7 @@ namespace Brigid.Tests;
 /// <summary>
 ///     BRIG-201: the steps of the player in an NPC dialogue send the packets that the world screen sent before: one
 ///     step at a time, each argument, the close of a dialogue and of a menu, and a close while a reply waits, which goes
-///     with the answer (Next, then Escape, sends one reply). A pick of a bank's withdraw option marks its wait.
+///     with the answer (Next, then Escape, sends one reply), or at the timeout when no answer comes. A pick of a bank's withdraw option marks its wait.
 /// </summary>
 public sealed class NpcDialogueStepsTests
 {
@@ -54,6 +54,33 @@ public sealed class NpcDialogueStepsTests
     private static string DialogCall(ushort dialogId, DialogArgsType argsType = DialogArgsType.None, byte? option = null, params string[] args)
         => $"dialog {CREATURE} {SOURCE} {PURSUIT} {dialogId} {argsType} {option} [{string.Join(",", args)}]";
 
+    //the player turns a page and presses Next again at once: the second reply goes inside the drop window of the first,
+    //so Hybrasyl can drop it. Only the second reply stays in the calls
+    private void NextSoonAfterAnotherStep(double gapMs = 0)
+    {
+        Dialogue.Show(Dialog(DialogType.Normal, dialogId: DIALOG - 1));
+        Steps.SendOnce(Dialogue.Next());
+        Dialogue.Show(Dialog(DialogType.Normal));
+        Steps.Tick(gapMs);
+        Connection.Calls.Clear();
+        Steps.SendOnce(Dialogue.Next());
+    }
+
+    //the player presses Next soon after another step, and closes the dialogue before the answer
+    private void CloseWhileNextWaits()
+    {
+        NextSoonAfterAnotherStep();
+        Steps.CloseByPlayer();
+    }
+
+    //the answer to Next comes: it does not show, and its echo goes now or after the gap
+    private void HideAnswer()
+    {
+        var answer = Dialog(DialogType.Normal, dialogId: DIALOG + 1);
+        Assert.True(Dialogue.AnswersPlayerClose(answer));
+        Steps.CloseAnswer(answer);
+    }
+
     [Fact]
     public void AStepGoesOnceUntilTheAnswer()
     {
@@ -92,33 +119,167 @@ public sealed class NpcDialogueStepsTests
     [Fact]
     public void NextThenCloseSendsOneReplyAndTheAnswerClosesItself()
     {
-        Dialogue.Show(Dialog(DialogType.Normal));
-
-        Steps.SendOnce(Dialogue.Next());
-        Steps.CloseByPlayer();
+        CloseWhileNextWaits();
 
         Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
         Assert.False(Dialogue.IsOpen);
 
         var answer = Dialog(DialogType.Normal, dialogId: DIALOG + 1);
 
-        Assert.True(Dialogue.AnswersPlayerClose(answer.SourceId));
+        Steps.Tick(NpcDialogue.CLOSE_GAP_MS);
+
+        Assert.True(Dialogue.AnswersPlayerClose(answer));
 
         Steps.CloseAnswer(answer);
 
         Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG + 1)], Connection.Calls);
         Assert.False(Dialogue.IsOpen);
 
-        //one answer is taken; the next dialogue of the NPC shows
+        //one answer is taken; the next dialogue of the NPC shows, and the close that waited for the answer does not go
         Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
+
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.Equal(2, Connection.Calls.Count);
+    }
+
+    //Hybrasyl drops a dialogue reply that comes within 100 ms of the one before it, and sends nothing: the close that
+    //waited for the answer goes when the time of a reply ends, counted from the reply, with the echo of the page that
+    //shows on the server
+    [Fact]
+    public void ACloseWhoseReplyHasNoAnswerGoesAtTheTimeoutOfTheReply()
+    {
+        NextSoonAfterAnotherStep();
+        Steps.Tick(1000);
+        Steps.CloseByPlayer();
+
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS - 1001);
+
+        Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
+
+        Steps.Tick(1);
+
+        Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG)], Connection.Calls);
+
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.Equal(2, Connection.Calls.Count);
+
+        //a late answer then shows
+        Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    //an answer that comes within the gap after the reply closes with its echo after the gap, so that Hybrasyl does not
+    //drop the echo; an answer after the gap closes at once
+    [Theory]
+    [InlineData(0d, false)]
+    [InlineData(NpcDialogue.CLOSE_GAP_MS - 1, false)]
+    [InlineData(NpcDialogue.CLOSE_GAP_MS, true)]
+    public void TheEchoOfAHiddenAnswerGoesAfterTheGap(double answerAfterMs, bool atOnce)
+    {
+        CloseWhileNextWaits();
+        Steps.Tick(answerAfterMs);
+
+        HideAnswer();
+
+        Assert.Equal(atOnce ? 2 : 1, Connection.Calls.Count);
+
+        Steps.Tick(NpcDialogue.CLOSE_GAP_MS - answerAfterMs);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG + 1)], Connection.Calls);
+    }
+
+    //Hybrasyl can drop a reply only inside the drop window of the reply before it. A reply after the window that has no
+    //answer is lag: the server can be on the next page, where the close of this page is a Previous, so it does not go
+    [Theory]
+    [InlineData(NpcDialogue.DROP_WINDOW_MS - 1, true)]
+    [InlineData(NpcDialogue.DROP_WINDOW_MS, false)]
+    public void TheCloseGoesAtTheTimeoutOnlyWhenHybrasylCanHaveDroppedTheReply(double gapMs, bool goes)
+    {
+        NextSoonAfterAnotherStep(gapMs);
+        Steps.CloseByPlayer();
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.Equal(goes ? [DialogCall(DIALOG + 1), DialogCall(DIALOG)] : [DialogCall(DIALOG + 1)], Connection.Calls);
+    }
+
+    //the first reply of a dialogue cannot be dropped, and its answer still does not show after the close
+    [Fact]
+    public void TheAnswerToAReplyThatCannotBeDroppedStillCloses()
+    {
+        Dialogue.Show(Dialog(DialogType.Normal));
+        Steps.SendOnce(Dialogue.Next());
+        Steps.CloseByPlayer();
+        Steps.Tick(NpcDialogue.CLOSE_GAP_MS);
+
+        HideAnswer();
+
+        Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG + 1)], Connection.Calls);
+    }
+
+    //a Close from the server names no NPC: it answers the reply that waited, so the next answer of the NPC shows, and
+    //the close of the player does not go
+    [Fact]
+    public void ACloseFromTheServerAnswersTheHiddenReply()
+    {
+        CloseWhileNextWaits();
+
+        var close = new NpcDialogPacket { DialogType = NpcDialogType.Close, Body = new TextDialog() };
+
+        Assert.True(Dialogue.AnswersPlayerClose(close));
+
+        Steps.CloseAnswer(close);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
+        Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
+    }
+
+    //while another dialogue shows, a Close from the server closes that dialogue, not the hidden answer
+    [Fact]
+    public void ACloseFromTheServerClosesTheDialogueThatShows()
+    {
+        CloseWhileNextWaits();
+
+        var other = Dialog(DialogType.Normal);
+        other.SourceId = SOURCE + 1;
+        Dialogue.Show(other);
+
+        Assert.False(Dialogue.AnswersPlayerClose(new NpcDialogPacket { DialogType = NpcDialogType.Close, Body = new TextDialog() }));
+    }
+
+    //a new request, a transfer or a lost connection ends the wait for the answer, and the close that waited does not go
+    [Fact]
+    public void ANewRequestDropsTheCloseThatWaits()
+    {
+        CloseWhileNextWaits();
+
+        Dialogue.ForgetPlayerClose();
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
+        Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
+    }
+
+    //a new request also drops the echo of a hidden answer that waits for the gap: after the request it could close the
+    //new dialogue
+    [Fact]
+    public void ANewRequestDropsTheEchoThatWaits()
+    {
+        CloseWhileNextWaits();
+
+        HideAnswer();
+        Dialogue.ForgetPlayerClose();
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+
+        Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
     }
 
     [Fact]
     public void AClosedAnswerThatIsAMenuOrACloseSendsNothing()
     {
-        Dialogue.Show(Dialog(DialogType.Normal));
-        Steps.SendOnce(Dialogue.Next());
-        Steps.CloseByPlayer();
+        CloseWhileNextWaits();
 
         Assert.True(Dialogue.AnswersPlayerClose(SOURCE));
 
@@ -132,9 +293,7 @@ public sealed class NpcDialogueStepsTests
     [Fact]
     public void AClosedAnswerLeavesTheDialogueThatShows()
     {
-        Dialogue.Show(Dialog(DialogType.Normal));
-        Steps.SendOnce(Dialogue.Next());
-        Steps.CloseByPlayer();
+        CloseWhileNextWaits();
 
         var other = Dialog(DialogType.Normal);
         other.SourceId = SOURCE + 1;
@@ -143,6 +302,7 @@ public sealed class NpcDialogueStepsTests
         Assert.True(Dialogue.AnswersPlayerClose(SOURCE));
 
         Steps.CloseAnswer(Dialog(DialogType.Normal, dialogId: DIALOG + 1));
+        Steps.Tick(NpcDialogue.CLOSE_GAP_MS);
 
         Assert.Equal(SOURCE + 1, Dialogue.SourceId);
         Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG + 1)], Connection.Calls);

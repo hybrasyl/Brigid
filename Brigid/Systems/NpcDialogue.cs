@@ -85,7 +85,10 @@ internal sealed record SayReply(string Text) : NpcReply;
 ///         The retail server drops a connection whose dialog id is more than one step away from its own, so one reply waits
 ///         at a time (<see cref="TryBeginReply" />): the next dialogue or menu, or 5 s with no answer, ends the wait. A close
 ///         by the player while a reply waits sends nothing; it waits for the answer, and the answer then closes with no show
-///         (<see cref="CloseByPlayer" />, <see cref="AnswersPlayerClose" />), so the two replies do not cross.
+///         (<see cref="CloseByPlayer" />, <see cref="AnswersPlayerClose" />), so the two replies do not cross. When no answer
+///         comes and Hybrasyl can have dropped the reply, the close goes at the timeout. A close goes at least
+///         <see cref="CLOSE_GAP_MS" /> after the reply, because Hybrasyl drops a dialogue reply that comes too soon
+///         (<see cref="TakeDueClose" />).
 ///     </para>
 /// </summary>
 internal sealed class NpcDialogue
@@ -93,11 +96,34 @@ internal sealed class NpcDialogue
     /// <summary>The longest wait for an answer, in ms; then a step can go again.</summary>
     public const double REPLY_TIMEOUT_MS = 5000;
 
+    /// <summary>
+    ///     The shortest time from a reply to a close that goes after it, in ms. Hybrasyl drops a dialogue reply that comes
+    ///     within 100 ms of the reply before it.
+    /// </summary>
+    public const double CLOSE_GAP_MS = 200;
+
+    /// <summary>
+    ///     The time after a dialogue reply in which Hybrasyl can drop the next one, in ms: it drops every dialogue reply
+    ///     until 1 s has passed since the last reply that it took.
+    /// </summary>
+    public const double DROP_WINDOW_MS = 1000;
+
     private double WaitedMs;
 
-    //the NPC whose dialogue the player closed while a reply waited, and the time since: its answer closes with no show
+    //the time since the last dialogue reply (0x3A) went, up to DROP_WINDOW_MS, and whether the reply that waits went
+    //inside the drop window of the one before it, so that Hybrasyl can have dropped it
+    private double SinceDialogReplyMs = DROP_WINDOW_MS;
+    private bool ReplyCanBeDropped;
+
+    //the NPC whose dialogue the player closed while a reply waited: its answer closes with no show. While it is set,
+    //LaterClose holds the close of the player, or nothing when Hybrasyl cannot have dropped the reply
     private uint? ClosedSource;
-    private double ClosedMs;
+
+    //the time since that reply, and a close that goes later: the close of the player at the timeout, or the echo that
+    //closes the answer after the gap
+    private double SinceReplyMs;
+    private NpcReply? LaterClose;
+    private double LaterCloseDueMs => ClosedSource is null ? CLOSE_GAP_MS : REPLY_TIMEOUT_MS;
 
     /// <summary>What the dialogue asks of the player.</summary>
     public NpcDialogueState State { get; private set; }
@@ -322,47 +348,111 @@ internal sealed class NpcDialogue
     /// <summary>The reply of a close: the echo of a dialogue, or null for a menu.</summary>
     public NpcReply? Close() => Dialog is { } dialog ? CloseOf(dialog) : null;
 
-    /// <summary>The echo that closes <paramref name="packet" />, or null for a Close dialogue. It does not read the state.</summary>
-    public static NpcReply? CloseOf(NpcDialogPacket packet)
+    //the echo that closes a dialogue, or null for a Close dialogue
+    private static NpcReply? CloseOf(NpcDialogPacket packet)
         => packet.DialogType is NpcDialogType.Close ? null : new DialogReply(packet.ObjectType, packet.SourceId, packet.PursuitId, packet.DialogId);
 
     /// <summary>
     ///     The player closes the dialogue, and it ends. Returns the close to send now (<see cref="Close" />). While a reply
     ///     of a dialogue (<c>0x30</c>) waits, nothing goes: the answer to that reply is still to come, and a close of the
     ///     page before it would be a second reply. That answer then closes with no show (<see cref="AnswersPlayerClose" />).
-    ///     A menu closes with no packet, so the answer to a reply of a menu shows.
+    ///     Hybrasyl drops a reply that comes too soon after the one before it, and sends nothing: when the reply went inside
+    ///     <see cref="DROP_WINDOW_MS" /> of the one before it and no answer comes in the time of a reply, counted from the
+    ///     reply, the close goes then (<see cref="TakeDueClose" />). Another reply that has no answer is lag, and the server
+    ///     can be on the next page: a close of this page would then be a Previous, so it does not go. A menu closes with no
+    ///     packet, so the answer to a reply of a menu shows.
     /// </summary>
     public NpcReply? CloseByPlayer()
     {
-        var crosses = Waiting && IsDialogOpcode;
+        if (Waiting && IsDialogOpcode)
+        {
+            ClosedSource = SourceId;
+            SinceReplyMs = WaitedMs;
+            LaterClose = ReplyCanBeDropped ? Close() : null;
+        }
+
         var reply = Waiting ? null : Close();
-        ClosedSource = crosses ? SourceId : null;
-        ClosedMs = 0;
         End();
 
         return reply;
     }
 
     /// <summary>
-    ///     The player sends a new request (a click on an entity, a step of an NPC window): its answer shows, so the wait for
-    ///     the answer to a close (<see cref="AnswersPlayerClose" />) ends. A server that did not answer the reply before the
-    ///     close cannot hide the answer to the new request.
+    ///     Ends the wait for the answer to a close (<see cref="AnswersPlayerClose" />), and the closes that wait do not go.
+    ///     The player sends a new request (a click on an entity, a step of an NPC window): its answer shows, and a close of
+    ///     the old dialogue after it could close the new one. A server that did not answer the reply before the close
+    ///     cannot hide the answer to the new request. A lost connection or a transfer: the closes name a dialogue of the old
+    ///     server.
     /// </summary>
-    public void ForgetPlayerClose() => ClosedSource = null;
+    public void ForgetPlayerClose()
+    {
+        ClosedSource = null;
+        LaterClose = null;
+    }
+
+    /// <summary>
+    ///     A dialogue reply (<c>0x3A</c>) went: a reply that waits and went inside <see cref="DROP_WINDOW_MS" /> of the reply
+    ///     before it can be dropped by Hybrasyl (<see cref="CloseByPlayer" />).
+    /// </summary>
+    public void DialogReplySent()
+    {
+        ReplyCanBeDropped = SinceDialogReplyMs < DROP_WINDOW_MS;
+        SinceDialogReplyMs = 0;
+    }
 
     /// <summary>
     ///     True when a dialogue or menu from <paramref name="source" /> answers a reply that waited when the player closed
     ///     the dialogue (<see cref="CloseByPlayer" />), in the time of a reply. It does not show: the caller closes it
-    ///     (<see cref="CloseOf" />). One answer is taken.
+    ///     (<see cref="CloseAnswer" />). One answer is taken.
     /// </summary>
     public bool AnswersPlayerClose(uint source)
     {
         if (ClosedSource != source)
             return false;
 
-        ClosedSource = null;
+        ForgetPlayerClose();
 
         return true;
+    }
+
+    /// <summary>
+    ///     True when <paramref name="dialog" /> answers a reply that waited when the player closed the dialogue
+    ///     (<see cref="AnswersPlayerClose(uint)" />). A Close dialogue names no NPC (Hybrasyl sends its type alone): while no
+    ///     dialogue shows, it answers the reply of the NPC that the player closed; else it closes the dialogue that shows.
+    /// </summary>
+    public bool AnswersPlayerClose(NpcDialogPacket dialog)
+        => AnswersPlayerClose(dialog.DialogType is NpcDialogType.Close && !IsOpen && ClosedSource is { } closed ? closed : dialog.SourceId);
+
+    /// <summary>
+    ///     The echo that closes <paramref name="answer" />, an answer that does not show (<see cref="AnswersPlayerClose" />),
+    ///     to send now; null for a menu or a Close dialogue. An echo that would come within <see cref="CLOSE_GAP_MS" /> of the
+    ///     reply goes later (<see cref="TakeDueClose" />), so that Hybrasyl does not drop it.
+    /// </summary>
+    public NpcReply? CloseAnswer(NpcDialogPacket? answer)
+    {
+        if (answer is null || CloseOf(answer) is not { } echo)
+            return null;
+
+        if (SinceReplyMs >= CLOSE_GAP_MS)
+            return echo;
+
+        LaterClose = echo;
+
+        return null;
+    }
+
+    /// <summary>
+    ///     The close that goes now, once: the close of the player when its reply had no answer in the time of a reply, or the
+    ///     echo of a hidden answer after <see cref="CLOSE_GAP_MS" />. <see cref="Tick" /> counts the time.
+    /// </summary>
+    public NpcReply? TakeDueClose()
+    {
+        if (LaterClose is not { } close || (SinceReplyMs < LaterCloseDueMs))
+            return null;
+
+        ForgetPlayerClose();
+
+        return close;
     }
 
     /// <summary>The next page: the dialog id + 1.</summary>
@@ -456,15 +546,18 @@ internal sealed class NpcDialogue
 
     /// <summary>
     ///     Counts the wait; returns true when the timeout ends it, so the step can go again. The wait for the answer to a
-    ///     close by the player (<see cref="CloseByPlayer" />) also ends after the timeout.
+    ///     close by the player (<see cref="CloseByPlayer" />) also ends after the timeout, and its close is then due
+    ///     (<see cref="TakeDueClose" />).
     /// </summary>
     public bool Tick(double elapsedMs)
     {
-        if (ClosedSource is not null)
-        {
-            ClosedMs += elapsedMs;
+        SinceDialogReplyMs = Math.Min(SinceDialogReplyMs + elapsedMs, DROP_WINDOW_MS);
 
-            if (ClosedMs >= REPLY_TIMEOUT_MS)
+        if ((ClosedSource is not null) || (LaterClose is not null))
+        {
+            SinceReplyMs += elapsedMs;
+
+            if (SinceReplyMs >= REPLY_TIMEOUT_MS)
                 ClosedSource = null;
         }
 

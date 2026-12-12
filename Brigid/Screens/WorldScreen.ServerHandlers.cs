@@ -440,7 +440,7 @@ public sealed partial class WorldScreen
     {
         var dialog = WorldState.NpcInteraction.CurrentDialog;
 
-        if (dialog is not null && Dialogue.AnswersPlayerClose(dialog.SourceId))
+        if (dialog is not null && Dialogue.AnswersPlayerClose(dialog))
         {
             CloseHiddenNpcAnswer(dialog);
 

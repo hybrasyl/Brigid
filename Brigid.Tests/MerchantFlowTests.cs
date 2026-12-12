@@ -124,6 +124,7 @@ public class MerchantFlowTests
     [InlineData("Ask about the gold deposit", null)]
     [InlineData("Deposit the ring for the quest", null)]
     [InlineData("Withdraw from the guild", null)]
+    [InlineData("Withdraw all gold", null)]
     public void AnOptionIsKnownByTheWordsOfItsText(string text, MerchantOption? kind) => Assert.Equal(kind, MerchantFlow.OptionKindOfText(text));
 
     //a menu with Hybrasyl pursuits is read by its pursuits only: the text does not count, also when it would match

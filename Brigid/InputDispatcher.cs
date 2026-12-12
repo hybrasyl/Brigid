@@ -490,8 +490,10 @@ public sealed class InputDispatcher : IDisposable
                     KeyDown.IsRepeat = evt.IsRepeat;
                     DispatchKeyboardEvent(root, KeyDown);
 
-                    if ((focusBefore is null) && (ExplicitFocusElement is not null))
-                        suppressNextTextInput = true;
+                    //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
+                    //the field of the other HUD). The flag covers only the text input of this key: a key with no text
+                    //input (Tab, Enter, Escape) must not drop the character of the next key
+                    suppressNextTextInput = (ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore);
 
                     break;
                 }

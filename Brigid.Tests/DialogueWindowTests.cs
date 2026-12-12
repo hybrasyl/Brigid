@@ -719,6 +719,10 @@ public sealed class DialogueWindowTests : IDisposable
         Button("ok").PerformClick();
 
         Show(Dialog(DialogType.Protected));
+
+        Assert.Equal("", Window.ProtectedPrompt.IdField.Text);
+        Assert.Equal("", Window.ProtectedPrompt.PasswordField.Text);
+
         Window.ProtectedPrompt.PasswordField.Undo();
         Window.ProtectedPrompt.IdField.Undo();
 
@@ -729,8 +733,17 @@ public sealed class DialogueWindowTests : IDisposable
         TypeIn(Window.Prompt.Field, "first");
         Window.Prompt.Field.SelectAll();
         ShowPrompt();
+
+        Assert.Equal("", Window.Prompt.Field.Text);
+
         TypeIn(Window.Prompt.Field, "X");
+
+        Assert.Equal("X", Window.Prompt.Field.Text);
+
         Window.Prompt.Field.Undo();
+
+        Assert.Equal("", Window.Prompt.Field.Text);
+
         Window.Prompt.Field.Undo();
 
         Assert.Equal("", Window.Prompt.Field.Text);

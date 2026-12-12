@@ -90,11 +90,23 @@ internal sealed class NpcDialogueSteps(NpcDialogue dialogue, INpcConnection conn
 
     /// <summary>
     ///     Closes the answer to a reply that waited when the player closed the dialogue
-    ///     (<see cref="NpcDialogue.AnswersPlayerClose" />): it does not show, and a dialogue closes with the echo of its own
-    ///     step (<see cref="NpcDialogue.CloseOf" />). A menu (null) and a Close dialogue close with no packet. The dialogue
-    ///     that is open does not change: it can be the dialogue of another NPC.
+    ///     (<see cref="NpcDialogue.AnswersPlayerClose(uint)" />): it does not show, and a dialogue closes with the echo of its
+    ///     own step (<see cref="NpcDialogue.CloseAnswer" />), now or from <see cref="Tick" />. A menu (null) and a Close
+    ///     dialogue close with no packet. The dialogue that is open does not change: it can be the dialogue of another NPC.
     /// </summary>
-    public void CloseAnswer(NpcDialogPacket? dialog) => Send(dialog is null ? null : NpcDialogue.CloseOf(dialog));
+    public void CloseAnswer(NpcDialogPacket? dialog) => Send(dialogue.CloseAnswer(dialog));
+
+    /// <summary>
+    ///     Counts the wait of the dialogue (<see cref="NpcDialogue.Tick" />) and sends a close that is due
+    ///     (<see cref="NpcDialogue.TakeDueClose" />). Returns true when the timeout ended the wait of a reply.
+    /// </summary>
+    public bool Tick(double elapsedMs)
+    {
+        var timedOut = dialogue.Tick(elapsedMs);
+        Send(dialogue.TakeDueClose());
+
+        return timedOut;
+    }
 
     //sends one reply of the dialogue; nothing for null
     private void Send(NpcReply? reply)
@@ -110,6 +122,8 @@ internal sealed class NpcDialogueSteps(NpcDialogue dialogue, INpcConnection conn
                     dialog.ArgsType,
                     dialog.Option,
                     dialog.Args?.ToList());
+
+                dialogue.DialogReplySent();
 
                 return;
             case MenuReply menu:

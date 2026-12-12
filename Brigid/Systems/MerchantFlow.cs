@@ -367,6 +367,7 @@ internal sealed class MerchantFlow
     ///     What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no
     ///     merchant list. A withdraw or a deposit is a bank's own option only: the verb and what it moves, such as "Withdraw
     ///     Item" or "Deposit Gold", so a script's option such as "Ask about the gold deposit" opens no bank list or gold entry.
+    ///     An option that moves all ("Withdraw all gold") asks for no amount, so it is a script's option too.
     /// </summary>
     public static MerchantOption? OptionKindOfText(string text)
     {

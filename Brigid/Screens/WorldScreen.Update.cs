@@ -44,10 +44,15 @@ public sealed partial class WorldScreen
 
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
 
-        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201). A retail
-        //bank answers a withdraw from an empty bank with nothing, so that timeout gets the notice of the classic session,
-        //which shows its own
-        if (Dialogue.Tick(elapsedMs) && Dialogue.WaitIsWithdraw && DialogueWindow.Visible)
+        //the NPC closes that wait name a dialogue of the old server, so a lost connection or a transfer drops them before
+        //they can go
+        if (Game.Connection.State != ConnectionState.World)
+            Dialogue.ForgetPlayerClose();
+
+        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
+        //close that waited for it goes. A retail bank answers a withdraw from an empty bank with nothing, so that timeout
+        //gets the notice of the classic session, which shows its own
+        if (NpcSteps.Tick(elapsedMs) && Dialogue.WaitIsWithdraw && DialogueWindow.Visible)
             ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
