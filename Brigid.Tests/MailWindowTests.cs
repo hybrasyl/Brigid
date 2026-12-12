@@ -55,10 +55,10 @@ public sealed class MailWindowTests : IDisposable
         window.BoardSelected += id => Sent.Add($"board {id}");
         window.PostSelected += id => Sent.Add($"post {id}");
         window.StepRequested += (id, forward) => Sent.Add($"step {id} {(forward ? "next" : "previous")}");
-        window.DeleteRequested += id => Sent.Add($"delete {id}");
-        window.HighlightRequested += id => Sent.Add($"highlight {id}");
+        window.DeleteRequested += id => Sent.Add($"delete {window.BoardId}/{id}");
+        window.HighlightRequested += id => Sent.Add($"highlight {window.BoardId}/{id}");
         window.LoadMoreRequested += id => Sent.Add($"more {id}");
-        window.SubmitRequested += (to, subject, body) => Sent.Add($"send {to ?? "board"}: {subject}");
+        window.SubmitRequested += (to, subject, body) => Sent.Add($"send {window.BoardId} {to ?? "board"}: {subject} | {body}");
         hud.Windows.BindPanel(HudWindows.Mail, window, window.Opened, window.Closed);
 
         return (hud, window);
@@ -358,7 +358,7 @@ public sealed class MailWindowTests : IDisposable
         Click(Tool(window, "highlight"));
         Click(Tool(window, "delete"));
 
-        Assert.Equal(["highlight 3", "delete 3"], Sent);
+        Assert.Equal(["highlight 3/3", "delete 3/3"], Sent);
     }
 
     //> pages the list; the page that reaches the end asks for the older posts, from the oldest
@@ -443,7 +443,7 @@ public sealed class MailWindowTests : IDisposable
 
         Click(Tool(window, "send"));
 
-        Assert.Equal(["send Kedian: Re: Trade"], Sent);
+        Assert.Equal(["send 0 Kedian: Re: Trade | "], Sent);
     }
 
     //^ hides the original and V shows it again; the form takes the body while it is hidden
@@ -534,7 +534,7 @@ public sealed class MailWindowTests : IDisposable
         Assert.Equal(["cancel", "send"], ToolNames(window));
 
         Click(Tool(window, "send"));
-        Assert.Equal(["send board: "], Sent);
+        Assert.Equal(["send 3 board:  | "], Sent);
     }
 
     //a new mail needs its recipient before it sends
@@ -599,7 +599,7 @@ public sealed class MailWindowTests : IDisposable
         ShowInbox(window);
         window.ShowPost(0, isMail: true, Post(3));
 
-        window.RemovePost(3);
+        window.RemovePost(0, 3);
 
         Assert.True(window.ShowsList);
         Assert.Equal([2, 1], window.Posts.Entries.Select(post => (int)post.PostId));
@@ -625,6 +625,42 @@ public sealed class MailWindowTests : IDisposable
         window.ShowBoardIndex(Boards);
 
         Assert.Equal(["list", "board 0"], Sent);
+    }
+
+    //after a reopen the last list still showed, with D enabled, but the box was the Inbox's: D deleted Inbox mail
+    [Fact]
+    public void AfterAReopenTheOldListHasNoActionsUntilItsListComes()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        window.ShowPostList(3, "Temuair", [Entry(7, author: PLAYER)], isMail: false, allowHighlight: true);
+        window.Posts.MoveSelection(1);
+        Assert.True(Tool(window, "delete").Enabled);
+
+        hud.Windows.Close(HudWindows.Mail);
+        hud.Windows.Open(HudWindows.Mail);
+
+        Assert.False(Tool(window, "delete").Enabled);
+        Assert.False(Tool(window, "reply").Enabled);
+        Assert.False(Tool(window, "highlight").Enabled);
+    }
+
+    //a delete confirmed after the list of another board came removed that board's post with the same number
+    [Fact]
+    public void AConfirmedDeleteChangesOnlyItsOwnBoard()
+    {
+        var (_, window) = NewWindow();
+        window.ShowPostList(5, "Trade", [Entry(1), Entry(3)], isMail: false, allowHighlight: true);
+
+        window.RemovePost(3, 3);
+        window.ToggleHighlight(3, 1);
+
+        Assert.Equal([1, 3], window.Posts.Entries.Select(post => (int)post.PostId).Order());
+        Assert.All(window.Posts.Entries, post => Assert.False(post.IsHighlighted));
+
+        window.RemovePost(5, 3);
+        Assert.Equal([1], window.Posts.Entries.Select(post => (int)post.PostId));
     }
 
     //the post list has rows in its panel: the date, the author and the subject, from the left, with no post id
@@ -808,5 +844,247 @@ public sealed class MailWindowTests : IDisposable
 
         Assert.False(modal.ShowBoardIndex([]));
         Assert.False(modal.Visible);
+    }
+
+    //a close of the window kept no form: a mail that was not sent was lost
+    [Fact]
+    public void AnUnsentMailComesBackWhenTheInboxShowsAgain()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        ShowInbox(window);
+        Click(Tool(window, "new"));
+        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("Subject")!.Text = "Plans";
+        window.Form.FindChild<UITextBox>("Body")!.Text = "Go north.";
+
+        hud.Windows.Close(HudWindows.Mail);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(Boards);
+        Assert.False(window.ShowsForm);
+
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.True(window.ShowsForm);
+        Assert.Equal("Kedian", window.Form.Recipient);
+        Assert.Equal("Plans", window.Form.Subject);
+        Assert.Equal("Go north.", window.Form.Body);
+
+        //X discards it
+        Click(Tool(window, "cancel"));
+        hud.Windows.Close(HudWindows.Mail);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.True(window.ShowsList);
+    }
+
+    //a reply keeps its original, and a board post comes back on its own board only
+    [Fact]
+    public void AnUnsentPostComesBackOnItsBoardWithItsOriginal()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(3, "Temuair", [Entry(7)], isMail: false, allowHighlight: false);
+        window.ShowPost(3, isMail: false, Post(7, subject: "Trade"));
+        Click(Tool(window, "reply"));
+        window.Form.FindChild<UITextBox>("Body")!.Text = "Yes.";
+
+        hud.Windows.Close(HudWindows.Mail);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+        Assert.True(window.ShowsList);
+
+        window.ShowPostList(3, "Temuair", [Entry(7)], isMail: false, allowHighlight: false);
+
+        Assert.True(window.ShowsForm);
+        Assert.True(window.OriginalShown);
+        Assert.Equal("Reply", window.FormTitleText);
+        Assert.Equal("Re: Trade", window.Form.Subject);
+        Assert.Equal("Yes.", window.Form.Body);
+    }
+
+    //a form with no text, and a form whose send waits for its answer, are not kept: a sent mail does not come back
+    [Fact]
+    public void AnEmptyFormAndASentFormAreNotKept()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        ShowInbox(window);
+        Click(Tool(window, "new"));
+
+        hud.Windows.Close(HudWindows.Mail);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+        Assert.True(window.ShowsList);
+
+        Click(Tool(window, "new"));
+        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        Click(Tool(window, "send"));
+        window.IsSending = true;
+
+        hud.Windows.Close(HudWindows.Mail);
+        Assert.False(window.IsSending);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.True(window.ShowsList);
+    }
+
+    //two clicks on Send sent two mails: Send waits for the server's answer
+    [Fact]
+    public void SendWaitsForTheAnswerOfTheServer()
+    {
+        var (_, window) = NewWindow();
+        ShowInbox(window);
+        window.ShowPost(0, isMail: true, Post(3, subject: "Trade"));
+        Click(Tool(window, "reply"));
+
+        Click(Tool(window, "send"));
+        window.IsSending = true;
+        Click(Tool(window, "send"));
+
+        Assert.Single(Sent);
+        Assert.False(Tool(window, "send").Enabled);
+        Assert.True(window.ShowsForm);
+
+        //a refusal: the form stays, and Send works again
+        window.IsSending = false;
+
+        Assert.True(Tool(window, "send").Enabled);
+        Assert.True(window.ShowsForm);
+        Assert.Equal("Re: Trade", window.Form.Subject);
+    }
+
+    [Fact]
+    public void TheBoardsModalSendWaitsForTheAnswerOfTheServer()
+    {
+        var modal = new BoardsModalControl();
+        Owned.Add(modal);
+
+        modal.IsSending = true;
+        Assert.True(modal.IsSending);
+
+        modal.Hide();
+        Assert.False(modal.IsSending);
+    }
+
+    //Hybrasyl sends its sent mail as board 65534: the Outbox opens it, and F7 opens the first public board
+    [Fact]
+    public void TheOutboxOpensTheSentMailOfTheServer()
+    {
+        List<(ushort, string)> boards = [(0, "Mail"), (MailWindowControl.SENT_MAIL_BOARD_ID, "Sent Messages"), (3, "Temuair")];
+        var (hud, window) = NewWindow();
+
+        window.OpenOn(MailOpenTarget.FirstBoard);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowBoardIndex(boards);
+        window.BindRowsNow();
+
+        Assert.Equal(["list", "board 3"], Sent);
+        Assert.Equal(["Inbox", "Outbox", "Temuair"], window.BoxesShownNow.Select(box => box.Name));
+
+        var outbox = window.BoxRows.OrderBy(row => row.Y).ElementAt(1);
+        Assert.False(outbox.IsDimmed);
+
+        Sent.Clear();
+        Click(outbox);
+        Assert.Equal([$"board {MailWindowControl.SENT_MAIL_BOARD_ID}"], Sent);
+
+        window.ShowPostList(MailWindowControl.SENT_MAIL_BOARD_ID, "Sent Messages", [Entry(1)], isMail: true, allowHighlight: false);
+        window.BindRowsNow();
+
+        Assert.Equal(["Outbox"], window.BoxRows.Where(row => row.IsSelected).Select(row => row.TextShown));
+    }
+
+    //the form of the last mail kept its selection, so the first key of a Diary draft replaced its start
+    [Fact]
+    public void ANewFormHasNoSelectionOfTheLastForm()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        ShowInbox(window);
+        Click(Tool(window, "new"));
+        var body = window.Form.FindChild<UITextBox>("Body")!;
+        body.Text = "old mail";
+        body.SelectAll();
+        Click(Tool(window, "cancel"));
+
+        window.OpenWithDraft("Plans", "ABCDE");
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        Assert.Equal("ABCDE", body.Text);
+        Assert.False(body.HasSelection);
+    }
+
+    [Fact]
+    public void ALetterThatTheWireCannotSendIsFound()
+    {
+        Assert.Null(BoardText.FirstUnsendable("Kedian", "Café", null));
+        Assert.Equal("€", BoardText.FirstUnsendable("Kedian", "10 €"));
+        Assert.Equal("😀", BoardText.FirstUnsendable("Hi 😀 there"));
+    }
+
+    //Hybrasyl sends the sent mail as a board: the Outbox is mail, with D and with no New, Reply or H, which the server
+    //refuses there
+    [Fact]
+    public void TheOutboxIsMailWithNoNewOrReply()
+    {
+        var (hud, window) = NewWindow();
+        GameMaster = true;
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(MailWindowControl.SENT_MAIL_BOARD_ID, "Sent Messages", [Entry(1, author: "Other")], isMail: false, allowHighlight: true);
+        window.Posts.MoveSelection(1);
+
+        Assert.Equal(["previous", "next", "delete"], ToolNames(window));
+
+        window.ShowPost(MailWindowControl.SENT_MAIL_BOARD_ID, isMail: false, Post(1, author: "Other"));
+
+        Assert.Equal(["up", "previous", "next", "delete"], ToolNames(window));
+    }
+
+    //a kept new mail came back with its recipient read-only, so a wrong name could not be changed
+    [Fact]
+    public void AKeptNewMailKeepsAnEditableRecipient()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        ShowInbox(window);
+        Click(Tool(window, "new"));
+        window.Form.FindChild<UITextBox>("Party")!.Text = "Bobb";
+
+        hud.Windows.Close(HudWindows.Mail);
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+
+        var party = window.Form.FindChild<UITextBox>("Party")!;
+        Assert.Equal("Bobb", party.Text);
+        Assert.False(party.IsReadOnly);
+    }
+
+    //the M of the Diary replaced a form that was not sent: a kept form, or the form that shows
+    [Fact]
+    public void TheMOfTheDiaryDoesNotReplaceAnUnsentForm()
+    {
+        var (hud, window) = NewWindow();
+        hud.Windows.Open(HudWindows.Mail);
+        ShowInbox(window);
+        Click(Tool(window, "new"));
+        window.Form.FindChild<UITextBox>("Body")!.Text = "Mine.";
+
+        Assert.False(window.OpenWithDraft("Note", "From the Diary."));
+        Assert.True(window.ShowsForm);
+        Assert.Equal("Mine.", window.Form.Body);
+
+        hud.Windows.Close(HudWindows.Mail);
+        Assert.False(window.OpenWithDraft("Note", "From the Diary."));
+
+        hud.Windows.Open(HudWindows.Mail);
+        window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
+        Assert.Equal("Mine.", window.Form.Body);
+
+        Click(Tool(window, "cancel"));
+        Assert.True(window.OpenWithDraft("Note", "From the Diary."));
     }
 }

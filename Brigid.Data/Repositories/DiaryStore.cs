@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Utilities;
 using System.Globalization;
 using System.Text;
 #endregion
@@ -117,7 +118,7 @@ public sealed class DiaryStore
             {
                 Directory.CreateDirectory(Folder);
                 var stream = new FileStream(Path.Combine(Folder, name), FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
-                recording = new JournalRecording(name, new StreamWriter(stream, new UTF8Encoding(false)));
+                recording = new JournalRecording(name, new StreamWriter(stream, LocalPlayerSettingsRepository.FileText));
             }, "start journal");
 
         return recording is not null && recording.Begin() ? recording : null;
@@ -179,29 +180,42 @@ public sealed class DiaryStore
     }
 
     /// <summary>
-    ///     The text of a note, or null when it cannot be read. A note that cannot be read is not saved again in this
-    ///     session (<see cref="CanSave" />).
+    ///     The text of a note, or null when it cannot be read or its file is missing. A note that cannot be read is not saved
+    ///     again until a read of it succeeds (<see cref="CanSave" />); a missing note can be saved, which makes it again.
     /// </summary>
-    public NoteText? ReadNote(string note)
+    public NoteText? ReadNote(string note) => ReadNote(note, guardSaves: true, out _);
+
+    /// <summary>
+    ///     The text of a note, as <see cref="ReadNote(string)" />. With <paramref name="guardSaves" /> false, a read that
+    ///     fails does not stop the saves: a rename reads the body that another editor wrote, and the box of the note keeps
+    ///     the text that the player can still save. <paramref name="missing" /> is true when the file is not there.
+    /// </summary>
+    public NoteText? ReadNote(string note, bool guardSaves, out bool missing)
     {
+        missing = false;
+
         if (PathIn(NotesFolder, note) is not { } path)
             return null;
 
-        if (ReadAll(path, "read note") is { } text)
-            return Parse(text);
+        var text = ReadAll(path, "read note", out missing);
 
-        Unreadable.Add(path);
+        if (text is null && !missing)
+        {
+            if (guardSaves)
+                Unreadable.Add(path);
+        } else
+            Unreadable.Remove(path);
 
-        return null;
+        return text is null ? null : Parse(text);
     }
 
-    /// <summary>False for a note that could not be read in this session.</summary>
+    /// <summary>False for a note whose last read in this session failed.</summary>
     public bool CanSave(string note) => PathIn(NotesFolder, note) is { } path && !Unreadable.Contains(path);
 
     /// <summary>
     ///     Saves a note: its title (on one line, cut to <see cref="MAX_TITLE_LENGTH" />), its author and its body (cut to
     ///     <see cref="MAX_NOTE_LENGTH" />). Makes the notes folder when it is absent. Returns false on a failure, and for a
-    ///     note that could not be read in this session.
+    ///     note whose last read in this session failed.
     /// </summary>
     public bool SaveNote(string note, NoteText text)
     {
@@ -233,18 +247,15 @@ public sealed class DiaryStore
     {
         var line = title.ReplaceLineEndings(" ").Trim();
 
-        line = CutTo(line, MAX_TITLE_LENGTH).TrimEnd();
+        line = TextCut.To(line, MAX_TITLE_LENGTH).TrimEnd();
 
         return line.Length > 0 ? line : UNTITLED;
     }
 
-    //the text cut to max characters at most, with no half of a surrogate pair at its end
-    private static string CutTo(string text, int max)
-        => text.Length <= max ? text : text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
-
     /// <summary>
     ///     The parts of a note's text: the <c>title:</c> and <c>author:</c> lines at its top, then one empty line, then the
-    ///     body. A note with no title line (one written outside the client) takes its first line with text as the title.
+    ///     body. A note with no title line (one written outside the client) takes its first line with text as the title. The
+    ///     body has LF line ends: a note written with CR LF line ends in another editor shows no CR in the text box.
     /// </summary>
     public static NoteText Parse(string text)
     {
@@ -275,7 +286,7 @@ public sealed class DiaryStore
             position = next;
         }
 
-        var body = text[position..];
+        var body = text[position..].Replace("\r\n", "\n", StringComparison.Ordinal);
 
         return new NoteText(CleanTitle(title ?? FirstLineOf(body)), string.IsNullOrEmpty(author) ? null : author, body);
     }
@@ -289,7 +300,7 @@ public sealed class DiaryStore
         if (!string.IsNullOrWhiteSpace(text.Author))
             builder.Append(AUTHOR_KEY).Append(' ').Append(text.Author.ReplaceLineEndings(" ").Trim()).Append('\n');
 
-        return builder.Append('\n').Append(CutTo(text.Body, MAX_NOTE_LENGTH)).ToString();
+        return builder.Append('\n').Append(TextCut.To(text.Body, MAX_NOTE_LENGTH)).ToString();
     }
 
     //the first line with text, with no leading #, else empty
@@ -341,18 +352,30 @@ public sealed class DiaryStore
         return files;
     }
 
-    private string? ReadAll(string path, string what)
+    private string? ReadAll(string path, string what) => ReadAll(path, what, out _);
+
+    //the text of a file, or null; missing is true when the file or its folder is not there
+    private string? ReadAll(string path, string what, out bool missing)
     {
         string? text = null;
+        var gone = false;
 
-        return DataDiagnostics.Try(
+        var read = DataDiagnostics.Try(
             () =>
             {
-                using var reader = OpenText(path);
-                text = reader.ReadToEnd();
-            }, what)
-            ? text
-            : null;
+                try
+                {
+                    using var reader = OpenText(path);
+                    text = reader.ReadToEnd();
+                } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    gone = true;
+                }
+            }, what);
+
+        missing = gone;
+
+        return read ? text : null;
     }
 
     //the time in a note's name, else the time the file changed

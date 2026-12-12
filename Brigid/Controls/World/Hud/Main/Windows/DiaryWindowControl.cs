@@ -177,6 +177,11 @@ internal sealed class DiaryWindowControl : HudWindowContent
 
         NoteEdit = new ScrollingTextField("note_text", "edit_scrollbar", DiaryStore.MAX_NOTE_LENGTH);
 
+        //the note has no other field to go to, so the box keeps Tab, as the paper does, and Tab does not open the tab map.
+        //A note is plain text: a colour code shows as typed, and a cut and a paste keep it
+        NoteEdit.Box.IsTabStop = false;
+        NoteEdit.Box.ColorCodesEnabled = false;
+
         //Escape and a press outside end the typing; the multi-line box keeps its Enter
         EditPane = new InputSlotPane { Name = "edit_pane", EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true };
         EditPane.AddChild(NoteEdit.Box);
@@ -389,12 +394,19 @@ internal sealed class DiaryWindowControl : HudWindowContent
         {
             Notes = Store?.Notes() ?? [];
 
-            //a note that shows keeps its edit, also when its file is gone (it saves again at the next save)
-            if (Note is null)
+            //a note that shows keeps its edit, also when its file is gone (it saves again at the next save). A note with no
+            //change is read again, so a change made in another editor shows and is not saved over; a note whose file is
+            //gone goes from the window
+            if (Note is not null && !HasChange)
             {
-                if (Notes.Count > 0)
-                    LoadNote(Notes[0].FileName);
+                if (Notes.Any(n => n.FileName == Note))
+                    LoadNote(Note);
+                else
+                    ClearNote();
             }
+
+            if (Note is null && (Notes.Count > 0))
+                LoadNote(Notes[0].FileName);
         }
 
         Refresh();
@@ -449,10 +461,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     //the box shows the text of the last save, from its top, with no undo
     private void ResetBox()
     {
-        NoteEdit.Box.Text = EditStart;
-        NoteEdit.Box.CursorPosition = 0;
-        NoteEdit.Box.ScrollOffset = 0;
-        NoteEdit.Box.ResetUndoHistory();
+        NoteEdit.Box.LoadText(EditStart);
     }
 
     private void ClearNote()
@@ -461,7 +470,9 @@ internal sealed class DiaryWindowControl : HudWindowContent
         NoteProblem = null;
         EditStart = string.Empty;
         NoteEdit.Box.IsFocused = false;
-        NoteEdit.Box.Text = string.Empty;
+        //no note: the box takes no text, and has no undo of the last note
+        ResetBox();
+        NoteEdit.Box.IsReadOnly = true;
     }
 
     //true while a note shows that takes an edit (it was read, and it is not too long)
@@ -523,14 +534,17 @@ internal sealed class DiaryWindowControl : HudWindowContent
             AfterSave();
     }
 
-    //the list shows the title of the note that shows, so a save reads the notes again only when the list does not have
-    //the note (its file was gone, and the save made it again)
+    //the list again from the files, for the new title and time of the save and for a note that the save made again; the
+    //note that shows keeps its box. A save that made its note again changes the list, so the question is taken back
     private void AfterSave()
     {
-        if (Notes.Any(n => n.FileName == Note))
-            Refresh();
-        else
-            Reload();
+        var listed = Notes.Any(n => n.FileName == Note);
+        Notes = Store?.Notes() ?? [];
+
+        if (!listed)
+            WithdrawQuestion();
+
+        Refresh();
     }
 
     //M: the journal or the note that shows, with the text that shows (also a change of a note that is not saved). The
@@ -539,8 +553,12 @@ internal sealed class DiaryWindowControl : HudWindowContent
     {
         if (Mode == DiaryMode.Journals)
         {
+            //a read that fails shows its error line, not an empty text
             if (Journal is not null && (Journal == Recording))
+            {
                 ShowJournal();
+                Refresh();
+            }
 
             if (JournalEntry is { } journal && (JournalProblem is null))
                 MailRequested?.Invoke(JOURNAL_SUBJECT + DateTimeText(journal.Started), JournalText.Text);
@@ -574,8 +592,18 @@ internal sealed class DiaryWindowControl : HudWindowContent
             ShowJournal();
         } else
         {
+            //a click on the note that shows reads it again when it has no change: a change made in another editor shows, and
+            //a note that was too long or could not be read is read again
             if (item.FileName == Note)
+            {
+                if (!HasChange)
+                {
+                    LoadNote(Note);
+                    Refresh();
+                }
+
                 return;
+            }
 
             LeaveThen(
                 () =>
@@ -621,9 +649,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
             return;
 
         NamingMode = mode;
-        NameBox.Text = mode == Naming.Rename ? EditTitle : string.Empty;
-        NameBox.CursorPosition = NameBox.Text.Length;
-        NameBox.ResetUndoHistory();
+        NameBox.LoadText(mode == Naming.Rename ? EditTitle : string.Empty, caretAtEnd: true);
         NamePane.Visible = true;
         NameBox.IsFocused = true;
         Refresh();
@@ -639,10 +665,9 @@ internal sealed class DiaryWindowControl : HudWindowContent
         if (Store is null)
             return true;
 
-        //a rename saves the title with the text of the last save, so the changes in the box stay changes
         if (mode == Naming.Rename)
         {
-            if ((name.Length > 0) && SaveNote(name, EditStart))
+            if ((name.Length > 0) && RenameNote(name))
                 AfterSave();
 
             return true;
@@ -662,6 +687,44 @@ internal sealed class DiaryWindowControl : HudWindowContent
         LoadNote(note);
         Refresh();
         NoteEdit.Box.IsFocused = true;
+
+        return true;
+    }
+
+    //a rename changes only the title: it saves the title with the body of the file, so a change made in another editor is
+    //kept, and the changes in the box stay changes. A box with no change shows the body of the file after it, so a later
+    //save (also the save at a logout) does not write the old body back
+    private bool RenameNote(string title)
+    {
+        if (Store is null)
+            return false;
+
+        var clean = !HasChange;
+        var read = Store.ReadNote(Note!, guardSaves: false, out var missing);
+
+        //a file that another program holds: the rename fails, and the box keeps its text, which a later save can still save
+        if (read is null && !missing)
+        {
+            ShowFailure(NOT_SAVED_LINE);
+
+            return false;
+        }
+
+        var body = read?.Body ?? EditStart;
+
+        //a body that became too long in another editor is not cut by the save
+        if (body.Length > DiaryStore.MAX_NOTE_LENGTH)
+        {
+            ShowFailure(TOO_LONG_LINE);
+
+            return false;
+        }
+
+        if (!SaveNote(title, body))
+            return false;
+
+        if (clean)
+            ResetBox();
 
         return true;
     }

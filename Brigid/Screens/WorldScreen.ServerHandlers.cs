@@ -732,12 +732,35 @@ public sealed partial class WorldScreen
 
     //--- board / mail ---
 
-    private void HandleBoardResponse(string message, bool success)
+    private void HandleBoardResponse(string message, bool success, BoardResponseType type)
     {
-        if (success)
-            PendingBoardSuccessAction?.Invoke();
+        switch (BoardReplyRoute.AnswerOf(type, SendingView is not null))
+        {
+            case BoardAnswer.Action:
+                if (success)
+                    PendingBoardSuccessAction?.Invoke();
 
-        PendingBoardSuccessAction = null;
+                PendingBoardSuccessAction = null;
+
+                break;
+
+            case BoardAnswer.Send:
+                if (success)
+                    PendingSendAction?.Invoke();
+
+                PendingSendAction = null;
+                SendingView?.IsSending = false;
+                SendingView = null;
+
+                break;
+
+            default:
+                BoardReplies.Answered();
+                WorldState.Board.AskedForPost(null);
+
+                break;
+        }
+
         BoardResponsePopup.Show(message);
     }
 
@@ -816,9 +839,10 @@ public sealed partial class WorldScreen
         if (!board.IsSessionOpen)
             board.OpenSession();
 
+        //the post's board and kind are its own: a list of another board can come between the request and the post
         BoardView.ShowPost(
-            board.BoardId,
-            !board.IsPublicBoard,
+            p.BoardId,
+            !p.IsPublic,
             new BoardPost(p.PostId, p.Author, p.MonthOfYear, p.DayOfMonth, p.Subject, p.Message, board.EnablePrevButton));
     }
 
@@ -971,12 +995,15 @@ public sealed partial class WorldScreen
         DataDiagnostics.Try(() => File.WriteAllText(profilePath, text), "SaveProfileText");
     }
 
+    /// <summary>The class name of a master in the self profile.</summary>
+    internal const string MASTER_CLASS_NAME = "Master";
+
     private void HandleSelfProfile(SelfProfilePacket args)
     {
         GroupRefreshPending = false;
 
-        //DALib's self-profile carries no master-quest flag; default off.
-        WorldState.IsMaster = false;
+        //retail shows a master by the class name "Master": the two bytes after the class are not a master flag
+        WorldState.IsMaster = args.ClassName.EqualsI(MASTER_CLASS_NAME);
 
         //nation emblem and text
         StatusBook.SetNation(args.NationFlag);
@@ -1024,23 +1051,8 @@ public sealed partial class WorldScreen
 
         //event metadata (quests from sevent files); the Events window of the new hud reads them from state (BRIG-211)
         var eventMetadata = DataContext.MetaFiles.GetEventMetadata();
-        WorldState.Events.SetMetadata(eventMetadata, args.Legend.Select(mark => mark.Prefix), (BaseClass)args.Class, false);
-
-        if (eventMetadata.Count > 0)
-        {
-            //build a set of completed event ids from legend marks for o(1) lookup
-            var completedEventIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var mark in args.Legend)
-                completedEventIds.Add(mark.Prefix);
-
-            StatusBook.SetEvents(
-                eventMetadata,
-                completedEventIds,
-                (BaseClass)args.Class,
-                false);
-        } else
-            StatusBook.ClearEvents();
+        WorldState.Events.SetMetadata(eventMetadata, args.Legend.Select(mark => mark.Prefix), (BaseClass)args.Class, WorldState.IsMaster);
+        ShowStatusBookEvents();
 
         //family info — DALib self-profile has no spouse field; derived below from the group string.
         StatusBook.SetFamilyInfo(string.Empty);
@@ -1460,6 +1472,30 @@ public sealed partial class WorldScreen
         //an NPC dialog before the end of the sync can read the old files
         DataContext.MetaFiles.ClearCaches();
         DataContext.MetaFiles.BuildItemIndex();
+
+        //the self profile can come before the sync ends, so the events are read again from the new files
+        WorldState.Events.SetEntries(DataContext.MetaFiles.GetEventMetadata());
+        ShowStatusBookEvents();
+    }
+
+    //the Events tab of the classic status book, from the events of state: the same entries, completed marks, class and
+    //master as the Events window of the new hud
+    private void ShowStatusBookEvents()
+    {
+        var events = WorldState.Events;
+
+        if (events.Entries.Count == 0)
+        {
+            StatusBook.ClearEvents();
+
+            return;
+        }
+
+        StatusBook.SetEvents(
+            events.Entries,
+            new HashSet<string>(events.Completed, StringComparer.OrdinalIgnoreCase),
+            events.BaseClass,
+            events.Master);
     }
 
     //--- notepad ---
@@ -1486,6 +1522,21 @@ public sealed partial class WorldScreen
         //the connection sends the exit packets only in the world, so an exit starts only there
         if (Game.Connection.State != ConnectionState.World)
             return;
+
+        //a changed Diary note saves before the exit starts. A save that fails stops the exit, so the note is not lost: the
+        //Diary shows the note with its error line, and the player saves it again or discards the change. The Diary is a
+        //window of the new hud, so a classic hud changes to it
+        if (!ExitFlow.IsConfirming && !ExitFlow.IsAwaitingLogout && !DiaryWindow.SaveEdit())
+        {
+            if (WorldHud != MainHud)
+                ToggleMainHud();
+
+            MainHud.Windows.Open(HudWindows.Diary);
+
+            DiaryNotice.Show(NOTE_NOT_SAVED_EXIT);
+
+            return;
+        }
 
         //the exit query. The server answers with 0x4C, which changes nothing here: OK, or the end of the confirmation
         //time, sends the confirm (0x0B 00). Retail sends the confirm when the 0x4C comes. A second exit while one is in

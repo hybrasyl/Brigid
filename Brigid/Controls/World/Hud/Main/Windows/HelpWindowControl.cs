@@ -84,11 +84,16 @@ internal sealed class HelpWindowControl : HudWindowContent
 
     internal void BindRowsNow() => List?.BindRowsNow();
 
-    /// <summary>The panel opened: the selected topic shows again from its top, made now.</summary>
+    /// <summary>
+    ///     The panel opened, or a key changed: the selected topic shows again from its top, made now, and the search finds
+    ///     the topics again, because a topic's text names the keys now.
+    /// </summary>
     public void ShowAgain()
     {
         if (Selected is { } topic)
             Viewer.SetMarkdown(topic.Text());
+
+        RefreshRows();
     }
 
     /// <summary>Shows <paramref name="topic" /> at the right, and marks its row.</summary>

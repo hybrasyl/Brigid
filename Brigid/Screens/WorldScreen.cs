@@ -209,8 +209,14 @@ public sealed partial class WorldScreen : IScreen
     private readonly NpcDialogue Dialogue = new();
     private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
+    //the success of the delete or the highlight that waits for its result
     private Action? PendingBoardSuccessAction;
     private Action? PendingDeleteAction;
+
+    //the board view whose post or mail waits for the server's answer, and the success of that send. The view stays until
+    //the answer comes, also after the session ends, so the answer is not taken for the answer of another request
+    private IBoardView? SendingView;
+    private Action? PendingSendAction;
 
     //entity captured on first right-click so a follow-up double-click can still target it even if pathfinding has shifted the camera between clicks
     private uint? PendingDoubleClickEntityId;
@@ -272,7 +278,16 @@ public sealed partial class WorldScreen : IScreen
     private DiaryWindowControl DiaryWindow = null!;
     private JournalRecorder Recorder = null!;
     private OkPopupMessageControl DiaryConfirm = null!;
+    private OkPopupMessageControl DiaryNotice = null!;
     private Action? PendingDiaryAction;
+
+    /// <summary>The message of an exit that a changed Diary note stopped: its save failed.</summary>
+    internal const string NOTE_NOT_SAVED_EXIT
+        = "The changed Diary note was not saved, so the exit stopped. Save the note again, or discard the change with C, then exit.";
+
+    /// <summary>The message of an M of the Diary while the Mail window has a form that is not sent.</summary>
+    internal const string MAIL_FORM_NOT_SENT
+        = "The Mail window has a form that is not sent. Send the form or cancel it, then send the text by mail.";
 
     //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
     private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
@@ -530,6 +545,12 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 11,
             Name = "DiaryConfirm"
         };
+        DiaryNotice = new OkPopupMessageControl("Diary")
+        {
+            ZIndex = 11,
+            Name = "DiaryNotice"
+        };
+        DiaryNotice.OnOk += () => DiaryNotice.Hide();
         BoardResponsePopup = new OkPopupMessageControl("Boards")
         {
             ZIndex = 11,
@@ -738,6 +759,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
         Root.AddChild(DiaryConfirm);
+        Root.AddChild(DiaryNotice);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);
@@ -929,8 +951,11 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
-        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops
-        DiaryWindow.SaveEdit();
+        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops. An exit
+        //saved the note before it started (BeginExit), so a failure here is a lost connection: the log has it
+        if (!DiaryWindow.SaveEdit())
+            NoticeDebugLog.Write("[diary] a changed note was not saved at the end of the session");
+
         Recorder.Stop();
 
         WorldState.Hotbar.Changed -= SaveHotbar;

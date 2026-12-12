@@ -56,6 +56,16 @@ public sealed class EventList
         RaiseChanged();
     }
 
+    /// <summary>
+    ///     Sets the <c>SEvent</c> entries again and keeps the facts of the self profile: the metadata sync ended, and the
+    ///     files can have changed after the self profile read them.
+    /// </summary>
+    public void SetEntries(IReadOnlyList<EventMetadataEntry> entries)
+    {
+        Entries = entries;
+        RaiseChanged();
+    }
+
     /// <summary>Forgets the character: a logout or a character switch.</summary>
     public void Clear()
     {

@@ -19,6 +19,12 @@ public sealed class LocalPlayerSettingsRepository
     private const string LEVEL_KEY = "Level";
     private const string ABILITY_KEY = "Ability";
     private const string FAMILY_LIST_FILE = "Familylist.cfg";
+
+    /// <summary>
+    ///     The file in the character folder that says the legacy import is done: a later import copies nothing, so a file
+    ///     that the player deleted (a journal) does not come back.
+    /// </summary>
+    internal const string LEGACY_IMPORT_DONE_FILE = "legacy-import.done";
     private const string FAMILY_FILE = "Family.cfg";
     private const string FRIEND_LIST_FILE = "Friendlist.cfg";
     private const string FRIEND_NOTES_FILE = "FriendNotes.cfg";
@@ -141,8 +147,9 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>
     ///     One-time best-effort import of a character's legacy config from the old <c>{DataPath}/{characterName}</c>
     ///     location (where retail Dark Ages and older Brigid builds wrote it) into the new per-user profile directory.
-    ///     Copies only files that don't already exist in the target, so it runs harmlessly on every init and does nothing
-    ///     once migrated. The legacy files are left in place (the source may be read-only).
+    ///     Copies only files that don't already exist in the target. When each file is in the target, the import writes
+    ///     <see cref="LEGACY_IMPORT_DONE_FILE" />, and a later init imports nothing; an import with a failed copy runs again
+    ///     at the next init. The legacy files are left in place (the source may be read-only).
     /// </summary>
     private void ImportLegacyCharacterFiles(string characterName)
     {
@@ -154,22 +161,34 @@ public sealed class LocalPlayerSettingsRepository
         if (!FileNames.IsSafeName(characterName))
             return;
 
-        var legacyDir = Path.Combine(DataContext.DataPath, characterName);
+        ImportLegacyFiles(Path.Combine(DataContext.DataPath, characterName), PlayerDirectory);
+    }
 
-        if (!Directory.Exists(legacyDir) || string.Equals(legacyDir, PlayerDirectory, StringComparison.OrdinalIgnoreCase))
+    /// <summary>
+    ///     Copies each file of <paramref name="legacyDir" /> that <paramref name="playerDir" /> does not have, then writes
+    ///     <see cref="LEGACY_IMPORT_DONE_FILE" /> when each copy went through. With that file, it copies nothing.
+    /// </summary>
+    internal static void ImportLegacyFiles(string legacyDir, string playerDir)
+    {
+        var done = Path.Combine(playerDir, LEGACY_IMPORT_DONE_FILE);
+
+        if (File.Exists(done) || !Directory.Exists(legacyDir) || string.Equals(legacyDir, playerDir, StringComparison.OrdinalIgnoreCase))
             return;
 
         //materialize the listing under a guard — enumeration itself can throw (denied listing) on the legacy dir
         var sources = Array.Empty<string>();
-        DataDiagnostics.Try(() => sources = Directory.GetFiles(legacyDir), "list legacy character files");
+        var complete = DataDiagnostics.Try(() => sources = Directory.GetFiles(legacyDir), "list legacy character files");
 
         foreach (var source in sources)
         {
-            var target = Path.Combine(PlayerDirectory, Path.GetFileName(source));
+            var target = Path.Combine(playerDir, Path.GetFileName(source));
 
             if (!File.Exists(target))
-                DataDiagnostics.Try(() => File.Copy(source, target), $"import {Path.GetFileName(source)}");
+                complete &= DataDiagnostics.Try(() => File.Copy(source, target), $"import {Path.GetFileName(source)}");
         }
+
+        if (complete)
+            DataDiagnostics.Try(() => File.WriteAllText(done, string.Empty), "mark legacy import done");
     }
 
     /// <summary>
@@ -328,14 +347,18 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>The suffix of the file that a save writes before it replaces the file.</summary>
     internal const string TEMP_SUFFIX = ".tmp";
 
+    //UTF-8 with no byte order mark. A lone half of a surrogate pair (half an emoji) is written as U+FFFD: the default
+    //encoder of File.WriteAllText throws on it, which no caller catches
+    internal static readonly Encoding FileText = new UTF8Encoding(false);
+
     //the hotbar saves at each change, also at each wheel notch: the lines go to a file beside the target, which then
     //replaces it, so a crash or a write that fails part way keeps the old file. Returns false on a failure
     internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what)
-        => WriteThroughTemp(path, temp => File.WriteAllLines(temp, lines), what);
+        => WriteThroughTemp(path, temp => File.WriteAllLines(temp, lines, FileText), what);
 
     //as above, for a text that is one file (a Diary note, BRIG-155)
     internal static bool WriteTextThroughTemp(string path, string text, string what)
-        => WriteThroughTemp(path, temp => File.WriteAllText(temp, text), what);
+        => WriteThroughTemp(path, temp => File.WriteAllText(temp, text, FileText), what);
 
     private static bool WriteThroughTemp(string path, Action<string> write, string what)
     {

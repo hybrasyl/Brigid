@@ -16,6 +16,9 @@ public sealed class InputDispatcher : IDisposable
     //last element is the "top" (active keyboard target).
     private readonly List<UIPanel> ControlStack = [];
 
+    //the selectable text that the last left press went to: it copies its selection also where no panel takes the keys
+    private UILabel? PressedText;
+
     //focus active before each panel pushed onto the stack. lets RemoveControl restore
     //the original textbox (etc.) when the panel pops, instead of falling through to
     //the new top panel — which would route keys to a panel that doesn't accept text.
@@ -344,6 +347,7 @@ public sealed class InputDispatcher : IDisposable
     public void Clear()
     {
         EnforceModals = false;
+        PressedText = null;
         ControlStack.Clear();
         StashedFocus.Clear();
         TextFocusKeepers.Clear();
@@ -736,6 +740,9 @@ public sealed class InputDispatcher : IDisposable
             MouseDown.Button = button;
             MouseDown.Modifiers = modifiers;
             DispatchBubble(target, MouseDown);
+
+            if (button == MouseButton.Left)
+                PressedText = target is UILabel { IsSelectable: true } text ? text : null;
         }
 
         if (wasReleased)
@@ -920,6 +927,16 @@ public sealed class InputDispatcher : IDisposable
 
             //explicit focus is no longer visible — clear it
             ClearExplicitFocus();
+
+        //phase 1.75: the copy key copies the selection of the text that the last left press went to. A window of the new
+        //HUD is not on the stack, so its text gets no keys in phase 2. A focused text box owns the copy key, also with no
+        //selection, so an old selection of a text is not copied over the clipboard
+        if (e is KeyDownEvent key
+            && ExplicitFocusElement is not UITextBox
+            && PressedText is { HasSelection: true } text
+            && IsEffectivelyVisible(text)
+            && text.TryCopy(key))
+            return;
 
         //phase 2: stack dispatch with bubbling
         var target = TopControl ?? root;

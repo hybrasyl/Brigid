@@ -161,4 +161,21 @@ internal static class BoardText
     /// </summary>
     public static short StepTarget(short currentPostId, bool forward)
         => forward ? (short)Math.Max(currentPostId - 1, 1) : (short)Math.Min(currentPostId + 1, short.MaxValue);
+
+    /// <summary>
+    ///     The first letter of the texts that the wire cannot send, or null. The wire sends a text in Latin-1, so a letter
+    ///     after U+00FF would arrive as "?".
+    /// </summary>
+    public static string? FirstUnsendable(params string?[] texts)
+    {
+        foreach (var text in texts)
+            foreach (var rune in (text ?? string.Empty).EnumerateRunes())
+                if (rune.Value > 0xFF)
+                    return rune.ToString();
+
+        return null;
+    }
+
+    /// <summary>The message of a send that has a letter that the wire cannot send.</summary>
+    public static string UnsendableMessage(string letter) => $"\"{letter}\" cannot be sent. Change it, then send again.";
 }

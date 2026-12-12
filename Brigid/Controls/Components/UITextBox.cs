@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Utilities;
 using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
@@ -443,6 +444,25 @@ public class UITextBox : UIElement
         LastEditKind = EditKind.None;
     }
 
+    //the selection as the clipboard takes it: stars for a masked box, the text with no colour codes for a box that draws
+    //them as colour, and the text as typed for a box that shows them as text (a Diary note)
+    private string ClipboardText()
+        => IsMasked ? new string('*', SelectionLength) : ColorCodesEnabled ? TextRenderer.StripColorCodes(SelectedText) : SelectedText;
+
+    /// <summary>
+    ///     Puts new content in the box: the text, with the caret at its start or at its end, no selection, the scroll at
+    ///     the top and no undo. A selection of the last content is not kept, so the first key does not replace a part of
+    ///     the new text.
+    /// </summary>
+    public void LoadText(string text, bool caretAtEnd = false)
+    {
+        Text = text;
+        CursorPosition = caretAtEnd ? text.Length : 0;
+        SelectionAnchor = CursorPosition;
+        ScrollOffset = 0;
+        ResetUndoHistory();
+    }
+
     /// <summary>Reverts the most recent edit group (single level). A second consecutive undo is inert.</summary>
     public void Undo()
     {
@@ -810,6 +830,10 @@ public class UITextBox : UIElement
         if (ColorCodesEnabled && (position >= 3) && TextRenderer.IsColorCode(Text, position - 3))
             return position - 3;
 
+        //a surrogate pair (an emoji) is one character: a step never leaves half of it
+        if ((position >= 2) && char.IsSurrogatePair(Text[position - 2], Text[position - 1]))
+            return position - 2;
+
         return position - 1;
     }
 
@@ -824,6 +848,9 @@ public class UITextBox : UIElement
         //if we're at the start of a color code, skip the whole code
         if (ColorCodesEnabled && TextRenderer.IsColorCode(Text, position))
             return Math.Min(position + 3, Text.Length);
+
+        if ((position + 1 < Text.Length) && char.IsSurrogatePair(Text[position], Text[position + 1]))
+            return position + 2;
 
         return position + 1;
     }
@@ -1006,8 +1033,16 @@ public class UITextBox : UIElement
             return;
         }
 
-        if (clipText.Length > available)
-            clipText = clipText[..available];
+        //the cut keeps a surrogate pair whole
+        clipText = TextCut.To(clipText, available);
+
+        if (clipText.Length == 0)
+        {
+            if (Text != preEdit.Text)
+                CommitUndo(EditKind.Paste, preEdit);
+
+            return;
+        }
 
         var insertPos = CursorPosition;
         Text = Text.Insert(insertPos, clipText);
@@ -1467,7 +1502,7 @@ public class UITextBox : UIElement
 
             case CommandId.Editor_Copy when HasSelection:
             {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : TextRenderer.StripColorCodes(SelectedText);
+                var clipboardText = ClipboardText();
                 Clipboard.SetText(clipboardText);
                 e.Handled = true;
 
@@ -1476,7 +1511,7 @@ public class UITextBox : UIElement
 
             case CommandId.Editor_Cut when HasSelection && !IsReadOnly:
             {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : TextRenderer.StripColorCodes(SelectedText);
+                var clipboardText = ClipboardText();
                 e.Handled = true;
 
                 //keep the selection when the clipboard refused it, so a cut never loses text
@@ -1557,10 +1592,14 @@ public class UITextBox : UIElement
         if (HasSelection)
             DeleteSelection();
 
-        if (Text.Length >= MaxLength)
+        //the first half of a pair (an emoji) needs room for the second; a second half with no first half is not typed
+        if ((Text.Length >= MaxLength)
+            || (char.IsHighSurrogate(c) && (Text.Length + 2 > MaxLength))
+            || (char.IsLowSurrogate(c) && ((CursorPosition == 0) || !char.IsHighSurrogate(Text[CursorPosition - 1]))))
         {
             //the selection deletion above is a real mutation — keep it undoable
-            CommitUndo(EditKind.Typing, preEdit);
+            if (Text != preEdit.Text)
+                CommitUndo(EditKind.Typing, preEdit);
 
             return;
         }

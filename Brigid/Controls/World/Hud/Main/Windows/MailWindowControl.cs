@@ -4,6 +4,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Popups.Boards;
 using Brigid.Models;
+using Brigid.ViewModel;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 #endregion
@@ -23,8 +24,17 @@ internal enum MailOpenTarget
     FirstBoard
 }
 
-/// <summary>A box of the left column of the Mail window: the Inbox, the Outbox (no board id) or a board.</summary>
+/// <summary>
+///     A box of the left column of the Mail window: the Inbox, the Outbox (no board id when the server sends no sent mail)
+///     or a board.
+/// </summary>
 internal sealed record MailBox(ushort? BoardId, string Name);
+
+/// <summary>
+///     A form that was not sent: a mail or a post that the window kept when it closed, or a new mail of the Diary's M. It
+///     opens again when the list of its box shows.
+/// </summary>
+internal sealed record UnsentForm(ushort? BoardId, bool IsMail, string? Recipient, string Subject, string Body, BoardPost? Original);
 
 /// <summary>
 ///     The Mail window of the new HUD (BRIG-155), in Communicate mode: a large panel in place of the boards modal of the
@@ -33,10 +43,11 @@ internal sealed record MailBox(ushort? BoardId, string Name);
 ///     screen fills it from the <c>Board</c> model and sends its actions, as for the modal, and it shares the panes and the
 ///     paging of the modal.
 ///     <para>
-///         The Outbox is dimmed: no protocol sends the sent mail. A reply shows its original over the form; ^ hides it and V
-///         shows it again. D is enabled for the mail, for the player's own post, and for a game master, who also has H on a
-///         public board. A board or a post that the server sends opens the window (<see cref="OpenRequested" />); a board
-///         list that comes while the window is closed does not.
+///         The Outbox opens the sent mail of a server that lists it as a board (Hybrasyl's board 65534), and is dimmed on a
+///         server that does not. A reply shows its original over the form; ^ hides it and V shows it again. D is enabled
+///         for the mail, for the player's own post, and for a game master, who also has H on a public board. A board or a
+///         post that the server sends opens the window (<see cref="OpenRequested" />); a board list that comes while the
+///         window is closed does not.
 ///     </para>
 /// </summary>
 internal sealed class MailWindowControl : HudWindowContent, IBoardView
@@ -56,13 +67,17 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         Shown
     }
 
-    internal const string OUTBOX_TOOLTIP = "No server sends sent mail yet";
+    internal const string OUTBOX_TOOLTIP = "This server sends no sent mail";
 
     /// <summary>The form title of a new mail whose text (a Diary journal or note) was cut to the most of a body.</summary>
     internal const string CUT_MAIL_TITLE = "New Mail (the text is cut to 10,000 characters)";
 
-    private static readonly MailBox Inbox = new(0, "Inbox");
-    private static readonly MailBox Outbox = new(null, "Outbox");
+    /// <summary>The board of the sent mail on Hybrasyl: the Outbox opens it, and F7 does not.</summary>
+    internal const ushort SENT_MAIL_BOARD_ID = 65534;
+
+    private static readonly MailBox Inbox = new(Board.MAIL_BOARD_ID, "Inbox");
+    private static readonly MailBox NoOutbox = new(null, "Outbox");
+    private static readonly MailBox Outbox = new(SENT_MAIL_BOARD_ID, "Outbox");
 
     private readonly Func<string> PlayerName;
     private readonly Func<bool> IsGameMaster;
@@ -85,13 +100,12 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     private readonly UILabel FormTitle;
 
     private VirtualizedListView<MailBox, HudTextRow<MailBox>>? BoxList;
-    private List<MailBox> Boxes = [Inbox, Outbox];
+    private List<MailBox> Boxes = [Inbox, NoOutbox];
     private MailLayout Layout = MainHudLayout.MailIn(0, 0);
 
     private MailView View = MailView.List;
     private BoxState Boxed;
     private MailOpenTarget Target;
-    private bool IsOpen;
     private bool AllowHighlight;
     private bool IsMail;
 
@@ -101,8 +115,8 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     //R in the list asks for the post, and the reply opens when that post comes
     private short? ReplyWhenShown;
 
-    //a new mail that waits for the Inbox to show (OpenWithDraft): its subject and its body
-    private (string Subject, string Body)? Draft;
+    //a form that waits for the list of its box: a new mail of OpenWithDraft, or a form that the close kept
+    private UnsentForm? Draft;
 
     //the post that the form replies to, or null for a new post; the player can hide it
     private BoardPost? Original;
@@ -154,6 +168,18 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     /// <inheritdoc />
     public ushort BoardId => Active ?? Inbox.BoardId!.Value;
+
+    public bool IsOpen { get; private set; }
+
+    public bool IsSending
+    {
+        get;
+        set
+        {
+            field = value;
+            RefreshActions();
+        }
+    }
 
     /// <summary>The boxes of the left column now.</summary>
     internal IReadOnlyList<MailBox> BoxesShownNow => Boxes;
@@ -222,15 +248,20 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         GoToTarget();
     }
 
-    /// <summary>The panel closed: the form gives up the keys, and the next open starts again.</summary>
+    /// <summary>
+    ///     The panel closed: the form gives up the keys, and the next open starts again. A form with text that was not sent is
+    ///     kept, and opens again when the list of its box shows; a form whose send waits for its answer is not kept, so a
+    ///     sent mail does not come back.
+    /// </summary>
     public void Closed()
     {
+        Draft = (View == MailView.Compose) && !IsSending && FormHasText() ? KeepForm() : null;
         IsOpen = false;
+        IsSending = false;
         Active = null;
         Boxed = BoxState.None;
         Target = MailOpenTarget.None;
         ReplyWhenShown = null;
-        Draft = null;
         SetView(MailView.List);
         BoxList?.Refresh();
     }
@@ -244,16 +275,26 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     /// <summary>
     ///     Opens a new mail with <paramref name="subject" /> and <paramref name="body" /> (the M of the Diary window), when the
-    ///     Inbox shows: the host opens the window after the call, or the window is open. The recipient is empty.
+    ///     Inbox shows: the host opens the window after the call, or the window is open. The recipient is empty. A form that
+    ///     is not sent (a form that shows, or one that the close kept) is not replaced: the method returns false, and the
+    ///     player sends or cancels that form first.
     /// </summary>
-    public void OpenWithDraft(string subject, string body)
+    public bool OpenWithDraft(string subject, string body)
     {
-        Draft = (subject, body);
+        if (HasUnsentForm)
+            return false;
+
+        Draft = new UnsentForm(Inbox.BoardId, IsMail: true, Recipient: null, subject, body, Original: null);
         Target = MailOpenTarget.Inbox;
 
         if (IsOpen)
             GoToTarget();
+
+        return true;
     }
+
+    /// <summary>A form with text that is not sent: the form that shows, or a form that the close kept.</summary>
+    internal bool HasUnsentForm => Draft is not null || ((View == MailView.Compose) && FormHasText());
 
     //the target box now, or when the board list comes
     private void GoToTarget()
@@ -281,7 +322,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         ushort? boardId = target switch
         {
             MailOpenTarget.Inbox => Inbox.BoardId,
-            MailOpenTarget.FirstBoard => Boxes.FirstOrDefault(box => box.BoardId is > 0)?.BoardId ?? Inbox.BoardId,
+            MailOpenTarget.FirstBoard => Boxes.FirstOrDefault(box => box.BoardId is > 0 and not SENT_MAIL_BOARD_ID)?.BoardId ?? Inbox.BoardId,
             _ => null
         };
 
@@ -304,7 +345,13 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         if (!IsOpen)
             return false;
 
-        Boxes = [Inbox, Outbox, ..boards.Where(board => board.BoardId != Inbox.BoardId).Select(board => new MailBox(board.BoardId, board.Name))];
+        //the board of the sent mail is the Outbox, not a box of its own
+        Boxes =
+        [
+            Inbox,
+            boards.Any(board => board.BoardId == SENT_MAIL_BOARD_ID) ? Outbox : NoOutbox,
+            ..boards.Where(board => board.BoardId is not (Board.MAIL_BOARD_ID or SENT_MAIL_BOARD_ID)).Select(board => new MailBox(board.BoardId, board.Name))
+        ];
         Boxed = BoxState.Shown;
         BoxList?.SetItems(Boxes, resetScroll: false);
         ApplyTarget();
@@ -319,20 +366,21 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         bool isMail,
         bool allowHighlight)
     {
-        IsMail = isMail;
+        //Hybrasyl sends the sent mail as a board; it is mail, with no New, Reply or H (the server refuses them there)
+        IsMail = isMail || (boardId == SENT_MAIL_BOARD_ID);
         Active = boardId;
-        AllowHighlight = allowHighlight && !isMail;
+        AllowHighlight = allowHighlight && !IsMail;
         ReplyWhenShown = null;
 
-        ListPane.SetPosts(boardId, posts, isMail, isMail ? Inbox.Name : boardName ?? "Board");
+        ListPane.SetPosts(boardId, posts, IsMail, boardId == SENT_MAIL_BOARD_ID ? Outbox.Name : IsMail ? Inbox.Name : boardName ?? "Board");
         SetView(MailView.List);
         BoxList?.Refresh();
         OpenRequested?.Invoke();
 
-        if (isMail && Draft is { } draft)
+        if (Draft is { } draft && (draft.IsMail ? IsMail && (boardId != SENT_MAIL_BOARD_ID) : draft.BoardId == boardId))
         {
             Draft = null;
-            ShowForm(null, draft.Subject, draft.Body);
+            OpenForm(draft.Original, draft.IsMail ? draft.Recipient : PlayerName(), draft.Subject, draft.Body);
         }
     }
 
@@ -343,7 +391,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     /// <summary>Shows a post; a post that R in the list asked for opens its reply.</summary>
     public void ShowPost(ushort boardId, bool isMail, BoardPost post)
     {
-        IsMail = isMail;
+        IsMail = isMail || (boardId == SENT_MAIL_BOARD_ID);
         Active = boardId;
         ReadPane.SetPost(post);
 
@@ -360,15 +408,18 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     }
 
     /// <summary>Removes a deleted post; a delete of the post that shows goes back to the list.</summary>
-    public void RemovePost(short postId)
+    public void RemovePost(ushort boardId, short postId)
     {
-        ListPane.RemoveEntry(postId);
+        ListPane.RemoveEntry(boardId, postId);
 
-        if ((View == MailView.Read) && (ReadPane.CurrentPostId == postId))
+        if ((View == MailView.Read) && (Active == boardId) && (ReadPane.CurrentPostId == postId))
             GoUp();
     }
 
-    public void ToggleHighlight(short postId) => ListPane.ToggleHighlight(postId);
+    public void ToggleHighlight(ushort boardId, short postId)
+    {
+        ListPane.ToggleHighlight(boardId, postId);
+    }
 
     // ── views ──
 
@@ -408,13 +459,13 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
                 var selected = ListPane.SelectedPost;
                 PrevButton.TooltipLines = ButtonTooltip.Text("Previous page");
                 NextButton.TooltipLines = ButtonTooltip.Text("Next page");
-                PlaceTools(PrevButton, NextButton, AllowHighlight ? HighlightButton : null, DeleteButton, ReplyButton, NewButton);
+                PlaceTools(PrevButton, NextButton, AllowHighlight ? HighlightButton : null, DeleteButton, Writable(ReplyButton), Writable(NewButton));
                 PrevButton.SetEnabled(listed);
                 NextButton.SetEnabled(listed);
                 NewButton.SetEnabled(listed);
-                HighlightButton.SetEnabled(selected is not null);
-                DeleteButton.SetEnabled(selected is { } post && CanDelete(post.Author));
-                ReplyButton.SetEnabled(selected is not null);
+                HighlightButton.SetEnabled(listed && selected is not null);
+                DeleteButton.SetEnabled(listed && selected is { } post && CanDelete(post.Author));
+                ReplyButton.SetEnabled(listed && selected is not null);
 
                 break;
             }
@@ -422,7 +473,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
             case MailView.Read:
                 PrevButton.TooltipLines = ButtonTooltip.Text("Previous post");
                 NextButton.TooltipLines = ButtonTooltip.Text("Next post");
-                PlaceTools(UpButton, PrevButton, NextButton, DeleteButton, ReplyButton, NewButton);
+                PlaceTools(UpButton, PrevButton, NextButton, DeleteButton, Writable(ReplyButton), Writable(NewButton));
                 PrevButton.SetEnabled(ReadPane.EnablePrev);
                 NextButton.SetEnabled(true);
                 NewButton.SetEnabled(true);
@@ -436,6 +487,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
                 var bar = ReplyLayout.Bar;
                 var tools = HudText.PlaceTools(bar, fromRight: false, CancelButton, Original is not null ? OriginalButton : null);
                 SendButton.Visible = true;
+                SendButton.SetEnabled(!IsSending);
                 SendButton.SetBounds(MainHudLayout.MailSendIn(bar));
 
                 var titleX = MainHudLayout.ToolAt(bar, tools).X;
@@ -446,6 +498,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     }
 
     private int PlaceTools(params TextButton?[] tools) => HudText.PlaceTools(Layout.Toolbar, fromRight: false, tools);
+
+    //R and +: not in the Outbox, where nothing can be sent
+    private TextButton? Writable(TextButton tool) => Active == SENT_MAIL_BOARD_ID ? null : tool;
 
     private MailReplyLayout ReplyLayout => MainHudLayout.MailReplyIn(Layout, OriginalPane.Visible);
 
@@ -516,26 +571,29 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     /// <summary>
     ///     Opens the form: a reply to <paramref name="original" />, or a new post or mail for null. The reply's subject is
-    ///     "Re: " and the original's; a mail reply goes to the original's author. A new mail can start with a
-    ///     <paramref name="subject" /> and a <paramref name="body" /> (<see cref="OpenWithDraft" />).
+    ///     "Re: " and the original's; a mail reply goes to the original's author.
     /// </summary>
-    private void ShowForm(BoardPost? original, string subject = "", string body = "")
+    private void ShowForm(BoardPost? original)
+    {
+        if (original is { } post)
+            OpenForm(post, IsMail ? post.Author : PlayerName(), BoardText.ReplySubject(post.Subject), string.Empty);
+        else
+            OpenForm(null, IsMail ? null : PlayerName(), string.Empty, string.Empty);
+    }
+
+    //the form with its texts: a new form, a new mail of the Diary, or a form that the close kept. The party is the
+    //recipient of a mail, or the author of a board post
+    private void OpenForm(BoardPost? original, string? party, string subject, string body)
     {
         //X goes back to the view that the form opened from
         if (View != MailView.Compose)
             FormReturn = View;
 
         if (original is { } post)
-        {
             OriginalPane.SetPost(post);
-            ComposePane.Reset(IsMail, IsMail ? post.Author : PlayerName(), BoardText.ReplySubject(post.Subject));
-            FormTitle.Text = "Reply";
-        } else
-        {
-            ComposePane.Reset(IsMail, IsMail ? null : PlayerName(), subject, body);
-            FormTitle.Text = !IsMail ? "New Post" : ComposePane.BodyWasCut ? CUT_MAIL_TITLE : "New Mail";
-        }
 
+        ComposePane.Reset(IsMail, party, subject, body, newMail: original is null);
+        FormTitle.Text = original is not null ? "Reply" : !IsMail ? "New Post" : ComposePane.BodyWasCut ? CUT_MAIL_TITLE : "New Mail";
         Original = original;
         OriginalHidden = false;
         ShowOriginalButton();
@@ -558,9 +616,16 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     private void CancelForm() => SetView((FormReturn == MailView.Read) && ReadPane.Current is not null ? MailView.Read : MailView.List);
 
+    //the player typed in the form: a body, or the subject or the recipient of a new form (a reply fills them)
+    private bool FormHasText()
+        => (ComposePane.Body.Length > 0) || ((Original is null) && ((ComposePane.Subject.Length > 0) || (ComposePane.Recipient.Length > 0)));
+
+    private UnsentForm KeepForm()
+        => new(Active, IsMail, IsMail ? ComposePane.Recipient : null, ComposePane.Subject, ComposePane.Body, Original);
+
     private void Submit()
     {
-        if (ComposePane.CanSend)
+        if (!IsSending && ComposePane.CanSend)
             SubmitRequested?.Invoke(IsMail ? ComposePane.Recipient : null, ComposePane.Subject, ComposePane.Body);
     }
 
@@ -608,8 +673,8 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         ComposePane.SetBounds(reply.Form);
     }
 
-    //the box of the list or the post that shows is selected (the Outbox, with no board id, never is); the Outbox is
-    //dimmed: no server fills it
+    //the box of the list or the post that shows is selected (an Outbox with no board id never is); an Outbox with no
+    //board id is dimmed: the server sends no sent mail
     private void BindBoxRow(HudTextRow<MailBox> row, VirtualRow<MailBox> slot)
     {
         var box = slot.Kind == VirtualRowKind.Item ? slot.Item : null;
@@ -621,7 +686,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         var row = new HudTextRow<MailBox>(width, MainHudLayout.WINDOW_ROW) { Name = $"box_{index}" };
         row.Clicked += SelectBox;
 
-        //the Outbox says why it does nothing; the other boxes have no tooltip
+        //an Outbox with no board id says why it does nothing; the other boxes have no tooltip
         row.PointerEntered += _ =>
         {
             if (row.Item is { BoardId: null })
@@ -632,7 +697,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         return row;
     }
 
-    //a click on a box asks for its first page; the Outbox does nothing
+    //a click on a box asks for its first page; an Outbox with no board id does nothing
     private void SelectBox(MailBox box)
     {
         if (box.BoardId is { } boardId)

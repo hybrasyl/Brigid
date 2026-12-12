@@ -206,10 +206,13 @@ internal sealed class PostListPane : UIPanel
             MaybeRequestOlder();
     }
 
-    /// <summary>Removes a post by id and re-clamps the selection.</summary>
-    public void RemoveEntry(short postId)
+    /// <summary>
+    ///     Removes a post of <paramref name="boardId" /> by id and re-clamps the selection. A list of another board does
+    ///     not change: a delete result carries no board.
+    /// </summary>
+    public void RemoveEntry(ushort boardId, short postId)
     {
-        if (!List.Remove(postId))
+        if (!List.IsShowing(boardId) || !List.Remove(postId))
             return;
 
         if (ListView.SelectedIndex >= Entries.Count)
@@ -220,9 +223,9 @@ internal sealed class PostListPane : UIPanel
     }
 
     /// <summary>Flips a post's highlighted flag (the GM Hilight action, after the server confirms).</summary>
-    public void ToggleHighlight(short postId)
+    public void ToggleHighlight(ushort boardId, short postId)
     {
-        if (List.ToggleHighlight(postId))
+        if (List.IsShowing(boardId) && List.ToggleHighlight(postId))
             ListView.Refresh();
     }
 

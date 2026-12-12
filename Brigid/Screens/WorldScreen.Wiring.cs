@@ -447,6 +447,7 @@ public sealed partial class WorldScreen
         //pending actions so an OK afterwards can't send a delete against a closed session.
         PendingDeleteAction = null;
         PendingBoardSuccessAction = null;
+        PendingSendAction = null;
         DeleteConfirm.Hide();
     }
 
@@ -481,6 +482,7 @@ public sealed partial class WorldScreen
         view.PostSelected += postId =>
         {
             BoardReplies.Asked(view);
+            WorldState.Board.AskedForPost(view.BoardId);
             Game.Connection.SendBoardInteraction(BoardRequestType.ViewPost, view.BoardId, postId, controls: BoardControls.RequestPost);
         };
 
@@ -488,6 +490,7 @@ public sealed partial class WorldScreen
         {
             var target = BoardText.StepTarget(currentPostId, forward);
             BoardReplies.Asked(view);
+            WorldState.Board.AskedForPost(view.BoardId);
 
             Game.Connection.SendBoardInteraction(
                 BoardRequestType.ViewPost,
@@ -502,7 +505,7 @@ public sealed partial class WorldScreen
 
             PendingDeleteAction = () =>
             {
-                PendingBoardSuccessAction = () => view.RemovePost(postId);
+                PendingBoardSuccessAction = () => view.RemovePost(boardId, postId);
                 Game.Connection.SendBoardInteraction(BoardRequestType.Delete, boardId, postId);
             };
 
@@ -511,8 +514,9 @@ public sealed partial class WorldScreen
 
         view.HighlightRequested += postId =>
         {
-            PendingBoardSuccessAction = () => view.ToggleHighlight(postId);
-            Game.Connection.SendBoardInteraction(BoardRequestType.Highlight, view.BoardId, postId);
+            var boardId = view.BoardId;
+            PendingBoardSuccessAction = () => view.ToggleHighlight(boardId, postId);
+            Game.Connection.SendBoardInteraction(BoardRequestType.Highlight, boardId, postId);
         };
 
         view.LoadMoreRequested += lastPostId =>
@@ -521,9 +525,31 @@ public sealed partial class WorldScreen
             Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, view.BoardId, startPostId: lastPostId);
         };
 
+        //the form stays until the server answers: an accepted send asks for the list, which replaces the form, and a
+        //refused send keeps the form, so the player can change it and send it again. A view that closed before the
+        //answer asks for nothing, so the list does not open it again
         view.SubmitRequested += (recipient, subject, body) =>
         {
+            //a letter that the wire cannot send would arrive as "?": the player changes it first
+            if (BoardText.FirstUnsendable(recipient, subject, body) is { } letter)
+            {
+                BoardResponsePopup.Show(BoardText.UnsendableMessage(letter));
+
+                return;
+            }
+
             var boardId = view.BoardId;
+            view.IsSending = true;
+            SendingView = view;
+
+            PendingSendAction = () =>
+            {
+                if (!view.IsSending)
+                    return;
+
+                BoardReplies.Asked(view);
+                Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
+            };
 
             Game.Connection.SendBoardInteraction(
                 recipient is null ? BoardRequestType.NewPost : BoardRequestType.SendMail,
@@ -531,10 +557,6 @@ public sealed partial class WorldScreen
                 to: recipient,
                 subject: subject,
                 message: body);
-
-            //re-request the post list — compose stays visible until the server responds
-            BoardReplies.Asked(view);
-            Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
         };
     }
 
@@ -1173,7 +1195,13 @@ public sealed partial class WorldScreen
             windows.PanelFor(HudWindows.Diary).AddTitleTextButton("diary_mode", "Note", ButtonTooltip.Text("Notes"), atLeft: true, width: MainHudLayout.DIARY_MODE_WIDTH));
         DiaryWindow.MailRequested += (subject, body) =>
         {
-            MailWindow.OpenWithDraft(subject, body);
+            if (!MailWindow.OpenWithDraft(subject, body))
+            {
+                DiaryNotice.Show(MAIL_FORM_NOT_SENT);
+
+                return;
+            }
+
             windows.Switch(HudWindows.Diary, HudWindows.Mail);
         };
         windows.LinkPanels(HudWindows.Mail, HudWindows.Diary);

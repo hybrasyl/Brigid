@@ -361,4 +361,22 @@ public sealed class EventsWindowTests : IDisposable
         Assert.True(events.X + events.Width < swap.X);
         Assert.Equal(swap.Y, events.Y);
     }
+
+    //the self profile can come before the metadata sync ends: the entries are set again from the new files, and the facts
+    //of the self profile stay
+    [Fact]
+    public void NewEntriesKeepTheFactsOfTheSelfProfile()
+    {
+        var events = new EventList(AtLevel(99));
+        events.SetMetadata([Entry("Old")], ["mk1"], BaseClass.Warrior, master: true);
+        var changes = 0;
+        events.Changed += () => changes++;
+
+        events.SetEntries([Entry("Find the cat", id: "mk1"), Entry("Master", circles: "6")]);
+
+        Assert.Equal(1, changes);
+        Assert.Equal(["Find the cat", "Master"], events.Entries.Select(entry => entry.Title));
+        Assert.Equal(EventState.Completed, events.StateOf(events.Entries[0]));
+        Assert.Equal(EventState.Available, events.StateOf(events.Entries[1]));
+    }
 }

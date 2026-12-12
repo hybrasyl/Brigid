@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
+using Brigid.Data.Utilities;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -137,19 +138,21 @@ internal sealed class PostComposePane : UIPanel
     /// <summary>
     ///     Resets the pane for a fresh compose. The first row is the mail recipient — editable for a new mail,
     ///     locked when <paramref name="party" /> pre-fills a reply — or, for a board post, the read-only author
-    ///     display the legacy compose panel showed. A <paramref name="body" /> (a Diary note or journal sent by mail) is cut
-    ///     to the most characters of a body.
+    ///     display the legacy compose panel showed. With <paramref name="newMail" />, the recipient stays editable also when
+    ///     <paramref name="party" /> fills it (a new mail that the close kept). A <paramref name="body" /> (a Diary note or
+    ///     journal sent by mail) is cut to the most characters of a body.
     /// </summary>
-    public void Reset(bool isMail, string? party, string subject = "", string body = "")
+    public void Reset(bool isMail, string? party, string subject = "", string body = "", bool newMail = false)
     {
         IsMail = isMail;
         BodyWasCut = body.Length > BODY_MAX_LENGTH;
 
         //editable only for a new mail: a reply's recipient is fixed, and a board post's row is the author.
-        var editable = isMail && string.IsNullOrEmpty(party);
+        var editable = isMail && (newMail || string.IsNullOrEmpty(party));
 
         PartyLabel.Text = isMail ? "To" : "By";
-        PartyBox.Text = party ?? string.Empty;
+        //this pane is a reused singleton: each box drops the last message's selection and undo
+        PartyBox.LoadText(party ?? string.Empty);
         PartyBox.IsReadOnly = !editable;
         //a fixed recipient or author is in the less prominent text colour, so that it does not read as a field
         if (editable)
@@ -158,16 +161,8 @@ internal sealed class PostComposePane : UIPanel
             PartyBox.SetForegroundRole(ThemeRoles.TextDisabled);
         PartyBox.IsTabStop = editable;
 
-        SubjectBox.Text = subject;
-
-        BodyField.Box.Text = body.Length <= BODY_MAX_LENGTH ? body : body[..(char.IsHighSurrogate(body[BODY_MAX_LENGTH - 1]) ? BODY_MAX_LENGTH - 1 : BODY_MAX_LENGTH)];
-        BodyField.Box.ScrollOffset = 0;
-        BodyField.Box.CursorPosition = 0;
-
-        //this pane is a reused singleton — drop undo so Ctrl+Z can't resurrect a prior message's contents
-        PartyBox.ResetUndoHistory();
-        SubjectBox.ResetUndoHistory();
-        BodyField.Box.ResetUndoHistory();
+        SubjectBox.LoadText(subject);
+        BodyField.Box.LoadText(TextCut.To(body, BODY_MAX_LENGTH));
 
         ClearFocus();
 
