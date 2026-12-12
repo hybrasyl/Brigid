@@ -345,48 +345,29 @@ public sealed class LocalPlayerSettingsRepository
     }
 
     /// <summary>
-    ///     Loads the family list from Familylist.cfg.
+    ///     Loads the family list from the legacy Familylist.cfg: ten lines, the mother, the father, two sons and six brothers.
+    ///     A missing file is an empty family; null is a read that failed, so the caller does not write over the family.
     /// </summary>
-    public FamilyList LoadFamilyList()
+    public FamilyList? LoadFamilyList()
     {
-        var family = new FamilyList();
+        if (ReadLinesOrNull(FamilyListPath, "LoadFamilyList") is not { } lines)
+            return null;
 
-        if (!File.Exists(FamilyListPath))
-            return family;
+        string At(int index) => index < lines.Length ? lines[index] : string.Empty;
 
-        var lines = File.ReadAllLines(FamilyListPath);
-
-        if (lines.Length > 0)
-            family.Mother = lines[0];
-
-        if (lines.Length > 1)
-            family.Father = lines[1];
-
-        if (lines.Length > 2)
-            family.Son1 = lines[2];
-
-        if (lines.Length > 3)
-            family.Son2 = lines[3];
-
-        if (lines.Length > 4)
-            family.Brother1 = lines[4];
-
-        if (lines.Length > 5)
-            family.Brother2 = lines[5];
-
-        if (lines.Length > 6)
-            family.Brother3 = lines[6];
-
-        if (lines.Length > 7)
-            family.Brother4 = lines[7];
-
-        if (lines.Length > 8)
-            family.Brother5 = lines[8];
-
-        if (lines.Length > 9)
-            family.Brother6 = lines[9];
-
-        return family;
+        return new FamilyList
+        {
+            Mother = At(0),
+            Father = At(1),
+            Son1 = At(2),
+            Son2 = At(3),
+            Brother1 = At(4),
+            Brother2 = At(5),
+            Brother3 = At(6),
+            Brother4 = At(7),
+            Brother5 = At(8),
+            Brother6 = At(9)
+        };
     }
 
     /// <summary>
@@ -451,7 +432,10 @@ public sealed class LocalPlayerSettingsRepository
     internal static string[] FormatEntries(IEnumerable<SocialEntry> entries)
         => entries.Select(entry => $"{entry.Name}{FIELD}{entry.NoteDate?.ToString(SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture)}{FIELD}{entry.Note.ReplaceLineEndings(" ")}").ToArray();
 
-    /// <summary>Reads <c>relation|name</c> lines; a line with a relation that is not known, or no name, is skipped.</summary>
+    /// <summary>
+    ///     Reads <c>relation|name</c> lines; a line with a relation that is not known, or no name, is skipped. A parent line
+    ///     with no name stays: it holds the row of the first parent, so the second parent does not move up.
+    /// </summary>
     internal static List<FamilyMember> ParseFamily(IEnumerable<string> lines)
     {
         List<FamilyMember> members = [];
@@ -460,41 +444,46 @@ public sealed class LocalPlayerSettingsRepository
         {
             var parts = line.Split(FIELD, 2);
 
-            if ((parts.Length == 2) && Enum.TryParse<FamilyRelation>(parts[0], true, out var relation) && (parts[1].Trim().Length > 0))
+            if ((parts.Length == 2) && Enum.TryParse<FamilyRelation>(parts[0], true, out var relation) && ((parts[1].Trim().Length > 0) || (relation == FamilyRelation.Parent)))
                 members.Add(new FamilyMember(relation, parts[1].Trim()));
         }
 
         return members;
     }
 
-    /// <summary>Formats members as <c>relation|name</c> lines; <see cref="ParseFamily" /> reads them back. An empty name is skipped.</summary>
+    /// <summary>
+    ///     Formats members as <c>relation|name</c> lines; <see cref="ParseFamily" /> reads them back. An empty name is
+    ///     skipped, except an empty first parent while the second parent has a name: its line holds the row.
+    /// </summary>
     internal static string[] FormatFamily(IEnumerable<FamilyMember> members)
-        => members.Where(member => member.Name.Length > 0).Select(member => $"{member.Relation}{FIELD}{member.Name}").ToArray();
-
-    /// <summary>
-    ///     Loads friend names from Friendlist.cfg. Returns the first 20 non-empty lines.
-    /// </summary>
-    public List<string> LoadFriendList()
-        => !File.Exists(FriendListPath)
-            ? []
-            : File.ReadAllLines(FriendListPath)
-                  .Where(line => !string.IsNullOrWhiteSpace(line))
-                  .Take(20)
-                  .ToList();
-
-    /// <summary>
-    ///     Loads macro text from Macro.cfg. Returns a 10-element array of macro strings.
-    /// </summary>
-    public string[] LoadMacros()
     {
-        string[] lines = [];
+        var list = members.ToList();
+        var lastNamedParent = list.FindLastIndex(member => (member.Relation == FamilyRelation.Parent) && (member.Name.Length > 0));
 
-        //an unreadable file loads as no macros, and the failure is logged
-        if (File.Exists(MacroPath))
-            DataDiagnostics.Try(() => lines = File.ReadAllLines(MacroPath), "LoadMacros");
-
-        return ParseMacros(lines);
+        return list.Where((member, index) => (member.Name.Length > 0) || ((member.Relation == FamilyRelation.Parent) && (index < lastNamedParent)))
+                   .Select(member => $"{member.Relation}{FIELD}{member.Name}")
+                   .ToArray();
     }
+
+    /// <summary>
+    ///     Loads friend names from Friendlist.cfg: the first 20 lines that have a name, each trimmed, so that a name matches
+    ///     its note. A missing file has no friends; null is a read that failed, so the caller does not write over the file.
+    /// </summary>
+    public List<string>? LoadFriendList()
+        => ReadLinesOrNull(FriendListPath, "LoadFriendList") is { } lines ? ParseFriendList(lines) : null;
+
+    /// <summary>The first 20 names of Friendlist.cfg lines, each trimmed; a line with no name is skipped.</summary>
+    internal static List<string> ParseFriendList(IEnumerable<string> lines)
+        => lines.Select(line => line.Trim())
+                .Where(line => line.Length > 0)
+                .Take(20)
+                .ToList();
+
+    /// <summary>
+    ///     Loads macro text from Macro.cfg: the 10 macro slots. A missing file has empty macros; null is a read that failed,
+    ///     so the caller does not write over the file.
+    /// </summary>
+    public string[]? LoadMacros() => ReadLinesOrNull(MacroPath, "LoadMacros") is { } lines ? ParseMacros(lines) : null;
 
     /// <summary>
     ///     Parses Macro.cfg lines into the 10 macro slots. A slot with no line is empty, never null: Initialize writes an
@@ -621,24 +610,14 @@ public sealed class LocalPlayerSettingsRepository
             family.Brother6
         };
 
-        DataDiagnostics.Try(() => File.WriteAllLines(FamilyListPath, lines), "SaveFamilyList");
+        WriteLinesThroughTemp(FamilyListPath, lines, "SaveFamilyList");
     }
 
-    /// <summary>
-    ///     Saves friend names to Friendlist.cfg.
-    /// </summary>
-    public void SaveFriendList(List<string> names) =>
-        DataDiagnostics.Try(() => File.WriteAllLines(FriendListPath, names.Take(20)), "SaveFriendList");
+    /// <summary>Saves the first 20 friend names to Friendlist.cfg. Returns false on a failure; the old file then stays.</summary>
+    public bool SaveFriendList(IEnumerable<string> names) => WriteLinesThroughTemp(FriendListPath, names.Take(20), "SaveFriendList");
 
-    /// <summary>
-    ///     Saves macro text to Macro.cfg.
-    /// </summary>
-    public void SaveMacros(string[] macros)
-    {
-        var lines = FormatMacros(macros);
-
-        DataDiagnostics.Try(() => File.WriteAllLines(MacroPath, lines), "SaveMacros");
-    }
+    /// <summary>Saves macro text to Macro.cfg. Returns false on a failure; the old file then stays.</summary>
+    public bool SaveMacros(string[] macros) => WriteLinesThroughTemp(MacroPath, FormatMacros(macros), "SaveMacros");
 
     /// <summary>Formats the 10 macro slots as Macro.cfg lines; <see cref="ParseMacros" /> reads them back.</summary>
     internal static string[] FormatMacros(string[] macros)

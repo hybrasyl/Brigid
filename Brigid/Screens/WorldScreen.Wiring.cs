@@ -1003,7 +1003,7 @@ public sealed partial class WorldScreen
             legendPanel.SetTitle($"Legend: {profile.Name}");
             windows.Open(HudWindows.Legend);
         };
-        InspectWindow.GroupRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        InspectWindow.GroupRequested += AskToGroup;
         windows.BindPanel(HudWindows.Inspect, InspectWindow);
         InspectWindow.AddTitleButtons(windows.PanelFor(HudWindows.Inspect));
         windows.BindPanel(HudWindows.Reputation, new ReputationWindowControl());

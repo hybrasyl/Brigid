@@ -1,5 +1,6 @@
 using Brigid.Data.Models;
 using Brigid.Data.Repositories;
+using Brigid.Screens;
 using Brigid.ViewModel;
 using Xunit;
 
@@ -173,7 +174,46 @@ public sealed class SocialListsTests
         Assert.True(lists.IsIgnored("bran"));
         Assert.False(lists.IsIgnored("Ana"));
         Assert.False(lists.IsIgnored(null));
+
+        //a say of the aisling on the screen, a shout from off the screen, and a whisper
+        Assert.True(WorldScreen.IsIgnoredSpeaker(lists, "Bran", "Bran: hello", false));
+        Assert.True(WorldScreen.IsIgnoredSpeaker(lists, null, "Bran! hello", true));
+        Assert.True(WorldScreen.IsIgnoredWhisper(lists, "Bran\" hello"));
+        Assert.False(WorldScreen.IsIgnoredSpeaker(lists, "Ana", "Ana: hello", false));
+        Assert.False(WorldScreen.IsIgnoredWhisper(lists, "Ana\" hello"));
+
+        //the aisling's name decides, not a name in the text
+        Assert.False(WorldScreen.IsIgnoredSpeaker(lists, "Ana", "Bran: hello", false));
+
         Assert.True(lists.RemoveIgnored(" Bran "));
+        Assert.False(WorldScreen.IsIgnoredSpeaker(lists, "Bran", "Bran: hello", false));
+        Assert.False(WorldScreen.IsIgnoredWhisper(lists, "Bran\" hello"));
+    }
+
+    //a Family.cfg with no mother kept the father in the first row, so he showed as the mother
+    [Fact]
+    public void AParentRowWithNoNameKeepsItsPlace()
+    {
+        var lines = LocalPlayerSettingsRepository.FormatFamily([new(FamilyRelation.Parent, string.Empty), new(FamilyRelation.Parent, "Dai"), new(FamilyRelation.Cousin, "Ruairi")]);
+        Assert.Equal(["Parent|", "Parent|Dai", "Cousin|Ruairi"], lines);
+
+        var lists = NewLists();
+        lists.SetFamily(LocalPlayerSettingsRepository.ParseFamily(lines));
+        Assert.Equal([string.Empty, "Dai"], lists.ParentNames);
+
+        //no line for a parent row after the last named parent, and none for an empty member of another relation
+        Assert.Equal(["Parent|Mae"], LocalPlayerSettingsRepository.FormatFamily([new(FamilyRelation.Parent, "Mae"), new(FamilyRelation.Parent, string.Empty), new(FamilyRelation.Cousin, string.Empty)]));
+    }
+
+    //a name with a space at the end was a second friend, which the list could not remove
+    [Fact]
+    public void TheFriendListTakesTrimmedNamesUpToTwenty()
+    {
+        var names = LocalPlayerSettingsRepository.ParseFriendList([" Bran ", "", "   ", .. Enumerable.Range(1, 25).Select(i => $"Friend{i}")]);
+
+        Assert.Equal(20, names.Count);
+        Assert.Equal("Bran", names[0]);
+        Assert.DoesNotContain(names, name => name.Trim().Length == 0);
     }
 
     //the lines go to the file through its temp file and come back the same

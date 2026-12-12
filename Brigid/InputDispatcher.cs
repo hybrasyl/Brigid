@@ -644,6 +644,11 @@ public sealed class InputDispatcher : IDisposable
         MouseButton button,
         bool isPress)
     {
+        //a press holds the mouse until its own button comes up: another button neither takes the capture nor ends it, nor
+        //ends a drag, also where the mouse is blocked
+        if ((CapturedElement is not null) && (button != MouseDownButton))
+            return;
+
         if (!IsMouseBlocked(mouseX, mouseY))
         {
             ProcessMouseButton(root, mouseX, mouseY, totalMs, modifiers, button, isPress, !isPress);
@@ -814,35 +819,37 @@ public sealed class InputDispatcher : IDisposable
         //so the sort from update/draw may not have run yet this frame.
         panel.EnsureChildOrder();
 
+        //the elements that draw over the children are hit first, the last drawn first
+        var first = panel.HitTestFirst;
+
+        for (var i = first.Count - 1; i >= 0; i--)
+            if (HitTestChild(first[i], screenX, screenY) is { } hit)
+                return hit;
+
         //children are sorted by zindex ascending — iterate in reverse for highest-first
         var children = panel.Children;
 
         for (var i = children.Count - 1; i >= 0; i--)
-        {
-            var child = children[i];
-
-            if (!child.Visible || !child.Enabled || !child.IsHitTestVisible)
-                continue;
-
-            if (child is UIPanel childPanel)
-            {
-                //skip panels that don't contain the cursor — children don't extend beyond parent bounds
-                if (!childPanel.ContainsPoint(screenX, screenY))
-                    continue;
-
-                var hit = HitTest(childPanel, screenX, screenY);
-
-                if (hit is not null)
-                    return hit;
-            } else if (child.ContainsPoint(screenX, screenY))
-                return child;
-        }
+            if (HitTestChild(children[i], screenX, screenY) is { } hit)
+                return hit;
 
         //check the panel itself — pass-through panels only match children, never themselves
         if (!panel.IsPassThrough && panel.ContainsPoint(screenX, screenY))
             return panel;
 
         return null;
+    }
+
+    private static UIElement? HitTestChild(UIElement child, int screenX, int screenY)
+    {
+        if (!child.Visible || !child.Enabled || !child.IsHitTestVisible)
+            return null;
+
+        //skip panels that don't contain the cursor — children don't extend beyond parent bounds
+        if (child is UIPanel childPanel)
+            return childPanel.ContainsPoint(screenX, screenY) ? HitTest(childPanel, screenX, screenY) : null;
+
+        return child.ContainsPoint(screenX, screenY) ? child : null;
     }
 
     //── dispatch ──

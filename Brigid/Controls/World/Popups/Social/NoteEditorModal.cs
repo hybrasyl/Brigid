@@ -95,6 +95,7 @@ internal sealed class NoteEditorModal : TooltipModal
         DeleteButton.Visible = deletes;
         Field.MaxLength = maxLength;
         Field.Text = text;
+        Field.ResetUndoHistory();
         ShowOrRaise();
         Field.IsFocused = true;
     }

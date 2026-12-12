@@ -144,19 +144,24 @@ public sealed class SocialLists
 
     // family
 
-    /// <summary>The family of the file: up to two parents, then the added members.</summary>
+    /// <summary>
+    ///     The family of the file: up to two parents, then the added members. Each parent keeps its row, also after an empty
+    ///     first parent, so a father with no mother stays the father.
+    /// </summary>
     public void SetFamily(IEnumerable<FamilyMember> members)
     {
         Parents[0] = Parents[1] = string.Empty;
         FamilyList.Clear();
         var parents = 0;
 
-        foreach (var member in members.Where(member => !string.IsNullOrWhiteSpace(member.Name)))
+        foreach (var member in members)
             if (member.Relation == FamilyRelation.Parent)
             {
                 if (parents < PARENTS)
-                    Parents[parents++] = member.Name.Trim();
-            } else if (AddableRelations.Contains(member.Relation))
+                    Parents[parents] = member.Name?.Trim() ?? string.Empty;
+
+                parents++;
+            } else if (!string.IsNullOrWhiteSpace(member.Name) && AddableRelations.Contains(member.Relation))
                 FamilyList.Add(member with { Name = member.Name.Trim() });
 
         FamilyChanged();

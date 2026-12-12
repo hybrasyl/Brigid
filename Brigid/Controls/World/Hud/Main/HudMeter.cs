@@ -26,13 +26,21 @@ internal sealed class HudMeter : UIPanel
         TrackRole = trackRole;
         FillRole = fillRole;
         FlatFill = flatFill;
-        SetBounds(bounds);
         BackgroundColor = DialogPalette.MeterTrack;
         BorderColor = DialogPalette.Divider;
         IsHitTestVisible = false;
 
         LabelText = AddText("label", HorizontalAlignment.Left);
         ValueText = AddText("value", HorizontalAlignment.Right);
+        SetBounds(bounds);
+    }
+
+    //the texts fill the meter: a group frame makes its meter with no size and sizes it later
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        LabelText.SetBounds(new Rectangle(0, 0, Width, Height));
+        ValueText.SetBounds(new Rectangle(0, 0, Width, Height));
     }
 
     /// <summary>The theme part of the empty meter.</summary>
@@ -145,7 +153,6 @@ internal sealed class HudMeter : UIPanel
             IsHitTestVisible = false
         };
 
-        label.SetBounds(new Rectangle(0, 0, Width, Height));
         label.SetForegroundRole(ThemeRoles.Text);
         AddChild(label);
 

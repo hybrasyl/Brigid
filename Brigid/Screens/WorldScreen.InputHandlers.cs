@@ -209,8 +209,8 @@ public sealed partial class WorldScreen
     private void HandleInventoryDropInViewport(byte slot, int mouseX, int mouseY)
     {
         //dropped onto the exchange window — add item to exchange. While a cancel waits, the drop sends nothing, and it does
-        //not fall through to the ground under the window
-        if ((slot != 0) && Exchange.Visible && Exchange.ContainsPoint(mouseX, mouseY))
+        //not fall through to the ground under the window. A drop on a popup over the window is not on the window
+        if ((slot != 0) && Exchange.Visible && Exchange.Holds(CurrentRootDrop?.DropTarget))
         {
             OfferToExchange(slot);
 
@@ -218,7 +218,7 @@ public sealed partial class WorldScreen
         }
 
         //dropped onto an equipment slot — equip the item
-        if ((slot != 0) && StatusBook.Visible && StatusBook.ContainsEquipmentSlotPoint(mouseX, mouseY))
+        if ((slot != 0) && StatusBook.Visible && StatusBook.Holds(CurrentRootDrop?.DropTarget) && StatusBook.ContainsEquipmentSlotPoint(mouseX, mouseY))
         {
             Game.Connection.UseItem(slot);
 
@@ -359,7 +359,11 @@ public sealed partial class WorldScreen
         => ((dropTarget is null) || (dropTarget == root)) && viewport.Contains(x, y);
 
     //the drop that the root handles now is on the world; the classic panels' drops reach the handlers through the root too
-    private bool RootDropOverWorld;
+    private bool RootDropOverWorld
+        => CurrentRootDrop is { } drop && IsWorldDrop(drop.DropTarget, Root, WorldHud.ViewportBounds, drop.ScreenX, drop.ScreenY);
+
+    //the drop that the root handles now, or null; a drop on a popup over a window is not on the window
+    private DragDropEvent? CurrentRootDrop;
 
     /// <summary>True for an entity that a dropped spell is cast at: an aisling or a creature, not a ground item.</summary>
     internal static bool IsSpellDropTarget(ClientEntityType? type) => type is ClientEntityType.Aisling or ClientEntityType.Creature;
@@ -1635,14 +1639,14 @@ public sealed partial class WorldScreen
     private void OnRootDragDrop(DragDropEvent e)
     {
         //the verdict is for this drop only, so each way out resets it
-        RootDropOverWorld = IsWorldDrop(e.DropTarget, Root, WorldHud.ViewportBounds, e.ScreenX, e.ScreenY);
+        CurrentRootDrop = e;
 
         try
         {
             e.Handled = HandleRootDrop(e);
         } finally
         {
-            RootDropOverWorld = false;
+            CurrentRootDrop = null;
         }
     }
 
@@ -1821,7 +1825,7 @@ public sealed partial class WorldScreen
         {
             (_, var entityName) = groupBoxHit.Value;
 
-            Game.Connection.SendGroupInvite(ClientGroupSwitch.ViewGroupBox, entityName);
+            AskForGroupBox(entityName);
 
             return;
         }

@@ -630,7 +630,7 @@ public sealed partial class WorldScreen : IScreen
         {
             ZIndex = 2
         };
-        OtherProfile.OnGroupInviteRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        OtherProfile.OnGroupInviteRequested += AskToGroup;
 
         //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
         //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
@@ -900,6 +900,8 @@ public sealed partial class WorldScreen : IScreen
 
         if (HotbarUnsaved)
             SaveHotbar();
+
+        SaveUnsavedSocialLists();
 
         WorldState.Hotbar.Changed -= SaveHotbar;
         WorldState.Social.Changed -= OnSocialChanged;

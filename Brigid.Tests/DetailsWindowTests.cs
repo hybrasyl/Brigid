@@ -628,4 +628,21 @@ public class ActivityLogWorldStateTests : IDisposable
 
         Assert.Equal(default, WorldState.SocialStatus);
     }
+
+    //BRIG-154: the friends, the ignored Aislings and the family are the character's, so the next character does not have them
+    [Fact]
+    public void AResetForgetsTheSocialLists()
+    {
+        WorldState.Social.AddFriend("Bran");
+        WorldState.Social.AddIgnored("Cara");
+        WorldState.Social.SetParent(0, "Mae");
+        WorldState.Social.SetSpouse("Dai");
+
+        WorldState.ResetAll();
+
+        Assert.Empty(WorldState.Social.Friends);
+        Assert.Empty(WorldState.Social.Ignored);
+        Assert.Equal([string.Empty, string.Empty], WorldState.Social.ParentNames);
+        Assert.Equal(string.Empty, WorldState.Social.Family.Single(member => member.Relation == Brigid.Data.Models.FamilyRelation.Spouse).Name);
+    }
 }

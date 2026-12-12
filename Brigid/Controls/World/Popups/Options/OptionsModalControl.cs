@@ -342,8 +342,11 @@ public sealed class OptionsModalControl : CenteredModalPanel
     {
         switch (tab)
         {
+            //the macros save only after they loaded from Macro.cfg: before the load, or after a read that failed, the boxes
+            //are empty, and a save would write empty macros over the player's file
             case OptionsTab.Macros:
-                DataContext.LocalPlayerSettings.SaveMacros(GetMacroValues());
+                if (MacrosLoaded)
+                    DataContext.LocalPlayerSettings.SaveMacros(GetMacroValues());
 
                 break;
 
@@ -506,11 +509,21 @@ public sealed class OptionsModalControl : CenteredModalPanel
         return values;
     }
 
-    public void SetMacros(string[] macros)
+    /// <summary>
+    ///     Fills the macro boxes from Macro.cfg. Null is a read that failed: the boxes are empty, and the tab does not save
+    ///     them, so the player's file stays.
+    /// </summary>
+    public void SetMacros(string[]? macros)
     {
+        MacrosLoaded = macros is not null;
+        macros ??= [];
+
         for (var i = 0; i < MACRO_COUNT; i++)
             MacroBoxes[i].Text = i < macros.Length ? macros[i] : string.Empty;
     }
+
+    //true once the macros loaded from Macro.cfg; only then does the Macros tab save them
+    private bool MacrosLoaded;
 
     // ── friends ──
 

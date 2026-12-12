@@ -1,4 +1,5 @@
 #region
+using System.Text.RegularExpressions;
 using Brigid.Collections;
 using Chaos.Extensions.Common;
 #endregion
@@ -10,7 +11,7 @@ public delegate void GroupChangedHandler();
 /// <summary>
 ///     Tracks the player's current group membership — members and leader.
 /// </summary>
-public sealed class GroupState
+public sealed partial class GroupState
 {
     public string? LeaderName { get; private set; }
     public List<string> Members { get; private set; } = [];
@@ -43,9 +44,13 @@ public sealed class GroupState
     /// <summary>
     ///     True for a server text about the members of a group: retail tells a member of a change of members only by a text
     ///     ("X has joined your group.", "X has left the group"), so the new HUD asks for the self profile on it. Each such
-    ///     text of Hybrasyl and of Chaos-Server has the word "group".
+    ///     text of Hybrasyl and of Chaos-Server has a word that starts with "group" ("Grouped!"); a word that only contains
+    ///     it ("regroup") is not about the group.
     /// </summary>
-    public static bool IsGroupNotice(string text) => text.ContainsI("group");
+    public static bool IsGroupNotice(string text) => GroupWord().IsMatch(text);
+
+    [GeneratedRegex(@"\bgroup",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GroupWord();
 
     //the health of each mate on the screen, in percent, from the health bar packet (0x13); retail sends no other
     private readonly Dictionary<string, byte> Health = new(StringComparer.OrdinalIgnoreCase);

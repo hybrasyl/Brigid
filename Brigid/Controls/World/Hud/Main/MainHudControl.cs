@@ -297,7 +297,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     ///     The children that the HUD draws after the others, in order: while the chat input draws on top, the input and then
     ///     the tooltip, so that the input draws once and the tooltip stays over it.
     /// </summary>
-    internal IReadOnlyList<UIElement> LateDraws => DrawsChatInputOnTop ? LateDrawOrder : [];
+    protected internal override IReadOnlyList<UIElement> HitTestFirst => DrawsChatInputOnTop ? LateDrawOrder : [];
 
     //the order of the late draws, made once, so a draw makes no array
     private UIElement[] LateDrawOrder => field ??= [ChatBox.Input, Tooltip];

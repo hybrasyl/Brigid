@@ -91,6 +91,37 @@ public sealed class LinesThroughTempTests : IDisposable
         Assert.False(missing);
     }
 
+    //a friend list or a macro file that could not be read loaded as empty, and the next save wrote over it
+    [Fact]
+    public void TheFriendListAndTheMacrosThatCannotBeReadLoadAsNull()
+    {
+        var settings = new LocalPlayerSettingsRepository();
+        settings.UseFolderForTests(Folder);
+
+        Assert.Empty(settings.LoadFriendList()!);
+        Assert.NotNull(settings.LoadMacros());
+
+        Directory.CreateDirectory(settings.FriendListPath);
+        Directory.CreateDirectory(settings.MacroPath);
+
+        Assert.Null(settings.LoadFriendList());
+        Assert.Null(settings.LoadMacros());
+    }
+
+    //the notes of the friends go to their file, only for a friend with a note, and read back
+    [Fact]
+    public void TheFriendNotesSaveOnlyTheFriendsWithANote()
+    {
+        var settings = new LocalPlayerSettingsRepository();
+        settings.UseFolderForTests(Folder);
+
+        Assert.True(settings.SaveFriendNotes([new SocialEntry("Bran", "met in Mileth"), new SocialEntry("Cara")]));
+
+        var notes = settings.LoadFriendNotes()!;
+        Assert.Equal("Bran", Assert.Single(notes).Name);
+        Assert.Equal("met in Mileth", notes[0].Note);
+    }
+
     [Fact]
     public void AFileInAFolderThatIsAbsentLoadsAsNoLines()
         => Assert.Empty(Assert.IsType<string[]>(LocalPlayerSettingsRepository.ReadLinesOrNull(Path.Combine(Folder, "gone", "Hotbar.cfg"), "LoadHotbar")));

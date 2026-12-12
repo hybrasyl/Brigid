@@ -194,7 +194,9 @@ public sealed class GroupFramesAndRecruitmentTests : IDisposable
     [InlineData("Kedian has left your group.", true)]
     [InlineData("Kedian has been kicked from the group", true)]
     [InlineData("You have joined Sabrael's group", true)]
+    [InlineData("Grouped!", true)]
     [InlineData("Welcome to Mileth.", false)]
+    [InlineData("Regroup at the inn.", false)]
     public void AServerTextAboutTheGroupIsAGroupNotice(string text, bool notice)
         => Assert.Equal(notice, GroupState.IsGroupNotice(text));
 
@@ -363,13 +365,32 @@ public sealed class GroupFramesAndRecruitmentTests : IDisposable
         Assert.Equal(string.Empty, window.StatusShown);
     }
 
-    //the player's own box from the server: the values, the counts in the group, and Remove
+    //Y opens the window at once on a new box, and the answer for the player's own box fills it only while the player changed
+    //nothing
+    [Fact]
+    public void ANewBoxIsUnchangedUntilThePlayerTypes()
+    {
+        var window = NewRecruitment();
+        window.ShowNew();
+        Assert.True(window.ShowsUnchangedNewBox);
+
+        window.Wanted[1].Text = "2";
+        Assert.False(window.ShowsUnchangedNewBox);
+
+        window.ShowNew();
+        window.ShowOwn(Info("Angelique"));
+        Assert.False(window.ShowsUnchangedNewBox);
+    }
+
+    //the player's own box from the server: the values, the counts in the group, and Remove; the Size is the live group,
+    //which changes after the server sent the box
     [Fact]
     public void ThePlayersOwnBoxShowsTheServersValuesAndRemove()
     {
         var window = NewRecruitment();
         var removed = 0;
         window.RemoveRequested += () => removed++;
+        Group("Angelique", "Kedian");
 
         window.ShowOwn(Info("Angelique"));
 
@@ -378,6 +399,10 @@ public sealed class GroupFramesAndRecruitmentTests : IDisposable
         Assert.Equal(["1", "1", "0", "0", "0"], window.CurrentShown);
         Assert.Equal("2 / 4", window.SizeShown);
         Assert.True(window.RemoveBox.Visible);
+
+        Group("Angelique", "Kedian", "Sabrael");
+        window.Update(new GameTime());
+        Assert.Equal("3 / 4", window.SizeShown);
 
         Click(window.RemoveBox);
         Assert.Equal(1, removed);
