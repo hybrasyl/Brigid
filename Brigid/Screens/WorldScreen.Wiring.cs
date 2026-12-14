@@ -1016,7 +1016,9 @@ public sealed partial class WorldScreen
         GroupRecruitment.KickRequested += KickGroupMember;
         GroupRecruitment.ListShown += RefreshGroup;
         GroupRecruitment.CloseRequested += () => windows.Close(HudWindows.GroupRecruitment);
-        windows.BindPanel(HudWindows.GroupRecruitment, GroupRecruitment);
+        //a close by Y, X, Cancel or Escape forgets the request for the player's own box, so its late answer does not open the
+        //window again
+        windows.BindPanel(HudWindows.GroupRecruitment, GroupRecruitment, closed: () => OwnGroupBoxAsked = false);
 
         var frames = MainHud.GroupFrames;
         frames.FoldChanged += folded =>

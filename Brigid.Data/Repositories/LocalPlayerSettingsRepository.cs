@@ -85,6 +85,7 @@ public sealed class LocalPlayerSettingsRepository
         //the character name is server-supplied — sanitize it before it becomes a path segment so a hostile/odd name
         //can't escape the profiles root. The legacy import still reads the raw-named legacy folder as its source.
         PlayerDirectory = AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName));
+        MacrosRead = false;
         ServerDirectory = Path.Combine(PlayerDirectory, FileNames.ToSafeName(server));
         DataDiagnostics.Try(() => Directory.CreateDirectory(ServerDirectory), "create profile dir");
 
@@ -104,6 +105,7 @@ public sealed class LocalPlayerSettingsRepository
     internal void UseFolderForTests(string folder, string server = "test.example Test")
     {
         PlayerDirectory = folder;
+        MacrosRead = false;
         ServerDirectory = Path.Combine(folder, FileNames.ToSafeName(server));
         Directory.CreateDirectory(ServerDirectory);
     }
@@ -481,9 +483,25 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     Loads macro text from Macro.cfg: the 10 macro slots. A missing file has empty macros; null is a read that failed,
-    ///     so the caller does not write over the file.
+    ///     and <see cref="SaveMacros" /> then refuses to write over the file.
     /// </summary>
-    public string[]? LoadMacros() => ReadLinesOrNull(MacroPath, "LoadMacros") is { } lines ? ParseMacros(lines) : null;
+    public string[]? LoadMacros()
+    {
+        var macros = ReadLinesOrNull(MacroPath, "LoadMacros") is { } lines ? ParseMacros(lines) : null;
+        MacrosRead = macros is not null;
+
+        return macros;
+    }
+
+    //true once the last read of Macro.cfg for this character succeeded: before the load, or after a read that failed, the
+    //macro boxes are empty, and a save would write empty macros over the player's file
+    private bool MacrosRead;
+
+    /// <summary>
+    ///     The end of a session: the next login reads its files again before a save. Until then the folder is still the last
+    ///     character's, and the empty macro boxes of the new session must not save over its Macro.cfg.
+    /// </summary>
+    public void CloseCharacter() => MacrosRead = false;
 
     /// <summary>
     ///     Parses Macro.cfg lines into the 10 macro slots. A slot with no line is empty, never null: Initialize writes an
@@ -616,8 +634,11 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>Saves the first 20 friend names to Friendlist.cfg. Returns false on a failure; the old file then stays.</summary>
     public bool SaveFriendList(IEnumerable<string> names) => WriteLinesThroughTemp(FriendListPath, names.Take(20), "SaveFriendList");
 
-    /// <summary>Saves macro text to Macro.cfg. Returns false on a failure; the old file then stays.</summary>
-    public bool SaveMacros(string[] macros) => WriteLinesThroughTemp(MacroPath, FormatMacros(macros), "SaveMacros");
+    /// <summary>
+    ///     Saves macro text to Macro.cfg. Returns false on a failure, and before a read of the file succeeded; the old file
+    ///     then stays.
+    /// </summary>
+    public bool SaveMacros(string[] macros) => MacrosRead && WriteLinesThroughTemp(MacroPath, FormatMacros(macros), "SaveMacros");
 
     /// <summary>Formats the 10 macro slots as Macro.cfg lines; <see cref="ParseMacros" /> reads them back.</summary>
     internal static string[] FormatMacros(string[] macros)

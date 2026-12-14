@@ -31,23 +31,8 @@ public sealed partial class WorldScreen
     private FamilyModal FamilyWindow = null!;
     private FamilyAddModal FamilyAdd = null!;
 
-    //true once the files of this character are in the model: a change before then (the spouse of an early self profile)
-    //saves nothing, so it does not write empty lists over the files. A screen is for one login, so the lists load once
-    private bool SocialLoaded;
-
-    //the lists whose file could not be read: they are not saved in this session, so the file is not written over
-    private readonly HashSet<SocialList> SocialSaveBlocked = [];
-
-    //the lists whose last save failed: the end of the session saves them again. The player is told when a list starts to
-    //fail
-    private readonly HashSet<SocialList> SocialUnsaved = [];
-
-    //what each file holds, as it was last read or written: a change that does not change a file is not written. A change
-    //of a note does not write Friendlist.cfg, so a second client on the same character does not get its names written over
-    //by the old names of this one; a change of the spouse, which is not in Family.cfg, does not write Family.cfg
-    private List<string> SavedFriendNames = [];
-    private List<SocialEntry> SavedFriendNotes = [];
-    private List<FamilyMember> SavedFamily = [];
+    //the files of the lists: read at the display of the player, saved at each change
+    private readonly SocialListFiles SocialFiles = new(WorldState.Social, DataContext.LocalPlayerSettings);
 
     private ScreenPlayerMenuActions? MenuActions;
 
@@ -95,61 +80,11 @@ public sealed partial class WorldScreen
             Root!.AddChild(modal);
         }
 
+        SocialFiles.Notice += text => ShowToast(new Toast(text));
         WorldState.Social.Changed += OnSocialChanged;
     }
 
-    //the character's lists, once for the login (the display of the player runs at each map change): the friends
-    //(Friendlist.cfg and its notes), the ignored Aislings, and the family (Family.cfg, else the ten fields of the legacy
-    //Familylist.cfg once). A file that could not be read keeps its list empty and is not saved this session
-    private void LoadSocialLists()
-    {
-        if (SocialLoaded)
-            return;
-
-        var settings = DataContext.LocalPlayerSettings;
-        SocialSaveBlocked.Clear();
-        SocialUnsaved.Clear();
-
-        //a file that could not be read (null) is not saved in this session, so its list does not replace the file. A list
-        //of names that could not be read blocks the notes too: a save would write the notes of no friends
-        var names = settings.LoadFriendList();
-        var notes = settings.LoadFriendNotes();
-        WorldState.Social.SetFriends(names ?? [], notes ?? []);
-        SavedFriendNames = FriendNames();
-        SavedFriendNotes = FriendNotes();
-
-        if ((names is null) || (notes is null))
-            SocialSaveBlocked.Add(SocialList.Friends);
-
-        var ignored = settings.LoadIgnored();
-        WorldState.Social.SetIgnored(ignored ?? []);
-
-        if (ignored is null)
-            SocialSaveBlocked.Add(SocialList.Ignored);
-
-        //Family.cfg, else the legacy Familylist.cfg once; a legacy file that could not be read blocks the family too, so an
-        //empty Family.cfg does not take its place for good
-        var family = settings.LoadFamily(out var fromLegacy);
-
-        if (fromLegacy)
-            family = settings.LoadFamilyList() is { } legacy ? SocialLists.FromLegacy(legacy).ToList() : null;
-
-        WorldState.Social.SetFamily(family ?? []);
-
-        if (family is null)
-            SocialSaveBlocked.Add(SocialList.Family);
-
-        //a family that came from the legacy file is not in Family.cfg yet, so it is saved at once
-        SavedFamily = fromLegacy ? [] : WorldState.Social.FamilyForFile.ToList();
-        SocialLoaded = true;
-
-        if (fromLegacy)
-            SaveSocialList(SocialList.Family);
-    }
-
     private static List<string> FriendNames() => WorldState.Social.Friends.Select(friend => friend.Name).ToList();
-
-    private static List<SocialEntry> FriendNotes() => WorldState.Social.Friends.Where(friend => friend.Note.Length > 0).ToList();
 
     //a list changed: its file, the classic view that reads it, and the modal that shows it
     private void OnSocialChanged(SocialList list)
@@ -182,92 +117,7 @@ public sealed partial class WorldScreen
                 break;
         }
 
-        if (SocialLoaded)
-            SaveSocialList(list);
-    }
-
-    //saves a list; a save that fails is tried again at the end of the session, and the player is told once
-    private void SaveSocialList(SocialList list)
-    {
-        if (SocialSaveBlocked.Contains(list))
-            return;
-
-        if (WriteSocialList(list))
-        {
-            SocialUnsaved.Remove(list);
-
-            return;
-        }
-
-        if (SocialUnsaved.Add(list))
-            ShowToast(new Toast($"Your {SocialListName(list)} list could not be saved. The client tries again when you log out."));
-    }
-
-    private bool WriteSocialList(SocialList list)
-    {
-        var settings = DataContext.LocalPlayerSettings;
-
-        switch (list)
-        {
-            //the names first: notes of names that did not save would name friends that the file does not have
-            case SocialList.Friends:
-                var names = FriendNames();
-
-                if (!names.SequenceEqual(SavedFriendNames))
-                {
-                    if (!settings.SaveFriendList(names))
-                        return false;
-
-                    SavedFriendNames = names;
-                }
-
-                var notes = FriendNotes();
-
-                if (notes.SequenceEqual(SavedFriendNotes))
-                    return true;
-
-                if (!settings.SaveFriendNotes(notes))
-                    return false;
-
-                SavedFriendNotes = notes;
-
-                return true;
-
-            case SocialList.Ignored:
-                return settings.SaveIgnored(WorldState.Social.Ignored);
-
-            case SocialList.Family:
-                var family = WorldState.Social.FamilyForFile.ToList();
-
-                if (family.SequenceEqual(SavedFamily))
-                    return true;
-
-                if (!settings.SaveFamily(family))
-                    return false;
-
-                SavedFamily = family;
-
-                return true;
-
-            default:
-                return true;
-        }
-    }
-
-    private static string SocialListName(SocialList list)
-        => list switch
-        {
-            SocialList.Friends => "friends",
-            SocialList.Ignored => "ignore",
-            _                  => "family"
-        };
-
-    //the end of the session saves again each list whose last save failed
-    private void SaveUnsavedSocialLists()
-    {
-        foreach (var list in SocialUnsaved.ToList())
-            if (WriteSocialList(list))
-                SocialUnsaved.Remove(list);
+        SocialFiles.Save(list);
     }
 
     //the classic Options tab committed its 20 names: each name keeps its note
@@ -384,15 +234,23 @@ public sealed partial class WorldScreen
     //invite of a member of the player's group as a removal, also from a member who does not lead, so a member gets no
     //packet. The members follow each change of the group (RefreshGroup on a group notice, on any HUD)
     private void AskToGroup(string name)
+        => AskToGroup(
+            WorldState.Group,
+            name,
+            player => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, player),
+            text => WorldState.Chat.Add(ChatChannel.System, text, TextColors.System));
+
+    //the request, or the line that tells the player that the name is a member. Internal for the tests
+    internal static void AskToGroup(GroupState group, string name, Action<string> sendInvite, Action<string> tell)
     {
-        if (WorldState.Group.IsMember(name))
+        if (group.IsMember(name))
         {
-            WorldState.Chat.Add(ChatChannel.System, $"{name} is already in your group.", TextColors.System);
+            tell($"{name} is already in your group.");
 
             return;
         }
 
-        Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        sendInvite(name);
     }
 
     //Y, a right click on the Group button and the + of the unit frames: Group Recruitment, and a second Y closes it. The
@@ -405,7 +263,6 @@ public sealed partial class WorldScreen
 
         if (windows.PanelFor(HudWindows.GroupRecruitment).Visible)
         {
-            OwnGroupBoxAsked = false;
             windows.Close(HudWindows.GroupRecruitment);
 
             return;

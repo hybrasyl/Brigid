@@ -901,11 +901,11 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
-        SaveUnsavedSocialLists();
+        SocialFiles.EndSession();
+        DataContext.LocalPlayerSettings.CloseCharacter();
 
         WorldState.Hotbar.Changed -= SaveHotbar;
         WorldState.Social.Changed -= OnSocialChanged;
-        SocialLoaded = false;
         WorldState.ResetAll();
 
         MapRenderer.Dispose();

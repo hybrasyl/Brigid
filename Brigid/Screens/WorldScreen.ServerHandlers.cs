@@ -46,7 +46,7 @@ public sealed partial class WorldScreen
             var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
             DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
-            LoadSocialLists();
+            SocialFiles.Load();
             LoadPlayerMacros();
             MainHud.ConvertsExperiencePastCap = ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             LoadPlayerExperience();

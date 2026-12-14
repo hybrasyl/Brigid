@@ -165,6 +165,26 @@ public sealed class SocialListsTests
     public void TheSenderOfAWhisperIsTheNameBeforeTheQuote(string message, string? expected)
         => Assert.Equal(expected, ChatSender.OfWhisper(message));
 
+    //Hybrasyl reads an invite of a member as a removal, so a request to group a member sends nothing
+    [Fact]
+    public void ARequestToGroupAMemberSendsNothingAndTellsThePlayer()
+    {
+        var group = new GroupState();
+        group.Members.Add("Bran");
+        List<string> sent = [];
+        List<string> told = [];
+
+        WorldScreen.AskToGroup(group, "bran", sent.Add, told.Add);
+
+        Assert.Empty(sent);
+        Assert.Equal(["bran is already in your group."], told);
+
+        WorldScreen.AskToGroup(group, "Ana", sent.Add, told.Add);
+
+        Assert.Equal(["Ana"], sent);
+        Assert.Single(told);
+    }
+
     [Fact]
     public void AnIgnoredSendersLineDoesNotShow()
     {
