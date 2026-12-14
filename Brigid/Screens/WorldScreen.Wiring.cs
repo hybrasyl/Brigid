@@ -334,9 +334,15 @@ public sealed partial class WorldScreen
                     args: [name]);
         };
 
-        NpcSession.ListItemBlocked = index => (NpcSession.CurrentMenuType is MenuType.ShowPlayerItems)
-                                              && (NpcSession.GetListEntrySlot(index) is { } held)
-                                              && Game.Connection.HoldsInventorySlot(held);
+        //a pick on a slot that a move or a reply holds does not go, so the session does not wait for it
+        NpcSession.ListItemBlocked = index => (NpcSession.GetListEntrySlot(index) is { } held)
+                                              && (NpcSession.CurrentMenuType switch
+                                              {
+                                                  MenuType.ShowPlayerItems  => Game.Connection.HoldsInventorySlot(held),
+                                                  MenuType.ShowPlayerSkills => Game.Connection.HoldsSlot(PanelType.SkillBook, held),
+                                                  MenuType.ShowPlayerSpells => Game.Connection.HoldsSlot(PanelType.SpellBook, held),
+                                                  _                         => false
+                                              });
 
         NpcSession.OnListItemSelected += selectedIndex =>
         {
@@ -354,11 +360,13 @@ public sealed partial class WorldScreen
                     sourceId,
                     NpcSession.PursuitId,
                     slot.Value);
+            //a forget names a book slot: it holds the slot, so that no move changes it before the reply goes
             else if (NpcSession.CurrentMenuType is MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells)
-                Game.Connection.SendMenuResponse(
+                Game.Connection.SendSlotMenuResponse(
                     NpcSession.SourceObjectType,
                     sourceId,
                     NpcSession.PursuitId,
+                    NpcSession.CurrentMenuType is MenuType.ShowPlayerSkills ? PanelType.SkillBook : PanelType.SpellBook,
                     slot.Value);
             else
             {
@@ -913,12 +921,13 @@ public sealed partial class WorldScreen
             () => NpcSession.Visible,
             () => MovableInventory.Visible,
             slot => WorldState.Inventory.GetSlot(slot).Name,
-            vaultHas: name => VaultWindow.HasItem(name));
+            vaultHas: name => VaultWindow.HasItem(name),
+            notice: text => WorldState.Chat.Add(ChatChannel.System, text, TextColors.System));
 
         //the Merchant window: its tabs, buys and sells
         MerchantWindow = new MerchantWindowControl(NpcMenus.CanShow);
         MerchantWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
-        MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.PickName(MerchantListKind.Buy, name)));
+        MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcWindows.Pick(MerchantRequest.PickName(MerchantListKind.Buy, name)));
         MerchantWindow.SellRequested += slot => OfferInventorySlot(MerchantListKind.Sell, slot);
         MerchantWindow.HoverChanged += ShowStockTooltip;
         windows.BindPanel(HudWindows.Merchant, MerchantWindow, closed: () => CloseNpcWindow(HudWindows.Merchant));
@@ -1252,7 +1261,7 @@ public sealed partial class WorldScreen
         if (NpcWindows.ListEnded(request.Kind))
             MainHud.Windows.Close(HudWindows.NpcList);
         else
-            SendNpcMenuStep(NpcMenus.Request(request));
+            SendNpcMenuStep(NpcWindows.Pick(request));
     }
 
     //every other list on the new hud (learn, forget, repair, another item list): the NPC list window shows it in place of

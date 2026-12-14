@@ -1442,7 +1442,7 @@ public sealed partial class WorldScreen
     //(NpcWindowSwitch.OnEntityClicked)
     private void ClickEntity(uint id)
     {
-        NpcWindows.OnEntityClicked();
+        NpcWindows.OnEntityClicked(id);
         Game.Connection.ClickEntity(id);
     }
 

@@ -35,6 +35,7 @@ public class NpcWindowSwitchTests
     private readonly HudWindowHost Windows;
     private readonly Dictionary<byte, string> Items = new() { [3] = "Apple" };
     private readonly HashSet<string> GoneFromVault = [];
+    private readonly List<string> Notices = [];
     private readonly NpcWindowSwitch Switch;
     private bool SessionShows;
     private bool MovableShows;
@@ -51,7 +52,8 @@ public class NpcWindowSwitchTests
             () => MovableShows,
             slot => Items.GetValueOrDefault(slot),
             () => Now,
-            name => !GoneFromVault.Contains(name));
+            name => !GoneFromVault.Contains(name),
+            Notices.Add);
 
         foreach (var window in HudWindows.NpcWindows)
             Windows.BindPanel(window, new Brigid.Controls.Components.UIPanel(), closed: () => Switch.OnWindowClosed(window));
@@ -238,6 +240,7 @@ public class NpcWindowSwitchTests
 
         Assert.Equal(MerchantStep.Name(0xFF21, "Pear"), Switch.VaultStep(opened: false, waitedPick: null));
         Assert.Equal(0, Switch.VaultQueued);
+        Assert.Equal(["Not in the vault: Apple."], Notices);
     }
 
     //retail answers each withdraw with the main menu; the second withdraw goes only after the first one's list, so each
@@ -347,7 +350,8 @@ public class NpcWindowSwitchTests
     }
 
     //a server can send nothing (a request from out of range): the Vault does not stay locked, and the sends that waited
-    //do not go; an answer ends the wait, because a prompt for the amount can show for longer
+    //do not go. The withdraw went, so it can have gone through: the chat line says to check, and names the sends that did
+    //not go. An answer ends the wait, because a prompt for the amount can show for longer
     [Fact]
     public void ASendWithNoAnswerEndsAfterTheLongestWait()
     {
@@ -356,17 +360,217 @@ public class NpcWindowSwitchTests
         Switch.Withdraw("Pear");
 
         Now += NpcWindowSwitch.VAULT_WAIT_MS - 1;
+        Assert.Null(Switch.Tick());
         Assert.True(Switch.VaultBusy);
 
         Now += 1;
+        Assert.Null(Switch.Tick());
         Assert.False(Switch.VaultBusy);
         Assert.Equal(0, Switch.VaultQueued);
+        Assert.Equal(["No reply for Apple. Check your inventory before you try again. Not sent: Pear."], Notices);
 
         Switch.Withdraw("Apple");
         Switch.OnMenu(NPC, MenuType.TextEntry, 0xFF22, []);
         Now += NpcWindowSwitch.VAULT_WAIT_MS;
 
+        Assert.Null(Switch.Tick());
         Assert.True(Switch.VaultBusy);
+    }
+
+    //an empty retail bank sends no withdraw list: the refresh ends, and the deposit that waited goes from the frame, with
+    //no further click, once
+    [Fact]
+    public void AtASilentBankTheDepositThatWaitedGoesOnceTheRefreshEnds()
+    {
+        MainMenu();
+        DepositList(3);
+        Switch.Open(HudWindows.Vault);
+        Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.VaultStep(opened: true, waitedPick: null));
+        Assert.Null(Switch.Offer(MerchantListKind.Deposit, 3));
+
+        Now += NpcWindowSwitch.REFRESH_WAIT_MS - 1;
+        Assert.Null(Switch.Tick());
+
+        Now += 1;
+        Assert.Equal(MerchantStep.ItemSlot(0xFF23, 3, "Apple"), Switch.Tick());
+        Assert.Null(Switch.Tick());
+        Assert.True(Switch.VaultItemSent);
+        Assert.Empty(Notices);
+    }
+
+    //the withdraw list of a refresh that ended comes after the next deposit asked for its list: it shows, and the deposit
+    //still goes when its list comes, once
+    [Fact]
+    public void ALateWithdrawListKeepsTheDepositThatWaitsForItsList()
+    {
+        ShowVault();
+        Switch.Withdraw("Pear");
+        Assert.Null(Switch.Offer(MerchantListKind.Deposit, 3));
+        Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.OnDialogue(closed: true));
+
+        Now += NpcWindowSwitch.REFRESH_WAIT_MS;
+        Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.Tick());
+
+        Assert.Null(Switch.VaultStep(opened: false, WithdrawList()));
+        Assert.Equal(MerchantListKind.Withdraw, Flow.ListShown);
+        Assert.True(Switch.VaultBusy);
+
+        Assert.Equal(MerchantStep.ItemSlot(0xFF23, 3, "Apple"), Switch.VaultStep(opened: false, DepositList(3)));
+        Assert.Null(Switch.Tick());
+        Assert.Empty(Notices);
+    }
+
+    //the list of a send that does not come: the pick did not go, and the chat line names it with the sends that waited
+    [Fact]
+    public void AListThatDoesNotComeEndsTheSendsAndNamesThem()
+    {
+        ShowVault();
+        Switch.OnDialogue(closed: false);
+        Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.Withdraw("Apple"));
+        Items[3] = "Sword";
+        Assert.Null(Switch.Offer(MerchantListKind.Deposit, 3));
+
+        Now += MerchantFlow.WAIT_MS;
+
+        Assert.Null(Switch.Tick());
+        Assert.False(Switch.VaultBusy);
+        Assert.Equal(["Not sent: Apple, Sword."], Notices);
+    }
+
+    //a refusal answers the send; the chat line names the sends that waited behind it
+    [Fact]
+    public void ARefusalNamesTheSendsThatWaited()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+        Switch.Withdraw("Pear");
+
+        Switch.OnMenu(NPC, MenuType.Menu, 0, []);
+
+        Assert.Equal(["Not sent: Pear."], Notices);
+    }
+
+    //a withdraw that waited for its list does not go when the list that came no longer has the item
+    [Fact]
+    public void AWithdrawThatWaitedForItsListDoesNotGoWhenTheListHasNoItem()
+    {
+        ShowVault();
+        Switch.OnDialogue(closed: false);
+        Switch.Withdraw("Apple");
+        GoneFromVault.Add("Apple");
+
+        Assert.Null(Switch.VaultStep(opened: false, WithdrawList()));
+        Assert.False(Switch.VaultBusy);
+        Assert.Equal(["Not in the vault: Apple."], Notices);
+    }
+
+    //an empty bank can answer the refresh with a dialogue: the Vault waits for nothing, and the next send goes from the
+    //frame, before the next click
+    [Fact]
+    public void ARefreshThatADialogueAnswersLetsTheNextSendGo()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+        Switch.Offer(MerchantListKind.Deposit, 3);
+        Assert.Equal(MerchantStep.Option(0xFF03, null), Switch.OnDialogue(closed: true));
+
+        Switch.OnDialogue(closed: false);
+
+        Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.Tick());
+        Assert.Equal(0, Switch.VaultQueued);
+    }
+
+    //a deposit while a sell waits for its prompt waits in the queue, and goes when the prompt came
+    [Fact]
+    public void ADepositWhileASellWaitsGoesAfterThePrompt()
+    {
+        MainMenu();
+        Switch.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [3]);
+        Assert.Equal(MerchantStep.ItemSlot(0xFF14, 3, "Apple"), Switch.Offer(MerchantListKind.Sell, 3));
+
+        Assert.Null(Switch.Offer(MerchantListKind.Deposit, 3));
+        Assert.Equal(1, Switch.VaultQueued);
+        Assert.Null(Switch.Tick());
+
+        Switch.OnMenu(NPC, MenuType.TextEntry, 0xFF15, []);
+
+        Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.Tick());
+    }
+
+    //a second buy while the first one waits for its prompt does not go, and a chat line says why
+    [Fact]
+    public void ASecondBuyWhileTheFirstOneWaitsSaysWhy()
+    {
+        MainMenu();
+        Switch.OnMenu(NPC, MenuType.ShowItems, 0xFF11, []);
+        Assert.NotNull(Switch.Pick(MerchantRequest.PickName(MerchantListKind.Buy, "Apple")));
+
+        Assert.Null(Switch.Pick(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+        Assert.Equal(["Wait for the answer to the last pick."], Notices);
+    }
+
+    //the close of the dialogue does not end a list that the Vault waits for: the sends that wait stay, and the pick goes
+    //when its list comes
+    [Fact]
+    public void TheCloseOfTheSessionKeepsAListThatTheVaultWaitsFor()
+    {
+        ShowVault();
+        Switch.OnDialogue(closed: false);
+        Assert.Equal(MerchantStep.Option(0xFF05, null), Switch.Offer(MerchantListKind.Deposit, 3));
+        Switch.Withdraw("Pear");
+
+        Assert.Null(Switch.OnSessionClosed());
+
+        Assert.Equal(1, Switch.VaultQueued);
+        Assert.Equal(MerchantStep.ItemSlot(0xFF23, 3, "Apple"), Switch.VaultStep(opened: false, DepositList(3)));
+
+        //the deposit is still the send that the chat line names
+        Now += NpcWindowSwitch.VAULT_WAIT_MS;
+        Switch.Tick();
+        Assert.Equal(["No reply for Apple. Check your inventory before you try again. Not sent: Pear."], Notices);
+    }
+
+    //a list is no answer to a send: the time limit of the send stays
+    [Fact]
+    public void AListDoesNotEndTheTimeLimitOfASend()
+    {
+        ShowVault();
+        Switch.Withdraw("Apple");
+
+        WithdrawList();
+        Now += NpcWindowSwitch.VAULT_WAIT_MS;
+        Switch.Tick();
+
+        Assert.False(Switch.VaultBusy);
+        Assert.Equal(["No reply for Apple. Check your inventory before you try again."], Notices);
+    }
+
+    //a list of another kind in place of the list of a send: the pick did not go, and a chat line names it
+    [Fact]
+    public void AListOfAnotherKindInPlaceOfTheListOfASendNamesThePick()
+    {
+        ShowVault();
+        Switch.OnDialogue(closed: false);
+        Switch.Withdraw("Apple");
+
+        DepositList(3);
+
+        Assert.False(Switch.VaultBusy);
+        Assert.Equal(["Not sent: Apple."], Notices);
+    }
+
+    //a click whose answer is a dialogue is answered: a late list of the NPC after that does not show
+    [Fact]
+    public void AClickThatADialogueAnswersDoesNotShowALateList()
+    {
+        ShowVault();
+        Windows.Close(HudWindows.Vault);
+        Switch.OnEntityClicked(NPC);
+        Switch.OnDialogue(closed: true);
+
+        WithdrawList();
+
+        Assert.Equal(NpcMenuWindow.None, Switch.WindowFor(newHud: true));
     }
 
     //a stale list that no option opens again stays: a pick on it goes while its own slot still holds its item
@@ -428,10 +632,23 @@ public class NpcWindowSwitchTests
 
         Assert.Equal(NpcMenuWindow.None, Switch.WindowFor(newHud: true));
 
-        Switch.OnEntityClicked();
+        Switch.OnEntityClicked(NPC);
         Switch.OnMenu(NPC, MenuType.ShowSkills, 0xFF30, []);
 
         Assert.Equal(NpcMenuWindow.NpcList, Switch.WindowFor(newHud: true));
+    }
+
+    //a click on another entity is no request to this NPC: a late list of this NPC does not show
+    [Fact]
+    public void AClickOnAnotherEntityDoesNotShowALateListOfTheNpc()
+    {
+        ShowVault();
+        Windows.Close(HudWindows.Vault);
+
+        Switch.OnEntityClicked(OTHER_NPC);
+        WithdrawList();
+
+        Assert.Equal(NpcMenuWindow.None, Switch.WindowFor(newHud: true));
     }
 
     // the windows

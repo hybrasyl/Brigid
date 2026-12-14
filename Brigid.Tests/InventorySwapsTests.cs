@@ -25,6 +25,21 @@ public class InventorySwapsTests
         Assert.False(swaps.Holds(1));
     }
 
+    //on Hybrasyl a dead player's compact is refused, and no update comes: after the lock ends, a later update of one of
+    //its slots does not lock every slot again
+    [Fact]
+    public void AnUpdateAfterTheLockOfARefusedBatchEndedDoesNotLockAgain()
+    {
+        var swaps = new InventorySwaps(() => Now);
+        swaps.SentBatch([(2, 1), (5, 2)]);
+
+        Now += InventorySwaps.WAIT_MS;
+        swaps.Answered(2);
+
+        Assert.False(swaps.Locked);
+        Assert.False(swaps.Holds(7));
+    }
+
     [Fact]
     public void AnUpdateOfASlotEndsItsHold()
     {

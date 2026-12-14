@@ -81,6 +81,11 @@ public sealed partial class WorldScreen
         if (ExitFlow.IsConfirming && (ExitFlow.ConfirmSecondsLeft != ShownExitSeconds))
             ShowExitConfirmation();
 
+        //the time limits of the Vault: a refresh that a silent bank does not answer lets the next send go, here and not at
+        //the next click, so the sends keep their order
+        if (Game.Connection.State == ConnectionState.World)
+            SendNpcMenuStep(NpcWindows.Tick());
+
         //ease the transfer loading bar while it's up across the reconnect gap (cosmetic; see MapLoadingBar)
         MapLoading.Tick(elapsedMs);
         TickMapDataWatchdog(elapsedMs);

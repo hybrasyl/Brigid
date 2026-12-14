@@ -34,6 +34,7 @@ internal sealed class MerchantFlow
     private string? LastOptionText;
     private MerchantRequest? Pending;
     private long PendingSince;
+    private long? PickSince;
     private ShownList? Shown;
     private uint? Source;
 
@@ -68,10 +69,26 @@ internal sealed class MerchantFlow
     {
         get
         {
-            if ((Pending is not null) && (Clock() - PendingSince >= WAIT_MS))
+            if ((Pending is not null) && Expired(PendingSince))
                 Pending = null;
 
             return Pending is not null;
+        }
+    }
+
+    /// <summary>
+    ///     True while a pick outside the Vault waits for its answer, for <see cref="WAIT_MS" /> at most: no other pick goes. A
+    ///     merchant keeps one item that waits for its amount, and the prompt does not name the item, so a second pick would
+    ///     take the amount of the first one. The Vault sends one pick at a time itself.
+    /// </summary>
+    public bool PickWaits
+    {
+        get
+        {
+            if (PickSince is { } since && Expired(since))
+                PickSince = null;
+
+            return PickSince is not null;
         }
     }
 
@@ -98,6 +115,7 @@ internal sealed class MerchantFlow
 
         var pending = IsWaiting ? Pending : null;
         Pending = null;
+        PickSince = null;
         var openedBy = LastOptionText;
         LastOptionText = null;
         Shown = null;
@@ -127,8 +145,7 @@ internal sealed class MerchantFlow
 
                 return null;
 
-            case MenuType.ShowItems or MenuType.ShowPlayerItems or MenuType.ShowSkills or MenuType.ShowSpells
-                or MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells:
+            case var list when IsList(list):
                 var shown = new ShownList(
                     ListKindOf(type, pursuit, openedBy),
                     type,
@@ -137,7 +154,7 @@ internal sealed class MerchantFlow
                 Shown = shown;
                 IsHybrasyl |= pursuit >= HYBRASYL_FIRST;
 
-                return pending is { } request && (request.Kind == shown.Kind) ? PickOf(request) : null;
+                return pending is { } request && (request.Kind == shown.Kind) ? StartPick(request) : null;
 
             default:
                 return null;
@@ -148,13 +165,33 @@ internal sealed class MerchantFlow
     public void OnDialog()
     {
         Pending = null;
+        PickSince = null;
         LastOptionText = null;
         Shown = null;
         LastWasMainMenu = false;
     }
 
+    /// <summary>
+    ///     A list that answers an earlier request of <paramref name="kind" />, after a later request went: it shows, and the
+    ///     request that waits and the option text stay, because the list is not their answer. False, with nothing changed,
+    ///     when the menu is no list of <paramref name="kind" /> or the request that waits is for that list.
+    /// </summary>
+    public bool OnLateList(MenuType type, ushort pursuit, MerchantListKind kind)
+    {
+        if ((IsWaiting && (Pending?.Kind == kind)) || (ListKindOf(type, pursuit, OptionFor(kind)?.Text) != kind))
+            return false;
+
+        Shown = new ShownList(kind, type, pursuit, null);
+        LastWasMainMenu = false;
+
+        return true;
+    }
+
     /// <summary>The player picked an option of a menu in the dialogue: its text names the next list on a retail server.</summary>
     public void OnOptionPicked(string text) => LastOptionText = text;
+
+    /// <summary>The sender dropped a pick before it went (its slot no longer holds the item): the next pick can go.</summary>
+    public void OnPickDropped() => PickSince = null;
 
     /// <summary>The window closed the list on the client, as retail closes a merchant list with no packet: no list shows.</summary>
     public void OnListClosed() => Shown = null;
@@ -166,6 +203,7 @@ internal sealed class MerchantFlow
         MainMenuArgs = null;
         LastOptionText = null;
         Pending = null;
+        PickSince = null;
         Shown = null;
         Source = null;
         IsHybrasyl = false;
@@ -216,18 +254,19 @@ internal sealed class MerchantFlow
     /// <summary>
     ///     A window asks for its list (a tab), or for a pick on it (a drop or a double click). The answer is the step to send
     ///     now: the pick when the list shows, else the main-menu option that opens the list, and the pick then waits for it.
-    ///     Null when nothing can go: a request waits already, the NPC has no option for that list, or the pick does not fit
-    ///     the list (a name for a list of slots, or a slot for a list of names).
+    ///     Null when nothing can go: a request waits already, a pick waits for its answer (<see cref="PickWaits" />), the NPC
+    ///     has no option for that list, or the pick does not fit the list (a name for a list of slots, or a slot for a list
+    ///     of names).
     /// </summary>
     public MerchantStep? Request(MerchantRequest request)
     {
-        if (IsWaiting)
+        if (IsWaiting || (request.IsPick && PickWaits))
             return null;
 
         if (ListShown == request.Kind)
         {
             if (request.IsPick)
-                return PickOf(request);
+                return StartPick(request);
 
             //a tab of a list of the player's items asks for the list again, because the items can have changed since it came
             if ((Shown?.Type == MenuType.ShowPlayerItems) && (OptionFor(request.Kind) is { } again))
@@ -266,6 +305,19 @@ internal sealed class MerchantFlow
         LastOptionText = option.Text;
 
         return MerchantStep.Option(option.Pursuit, MainMenuArgs);
+    }
+
+    private bool Expired(long since) => Clock() - since >= WAIT_MS;
+
+    //a pick that goes: outside the Vault, no other pick goes until its answer (PickWaits)
+    private MerchantStep? StartPick(MerchantRequest request)
+    {
+        var pick = PickOf(request);
+
+        if ((pick is not null) && request.Kind is not (MerchantListKind.Withdraw or MerchantListKind.Deposit))
+            PickSince = Clock();
+
+        return pick;
     }
 
     //the form of a pick is the form that the client sends for that list type today: a catalog by name, the player's
@@ -353,6 +405,11 @@ internal sealed class MerchantFlow
         => byPursuit
             ? HybrasylOptions.TryGetValue(option.Pursuit, out var kind) ? kind : null
             : OptionKindOfText(option.Text);
+
+    /// <summary>True for a menu type that shows a list (items, skills or spells), not a menu or a prompt.</summary>
+    public static bool IsList(MenuType type)
+        => type is MenuType.ShowItems or MenuType.ShowPlayerItems or MenuType.ShowSkills or MenuType.ShowSpells
+            or MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells;
 
     /// <summary>What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no merchant list.</summary>
     public static MerchantOption? OptionKindOfText(string text)

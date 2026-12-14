@@ -149,13 +149,22 @@ public sealed class ConnectionManager : IDisposable
     //the world entry that the game loop saw last: a new one clears the slots that wait for the answers of the last one
     private int SeenWorldEntry;
 
-    public ConnectionManager()
+    public ConnectionManager() : this(null) { }
+
+    /// <param name="clock">The time in milliseconds of the NPC replies (<see cref="PacedSends" />); null for a monotonic clock. Internal for the tests.</param>
+    internal ConnectionManager(Func<long>? clock)
     {
-        Paced = new PacedSends(SendIfWorld);
+        Paced = new PacedSends(SendIfWorld, clock);
         Client = new GameClient();
         Client.OnDisconnected += HandleDisconnected;
         IndexHandlers();
     }
+
+    /// <summary>Sets the state with no connection. Internal for the tests.</summary>
+    internal void SetStateForTests(ConnectionState state) => State = state;
+
+    /// <summary>The number of NPC replies that wait for their turn. Internal for the tests.</summary>
+    internal int PacedCountForTests => Paced.Count;
 
     private void SendIfWorld<T>(T packet) where T : IClientPacket
     {

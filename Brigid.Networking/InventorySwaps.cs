@@ -56,6 +56,11 @@ internal sealed class InventorySwaps(Func<long>? clock = null)
     {
         SentAt.Remove(slot);
 
+        //a batch whose lock ended (a refused swap gets no update) waits for nothing: a later update of one of its slots
+        //does not lock the inventory again
+        if (!Locked)
+            BatchUpdates.Clear();
+
         if (!BatchUpdates.TryGetValue(slot, out var waiting))
             return;
 

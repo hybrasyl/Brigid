@@ -520,4 +520,88 @@ public class MerchantFlowTests
         Assert.False(flow.CanShow(MerchantListKind.Sell));
         Assert.Null(flow.ListShown);
     }
+
+    // one pick at a time
+
+    //Hybrasyl keeps one item that waits for its amount, and the prompt does not name it: a second pick before the prompt
+    //would take the amount of the first one. It does not go until the prompt comes
+    [Fact]
+    public void ASecondBuyDoesNotGoUntilThePromptOfTheFirstOne()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowItems, 0xFF11, []);
+
+        Assert.Equal(MerchantStep.Name(0xFF11, "Apple"), flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Apple")));
+        Assert.Null(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+
+        //the prompt ends the list, so the next buy asks for it again
+        flow.OnMenu(NPC, MenuType.TextEntry, 0xFF12, []);
+
+        Assert.Equal(MerchantStep.Option(0xFF01, null), flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+    }
+
+    //a pick that waited for its list goes when the list comes: the list is not its answer, so a second pick still waits
+    //for the prompt
+    [Fact]
+    public void APickThatWaitedForItsListHoldsTheNextPickUntilThePrompt()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Apple"));
+
+        Assert.Equal(MerchantStep.Name(0xFF11, "Apple"), flow.OnMenu(NPC, MenuType.ShowItems, 0xFF11, []));
+        Assert.Null(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+
+        flow.OnDialog();
+
+        Assert.NotNull(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+    }
+
+    //a pick with no answer does not hold the next one for longer than the wait time; a dropped pick holds nothing
+    [Fact]
+    public void APickWithNoAnswerHoldsTheNextOneForTheWaitTimeAtMost()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowItems, 0xFF11, []);
+        flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Apple"));
+
+        Now += MerchantFlow.WAIT_MS;
+        Assert.NotNull(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+
+        flow.OnPickDropped();
+        Assert.NotNull(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Rose")));
+    }
+
+    //a retail withdraw list that comes after a deposit asked for its list: it shows, and the deposit and the text of its
+    //option stay, so its list is still known as a deposit list and takes the pick
+    [Fact]
+    public void ALateWithdrawListKeepsTheRequestThatWaits()
+    {
+        var flow = WithMainMenu([new("Withdraw Item", 0x0021), new("Deposit Item", 0x0022)]);
+        Assert.Equal(MerchantStep.Option(0x0022, null), flow.Request(MerchantRequest.PickSlot(MerchantListKind.Deposit, 3, "Apple")));
+
+        Assert.True(flow.OnLateList(MenuType.ShowItems, 0x0050, MerchantListKind.Withdraw));
+        Assert.Equal(MerchantListKind.Withdraw, flow.ListShown);
+        Assert.True(flow.IsWaiting);
+
+        Assert.Equal(
+            MerchantStep.ItemSlot(0x0051, 3, "Apple"),
+            flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0051, [], items: new Dictionary<byte, string> { [3] = "Apple" }));
+    }
+
+    //a list of another kind is no late withdraw list, and a withdraw list is the answer of a withdraw that waits for it
+    [Fact]
+    public void ALateListIsOnlyAWithdrawListThatNoWithdrawWaitsFor()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Deposit, 3, "Apple"));
+
+        Assert.False(flow.OnLateList(MenuType.ShowPlayerItems, 0xFF23, MerchantListKind.Withdraw));
+        Assert.Null(flow.ListShown);
+
+        var withdrawing = WithMainMenu(HybrasylVendor);
+        withdrawing.Request(MerchantRequest.PickName(MerchantListKind.Withdraw, "Apple"));
+
+        Assert.False(withdrawing.OnLateList(MenuType.ShowItems, 0xFF21, MerchantListKind.Withdraw));
+        Assert.True(withdrawing.IsWaiting);
+    }
 }
