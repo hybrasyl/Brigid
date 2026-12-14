@@ -339,7 +339,7 @@ public sealed partial class WorldScreen : IScreen
         TileCursorTexture = CreateTileCursorTexture(graphicsDevice, new Color(247, 142, 24));
         TileCursorDragTexture = CreateTileCursorTexture(graphicsDevice, new Color(100, 149, 237));
 
-        NpcSteps = new NpcDialogueSteps(Dialogue, new NpcConnection(Game.Connection));
+        NpcSteps = new NpcDialogueSteps(Dialogue, new NpcConnection(Game.Connection), id => NpcWindows.OnEntityClicked(id));
 
         //overlay panels — zindex: -2 sub-panels, -1 slide panels, 0 standard (default), 1 popups, 2 context menu
         NpcSession = new NpcSessionControl();
@@ -536,7 +536,7 @@ public sealed partial class WorldScreen : IScreen
                 ExchangeRequestType.AddStackableItem,
                 WorldState.Exchange.OtherUserId,
                 ItemAmount.ItemSlot,
-                (byte)Math.Min(amount, byte.MaxValue));
+                (byte)amount);
         };
 
         ItemAmount.OnClose += () => WorldHud.SetDescription(null);

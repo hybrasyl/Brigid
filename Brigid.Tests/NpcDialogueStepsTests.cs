@@ -22,8 +22,9 @@ public sealed class NpcDialogueStepsTests
     private readonly NpcDialogue Dialogue = new();
     private readonly RecordingConnection Connection = new();
     private readonly NpcDialogueSteps Steps;
+    private readonly List<uint> Clicked = [];
 
-    public NpcDialogueStepsTests() => Steps = new NpcDialogueSteps(Dialogue, Connection);
+    public NpcDialogueStepsTests() => Steps = new NpcDialogueSteps(Dialogue, Connection, Clicked.Add);
 
     private static NpcDialogPacket Dialog(DialogType type, NpcDialog? body = null, ushort dialogId = DIALOG)
         => new()
@@ -61,7 +62,7 @@ public sealed class NpcDialogueStepsTests
         Dialogue.Show(Dialog(DialogType.Normal, dialogId: DIALOG - 1));
         Steps.SendOnce(Dialogue.Next());
         Dialogue.Show(Dialog(DialogType.Normal));
-        Steps.Tick(gapMs);
+        Steps.Tick(gapMs, inWorld: true);
         Connection.Calls.Clear();
         Steps.SendOnce(Dialogue.Next());
     }
@@ -73,7 +74,7 @@ public sealed class NpcDialogueStepsTests
         Steps.CloseByPlayer();
     }
 
-    //the answer to Next comes: it does not show, and its echo goes now or after the gap
+    //the answer to Next comes: it does not show, and its echo goes
     private void HideAnswer()
     {
         var answer = Dialog(DialogType.Normal, dialogId: DIALOG + 1);
@@ -126,8 +127,6 @@ public sealed class NpcDialogueStepsTests
 
         var answer = Dialog(DialogType.Normal, dialogId: DIALOG + 1);
 
-        Steps.Tick(NpcDialogue.CLOSE_GAP_MS);
-
         Assert.True(Dialogue.AnswersPlayerClose(answer));
 
         Steps.CloseAnswer(answer);
@@ -138,7 +137,7 @@ public sealed class NpcDialogueStepsTests
         //one answer is taken; the next dialogue of the NPC shows, and the close that waited for the answer does not go
         Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
 
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS, inWorld: true);
 
         Assert.Equal(2, Connection.Calls.Count);
     }
@@ -150,18 +149,18 @@ public sealed class NpcDialogueStepsTests
     public void ACloseWhoseReplyHasNoAnswerGoesAtTheTimeoutOfTheReply()
     {
         NextSoonAfterAnotherStep();
-        Steps.Tick(1000);
+        Steps.Tick(1000, inWorld: true);
         Steps.CloseByPlayer();
 
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS - 1001);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS - 1001, inWorld: true);
 
         Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
 
-        Steps.Tick(1);
+        Steps.Tick(1, inWorld: true);
 
         Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG)], Connection.Calls);
 
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS, inWorld: true);
 
         Assert.Equal(2, Connection.Calls.Count);
 
@@ -169,25 +168,20 @@ public sealed class NpcDialogueStepsTests
         Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
     }
 
-    //an answer that comes within the gap after the reply closes with its echo after the gap, so that Hybrasyl does not
-    //drop the echo; an answer after the gap closes at once
-    [Theory]
-    [InlineData(0d, false)]
-    [InlineData(NpcDialogue.CLOSE_GAP_MS - 1, false)]
-    [InlineData(NpcDialogue.CLOSE_GAP_MS, true)]
-    public void TheEchoOfAHiddenAnswerGoesAfterTheGap(double answerAfterMs, bool atOnce)
+    //the echo of a hidden answer goes at once, also right after the reply: the connection keeps the gap that Hybrasyl
+    //needs between two dialogue replies
+    [Fact]
+    public void TheEchoOfAHiddenAnswerGoesAtOnce()
     {
         CloseWhileNextWaits();
-        Steps.Tick(answerAfterMs);
 
         HideAnswer();
 
-        Assert.Equal(atOnce ? 2 : 1, Connection.Calls.Count);
-
-        Steps.Tick(NpcDialogue.CLOSE_GAP_MS - answerAfterMs);
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
-
         Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG + 1)], Connection.Calls);
+
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS, inWorld: true);
+
+        Assert.Equal(2, Connection.Calls.Count);
     }
 
     //Hybrasyl can drop a reply only inside the drop window of the reply before it. A reply after the window that has no
@@ -199,7 +193,7 @@ public sealed class NpcDialogueStepsTests
     {
         NextSoonAfterAnotherStep(gapMs);
         Steps.CloseByPlayer();
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS, inWorld: true);
 
         Assert.Equal(goes ? [DialogCall(DIALOG + 1), DialogCall(DIALOG)] : [DialogCall(DIALOG + 1)], Connection.Calls);
     }
@@ -211,7 +205,6 @@ public sealed class NpcDialogueStepsTests
         Dialogue.Show(Dialog(DialogType.Normal));
         Steps.SendOnce(Dialogue.Next());
         Steps.CloseByPlayer();
-        Steps.Tick(NpcDialogue.CLOSE_GAP_MS);
 
         HideAnswer();
 
@@ -230,7 +223,7 @@ public sealed class NpcDialogueStepsTests
         Assert.True(Dialogue.AnswersPlayerClose(close));
 
         Steps.CloseAnswer(close);
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS, inWorld: true);
 
         Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
         Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
@@ -256,24 +249,85 @@ public sealed class NpcDialogueStepsTests
         CloseWhileNextWaits();
 
         Dialogue.ForgetPlayerClose();
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS, inWorld: true);
 
         Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
         Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
     }
 
-    //a new request also drops the echo of a hidden answer that waits for the gap: after the request it could close the
-    //new dialogue
+    //a click on an entity, a step of an NPC window, a lost connection or a transfer: the close that waits for the timeout
+    //does not go, and the answer of the closed dialogue then shows
+    [Theory]
+    [InlineData("click")]
+    [InlineData("step")]
+    [InlineData("out of the world")]
+    public void ANewRequestOrALostWorldDropsTheCloseThatWaits(string what)
+    {
+        NextSoonAfterAnotherStep();
+        Steps.CloseByPlayer();
+        Connection.Calls.Clear();
+
+        switch (what)
+        {
+            case "click":
+                Steps.ClickEntity(SOURCE + 1);
+
+                break;
+            case "step":
+                Steps.SendMenuStep(MerchantStep.Option(0xFF01, null), CREATURE, SOURCE + 1);
+
+                break;
+        }
+
+        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS, inWorld: what != "out of the world");
+
+        Assert.DoesNotContain(Connection.Calls, call => call.StartsWith("dialog"));
+        Assert.False(Dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    //the Vault's list request that the close of the dialogue sends is no step of the player: the close that waits
+    //stays, so the answer of the closed dialogue still closes with no show
     [Fact]
-    public void ANewRequestDropsTheEchoThatWaits()
+    public void AMenuStepOfTheCloseKeepsTheCloseThatWaits()
     {
         CloseWhileNextWaits();
 
-        HideAnswer();
-        Dialogue.ForgetPlayerClose();
-        Steps.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
+        Steps.SendMenuStep(MerchantStep.Option(0xFF03, null), CREATURE, SOURCE, newRequest: false);
 
-        Assert.Equal([DialogCall(DIALOG + 1)], Connection.Calls);
+        Assert.True(Dialogue.AnswersPlayerClose(SOURCE));
+    }
+
+    //a click on an entity, Top of a dialogue too, tells the NPC windows: a list that it brings shows
+    [Fact]
+    public void AClickAndTopTellTheNpcWindows()
+    {
+        Steps.ClickEntity(SOURCE + 1);
+        Dialogue.Show(Dialog(DialogType.Normal));
+        Steps.SendOnce(Dialogue.Top());
+
+        Assert.Equal([SOURCE + 1, SOURCE], Clicked);
+        Assert.Equal([$"click {SOURCE + 1}", $"click {SOURCE}"], Connection.Calls);
+    }
+
+    //each step of the NPC windows goes in the reply form that it names; a pick by slot holds its slot
+    [Fact]
+    public void AMenuStepGoesInItsReplyForm()
+    {
+        Steps.SendMenuStep(MerchantStep.Option(0xFF01, null), CREATURE, SOURCE);
+        Steps.SendMenuStep(MerchantStep.Option(0x0031, "args"), CREATURE, SOURCE);
+        Steps.SendMenuStep(MerchantStep.Name(0xFF11, "Apple"), CREATURE, SOURCE);
+        Steps.SendMenuStep(MerchantStep.ItemSlot(0xFF13, 3, "Apple"), CREATURE, SOURCE);
+        Steps.SendMenuStep(MerchantStep.Slot(0x0041, PanelType.SpellBook, 2, "ioc"), CREATURE, SOURCE);
+
+        Assert.Equal(
+            [
+                $"menu {CREATURE} {SOURCE} {0xFF01} []",
+                $"menu {CREATURE} {SOURCE} {0x0031} [args]",
+                $"menu {CREATURE} {SOURCE} {0xFF11} [Apple]",
+                $"slot {CREATURE} {SOURCE} {0xFF13} Inventory 3",
+                $"slot {CREATURE} {SOURCE} {0x0041} SpellBook 2"
+            ],
+            Connection.Calls);
     }
 
     [Fact]
@@ -302,7 +356,6 @@ public sealed class NpcDialogueStepsTests
         Assert.True(Dialogue.AnswersPlayerClose(SOURCE));
 
         Steps.CloseAnswer(Dialog(DialogType.Normal, dialogId: DIALOG + 1));
-        Steps.Tick(NpcDialogue.CLOSE_GAP_MS);
 
         Assert.Equal(SOURCE + 1, Dialogue.SourceId);
         Assert.Equal([DialogCall(DIALOG + 1), DialogCall(DIALOG + 1)], Connection.Calls);
@@ -325,7 +378,7 @@ public sealed class NpcDialogueStepsTests
 
         Steps.PickOption(0);
 
-        Assert.Equal([$"menu {CREATURE} {SOURCE} 9  [Sword]"], Connection.Calls);
+        Assert.Equal([$"menu {CREATURE} {SOURCE} 9 [Sword]"], Connection.Calls);
     }
 
     [Fact]
@@ -370,7 +423,7 @@ public sealed class NpcDialogueStepsTests
         Dialogue.Show(Dialog(DialogType.Normal));
         Steps.SendOnce(Dialogue.Top());
 
-        Assert.Equal([$"item {CREATURE} {SOURCE} 40 7", $"menu {CREATURE} {SOURCE} 41 2 []", $"click {SOURCE}"], Connection.Calls);
+        Assert.Equal([$"slot {CREATURE} {SOURCE} 40 Inventory 7", $"slot {CREATURE} {SOURCE} 41 SkillBook 2", $"click {SOURCE}"], Connection.Calls);
     }
 
     [Theory]
@@ -393,11 +446,11 @@ public sealed class NpcDialogueStepsTests
         public void SendDialogResponse(byte objectType, uint sourceId, ushort pursuitId, ushort dialogId, DialogArgsType argsType, byte? option, List<string>? args)
             => Calls.Add($"dialog {objectType} {sourceId} {pursuitId} {dialogId} {argsType} {option} [{string.Join(",", args ?? [])}]");
 
-        public void SendMenuResponse(byte objectType, uint sourceId, ushort pursuitId, byte? slot, string[]? args)
-            => Calls.Add($"menu {objectType} {sourceId} {pursuitId} {slot} [{string.Join(",", args ?? [])}]");
+        public void SendMenuResponse(byte objectType, uint sourceId, ushort pursuitId, string[]? args)
+            => Calls.Add($"menu {objectType} {sourceId} {pursuitId} [{string.Join(",", args ?? [])}]");
 
-        public void SendItemMenuResponse(byte objectType, uint sourceId, ushort pursuitId, byte slot)
-            => Calls.Add($"item {objectType} {sourceId} {pursuitId} {slot}");
+        public void SendSlotMenuResponse(byte objectType, uint sourceId, ushort pursuitId, PanelType panel, byte slot)
+            => Calls.Add($"slot {objectType} {sourceId} {pursuitId} {panel} {slot}");
 
         public void ClickEntity(uint sourceId) => Calls.Add($"click {sourceId}");
 

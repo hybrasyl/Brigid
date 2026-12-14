@@ -469,21 +469,42 @@ public class MerchantFlowTests
         Assert.Equal(MerchantOption.DepositGold, flow.GoldEntryShown);
     }
 
+    //a request can give its own time limit (the Vault's refresh); the option of a dialogue after it waits the whole time
+    [Fact]
+    public void ARequestGivesItsTimeLimitAndTheNextWaitTakesItsOwn()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        Assert.NotNull(flow.Request(MerchantRequest.Show(MerchantListKind.Buy), 100));
+
+        Now = 99;
+        Assert.True(flow.IsWaiting);
+
+        Now = 100;
+        Assert.False(flow.IsWaiting);
+
+        flow.OnOptionPicked("Talk");
+
+        Now = 100 + MerchantFlow.WAIT_MS - 1;
+        Assert.True(flow.IsWaiting);
+
+        Now = 100 + MerchantFlow.WAIT_MS;
+        Assert.False(flow.IsWaiting);
+    }
+
     //a server that does not answer does not lock the options
     [Fact]
     public void AnOptionCanGoAgainAfterTheWait()
     {
-        var now = 0L;
-        var flow = new MerchantFlow(() => now);
-        flow.OnMenu(NPC, MenuType.Menu, 0, [new("Deposit Gold", 0x0031)]);
+        var flow = WithMainMenu([new("Deposit Gold", 0x0031), new("Withdraw Gold", 0x0032)]);
 
         Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
 
-        now = MerchantFlow.WAIT_MS - 1;
+        Now = MerchantFlow.WAIT_MS - 1;
 
         Assert.Null(flow.RequestOption(MerchantOption.DepositGold));
 
-        now = MerchantFlow.WAIT_MS;
+        Now = MerchantFlow.WAIT_MS;
 
         Assert.NotNull(flow.RequestOption(MerchantOption.DepositGold));
     }
@@ -512,22 +533,73 @@ public class MerchantFlowTests
         Assert.Equal(MerchantStep.Option(0xFF02, "token"), flow.Request(MerchantRequest.Show(MerchantListKind.Sell)));
     }
 
-    //a sell list names the slots that may be sold; a pick of another slot sends nothing, at once or when the list comes
+    //a sell list names the slots that may be sold, and takes the item that each of them held when it came; a pick of
+    //another item, or of an item in a slot that the list does not name, sends nothing, at once or when the list comes
     [Fact]
-    public void APickOfASlotThatTheSellListDoesNotNameSendsNothing()
+    public void APickThatTheSellListDoesNotTakeSendsNothing()
     {
         var flow = WithMainMenu(HybrasylVendor);
-        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [1, 2, 5]);
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple"), (5, "Pear"), (9, "Rose")));
 
-        Assert.True(flow.ListNamesSlot(2));
-        Assert.False(flow.ListNamesSlot(3));
-        Assert.Null(flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 3)));
-        Assert.Equal(MerchantStep.ItemSlot(0xFF14, 5), flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 5)));
+        Assert.True(flow.ListTakes(5, "Pear"));
+        Assert.False(flow.ListTakes(5, "Apple"));
+        Assert.False(flow.ListTakes(4, "Pear"));
+        Assert.False(flow.ListTakes(5, null));
+        Assert.Null(flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 3, "Sword")));
+        Assert.Equal(MerchantStep.ItemSlot(0xFF14, 9, "Rose"), flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 9, "Rose")));
 
         flow.OnListClosed();
-        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 4));
+        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Sell, 4, "Sword"));
 
-        Assert.Null(flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], slots: [1, 2]));
+        Assert.Null(flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple"))));
+    }
+
+    //a swap, a compact or a use changes a slot that the list names: the list is stale, and a pick asks for it again
+    [Fact]
+    public void AListWhoseSlotsChangedIsStale()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple"), (5, "Pear")));
+        Dictionary<byte, string> now = new() { [3] = "Apple", [5] = "Pear", [7] = "Rose" };
+
+        Assert.False(flow.ListIsStale(slot => now.GetValueOrDefault(slot)));
+
+        now[5] = "Rose";
+        Assert.True(flow.ListIsStale(slot => now.GetValueOrDefault(slot)));
+
+        now.Remove(5);
+        Assert.True(flow.ListIsStale(slot => now.GetValueOrDefault(slot)));
+    }
+
+    private static Dictionary<byte, string> Items(params (byte Slot, string Item)[] items)
+        => items.ToDictionary(item => item.Slot, item => item.Item);
+
+    //the items of a sell or deposit list can change after it came, so its tab asks for it again; a catalog tab does not
+    [Fact]
+    public void TheTabOfAListOfThePlayersItemsAsksForTheListAgain()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF14, [], items: Items((3, "Apple")));
+
+        Assert.Equal(MerchantStep.Option(0xFF02, null), flow.Request(MerchantRequest.Show(MerchantListKind.Sell)));
+    }
+
+    //Hybrasyl answers a refused gold amount with one option, "Go back", that has the pursuit of the gold option: it is not
+    //a main menu, so the other options stay
+    [Theory]
+    [InlineData(0xFF04)]
+    [InlineData(0xFF06)]
+    public void TheGoBackMenuOfARefusedGoldAmountKeepsTheMainMenu(int pursuit)
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+
+        flow.OnMenu(NPC, MenuType.Menu, 0, [new MerchantMenuOption("Go back", (ushort)pursuit)]);
+
+        Assert.False(flow.LastWasMainMenu);
+        Assert.True(flow.CanShow(MerchantListKind.Withdraw));
+        Assert.True(flow.CanShow(MerchantListKind.Deposit));
+        Assert.True(flow.HasOption(MerchantOption.DepositGold));
+        Assert.True(flow.HasOption(MerchantOption.WithdrawGold));
     }
 
     // the NPC
@@ -655,5 +727,89 @@ public class MerchantFlowTests
         Entry();
         flow.Reset();
         Assert.Null(flow.GoldEntryShown);
+    }
+
+    // one pick at a time
+
+    //Hybrasyl keeps one item that waits for its amount, and the prompt does not name it: a second pick before the prompt
+    //would take the amount of the first one. It does not go until the prompt comes
+    [Fact]
+    public void ASecondBuyDoesNotGoUntilThePromptOfTheFirstOne()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowItems, 0xFF11, []);
+
+        Assert.Equal(MerchantStep.Name(0xFF11, "Apple"), flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Apple")));
+        Assert.Null(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+
+        //the prompt ends the list, so the next buy asks for it again
+        flow.OnMenu(NPC, MenuType.TextEntry, 0xFF12, []);
+
+        Assert.Equal(MerchantStep.Option(0xFF01, null), flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+    }
+
+    //a pick that waited for its list goes when the list comes: the list is not its answer, so a second pick still waits
+    //for the prompt
+    [Fact]
+    public void APickThatWaitedForItsListHoldsTheNextPickUntilThePrompt()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Apple"));
+
+        Assert.Equal(MerchantStep.Name(0xFF11, "Apple"), flow.OnMenu(NPC, MenuType.ShowItems, 0xFF11, []));
+        Assert.Null(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+
+        flow.OnDialog();
+
+        Assert.NotNull(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+    }
+
+    //a pick with no answer does not hold the next one for longer than the wait time; a dropped pick holds nothing
+    [Fact]
+    public void APickWithNoAnswerHoldsTheNextOneForTheWaitTimeAtMost()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.OnMenu(NPC, MenuType.ShowItems, 0xFF11, []);
+        flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Apple"));
+
+        Now += MerchantFlow.WAIT_MS;
+        Assert.NotNull(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Pear")));
+
+        flow.OnPickDropped();
+        Assert.NotNull(flow.Request(MerchantRequest.PickName(MerchantListKind.Buy, "Rose")));
+    }
+
+    //a retail withdraw list that comes after a deposit asked for its list: it shows, and the deposit and the text of its
+    //option stay, so its list is still known as a deposit list and takes the pick
+    [Fact]
+    public void ALateWithdrawListKeepsTheRequestThatWaits()
+    {
+        var flow = WithMainMenu([new("Withdraw Item", 0x0021), new("Deposit Item", 0x0022)]);
+        Assert.Equal(MerchantStep.Option(0x0022, null), flow.Request(MerchantRequest.PickSlot(MerchantListKind.Deposit, 3, "Apple")));
+
+        Assert.True(flow.OnLateList(MenuType.ShowItems, 0x0050, MerchantListKind.Withdraw));
+        Assert.Equal(MerchantListKind.Withdraw, flow.ListShown);
+        Assert.True(flow.IsWaiting);
+
+        Assert.Equal(
+            MerchantStep.ItemSlot(0x0051, 3, "Apple"),
+            flow.OnMenu(NPC, MenuType.ShowPlayerItems, 0x0051, [], items: new Dictionary<byte, string> { [3] = "Apple" }));
+    }
+
+    //a list of another kind is no late withdraw list, and a withdraw list is the answer of a withdraw that waits for it
+    [Fact]
+    public void ALateListIsOnlyAWithdrawListThatNoWithdrawWaitsFor()
+    {
+        var flow = WithMainMenu(HybrasylVendor);
+        flow.Request(MerchantRequest.PickSlot(MerchantListKind.Deposit, 3, "Apple"));
+
+        Assert.False(flow.OnLateList(MenuType.ShowPlayerItems, 0xFF23, MerchantListKind.Withdraw));
+        Assert.Null(flow.ListShown);
+
+        var withdrawing = WithMainMenu(HybrasylVendor);
+        withdrawing.Request(MerchantRequest.PickName(MerchantListKind.Withdraw, "Apple"));
+
+        Assert.False(withdrawing.OnLateList(MenuType.ShowItems, 0xFF21, MerchantListKind.Withdraw));
+        Assert.True(withdrawing.IsWaiting);
     }
 }

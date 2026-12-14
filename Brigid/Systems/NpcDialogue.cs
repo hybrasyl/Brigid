@@ -49,11 +49,11 @@ internal sealed record DialogReply(
 /// <summary>A menu response (<c>0x39</c>) with text arguments, or with no arguments.</summary>
 internal sealed record MenuReply(byte ObjectType, uint SourceId, ushort PursuitId, IReadOnlyList<string>? Args = null) : NpcReply;
 
-/// <summary>A menu response (<c>0x39</c>) with a slot of the player's skills or spells.</summary>
-internal sealed record MenuSlotReply(byte ObjectType, uint SourceId, ushort PursuitId, byte Slot) : NpcReply;
-
-/// <summary>A menu response (<c>0x39</c>) with an inventory slot; it does not go while a swap holds the slot.</summary>
-internal sealed record ItemSlotReply(byte ObjectType, uint SourceId, ushort PursuitId, byte Slot) : NpcReply;
+/// <summary>
+///     A menu response (<c>0x39</c>) with a slot of the player's items, skills or spells (<paramref name="Panel" />); it does
+///     not go while a move holds the slot.
+/// </summary>
+internal sealed record MenuSlotReply(byte ObjectType, uint SourceId, ushort PursuitId, PanelType Panel, byte Slot) : NpcReply;
 
 /// <summary>A click on the NPC (Top: back to its main menu).</summary>
 internal sealed record ClickReply(uint SourceId) : NpcReply;
@@ -86,9 +86,8 @@ internal sealed record SayReply(string Text) : NpcReply;
 ///         at a time (<see cref="TryBeginReply" />): the next dialogue or menu, or 5 s with no answer, ends the wait. A close
 ///         by the player while a reply waits sends nothing; it waits for the answer, and the answer then closes with no show
 ///         (<see cref="CloseByPlayer" />, <see cref="AnswersPlayerClose" />), so the two replies do not cross. When no answer
-///         comes and Hybrasyl can have dropped the reply, the close goes at the timeout. A close goes at least
-///         <see cref="CLOSE_GAP_MS" /> after the reply, because Hybrasyl drops a dialogue reply that comes too soon
-///         (<see cref="TakeDueClose" />).
+///         comes and Hybrasyl can have dropped the reply, the close goes at the timeout (<see cref="TakeDueClose" />). The
+///         connection keeps the gap that Hybrasyl needs between two dialogue replies.
 ///     </para>
 /// </summary>
 internal sealed class NpcDialogue
@@ -97,14 +96,8 @@ internal sealed class NpcDialogue
     public const double REPLY_TIMEOUT_MS = 5000;
 
     /// <summary>
-    ///     The shortest time from a reply to a close that goes after it, in ms. Hybrasyl drops a dialogue reply that comes
-    ///     within 100 ms of the reply before it.
-    /// </summary>
-    public const double CLOSE_GAP_MS = 200;
-
-    /// <summary>
-    ///     The time after a dialogue reply in which Hybrasyl can drop the next one, in ms: it drops every dialogue reply
-    ///     until 1 s has passed since the last reply that it took.
+    ///     The time after a dialogue reply in which Hybrasyl can drop the next one, in ms: after a reply that comes within
+    ///     100 ms of the last one that it took, it drops every dialogue reply until 1 s has passed.
     /// </summary>
     public const double DROP_WINDOW_MS = 1000;
 
@@ -119,11 +112,9 @@ internal sealed class NpcDialogue
     //LaterClose holds the close of the player, or nothing when Hybrasyl cannot have dropped the reply
     private uint? ClosedSource;
 
-    //the time since that reply, and a close that goes later: the close of the player at the timeout, or the echo that
-    //closes the answer after the gap
+    //the time since that reply, and the close of the player that goes at the timeout
     private double SinceReplyMs;
     private NpcReply? LaterClose;
-    private double LaterCloseDueMs => ClosedSource is null ? CLOSE_GAP_MS : REPLY_TIMEOUT_MS;
 
     /// <summary>What the dialogue asks of the player.</summary>
     public NpcDialogueState State { get; private set; }
@@ -425,29 +416,17 @@ internal sealed class NpcDialogue
 
     /// <summary>
     ///     The echo that closes <paramref name="answer" />, an answer that does not show (<see cref="AnswersPlayerClose" />),
-    ///     to send now; null for a menu or a Close dialogue. An echo that would come within <see cref="CLOSE_GAP_MS" /> of the
-    ///     reply goes later (<see cref="TakeDueClose" />), so that Hybrasyl does not drop it.
+    ///     to send now; null for a menu or a Close dialogue.
     /// </summary>
-    public NpcReply? CloseAnswer(NpcDialogPacket? answer)
-    {
-        if (answer is null || CloseOf(answer) is not { } echo)
-            return null;
-
-        if (SinceReplyMs >= CLOSE_GAP_MS)
-            return echo;
-
-        LaterClose = echo;
-
-        return null;
-    }
+    public NpcReply? CloseAnswer(NpcDialogPacket? answer) => answer is null ? null : CloseOf(answer);
 
     /// <summary>
-    ///     The close that goes now, once: the close of the player when its reply had no answer in the time of a reply, or the
-    ///     echo of a hidden answer after <see cref="CLOSE_GAP_MS" />. <see cref="Tick" /> counts the time.
+    ///     The close that goes now, once: the close of the player when its reply had no answer in the time of a reply.
+    ///     <see cref="Tick" /> counts the time.
     /// </summary>
     public NpcReply? TakeDueClose()
     {
-        if (LaterClose is not { } close || (SinceReplyMs < LaterCloseDueMs))
+        if (LaterClose is not { } close || (SinceReplyMs < REPLY_TIMEOUT_MS))
             return null;
 
         ForgetPlayerClose();
@@ -514,12 +493,10 @@ internal sealed class NpcDialogue
         if (SourceId is not { } source)
             return null;
 
-        return CurrentMenuType switch
-        {
-            MenuType.ShowPlayerItems => slot is { } item ? new ItemSlotReply(ObjectType, source, PursuitId, item) : null,
-            MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells => slot is { } ability ? new MenuSlotReply(ObjectType, source, PursuitId, ability) : null,
-            _ => name is not null ? new MenuReply(ObjectType, source, PursuitId, [name]) : null
-        };
+        if (NpcMenuRoute.SlotPanelOf(CurrentMenuType) is { } panel)
+            return slot is { } picked ? new MenuSlotReply(ObjectType, source, PursuitId, panel, picked) : null;
+
+        return name is not null ? new MenuReply(ObjectType, source, PursuitId, [name]) : null;
     }
 
     /// <summary>The reply of an item of a shop or a bank list: its name.</summary>
@@ -553,7 +530,7 @@ internal sealed class NpcDialogue
     {
         SinceDialogReplyMs = Math.Min(SinceDialogReplyMs + elapsedMs, DROP_WINDOW_MS);
 
-        if ((ClosedSource is not null) || (LaterClose is not null))
+        if (ClosedSource is not null)
         {
             SinceReplyMs += elapsedMs;
 

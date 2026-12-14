@@ -979,7 +979,7 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
             && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow))
         {
-            ClickEntity(uint.MaxValue);
+            NpcSteps.ClickEntity(uint.MaxValue);
             e.Handled = true;
 
             return;
@@ -1477,14 +1477,6 @@ public sealed partial class WorldScreen
     ///     the Dialogue window) is the top popup. Any other
     ///     popup on top blocks it.
     /// </summary>
-    //a click on an entity is a new request: its answer shows, also after the player closed a dialogue while a reply
-    //waited (NpcDialogue.ForgetPlayerClose)
-    private void ClickEntity(uint id)
-    {
-        Dialogue.ForgetPlayerClose();
-        Game.Connection.ClickEntity(id);
-    }
-
     internal static bool IsHelpAllowed(int stackCount, UIPanel? top, params UIPanel?[] npcWindows)
         => (stackCount == 0) || ((top is not null) && npcWindows.Contains(top));
 
@@ -1597,13 +1589,13 @@ public sealed partial class WorldScreen
                         var firstEmptySlot = WorldState.Inventory.GetFirstEmptySlot();
                         Game.Connection.PickupItem(entity.TileX, entity.TileY, firstEmptySlot);
                     } else if (entity.Type != ClientEntityType.Aisling)
-                        ClickEntity(entity.Id);
+                        NpcSteps.ClickEntity(entity.Id);
                     else if (ClientSettings.EnableProfileClick)
                     {
                         if (entity.Id == Game.Connection.AislingId)
                             RequestStatusBook(StatusBookTab.Equipment);
                         else
-                            ClickEntity(entity.Id);
+                            NpcSteps.ClickEntity(entity.Id);
                     }
                 } else if (MapRenderer.TryHitTestForeground(MapFile, Camera, e.ScreenX - viewport.X, e.ScreenY - viewport.Y, out var fgX, out var fgY))
                     //retail UX: messageboard signposts open on double-click. Signposts are tile-attached (not broadcast
@@ -1869,7 +1861,7 @@ public sealed partial class WorldScreen
         var entity = GetEntityAtScreen(mouseX, mouseY);
 
         if (entity?.Type is ClientEntityType.Creature)
-            ClickEntity(entity.Id);
+            NpcSteps.ClickEntity(entity.Id);
         else if (TileHasForeground(tileX, tileY))
             ClickForegroundTile(tileX, tileY);
     }
@@ -1919,7 +1911,7 @@ public sealed partial class WorldScreen
                 mouseX,
                 mouseY,
                 name,
-                () => ClickEntity(id),
+                () => NpcSteps.ClickEntity(id),
                 () => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name),
                 () => WorldHud.ChatInput.Focus($"-> {name}: ", TextColors.Whisper));
         }

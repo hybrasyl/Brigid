@@ -250,18 +250,18 @@ public sealed class NpcDialogueTests
 
         Assert.Equal(NpcDialogueState.List, dialogue.State);
         Assert.Equal([(byte)3, (byte)7], dialogue.ItemSlots);
-        Assert.Equal(new ItemSlotReply(CREATURE, SOURCE, 40, 7), dialogue.PickListEntry(7, "Apple"));
+        Assert.Equal(new MenuSlotReply(CREATURE, SOURCE, 40, PanelType.Inventory, 7), dialogue.PickListEntry(7, "Apple"));
         Assert.Null(dialogue.PickListEntry(null, "Apple"));
     }
 
     [Theory]
-    [InlineData(MenuType.ShowPlayerSkills)]
-    [InlineData(MenuType.ShowPlayerSpells)]
-    public void AnEntryOfThePlayersAbilitiesGoesAsItsSlot(MenuType type)
+    [InlineData(MenuType.ShowPlayerSkills, PanelType.SkillBook)]
+    [InlineData(MenuType.ShowPlayerSpells, PanelType.SpellBook)]
+    public void AnEntryOfThePlayersAbilitiesGoesAsItsSlot(MenuType type, PanelType book)
     {
         var dialogue = Showing(Menu(type, new TextEntryMenu { PursuitId = 41 }));
 
-        Assert.Equal(new MenuSlotReply(CREATURE, SOURCE, 41, 2), dialogue.PickListEntry(2, "Assail"));
+        Assert.Equal(new MenuSlotReply(CREATURE, SOURCE, 41, book, 2), dialogue.PickListEntry(2, "Assail"));
         Assert.Null(dialogue.PickListEntry(null, "Assail"));
     }
 
