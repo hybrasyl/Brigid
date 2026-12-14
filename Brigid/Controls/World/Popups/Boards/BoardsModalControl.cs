@@ -254,6 +254,7 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
         bool allowHighlight)
     {
         IsMail = isMail;
+        IsSending = false;
         ActiveBoardId = boardId;
         OpenedFromIndex = PendingIndexOpen;
         PendingIndexOpen = false;
@@ -305,11 +306,25 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
     public bool IsSending
     {
         get;
-        set
+        private set
         {
             field = value;
             SendButton.SetEnabled(!value);
         }
+    }
+
+    public void SendStarted() => IsSending = true;
+
+    //an accepted send ends when the list shows. A close or another list ended the send already, so the modal does not
+    //wait for the list then
+    public bool SendAnswered(bool accepted)
+    {
+        if (accepted && IsSending)
+            return true;
+
+        IsSending = false;
+
+        return false;
     }
 
     public override void Hide()

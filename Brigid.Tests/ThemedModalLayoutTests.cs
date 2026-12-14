@@ -77,7 +77,7 @@ public sealed class ThemedModalLayoutTests : IDisposable
     public void TheMailWindowKeepsItsSizeUnderAWideThemedFrame()
     {
         using var panel = new HudPanel(HudWindows.Mail);
-        var window = new Brigid.Controls.World.Hud.Main.Windows.MailWindowControl(() => "Sabrael", () => false);
+        var window = new Brigid.Controls.World.Hud.Main.Windows.MailWindowControl(() => "Sabrael", () => false, () => "test");
         panel.SetContent(window);
         window.ShowPostList(0, "Mail", [], isMail: true, allowHighlight: false);
 

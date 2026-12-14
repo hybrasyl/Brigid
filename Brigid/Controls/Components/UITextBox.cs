@@ -1019,30 +1019,15 @@ public class UITextBox : UIElement
         var preEdit = new UndoSnapshot(Text, CursorPosition, SelectionAnchor);
         var linesBefore = ClampToVisibleArea && IsMultiLine ? RecountLines() : 0;
 
-        if (HasSelection)
-            DeleteSelection();
-
-        //truncate to maxlength
-        var available = MaxLength - Text.Length;
-
-        if (available <= 0)
-        {
-            //the selection deletion above is a real mutation — keep it undoable
-            CommitUndo(EditKind.Paste, preEdit);
-
-            return;
-        }
-
-        //the cut keeps a surrogate pair whole
-        clipText = TextCut.To(clipText, available);
+        //truncate to maxlength with the room of the selection; the cut keeps a surrogate pair whole. A paste that inserts
+        //nothing (an emoji with room for one char) keeps the selection
+        clipText = TextCut.To(clipText, Math.Max(MaxLength - Text.Length + SelectionLength, 0));
 
         if (clipText.Length == 0)
-        {
-            if (Text != preEdit.Text)
-                CommitUndo(EditKind.Paste, preEdit);
-
             return;
-        }
+
+        if (HasSelection)
+            DeleteSelection();
 
         var insertPos = CursorPosition;
         Text = Text.Insert(insertPos, clipText);
@@ -1597,9 +1582,8 @@ public class UITextBox : UIElement
             || (char.IsHighSurrogate(c) && (Text.Length + 2 > MaxLength))
             || (char.IsLowSurrogate(c) && ((CursorPosition == 0) || !char.IsHighSurrogate(Text[CursorPosition - 1]))))
         {
-            //the selection deletion above is a real mutation — keep it undoable
-            if (Text != preEdit.Text)
-                CommitUndo(EditKind.Typing, preEdit);
+            //a char that is not typed also keeps the selection
+            RestoreSnapshot(preEdit);
 
             return;
         }

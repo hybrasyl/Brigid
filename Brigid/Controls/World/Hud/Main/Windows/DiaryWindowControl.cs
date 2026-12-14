@@ -483,12 +483,14 @@ internal sealed class DiaryWindowControl : HudWindowContent
     private bool HasChange => CanEdit && (NoteEdit.Box.Text != EditStart);
 
     //saves the note that shows: its title, its author and a body. A failure shows the error line
-    private bool SaveNote(string title, string body)
+    private bool SaveNote(string title, string body) => SaveNote(title, EditAuthor, body);
+
+    private bool SaveNote(string title, string? author, string body)
     {
         if (Store is null || !CanEdit)
             return false;
 
-        if (!Store.SaveNote(Note, new NoteText(title, EditAuthor, body)))
+        if (!Store.SaveNote(Note, new NoteText(title, author, body)))
         {
             ShowFailure(NOT_SAVED_LINE);
 
@@ -496,6 +498,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
         }
 
         EditTitle = DiaryStore.CleanTitle(title);
+        EditAuthor = author;
         EditStart = body;
         Failure = null;
 
@@ -691,8 +694,8 @@ internal sealed class DiaryWindowControl : HudWindowContent
         return true;
     }
 
-    //a rename changes only the title: it saves the title with the body of the file, so a change made in another editor is
-    //kept, and the changes in the box stay changes. A box with no change shows the body of the file after it, so a later
+    //a rename changes only the title: it saves the title with the author and the body of the file, so a change made in
+    //another editor is kept, and the changes in the box stay changes. A box with no change shows the body of the file after it, so a later
     //save (also the save at a logout) does not write the old body back
     private bool RenameNote(string title)
     {
@@ -720,7 +723,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
             return false;
         }
 
-        if (!SaveNote(title, body))
+        if (!SaveNote(title, read is null ? EditAuthor : read.Author, body))
             return false;
 
         if (clean)

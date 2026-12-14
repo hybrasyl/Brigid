@@ -209,14 +209,8 @@ public sealed partial class WorldScreen : IScreen
     private readonly NpcDialogue Dialogue = new();
     private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
-    //the success of the delete or the highlight that waits for its result
-    private Action? PendingBoardSuccessAction;
-    private Action? PendingDeleteAction;
-
-    //the board view whose post or mail waits for the server's answer, and the success of that send. The view stays until
-    //the answer comes, also after the session ends, so the answer is not taken for the answer of another request
-    private IBoardView? SendingView;
-    private Action? PendingSendAction;
+    //the board requests that wait for their replies, and the view that each reply goes to (BRIG-155)
+    private BoardSession BoardRequests = null!;
 
     //entity captured on first right-click so a follow-up double-click can still target it even if pathfinding has shifted the camera between clicks
     private uint? PendingDoubleClickEntityId;
@@ -291,9 +285,6 @@ public sealed partial class WorldScreen : IScreen
 
     //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
     private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
-
-    //the board view that sent the last board request, so its reply does not open the other hud's view
-    private readonly BoardReplyRoute BoardReplies = new();
 
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
@@ -951,8 +942,9 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
-        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops. An exit
-        //saved the note before it started (BeginExit), so a failure here is a lost connection: the log has it
+        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops. A confirmed
+        //exit saved the note (ConfirmExit), so a failure here comes from a session that ended with no exit: a lost
+        //connection, or the window's X, which does not stop. The log has it
         if (!DiaryWindow.SaveEdit())
             NoticeDebugLog.Write("[diary] a changed note was not saved at the end of the session");
 

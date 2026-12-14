@@ -74,14 +74,6 @@ public sealed class LocalPlayerSettingsRepository
     public string SkillBookPath => Path.Combine(PlayerDirectory, SKILL_BOOK_FILE);
     public string SpellBookPath => Path.Combine(PlayerDirectory, SPELL_BOOK_FILE);
 
-    private void EnsureFileExists(string fileName)
-    {
-        var path = Path.Combine(PlayerDirectory, fileName);
-
-        if (!File.Exists(path))
-            DataDiagnostics.Try(() => File.Create(path).Dispose(), $"create {fileName}");
-    }
-
     /// <summary>
     ///     Initializes the repository for a specific character on a specific server. Character config lives under
     ///     <c>{AppPaths.ProfilesDir}/{serverKey}/{characterName}</c> (writable per-user location, keyed by server so the
@@ -97,13 +89,10 @@ public sealed class LocalPlayerSettingsRepository
         ServerDirectory = Path.Combine(PlayerDirectory, FileNames.ToSafeName(server));
         DataDiagnostics.Try(() => Directory.CreateDirectory(ServerDirectory), "create profile dir");
 
-        //only pull in the old in-game-folder config if the user opted into the one-time import
+        //only pull in the old in-game-folder config if the user opted into the one-time import. No empty default file is
+        //made (a missing file reads as empty), so a legacy file that did not copy is tried again at the next import
         if (importLegacy)
             ImportLegacyCharacterFiles(characterName);
-
-        EnsureFileExists(FAMILY_LIST_FILE);
-        EnsureFileExists(FRIEND_LIST_FILE);
-        EnsureFileExists(MACRO_FILE);
     }
 
     /// <summary>
@@ -530,8 +519,8 @@ public sealed class LocalPlayerSettingsRepository
     }
 
     /// <summary>
-    ///     Parses Macro.cfg lines into the 10 macro slots. A slot with no line is empty, never null: Initialize writes an
-    ///     empty Macro.cfg for a new character, and the Options macro boxes take these values as their text.
+    ///     Parses Macro.cfg lines into the 10 macro slots. A slot with no line is empty, never null: a new character has no
+    ///     Macro.cfg, and the Options macro boxes take these values as their text.
     /// </summary>
     internal static string[] ParseMacros(IReadOnlyList<string> lines)
     {

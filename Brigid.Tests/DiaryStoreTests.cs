@@ -352,4 +352,25 @@ public sealed class DiaryStoreTests : IDisposable
 
         Assert.False(File.Exists(Path.Combine(player, "Angelique12090830.txt")));
     }
+
+    //a legacy Macro.cfg that could not be read got an empty file in its place, and the next import marked itself done
+    [Fact]
+    public void ALegacyFileThatDoesNotCopyIsTriedAgain()
+    {
+        var legacy = Path.Combine(Root, "legacy");
+        var player = Path.Combine(Root, "player");
+        Directory.CreateDirectory(legacy);
+        Directory.CreateDirectory(player);
+        var source = Path.Combine(legacy, "Macro.cfg");
+        File.WriteAllText(source, "Macro1: \"bow\"");
+
+        using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+
+        Assert.False(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
+
+        LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+        Assert.Equal("Macro1: \"bow\"", File.ReadAllText(Path.Combine(player, "Macro.cfg")));
+        Assert.True(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
+    }
 }

@@ -345,6 +345,7 @@ public static class WorldState
         InvalidateChantCache();
         PlayerEntityId = 0;
         PlayerName = string.Empty;
+        IsMaster = false;
         Inventory.Clear();
         SkillBook.Clear();
         SpellBook.Clear();
@@ -816,7 +817,6 @@ public static class WorldState
                 case BoardPostPacket post:
                     if (post.PostId == 0)
                     {
-                        Board.AskedForPost(null);
                         Board.HandleResponse("No such post.", false, post.ResponseType);
 
                         break;

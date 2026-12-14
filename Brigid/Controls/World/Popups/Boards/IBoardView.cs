@@ -18,10 +18,20 @@ internal interface IBoardView
     bool IsOpen { get; }
 
     /// <summary>
-    ///     True while a post or a mail of the form waits for the server's answer. Send is disabled while it waits, so a second
-    ///     click does not send it again. A close of the view ends the wait.
+    ///     True while a post or a mail of the form waits for the server's answer, and after an accepted send until the list
+    ///     of its board shows. Send is disabled while it is true, so a second click does not send it again.
     /// </summary>
-    bool IsSending { get; set; }
+    bool IsSending { get; }
+
+    /// <summary>The form went to the server: <see cref="IsSending" /> is true.</summary>
+    void SendStarted();
+
+    /// <summary>
+    ///     The server answered the send. Returns true when the view still shows the sent form and waits for the list of its
+    ///     board, which the host asks for; the list ends the send. Else an accepted send ends at once. A refused send keeps
+    ///     the form, so the player can change it and send it again.
+    /// </summary>
+    bool SendAnswered(bool accepted);
 
     /// <summary>True while a scroll-back page of <paramref name="boardId" /> is asked for.</summary>
     bool IsPagingFor(ushort boardId);

@@ -17,28 +17,18 @@ public sealed class BoardTests
 
     //a mail opened before the list of a public board came showed as a post of that board, and its reply went to the board
     [Fact]
-    public void APostTakesItsKindFromThePacketAndItsBoardFromItsRequest()
+    public void APostTakesItsKindFromThePacket()
     {
         var board = new Board();
-        board.AskedForPost(Board.MAIL_BOARD_ID);
         board.ShowPostList(3, [], isPublic: true);
-        Post(board, isPublic: false);
 
-        Assert.Equal((Board.MAIL_BOARD_ID, false), (board.CurrentPost!.Value.BoardId, board.CurrentPost.Value.IsPublic));
-
-        //a private post that the server sends with no request is mail, also after a public list
+        //a private post is mail, also after a public list
         Post(board, isPublic: false);
         Assert.Equal((Board.MAIL_BOARD_ID, false), (board.CurrentPost!.Value.BoardId, board.CurrentPost.Value.IsPublic));
 
-        //a public post with no request is on the board of the last list
+        //a public post is on the board of the last list
         Post(board, isPublic: true);
         Assert.Equal((3, true), ((int)board.CurrentPost!.Value.BoardId, board.CurrentPost.Value.IsPublic));
-
-        //an answer that the post does not exist forgets the request
-        board.AskedForPost(5);
-        board.AskedForPost(null);
-        Post(board, isPublic: true);
-        Assert.Equal(3, board.CurrentPost!.Value.BoardId);
     }
 
     [Fact]

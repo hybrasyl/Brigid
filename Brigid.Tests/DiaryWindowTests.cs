@@ -516,6 +516,22 @@ public sealed class DiaryWindowTests : IDisposable
         Assert.Equal("9 Dec 2026|Angelique|Routes", window.InfoText);
     }
 
+    //a rename wrote the old author back over a change from another editor
+    [Fact]
+    public void ARenameKeepsTheAuthorOfTheFile()
+    {
+        var note = Store.NewNoteName(Morning);
+        Store.SaveNote(note, new NoteText("Plans", "Bob", "old"));
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        Store.SaveNote(note, new NoteText("Plans", "Carol", "changed"));
+
+        Click(window, "rename_note");
+        Name(window, "Routes");
+
+        Assert.Equal(new NoteText("Routes", "Carol", "changed"), Read(note));
+        Assert.Equal("9 Dec 2026|Carol|Routes", window.InfoText);
+    }
+
     [Fact]
     public void AnEmptyRenameKeepsTheTitle()
     {

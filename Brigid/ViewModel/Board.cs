@@ -16,9 +16,6 @@ public sealed class Board
 
     private readonly List<MailEntry> PostList = [];
 
-    //the board that the last request for a post named: the post reply carries no board id
-    private ushort? PostRequestBoardId;
-
     /// <summary>
     ///     The available boards list (from BoardList response).
     /// </summary>
@@ -66,14 +63,7 @@ public sealed class Board
         PostList.Clear();
         CurrentPost = null;
         AvailableBoards = null;
-        PostRequestBoardId = null;
     }
-
-    /// <summary>
-    ///     The client asked for a post of <paramref name="boardId" />; null forgets the request (the server answered that the
-    ///     post does not exist).
-    /// </summary>
-    public void AskedForPost(ushort? boardId) => PostRequestBoardId = boardId;
 
     /// <summary>
     ///     Closes the board session and resets all state.
@@ -153,9 +143,9 @@ public sealed class Board
     }
 
     /// <summary>
-    ///     Shows a post. <paramref name="isPublic" /> is the kind that the packet gives, not the kind of the last list. The
-    ///     post's board is the board that its request named; a post that the server sends with no request is on the mailbox
-    ///     when it is private, else on the board of the last list.
+    ///     Shows a post. <paramref name="isPublic" /> is the kind that the packet gives, not the kind of the last list. A private
+    ///     post is on the mailbox, a public post on the board of the last list. The board session gives a post the board
+    ///     that its request named.
     /// </summary>
     public void ShowPost(
         short postId,
@@ -167,8 +157,7 @@ public sealed class Board
         bool enablePrev,
         bool isPublic)
     {
-        var boardId = PostRequestBoardId ?? (isPublic ? BoardId : MAIL_BOARD_ID);
-        PostRequestBoardId = null;
+        var boardId = isPublic ? BoardId : MAIL_BOARD_ID;
 
         CurrentPost = new PostData(
             postId,

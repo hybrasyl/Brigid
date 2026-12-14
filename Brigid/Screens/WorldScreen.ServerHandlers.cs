@@ -733,40 +733,14 @@ public sealed partial class WorldScreen
     //--- board / mail ---
 
     private void HandleBoardResponse(string message, bool success, BoardResponseType type)
-    {
-        switch (BoardReplyRoute.AnswerOf(type, SendingView is not null))
-        {
-            case BoardAnswer.Action:
-                if (success)
-                    PendingBoardSuccessAction?.Invoke();
-
-                PendingBoardSuccessAction = null;
-
-                break;
-
-            case BoardAnswer.Send:
-                if (success)
-                    PendingSendAction?.Invoke();
-
-                PendingSendAction = null;
-                SendingView?.IsSending = false;
-                SendingView = null;
-
-                break;
-
-            default:
-                BoardReplies.Answered();
-                WorldState.Board.AskedForPost(null);
-
-                break;
-        }
-
-        BoardResponsePopup.Show(message);
-    }
+        => BoardRequests.OnResult(message, success, type);
 
     private void HandleRedirectReceived(RedirectInfo info)
     {
         RedirectInProgress = true;
+
+        //the next server answers none of the board requests that wait
+        BoardRequests.Reset();
 
         //server-initiated world transfer (dachaidh, express ship, Temuair↔Medenia): cover the reconnect gap
         //with the map loading screen and stop drawing the now-stale map, matching retail's black screen +
@@ -778,73 +752,11 @@ public sealed partial class WorldScreen
         }
     }
 
-    private void HandleBoardListReceived()
-    {
-        var boards = WorldState.Board.AvailableBoards;
+    private void HandleBoardListReceived() => BoardRequests.OnBoardList();
 
-        if (!BoardReplies.Take(BoardView) || boards is null)
-            return;
+    private void HandleBoardPostListChanged() => BoardRequests.OnPostList();
 
-        if (BoardView.ShowBoardIndex(boards.Select(b => (b.BoardId, b.Name)).ToList()))
-            WorldState.Board.OpenSession();
-    }
-
-    private void HandleBoardPostListChanged()
-    {
-        var board = WorldState.Board;
-        var posts = board.Posts.ToList();
-
-        //a scroll-back page that the view asked for: append it while its list shows, else drop it. A new list would take
-        //the player out of a post, or open a view that the player closed. Each other list is a new open (a box or a board
-        //that the player selected, the refresh after a send, or a board that the server sent with no request) and takes
-        //the view.
-        if (!BoardReplies.Take(BoardView))
-            return;
-
-        var view = BoardView;
-
-        if (view.IsPagingFor(board.BoardId))
-        {
-            if (view.IsListing(board.BoardId))
-                view.AppendPosts(posts);
-            else
-                view.CancelPaging();
-
-            return;
-        }
-
-        //fresh open (or server-pushed board, e.g. signpost click): replace the list. ensure the session is open first —
-        //the server can send board data directly without going through the board list.
-        if (!board.IsSessionOpen)
-            board.OpenSession();
-
-        view.ShowPostList(
-            board.BoardId,
-            board.GetBoardName(board.BoardId),
-            posts,
-            !board.IsPublicBoard,
-            IsGameMaster);
-    }
-
-    private void HandleBoardPostViewed()
-    {
-        var post = WorldState.Board.CurrentPost;
-
-        if (!BoardReplies.Take(BoardView) || post is not { } p)
-            return;
-
-        var board = WorldState.Board;
-
-        //ensure session is open — server can send a post directly without going through the board list
-        if (!board.IsSessionOpen)
-            board.OpenSession();
-
-        //the post's board and kind are its own: a list of another board can come between the request and the post
-        BoardView.ShowPost(
-            p.BoardId,
-            !p.IsPublic,
-            new BoardPost(p.PostId, p.Author, p.MonthOfYear, p.DayOfMonth, p.Subject, p.Message, board.EnablePrevButton));
-    }
+    private void HandleBoardPostViewed() => BoardRequests.OnPost();
 
     //--- group ---
 
@@ -1523,10 +1435,51 @@ public sealed partial class WorldScreen
         if (Game.Connection.State != ConnectionState.World)
             return;
 
-        //a changed Diary note saves before the exit starts. A save that fails stops the exit, so the note is not lost: the
-        //Diary shows the note with its error line, and the player saves it again or discards the change. The Diary is a
-        //window of the new hud, so a classic hud changes to it
-        if (!ExitFlow.IsConfirming && !ExitFlow.IsAwaitingLogout && !DiaryWindow.SaveEdit())
+        //the exit query. The server answers with 0x4C, which changes nothing here: OK, or the end of the confirmation
+        //time, sends the confirm (0x0B 00). Retail sends the confirm when the 0x4C comes. A second exit while one is in
+        //progress sends nothing. A form of the Mail window that is not sent would be lost, so only OK confirms that exit
+        if (ExitFlow.Begin(closeClient, MailWindow.HasUnsentForm))
+            Game.Connection.RequestExit(true);
+
+        //Exit Game while the Log Out confirmation is open changes the confirmation to Exit Game
+        if (ExitFlow.IsConfirming)
+            ShowExitConfirmation();
+    }
+
+    //the confirmation with its countdown. A show while it is open changes the title and the text only
+    private void ShowExitConfirmation()
+    {
+        ShownExitSeconds = ExitFlow.ConfirmSecondsLeft;
+
+        var (title, text) = ExitConfirmationText(ExitFlow.ClosesClient, ShownExitSeconds, ExitFlow.WaitsForOk);
+        ExitConfirmPopup.Show(title, text);
+    }
+
+    /// <summary>
+    ///     The title and the text of the exit confirmation, in two fixed lines, so that the text does not move when the count
+    ///     changes. A confirmation that waits for OK shows no count: it says that the form of the Mail window is lost.
+    /// </summary>
+    internal static (string Title, string Text) ExitConfirmationText(bool closesClient, int secondsLeft, bool waitsForOk)
+    {
+        var (title, action) = closesClient ? ("Exit Game", "exit") : ("Log Out", "log out");
+
+        if (waitsForOk)
+            return (title, $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.");
+
+        var counting = closesClient ? "Exiting the game" : "Logging out";
+
+        return (title, $"{counting} in {secondsLeft} s.\nPress OK to {action} now.");
+    }
+
+    private void ConfirmExit()
+    {
+        if (ExitConfirmPopup.Visible)
+            ExitConfirmPopup.Hide();
+
+        //a changed Diary note saves when the exit is confirmed, so a cancelled exit keeps the choice with the player. A
+        //save that fails stops the exit, so the note is not lost: the Diary shows the note with its error line, and the
+        //player saves it again or discards the change. The Diary is a window of the new hud, so a classic hud changes to it
+        if (!ExitFlow.Confirm(DiaryWindow.SaveEdit))
         {
             if (WorldHud != MainHud)
                 ToggleMainHud();
@@ -1537,37 +1490,6 @@ public sealed partial class WorldScreen
 
             return;
         }
-
-        //the exit query. The server answers with 0x4C, which changes nothing here: OK, or the end of the confirmation
-        //time, sends the confirm (0x0B 00). Retail sends the confirm when the 0x4C comes. A second exit while one is in
-        //progress sends nothing
-        if (ExitFlow.Begin(closeClient))
-            Game.Connection.RequestExit(true);
-
-        //Exit Game while the Log Out confirmation is open changes the confirmation to Exit Game
-        if (ExitFlow.IsConfirming)
-            ShowExitConfirmation();
-    }
-
-    //the confirmation with its countdown, in two fixed lines, so that the text does not move when the count changes. A
-    //show while it is open changes the title and the text only
-    private void ShowExitConfirmation()
-    {
-        var seconds = ExitFlow.ConfirmSecondsLeft;
-        ShownExitSeconds = seconds;
-
-        if (ExitFlow.ClosesClient)
-            ExitConfirmPopup.Show("Exit Game", $"Exiting the game in {seconds} s.\nPress OK to exit now.");
-        else
-            ExitConfirmPopup.Show("Log Out", $"Logging out in {seconds} s.\nPress OK to log out now.");
-    }
-
-    private void ConfirmExit()
-    {
-        ExitFlow.Confirm();
-
-        if (ExitConfirmPopup.Visible)
-            ExitConfirmPopup.Hide();
 
         Game.Connection.RequestExit(false);
     }

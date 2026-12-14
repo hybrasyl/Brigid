@@ -87,6 +87,38 @@ public class TextBoxSurrogateTests
         Assert.Equal("a" + EMOJI, box.Text);
     }
 
+    //an emoji that did not fit deleted the selected text
+    [Fact]
+    public void AnEmojiThatDoesNotFitKeepsTheSelection()
+    {
+        var box = NewBox(maxLength: 1);
+        box.Text = "a";
+        box.SelectAll();
+
+        foreach (var c in EMOJI)
+            box.OnTextInput(new TextInputEvent { Character = c });
+
+        Assert.Equal("a", box.Text);
+
+        Paste(box, EMOJI);
+
+        Assert.Equal("a", box.Text);
+        Assert.Equal("a", box.SelectedText);
+    }
+
+    //a paste into a full box has the room of the selection that it replaces
+    [Fact]
+    public void APasteIntoAFullBoxReplacesTheSelection()
+    {
+        var box = NewBox(maxLength: 2);
+        box.Text = "ab";
+        box.SelectAll();
+
+        Paste(box, "xyz");
+
+        Assert.Equal("xy", box.Text);
+    }
+
     [Fact]
     public void ASaveWritesALoneHalfAsTheReplacementCharacter()
     {

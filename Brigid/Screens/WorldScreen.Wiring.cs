@@ -350,20 +350,26 @@ public sealed partial class WorldScreen
     #region Board/Mail Wiring
     private void WireBoardControls()
     {
-        WireBoardView(BoardsModal);
+        BoardRequests = new BoardSession(
+            WorldState.Board,
+            () => BoardView,
+            () => IsGameMaster,
+            s => Game.Connection.SendBoardInteraction(s.Type, s.BoardId, s.PostId, s.StartPostId, s.Controls, s.To, s.Subject, s.Message));
+        BoardRequests.Message += BoardResponsePopup.Show;
+        BoardRequests.DeleteConfirmRequested += DeleteConfirm.Show;
+        BoardRequests.Wire(BoardsModal);
         BoardsModal.SessionEndRequested += () => WorldState.Board.CloseSession();
         BoardsModal.OnClose += () => WorldState.Board.CloseSession();
 
         DeleteConfirm.OnOk += () =>
         {
-            PendingDeleteAction?.Invoke();
-            PendingDeleteAction = null;
+            BoardRequests.ConfirmDelete();
             DeleteConfirm.Hide();
         };
 
         DeleteConfirm.OnCancel += () =>
         {
-            PendingDeleteAction = null;
+            BoardRequests.CancelDelete();
             DeleteConfirm.Hide();
         };
 
@@ -443,11 +449,8 @@ public sealed partial class WorldScreen
         BoardsModal.Hide();
         MainHud.Windows.Close(HudWindows.Mail);
 
-        //a confirm popup can outlive the session that armed it (closing the board UI while it is up). Drop the
-        //pending actions so an OK afterwards can't send a delete against a closed session.
-        PendingDeleteAction = null;
-        PendingBoardSuccessAction = null;
-        PendingSendAction = null;
+        //the delete question can stay after the session ends: an OK after the end must not send the delete
+        BoardRequests.CancelDelete();
         DeleteConfirm.Hide();
     }
 
@@ -468,96 +471,6 @@ public sealed partial class WorldScreen
         public override void OnDoubleClick(DoubleClickEvent e) => Screen.OnRootDoubleClick(e);
         public override void OnDragMove(DragMoveEvent e) => Screen.OnRootDragMove(e);
         public override void OnDragDrop(DragDropEvent e) => Screen.OnRootDragDrop(e);
-    }
-
-    //the packets of a board view: the boards modal and the Mail window send the same requests (BRIG-155)
-    private void WireBoardView(IBoardView view)
-    {
-        view.BoardSelected += boardId =>
-        {
-            BoardReplies.Asked(view);
-            Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
-        };
-
-        view.PostSelected += postId =>
-        {
-            BoardReplies.Asked(view);
-            WorldState.Board.AskedForPost(view.BoardId);
-            Game.Connection.SendBoardInteraction(BoardRequestType.ViewPost, view.BoardId, postId, controls: BoardControls.RequestPost);
-        };
-
-        view.StepRequested += (currentPostId, forward) =>
-        {
-            var target = BoardText.StepTarget(currentPostId, forward);
-            BoardReplies.Asked(view);
-            WorldState.Board.AskedForPost(view.BoardId);
-
-            Game.Connection.SendBoardInteraction(
-                BoardRequestType.ViewPost,
-                view.BoardId,
-                target,
-                controls: forward ? BoardControls.NextPage : BoardControls.PreviousPage);
-        };
-
-        view.DeleteRequested += postId =>
-        {
-            var boardId = view.BoardId;
-
-            PendingDeleteAction = () =>
-            {
-                PendingBoardSuccessAction = () => view.RemovePost(boardId, postId);
-                Game.Connection.SendBoardInteraction(BoardRequestType.Delete, boardId, postId);
-            };
-
-            DeleteConfirm.Show("Delete this post?");
-        };
-
-        view.HighlightRequested += postId =>
-        {
-            var boardId = view.BoardId;
-            PendingBoardSuccessAction = () => view.ToggleHighlight(boardId, postId);
-            Game.Connection.SendBoardInteraction(BoardRequestType.Highlight, boardId, postId);
-        };
-
-        view.LoadMoreRequested += lastPostId =>
-        {
-            BoardReplies.Asked(view);
-            Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, view.BoardId, startPostId: lastPostId);
-        };
-
-        //the form stays until the server answers: an accepted send asks for the list, which replaces the form, and a
-        //refused send keeps the form, so the player can change it and send it again. A view that closed before the
-        //answer asks for nothing, so the list does not open it again
-        view.SubmitRequested += (recipient, subject, body) =>
-        {
-            //a letter that the wire cannot send would arrive as "?": the player changes it first
-            if (BoardText.FirstUnsendable(recipient, subject, body) is { } letter)
-            {
-                BoardResponsePopup.Show(BoardText.UnsendableMessage(letter));
-
-                return;
-            }
-
-            var boardId = view.BoardId;
-            view.IsSending = true;
-            SendingView = view;
-
-            PendingSendAction = () =>
-            {
-                if (!view.IsSending)
-                    return;
-
-                BoardReplies.Asked(view);
-                Game.Connection.SendBoardInteraction(BoardRequestType.ViewBoard, boardId, startPostId: short.MaxValue);
-            };
-
-            Game.Connection.SendBoardInteraction(
-                recipient is null ? BoardRequestType.NewPost : BoardRequestType.SendMail,
-                boardId,
-                to: recipient,
-                subject: subject,
-                message: body);
-        };
     }
 
     #endregion
@@ -1164,18 +1077,14 @@ public sealed partial class WorldScreen
 
     //the board list, where the mail is, for the board view of the hud that shows: the mail button of each hud, the
     //bulletin button and F7 of a classic hud, and the Mail window
-    private void RequestBoardList()
-    {
-        BoardReplies.Asked(BoardView);
-        Game.Connection.SendBoardInteraction(BoardRequestType.BoardList);
-    }
+    private void RequestBoardList() => BoardRequests.RequestBoardList();
 
     //the Mail window (BRIG-155) in place of the boards modal on the new HUD. It asks for the board list for its boxes; the
     //server's board or post opens it. Its close ends the board session, as the close of the modal does
     private void WireMailWindow(HudWindowHost windows)
     {
-        MailWindow = new MailWindowControl(() => WorldState.PlayerName, () => IsGameMaster);
-        WireBoardView(MailWindow);
+        MailWindow = new MailWindowControl(() => WorldState.PlayerName, () => IsGameMaster, () => Game.Connection.ServerName);
+        BoardRequests.Wire(MailWindow);
         MailWindow.BoardListRequested += RequestBoardList;
         MailWindow.OpenRequested += () => windows.Open(HudWindows.Mail);
         windows.BindPanel(HudWindows.Mail, MailWindow, MailWindow.Opened, CloseMailWindow);
@@ -1532,7 +1441,7 @@ public sealed partial class WorldScreen
         WorldHud.Inventory.ForceHoverExit();
 
         //each hud has its own view of the boards, so a switch ends the board session (BRIG-155). The Mail window closes
-        //also with no session, and a reply to its request is dropped (BoardReplyRoute)
+        //also with no session, and a reply to its request is dropped (BoardSession)
         if (WorldState.Board.IsSessionOpen)
             WorldState.Board.CloseSession();
 
