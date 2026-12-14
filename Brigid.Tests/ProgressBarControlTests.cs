@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using SkiaSharp;
@@ -99,5 +100,36 @@ public class ProgressBarControlTests
         Assert.Equal(4 + 32, ProgressBarControl.GapAt(bounds, 1, 20));
         Assert.Equal(4 + 316, ProgressBarControl.GapAt(bounds, 10, 20));
         Assert.Equal(4 + 600, ProgressBarControl.GapAt(bounds, 19, 20));
+    }
+}
+
+/// <summary>
+///     BRIG-217: the flat fill of a bar whose theme draws the track and not the fill. The pure area had a test, and the
+///     draw did not: the suite stayed green with the fill back on the flat area, over the border art.
+/// </summary>
+[Collection("FontEngine")]
+public sealed class ProgressBarThemeTests : IDisposable
+{
+    private UiThemePack? Theme;
+
+    public void Dispose()
+    {
+        AssetPackRegistry.SetUiThemeForTests(null);
+        Theme?.Dispose();
+    }
+
+    [Fact]
+    public void TheFlatFillOfAThemedTrackIsInsideItsInsets()
+    {
+        Theme = UiThemeTests.BuildPack(
+            """{ "density": 4, "parts": { "progress.track": { "file": "t.png", "slice": [24, 4, 24, 4] } } }""",
+            ("t.png", UiThemeTests.Png(64, 16)));
+        AssetPackRegistry.SetUiThemeForTests(Theme);
+
+        using var bar = new ProgressBarControl(40, 8) { UseTheme = true };
+        var bounds = new Rectangle(0, 0, 40, 8);
+
+        Assert.Equal(new Rectangle(6, 1, 28, 6), bar.FillAreaOf(bounds, true));
+        Assert.Equal(ProgressBarControl.FlatFillArea(bounds), bar.FillAreaOf(bounds, false));
     }
 }

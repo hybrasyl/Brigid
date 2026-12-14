@@ -178,7 +178,7 @@ public static class CursorArt
         var scale = MathF.Min(scaleX, scaleY);
 
         var texture = fromTheme
-            ? ThemeArt.GetPartTexture(role, native.Width, native.Height, scale, scale, requireVisible: true)
+            ? ThemeArt.GetPartTexture(role, native.Width, native.Height, scale, scale)
             : BuiltInArt.GetTexture(role, native.Width, native.Height);
 
         if (texture is null)

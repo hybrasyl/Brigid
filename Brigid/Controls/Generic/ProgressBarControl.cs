@@ -99,6 +99,13 @@ public class ProgressBarControl : UIPanel
         => themeInside is { Width: > 0, Height: > 0 } inside ? inside : FlatFillArea(bounds);
 
     /// <summary>
+    ///     The area of the flat fill of this bar: inside the insets of the track part when the theme drew it
+    ///     (<paramref name="themedTrack" />), else inside the flat border (<see cref="FlatFillAreaIn" />).
+    /// </summary>
+    internal Rectangle FillAreaOf(Rectangle bounds, bool themedTrack)
+        => FlatFillAreaIn(bounds, themedTrack && TryGetThemeInside(TrackRole, bounds, out var inside) ? inside : null);
+
+    /// <summary>
     ///     The x of gap <paramref name="index" /> (from 1 to <paramref name="segments" /> - 1) between the segments of
     ///     <paramref name="area" />, a 1 px line at the end of each segment but the last. The segments share the width, and the
     ///     gaps are at its even fractions.
@@ -115,8 +122,7 @@ public class ProgressBarControl : UIPanel
         if (TryDrawThemePart(spriteBatch, FillRole, bounds, shown: FillIn(bounds, Fraction)))
             return;
 
-        Rectangle? themeInside = themedTrack && TryGetThemeInside(TrackRole, bounds, out var inside) ? inside : null;
-        var area = FlatFillAreaIn(bounds, themeInside);
+        var area = FillAreaOf(bounds, themedTrack);
 
         //a bar of 2 px or less has no room inside its border
         if ((area.Width <= 0) || (area.Height <= 0))
