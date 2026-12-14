@@ -1,3 +1,4 @@
+using Brigid.Data;
 using Brigid.Screens;
 using Brigid.Systems;
 using Xunit;
@@ -29,7 +30,7 @@ public sealed class LauncherConfigFileTests : IDisposable
     {
         LauncherConfig.FilePathForTests = null;
         LauncherConfig.Load(Snapshot);
-        LauncherConfig.ClearNotSavedNoticeForTest();
+        LauncherConfig.ClearNotSavedForTest();
         Directory.Delete(Folder, recursive: true);
     }
 
@@ -126,7 +127,7 @@ public sealed class LauncherConfigFileTests : IDisposable
         AssertDefaults();
         Assert.False(LauncherConfig.Save(FilePath));
         Assert.Equal(PLAYER_FILE, File.ReadAllText(FilePath));
-        Assert.NotNull(LauncherConfig.NotSavedNotice);
+        Assert.NotNull(LauncherConfig.NotSaved);
     }
 
     [Fact]
@@ -137,7 +138,7 @@ public sealed class LauncherConfigFileTests : IDisposable
 
         Assert.False(LauncherConfig.IsUnreadable);
         Assert.True(LauncherConfig.Save(FilePath));
-        Assert.Null(LauncherConfig.NotSavedNotice);
+        Assert.Null(LauncherConfig.NotSaved);
     }
 
     //a corrupt file has no settings to keep, so the saves go on, and a copy keeps what the player had
@@ -159,13 +160,13 @@ public sealed class LauncherConfigFileTests : IDisposable
     {
         Write("""{ "AssetPath": "games" }""");
         LauncherConfig.Load(FilePath);
-        Directory.CreateDirectory(FilePath + ".tmp");
+        Directory.CreateDirectory(ThroughTemp.TempPathOf(FilePath));
 
         LauncherConfig.AssetPath = "other";
 
         Assert.False(LauncherConfig.Save(FilePath));
         Assert.Equal("""{ "AssetPath": "games" }""", File.ReadAllText(FilePath));
-        Assert.NotNull(LauncherConfig.NotSavedNotice);
+        Assert.NotNull(LauncherConfig.NotSaved);
     }
 
     //the Servers window ended the client on a saved server with no host, which only a hand edit makes
@@ -212,17 +213,228 @@ public sealed class LauncherConfigFileTests : IDisposable
 
     //a damaged data file ended each start: the folder check sees only that the files are there
     [Fact]
-    public void ALoadThatThrowsMarksTheFolderAndALoadThatSucceedsClearsIt()
+    public void ALoadThatThrowsMarksTheFolderAndALoadOfThatFolderThatSucceedsClearsIt()
     {
         LauncherConfig.Load(FilePath);
 
         Assert.Throws<InvalidDataException>(() => LauncherConfig.LoadDataFolder("games", () => throw new InvalidDataException("empty legend.dat")));
         LauncherConfig.Load(FilePath);
-        Assert.Equal("games", LauncherConfig.LoadFailedFolder);
+        Assert.Equal(["games"], LauncherConfig.LoadFailedFolders.Select(marked => marked.Folder));
 
-        LauncherConfig.LoadDataFolder("other", () => { });
+        LauncherConfig.LoadDataFolder("games/", () => { });
         LauncherConfig.Load(FilePath);
-        Assert.Null(LauncherConfig.LoadFailedFolder);
+        Assert.Empty(LauncherConfig.LoadFailedFolders);
+    }
+
+    //a good load of the saved folder, in place of a marked DA_ASSET_PATH, cleared the mark, so the next start went back to
+    //the damaged folder
+    [Fact]
+    public void ALoadOfAnotherFolderKeepsTheMark()
+    {
+        Write("""{ "LoadFailedFolders": [ { "Folder": "env" } ] }""");
+        LauncherConfig.Load(FilePath);
+
+        LauncherConfig.LoadDataFolder("saved", () => { });
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal(["env"], LauncherConfig.LoadFailedFolders.Select(marked => marked.Folder));
+    }
+
+    //the start calls the data load through the mark: a load that went around it brought the lockout back
+    [Fact]
+    public void TheAssetLoadOfTheStartMarksTheFolder()
+    {
+        var dataPath = GlobalSettings.DataPath;
+        LauncherConfig.Load(FilePath);
+
+        try
+        {
+            GlobalSettings.DataPath = "games";
+
+            Assert.Throws<InvalidDataException>(() => GlobalSettings.InitializeAssetData(() => throw new InvalidDataException("empty legend.dat")));
+        } finally
+        {
+            GlobalSettings.DataPath = dataPath;
+        }
+
+        LauncherConfig.Load(FilePath);
+        Assert.Equal(["games"], LauncherConfig.LoadFailedFolders.Select(marked => marked.Folder));
+    }
+
+    //a marked DA_ASSET_PATH that the player repaired was never tried again while a valid saved folder was there
+    [Fact]
+    public void ARepairOfAMarkedFolderEndsTheMark()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(FilePath)!, "data");
+        var legend = Path.Combine(folder, "legend.dat");
+
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(legend, [1, 2, 3]);
+        LauncherConfig.Load(FilePath);
+
+        Assert.Throws<InvalidDataException>(() => LauncherConfig.LoadDataFolder(folder, () => throw new InvalidDataException("legend.dat is cut short")));
+        LauncherConfig.Load(FilePath);
+        Assert.True(LauncherConfig.IsLoadFailed(folder));
+
+        //a copy can keep the write time of the file that it replaces, so the size alone changes the stamp
+        var written = File.GetLastWriteTimeUtc(legend);
+        File.WriteAllBytes(legend, [1, 2, 3, 4, 5]);
+        File.SetLastWriteTimeUtc(legend, written);
+
+        Assert.False(LauncherConfig.IsLoadFailed(folder));
+        Assert.Equal([folder], LauncherConfig.LoadFailedFolders.Select(marked => marked.Folder));
+    }
+
+    //a second failed load of the same folder kept the first stamp, so the repair before it ended the mark at once
+    [Fact]
+    public void ASecondFailedLoadTakesTheNewStamp()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(FilePath)!, "data");
+        var legend = Path.Combine(folder, "legend.dat");
+
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(legend, [1, 2, 3]);
+        LauncherConfig.Load(FilePath);
+        Assert.Throws<InvalidDataException>(() => LauncherConfig.LoadDataFolder(folder, () => throw new InvalidDataException("cut short")));
+
+        File.WriteAllBytes(legend, [1, 2, 3, 4, 5]);
+        Assert.Throws<InvalidDataException>(() => LauncherConfig.LoadDataFolder(folder + "/", () => throw new InvalidDataException("cut short")));
+        LauncherConfig.Load(FilePath);
+
+        Assert.True(LauncherConfig.IsLoadFailed(folder));
+        Assert.Single(LauncherConfig.LoadFailedFolders);
+    }
+
+    //the same host twice in another letter case: the load merged the rows, the selection kept the key of the row that went,
+    //and the start connected to the first server
+    [Fact]
+    public void TheSelectionOfAMergedRowIsTheServerThatStays()
+    {
+        Write(
+            """
+            { "Servers": [ { "Host": "da0.kru.com", "Port": 2610 }, { "Host": "localhost", "Port": 21001 }, { "Host": "LocalHost", "Port": 21001 } ],
+              "SelectedServer": "LocalHost:21001" }
+            """);
+
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal("localhost:21001", LauncherConfig.GetSelectedServer()!.Key);
+        Assert.Equal("localhost:21001", LauncherConfig.SelectedServer);
+        Assert.Null(LauncherConfig.LoadNotice);
+    }
+
+    //a hand-edited selection that names a row in another letter case, or with a trailing dot, was dropped
+    [Theory]
+    [InlineData("LOCALHOST:21001")]
+    [InlineData("localhost.:21001")]
+    public void ASelectionThatNamesARowSelectsIt(string selection)
+    {
+        Write($$"""{ "Servers": [ { "Host": "da0.kru.com", "Port": 2610 }, { "Host": "localhost", "Port": 21001 } ], "SelectedServer": "{{selection}}" }""");
+
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal("localhost:21001", LauncherConfig.SelectedServer);
+        Assert.Null(LauncherConfig.LoadNotice);
+    }
+
+    //a selected server that the load drops (an IPv6 address) went to the first server, with no launcher
+    [Fact]
+    public void ADroppedSelectionShowsTheLauncher()
+    {
+        Write("""{ "Servers": [ { "Host": "da0.kru.com", "Port": 2610 }, { "Host": "::1", "Port": 2610 } ], "SelectedServer": "::1:2610", "AssetPath": "saved" }""");
+
+        LauncherConfig.Load(FilePath);
+        var start = ResolveWith();
+
+        Assert.NotNull(LauncherConfig.LoadNotice);
+        Assert.True(start.Decision.ShowLauncher);
+        Assert.Null(start.LobbyHost);
+    }
+
+    //a file with no selection is not a lost choice
+    [Fact]
+    public void AFileWithNoSelectionSelectsTheFirstServer()
+    {
+        Write("""{ "Servers": [ { "Host": "da0.kru.com", "Port": 2610 } ] }""");
+
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal("da0.kru.com:2610", LauncherConfig.SelectedServer);
+        Assert.Null(LauncherConfig.LoadNotice);
+    }
+
+    //a file that did not parse was replaced with no word, and a valid DA_ASSET_PATH went to the default server
+    [Fact]
+    public void ACorruptFileSaysSoAndShowsTheLauncher()
+    {
+        Write("{ not json");
+
+        LauncherConfig.Load(FilePath);
+        var start = ResolveWith(assetPath: "env");
+
+        Assert.Contains("config.json.bad", LauncherConfig.LoadNotice);
+        Assert.True(start.Decision.ShowLauncher);
+    }
+
+    //the start with an unreadable file, or a marked folder, must show the launcher: a Resolve that did not pass them went to
+    //the lobby of the default server, or ended in the damaged folder again
+    [Fact]
+    public void AnUnreadableFileShowsTheLauncherAtTheStart()
+    {
+        LauncherConfig.Load(FilePath, _ => throw new IOException("another program holds the file"));
+
+        Assert.True(ResolveWith(assetPath: "env").Decision.ShowLauncher);
+    }
+
+    [Fact]
+    public void AMarkedFolderShowsTheLauncherAtTheStart()
+    {
+        Write("""{ "AssetPath": "saved", "LoadFailedFolders": [ { "Folder": "saved" } ] }""");
+        LauncherConfig.Load(FilePath);
+
+        Assert.True(ResolveWith().Decision.ShowLauncher);
+    }
+
+    //a good save did not clear "Not Saved", so the world told of a loss that did not happen, and a later failure in the
+    //lobby showed nothing
+    [Fact]
+    public void AGoodSaveClearsTheNoticeAndALaterFailureIsANewOne()
+    {
+        LauncherConfig.Load(FilePath);
+        var blocker = ThroughTemp.TempPathOf(FilePath);
+
+        Directory.CreateDirectory(blocker);
+        Assert.False(LauncherConfig.Save(FilePath));
+        var first = Assert.NotNull(LauncherConfig.NotSaved).Id;
+        Assert.False(LauncherConfig.Save(FilePath));
+        Assert.Equal(first, LauncherConfig.NotSaved?.Id);
+
+        Directory.Delete(blocker);
+        Assert.True(LauncherConfig.Save(FilePath));
+        Assert.Null(LauncherConfig.NotSaved);
+
+        Directory.CreateDirectory(blocker);
+        Assert.False(LauncherConfig.Save(FilePath));
+        Assert.NotEqual(first, LauncherConfig.NotSaved?.Id);
+    }
+
+    //a save replaced a config.json that is a link with a plain file
+    [Fact]
+    public void ASaveWritesThroughALink()
+    {
+        var real = Path.Combine(Folder, "real.json");
+        File.WriteAllText(real, """{ "AssetPath": "games" }""");
+
+        //a link needs Developer Mode or an administrator on Windows; with no link there is nothing to test
+        if (!DataDiagnostics.Try(() => File.CreateSymbolicLink(FilePath, real), "create a link"))
+            return;
+
+        LauncherConfig.Load(FilePath);
+        LauncherConfig.AssetPath = "other";
+
+        Assert.True(LauncherConfig.Save(FilePath));
+        Assert.NotNull(new FileInfo(FilePath).LinkTarget);
+        Assert.Contains("other", File.ReadAllText(real));
     }
 
     //the start with its environment variables: a change to which variable the start reads left the suite green

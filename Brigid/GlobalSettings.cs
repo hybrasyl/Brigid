@@ -114,7 +114,7 @@ public static class GlobalSettings
             + $"assetPath={(string.IsNullOrEmpty(DataPath) ? "(unset)" : DataPath)} "
             + $"(DA_HOST={env.Host ?? "(unset)"}, DA_HOST_PORT={env.Port ?? "(unset)"}, DA_ASSET_PATH={env.AssetPath ?? "(unset)"}, "
             + $"DA_NO_LAUNCHER={env.NoLauncher ?? "(unset)"}, ShowLauncherAtStart={LauncherConfig.ShowLauncherAtStart}, "
-            + $"LoadFailedFolder={LauncherConfig.LoadFailedFolder ?? "(unset)"})");
+            + $"LoadFailedFolders=[{string.Join(", ", LauncherConfig.LoadFailedFolders.Select(marked => marked.Folder))}])");
     }
 
     /// <summary>The environment variables that the start reads: <c>DA_HOST</c>, <c>DA_HOST_PORT</c>, <c>DA_ASSET_PATH</c> and <c>DA_NO_LAUNCHER</c>.</summary>
@@ -143,7 +143,8 @@ public static class GlobalSettings
             isValidFolder(savedPath) ? savedPath : null,
             LauncherConfig.ShowLauncherAtStart,
             LauncherConfig.IsUnreadable,
-            LauncherConfig.LoadFailedFolder);
+            [.. new[] { envPath, savedPath }.Where(LauncherConfig.IsLoadFailed).OfType<string>()],
+            LauncherConfig.LoadNotice is not null);
 
         var dataPath = start.DataFolder ?? FirstNonBlank(envPath, savedPath) ?? "";
 
@@ -175,12 +176,25 @@ public static class GlobalSettings
     ///         </item>
     ///         <item>
     ///             The launcher also shows when the config file could not be read, so the client does not connect to the
-    ///             default server in place of the player's, and when the load of the data folder ended the last start
-    ///             (<see cref="LauncherConfig.LoadFailedFolder" />), so a damaged data file does not end each start. The two
+    ///             default server in place of the player's, and when the load of the data folder ended a start
+    ///             (<see cref="LauncherConfig.LoadFailedFolders" />), so a damaged data file does not end each start. The two
     ///             environment rules above still go to the lobby.
     ///         </item>
+    ///         <item>
+    ///             The launcher also shows when the load of the config file lost the player's choice
+    ///             (<see cref="LauncherConfig.LoadNotice" />: the file did not parse, or the selected server was dropped), so
+    ///             the client does not connect to a server that the player did not choose.
+    ///         </item>
+    ///         <item>
+    ///             A folder whose load ended a start is skipped for the other valid folder when that one is not marked: a
+    ///             damaged <c>DA_ASSET_PATH</c> does not end every second start. When each valid folder is marked, the
+    ///             launcher shows, except for the two environment rules, which go to the lobby. A folder whose archive files
+    ///             changed after the failed load is not marked (<see cref="LauncherConfig.IsLoadFailed(string)" />), so the
+    ///             start takes a repaired folder again.
+    ///         </item>
     ///     </list>
-    ///     Pure, for the tests: each folder argument is null when it is not valid.
+    ///     Pure, for the tests: each folder argument is null when it is not valid, and <paramref name="loadFailedFolders" />
+    ///     are the folders that are marked now.
     /// </summary>
     internal static StartDecision DecideStart(
         bool envHostSet,
@@ -189,14 +203,19 @@ public static class GlobalSettings
         string? validSavedFolder,
         bool showAtStart,
         bool configUnreadable = false,
-        string? loadFailedFolder = null)
+        IReadOnlyCollection<string>? loadFailedFolders = null,
+        bool choiceLost = false)
     {
-        var folder = validEnvFolder ?? validSavedFolder;
+        var failed = loadFailedFolders ?? [];
+        string?[] valid = [validEnvFolder, validSavedFolder];
+        var folder = valid.FirstOrDefault(candidate => candidate is not null && !LauncherConfig.IsLoadFailed(failed, candidate))
+                     ?? validEnvFolder
+                     ?? validSavedFolder;
 
         if (folder is null)
             return new StartDecision(true, null, "no-valid-data-folder");
 
-        if (envHostSet && validEnvFolder is not null)
+        if (envHostSet && (folder == validEnvFolder))
             return new StartDecision(false, folder, "env");
 
         if (envNoLauncher)
@@ -205,7 +224,10 @@ public static class GlobalSettings
         if (configUnreadable)
             return new StartDecision(true, folder, "config-unreadable");
 
-        if (IsSameFolder(folder, loadFailedFolder))
+        if (choiceLost)
+            return new StartDecision(true, folder, "choice-lost");
+
+        if (LauncherConfig.IsLoadFailed(failed, folder))
             return new StartDecision(true, folder, "last-load-failed");
 
         return showAtStart ? new StartDecision(true, folder, "show-at-start") : new StartDecision(false, folder, "set-up");
@@ -229,9 +251,16 @@ public static class GlobalSettings
     ///     Loads the data archives and repositories for the resolved <see cref="DataPath" />, then initializes the
     ///     asset-derived color tables (<see cref="LegendColors" /> reads <c>legend.pal</c> via <c>LegendPalette</c>, so it
     ///     must run after the data context). Must be called exactly once, after a usable asset path is known. Separated
-    ///     from the static constructor so the launcher screen can run (and render) before any asset is loaded.
+    ///     from the static constructor so the launcher screen can run (and render) before any asset is loaded. A data file
+    ///     that is there but damaged throws here, and <see cref="LauncherConfig.LoadDataFolder" /> marks the folder, so the
+    ///     next start shows the launcher and does not end the same way.
     /// </summary>
-    public static void InitializeAssetData()
+    public static void InitializeAssetData() => InitializeAssetData(LoadAssetData);
+
+    /// <summary>The start's load of the data folder with <paramref name="load" /> in place of the data load, for the tests of the mark.</summary>
+    internal static void InitializeAssetData(Action load) => LauncherConfig.LoadDataFolder(DataPath, load);
+
+    private static void LoadAssetData()
     {
         DataContext.Initialize(ClientVersion, DataPath);
 

@@ -1,4 +1,7 @@
 ﻿#region
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Chaos.Extensions.Common;
 using DALib.Data;
 using DALib.Extensions;
@@ -58,9 +61,21 @@ public static class DatArchives
     /// <summary>
     ///     Opens <c>{key}.dat</c> from the data directory, or <c>npc/npcbase.dat</c> for <c>npcbase</c>. The key and the
     ///     <c>npc</c> folder match the names on disk whatever their case, so <c>Cious</c> opens <c>cious.dat</c> or
-    ///     <c>Cious.dat</c>.
+    ///     <c>Cious.dat</c>. An archive that is cut short throws here, so the load of the data folder fails at the start (and
+    ///     the next start shows the launcher), not when a screen first reads the lost entry.
     /// </summary>
-    public static DataArchive Load(string key) => DataArchive.FromFile(DatArchiveFiles.PathOf(DataContext.DataPath, key));
+    public static DataArchive Load(string key)
+    {
+        var path = DatArchiveFiles.PathOf(DataContext.DataPath, key);
+        var archive = DataArchive.FromFile(path);
+
+        if (DatArchiveFiles.FirstEntryPastEnd(archive, new FileInfo(path).Length) is not { } entry)
+            return archive;
+
+        archive.Dispose();
+
+        throw new InvalidDataException($"{Path.GetFileName(path)} is cut short: its entry {entry.EntryName} ends past the end of the file.");
+    }
 }
 
 /// <summary>
@@ -87,4 +102,33 @@ public static class DatArchiveFiles
 
         return key.StartsWithI("npcbase") ? DataPathResolver.Resolve(root, "npc", key) : DataPathResolver.Resolve(root, key);
     }
+
+    /// <summary>
+    ///     A stamp of the archive files under <paramref name="root" />: a hash of the size and the write time of each one that
+    ///     is there, or an empty string when the folder is not there. A copy or a repair of an archive changes the stamp.
+    /// </summary>
+    public static string StampOf(string root)
+    {
+        if (!Directory.Exists(root))
+            return string.Empty;
+
+        var text = new StringBuilder();
+
+        foreach (var key in Keys)
+        {
+            var file = new FileInfo(PathOf(root, key));
+
+            if (file.Exists)
+                text.Append(CultureInfo.InvariantCulture, $"{key}:{file.Length}:{file.LastWriteTimeUtc.Ticks};");
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())), 0, 8);
+    }
+
+    /// <summary>
+    ///     The first entry that is not inside a file of <paramref name="length" /> bytes, or null. The header of an archive
+    ///     that is cut short (a copy or a download that stopped) still lists each entry, and a read of a lost entry throws.
+    /// </summary>
+    public static DataArchiveEntry? FirstEntryPastEnd(IEnumerable<DataArchiveEntry> entries, long length)
+        => entries.FirstOrDefault(entry => (entry.Address < 0) || (entry.FileSize < 0) || ((long)entry.Address + entry.FileSize > length));
 }

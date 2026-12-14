@@ -141,10 +141,11 @@ public sealed class ChaosGame : Game
     public bool UseHandCursor { get; set; }
 
     /// <summary>
-    ///     The homepage that the lobby server sent. It stays for each lobby screen of the same server (a theme change makes
-    ///     the lobby again), so Homepage opens it also while offline. A server change clears it.
+    ///     The homepage that the world sent, with the name of that world. It stays for each lobby screen of the same server (a
+    ///     theme change makes the lobby again) and across a reconnect to the same world, so Homepage opens it also while
+    ///     offline. A server change clears it, and so does a pick of another world (<c>LobbyLoginScreen.KeepsHomepage</c>).
     /// </summary>
-    public string? LobbyHomepageUrl { get; set; }
+    public LobbyHomepage? LobbyHomepage { get; set; }
 
     /// <summary>
     ///     The checksum of the lobby greeting that the player accepted. A lobby connection to the same server skips that
@@ -561,7 +562,7 @@ public sealed class ChaosGame : Game
     public void FinishAssetInitialization(LauncherChoices? launcherChoices = null)
     {
         //a data file that is there but damaged throws here; the next start then shows the launcher, not the same end
-        LauncherConfig.LoadDataFolder(GlobalSettings.DataPath, GlobalSettings.InitializeAssetData);
+        GlobalSettings.InitializeAssetData();
 
         //the lobby host is settled by now (launcher selection or env override), so scope the server-pushed caches
         //before anything reads or writes them.
@@ -592,7 +593,7 @@ public sealed class ChaosGame : Game
             return false;
 
         ScopeServerCaches();
-        LobbyHomepageUrl = null;
+        LobbyHomepage = null;
         AcceptedGreetingCheckSum = null;
         DataContext.MetaFiles.ClearCaches();
         CertificateTrustStore.ClearPendingPrompts();

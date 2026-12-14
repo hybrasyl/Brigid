@@ -1,4 +1,5 @@
 using Brigid.Screens;
+using Brigid.Systems;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -86,16 +87,16 @@ public sealed class StartDecisionTests
     [Fact]
     public void AFolderWhoseLoadFailedShowsTheLauncher()
     {
-        Assert.True(GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, false, loadFailedFolder: SAVED_FOLDER).ShowLauncher);
-        Assert.False(GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, false, loadFailedFolder: "another-folder").ShowLauncher);
+        Assert.True(GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, false, loadFailedFolders: [SAVED_FOLDER]).ShowLauncher);
+        Assert.False(GlobalSettings.DecideStart(false, null, false, SAVED_FOLDER, false, loadFailedFolders: ["another-folder"]).ShowLauncher);
     }
 
     //Epona is the launcher, and a scripted run names its server and folder
     [Fact]
     public void TheEnvironmentRulesGoToTheLobbyAlsoAfterAFailure()
     {
-        Assert.False(GlobalSettings.DecideStart(false, null, envNoLauncher: true, SAVED_FOLDER, false, true, SAVED_FOLDER).ShowLauncher);
-        Assert.False(GlobalSettings.DecideStart(envHostSet: true, ENV_FOLDER, false, null, false, true, ENV_FOLDER).ShowLauncher);
+        Assert.False(GlobalSettings.DecideStart(false, null, envNoLauncher: true, SAVED_FOLDER, false, true, [SAVED_FOLDER]).ShowLauncher);
+        Assert.False(GlobalSettings.DecideStart(envHostSet: true, ENV_FOLDER, false, null, false, true, [ENV_FOLDER]).ShowLauncher);
     }
 
     [Theory]
@@ -112,10 +113,55 @@ public sealed class StartDecisionTests
     public void TheLauncherSaysWhyItShows()
     {
         Assert.Equal(
-            [LauncherScreen.CONFIG_UNREADABLE_NOTICE, LauncherScreen.LOAD_FAILED_NOTICE],
-            LauncherScreen.StartNotices(configUnreadable: true, "games", "games/"));
-        Assert.Empty(LauncherScreen.StartNotices(configUnreadable: false, "games", "other"));
+            [LauncherScreen.CONFIG_UNREADABLE_NOTICE, "lost", LauncherScreen.LOAD_FAILED_NOTICE],
+            LauncherScreen.StartNotices(configUnreadable: true, folderLoadFailed: true, "lost", notSaved: true));
+        Assert.Empty(LauncherScreen.StartNotices(configUnreadable: false, folderLoadFailed: false, null, notSaved: false));
     }
+
+    //a save in the launcher that failed (the start box, the window size) was lost with no word
+    [Fact]
+    public void TheLauncherSaysThatASaveFailed()
+        => Assert.Equal([LauncherConfig.NOT_SAVED_LINE], LauncherScreen.StartNotices(configUnreadable: false, folderLoadFailed: false, null, notSaved: true));
+
+    //a config file that did not parse, or a selected server that the load dropped, went to the lobby of another server
+    [Fact]
+    public void ALostChoiceShowsTheLauncher()
+    {
+        var start = GlobalSettings.DecideStart(false, ENV_FOLDER, false, SAVED_FOLDER, false, choiceLost: true);
+
+        Assert.True(start.ShowLauncher);
+        Assert.False(GlobalSettings.DecideStart(false, ENV_FOLDER, envNoLauncher: true, SAVED_FOLDER, false, choiceLost: true).ShowLauncher);
+    }
+
+    //with DA_ASSET_PATH at a damaged folder, a good load of the saved folder cleared the mark, and every second start
+    //ended in the damaged folder
+    [Fact]
+    public void AMarkedDaAssetPathIsSkippedForAValidSavedFolder()
+    {
+        var start = GlobalSettings.DecideStart(false, ENV_FOLDER, false, SAVED_FOLDER, false, loadFailedFolders: [ENV_FOLDER]);
+
+        Assert.False(start.ShowLauncher);
+        Assert.Equal(SAVED_FOLDER, start.DataFolder);
+    }
+
+    //with no other folder, the marked DA_ASSET_PATH shows the launcher, as a marked saved folder does
+    [Fact]
+    public void AMarkedDaAssetPathWithNoSavedFolderShowsTheLauncher()
+    {
+        var start = GlobalSettings.DecideStart(false, ENV_FOLDER, false, null, false, loadFailedFolders: [ENV_FOLDER]);
+
+        Assert.True(start.ShowLauncher);
+        Assert.Equal(ENV_FOLDER, start.DataFolder);
+    }
+
+    //with one mark, a damaged DA_ASSET_PATH and a damaged saved folder took the mark in turn, and each start ended
+    [Fact]
+    public void WhenBothFoldersAreMarkedTheLauncherShows()
+        => Assert.True(GlobalSettings.DecideStart(false, ENV_FOLDER, false, SAVED_FOLDER, false, loadFailedFolders: [ENV_FOLDER, SAVED_FOLDER]).ShowLauncher);
+
+    [Fact]
+    public void AMarkedSavedFolderIsSkippedForAValidDaAssetPath()
+        => Assert.Equal(ENV_FOLDER, GlobalSettings.DecideStart(false, ENV_FOLDER, false, SAVED_FOLDER, false, loadFailedFolders: [SAVED_FOLDER]).DataFolder);
 
     //DA_HOST alone does not choose the data folder, so the option still applies
     [Fact]

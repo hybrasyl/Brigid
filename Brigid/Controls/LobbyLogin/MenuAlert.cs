@@ -67,7 +67,7 @@ public static class MenuAlerts
 
     /// <summary>
     ///     Tells the player that Brigid did not save its launcher settings (the servers, the data folder, the window size):
-    ///     the file could not be read at the start, or the write failed (<see cref="Brigid.Systems.LauncherConfig.NotSavedNotice" />).
+    ///     the file could not be read at the start, or the write failed (the text of <see cref="Brigid.Systems.LauncherConfig.NotSaved" />).
     /// </summary>
     public static MenuAlert ConfigNotSaved(string notice)
         => new(CONFIG_NOT_SAVED_ID, "Not Saved", $"**Your settings were not saved.**\n\n{notice}", [new MenuAlertAction("Dismiss")]);

@@ -41,8 +41,9 @@ public sealed class LobbyLoginScreen : IScreen
     private static bool NoSoundAlertDismissed;
     private static bool AssetsAlertDismissed;
 
-    //the not-saved alert shows until the player dismisses it; each lobby adds it again until then
-    private static bool ConfigAlertDismissed;
+    //the not-saved alert shows until the player dismisses it, or a save succeeds; each lobby adds it again until then. The
+    //number is the failure that the player dismissed (SaveFailure.Id), so a later failure shows again
+    private static int ConfigAlertDismissedId;
 
     private readonly LobbyStart Start;
     private bool AwaitingCharFinalize;
@@ -325,7 +326,7 @@ public sealed class LobbyLoginScreen : IScreen
     /// <inheritdoc />
     public void Update(GameTime gameTime)
     {
-        MaybeAddConfigAlert();
+        SyncConfigAlert();
         RefreshWindowSizeLimit(gameTime);
 
         if (PendingWorldSwitch)
@@ -660,7 +661,7 @@ public sealed class LobbyLoginScreen : IScreen
 
     private void OnPasswordChangeCancelClicked() => CloseForm(PasswordForm);
 
-    private void OnHomepageClicked() => Browser.Open(HomepageFor(Game.LobbyHomepageUrl));
+    private void OnHomepageClicked() => Browser.Open(HomepageFor(Game.LobbyHomepage?.Url));
 
     /// <summary>
     ///     The page that Homepage opens: the URL that the server sent for its homepage request (0x68), else the Hybrasyl
@@ -746,15 +747,21 @@ public sealed class LobbyLoginScreen : IScreen
         Menu.Alerts.Add(MenuAlerts.NoSound(OperatingSystem.IsLinux()));
     }
 
-    //── alert that the launcher settings were not saved, until the player dismisses it; a save can fail while the lobby shows ──
-    private void MaybeAddConfigAlert()
+    //── alert that the launcher settings were not saved, until the player dismisses it or a save succeeds; a save can fail,
+    //or succeed, while the lobby shows ──
+    private void SyncConfigAlert()
     {
-        if (ConfigAlertDismissed
-            || (LauncherConfig.NotSavedNotice is not { } notice)
-            || Menu.Alerts.Contains(MenuAlerts.CONFIG_NOT_SAVED_ID))
+        if (LauncherConfig.NotSaved is not { } failure)
+        {
+            Menu.Alerts.Remove(MenuAlerts.CONFIG_NOT_SAVED_ID);
+
+            return;
+        }
+
+        if ((failure.Id == ConfigAlertDismissedId) || Menu.Alerts.Contains(MenuAlerts.CONFIG_NOT_SAVED_ID))
             return;
 
-        Menu.Alerts.Add(MenuAlerts.ConfigNotSaved(notice));
+        Menu.Alerts.Add(MenuAlerts.ConfigNotSaved(failure.Text));
     }
 
     //── alert that the assets folder could not be listed, until the player dismisses it ──
@@ -773,7 +780,7 @@ public sealed class LobbyLoginScreen : IScreen
         else if (id == MenuAlerts.ASSETS_UNLISTABLE_ID)
             AssetsAlertDismissed = true;
         else if (id == MenuAlerts.CONFIG_NOT_SAVED_ID)
-            ConfigAlertDismissed = true;
+            ConfigAlertDismissedId = LauncherConfig.NotSaved?.Id ?? ConfigAlertDismissedId;
     }
 
     //── legacy character-data import offer, until the player decides ──
@@ -915,16 +922,24 @@ public sealed class LobbyLoginScreen : IScreen
                          .ToList();
     }
 
-    private void OnWorldSelected(byte serverId)
+    private void OnWorldSelected(byte serverId) => SelectWorld(serverId, ServerList.FirstOrDefault(s => s.Id == serverId)?.SplitNameDescription().Name);
+
+    //the kept homepage belongs to the world that sent it, so a pick of another world forgets it: Homepage does not open the
+    //page of the last world while the new one has not answered. Assigning ServerName raises ServerNameChanged, and the window
+    //title refreshes itself (see the ChaosGame constructor)
+    private void SelectWorld(byte id, string? name)
     {
-        var server = ServerList.FirstOrDefault(s => s.Id == serverId);
+        if (!KeepsHomepage(Game.LobbyHomepage?.World, name))
+            Game.LobbyHomepage = null;
 
-        if (server is not null)
-            //assigning ServerName raises ServerNameChanged → the window title refreshes itself (see ChaosGame ctor)
-            Game.Connection.ServerName = server.SplitNameDescription().Name;
+        if (name is not null)
+            Game.Connection.ServerName = name;
 
-        Game.Connection.SelectServer(serverId);
+        Game.Connection.SelectServer(id);
     }
+
+    /// <summary>True when the homepage of <paramref name="homepageWorld" /> stays at a pick of <paramref name="pickedWorld" />: the same world. Internal for the tests.</summary>
+    internal static bool KeepsHomepage(string? homepageWorld, string? pickedWorld) => pickedWorld is not null && string.Equals(homepageWorld, pickedWorld, StringComparison.Ordinal);
     #endregion
 
     #region Connection Flow
@@ -1039,11 +1054,8 @@ public sealed class LobbyLoginScreen : IScreen
             else
                 WorldList.Show();
         } else if (servers.Count > 0)
-        {
-            //auto-select the first (or only) server — the ServerName assignment refreshes the window title via its event
-            Game.Connection.ServerName = servers[0].SplitNameDescription().Name;
-            Game.Connection.SelectServer(servers[0].Id);
-        }
+            //auto-select the first (or only) server
+            SelectWorld(servers[0].Id, servers[0].SplitNameDescription().Name);
     }
 
     //raised before the old connection closes, so the Disconnected that the close causes sees the flag
@@ -1292,7 +1304,7 @@ public sealed class LobbyLoginScreen : IScreen
     {
         //subtype 3 (SetUrlForm) carries the homepage / account URL.
         if (pkt.Form is SetUrlForm setUrl)
-            Game.LobbyHomepageUrl = setUrl.Url;
+            Game.LobbyHomepage = new LobbyHomepage(Game.Connection.ServerName, setUrl.Url);
     }
     #endregion
 

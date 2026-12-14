@@ -325,34 +325,12 @@ public sealed class LocalPlayerSettingsRepository
         }
     }
 
-    /// <summary>The suffix of the file that a save writes before it replaces the file.</summary>
-    internal const string TEMP_SUFFIX = ".tmp";
-
-    //the hotbar saves at each change, also at each wheel notch: the lines go to a file beside the target, which then
-    //replaces it, so a crash or a write that fails part way keeps the old file. Returns false on a failure
-    internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what)
-        => WriteThroughTemp(path, temp => File.WriteAllLines(temp, lines), what);
+    //the hotbar saves at each change, also at each wheel notch, so its lines go through ThroughTemp, which keeps the old file
+    //when a write fails part way. Returns false on a failure
+    internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what) => ThroughTemp.WriteLines(path, lines, what);
 
     //as above, for a text that is one file (a Diary note, BRIG-155)
-    internal static bool WriteTextThroughTemp(string path, string text, string what)
-        => WriteThroughTemp(path, temp => File.WriteAllText(temp, text), what);
-
-    private static bool WriteThroughTemp(string path, Action<string> write, string what)
-    {
-        var temp = path + TEMP_SUFFIX;
-
-        if (DataDiagnostics.Try(
-                () =>
-                {
-                    write(temp);
-                    File.Move(temp, path, overwrite: true);
-                }, what))
-            return true;
-
-        DataDiagnostics.Try(() => File.Delete(temp), $"{what} (delete {Path.GetFileName(temp)})");
-
-        return false;
-    }
+    internal static bool WriteTextThroughTemp(string path, string text, string what) => ThroughTemp.WriteText(path, text, what);
 
     /// <summary>
     ///     Loads the family list from Familylist.cfg.

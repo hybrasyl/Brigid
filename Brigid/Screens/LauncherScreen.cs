@@ -80,10 +80,11 @@ public sealed class LauncherScreen : IScreen
     private string? AssetPathProblem;
     private bool AssetPathValid => AssetPathProblem is null;
 
-    //the text of the folder problem and the notices below the panel; they change only with the folder, so they are made
-    //then, not at each draw
+    //the text of the folder problem and the notices below the panel; they change only with the folder and with the result
+    //of a save, so they are made then, not at each draw
     private string AssetPathProblemText = "";
     private List<string> Notices = [];
+    private bool NoticesShowNotSaved;
     private bool Completed;
 
     //the theme entries and the chosen value; ThemeChosen is set by a choice, which Connect hands on
@@ -138,6 +139,10 @@ public sealed class LauncherScreen : IScreen
 
         Layout();
         HandleMouse();
+
+        //a save in the launcher (the start box, the window size) can fail, or succeed after a failure
+        if ((LauncherConfig.NotSaved is not null) != NoticesShowNotSaved)
+            RefreshNotices();
     }
 
     //the world/render-target pass is unused: the launcher has no world layer and draws entirely in the native pass so its
@@ -460,7 +465,17 @@ public sealed class LauncherScreen : IScreen
     {
         AssetPathProblem = DataContext.DataDirectoryProblem(AssetPath.Trim());
         AssetPathProblemText = $"Not a Dark Ages data folder: {AssetPathProblem}";
-        Notices = StartNotices(LauncherConfig.IsUnreadable, AssetPath, LauncherConfig.LoadFailedFolder);
+        RefreshNotices();
+    }
+
+    private void RefreshNotices()
+    {
+        NoticesShowNotSaved = LauncherConfig.NotSaved is not null;
+        Notices = StartNotices(
+            LauncherConfig.IsUnreadable,
+            LauncherConfig.IsLoadFailed(AssetPath),
+            LauncherConfig.LoadNotice,
+            NoticesShowNotSaved);
     }
 
     private bool CanConnect() => PickedServer is not null && AssetPathValid;
@@ -521,30 +536,43 @@ public sealed class LauncherScreen : IScreen
             DrawResolutionDropdownList();
     }
 
-    //why the launcher shows when the player did not ask for it, one line each below the panel
+    //why the launcher shows when the player did not ask for it, and a save that failed, below the panel; each notice wraps
+    //to the width of the panel, and the lines stop at the bottom of the window
     private void DrawStartNotices()
     {
         var y = Panel.Bottom + 8;
 
         foreach (var notice in Notices)
-        {
-            DrawClippedEnd(notice, new Rectangle(Panel.X, y, Panel.Width, 16), BadColor, HINT_SIZE);
-            y += 18;
-        }
+            foreach (var line in Painter.Wrap(notice, HINT_SIZE, Panel.Width - 12))
+            {
+                if (y + NOTICE_LINE_H > ChaosGame.VIRTUAL_HEIGHT)
+                    return;
+
+                Painter.DrawText(line, new Vector2(Panel.X + 6, y), BadColor, HINT_SIZE);
+                y += NOTICE_LINE_H;
+            }
     }
+
+    private const int NOTICE_LINE_H = 15;
 
     /// <summary>
     ///     The notices below the panel: the config file could not be read, so the session does not save; the load of the
-    ///     data folder ended the last start. Internal for the tests.
+    ///     data folder ended the last start; the load of the config file lost the player's choice
+    ///     (<paramref name="loadNotice" />); a save failed. Internal for the tests.
     /// </summary>
-    internal static List<string> StartNotices(bool configUnreadable, string folder, string? loadFailedFolder)
+    internal static List<string> StartNotices(bool configUnreadable, bool folderLoadFailed, string? loadNotice, bool notSaved)
     {
         List<string> notices = [];
 
         if (configUnreadable)
             notices.Add(CONFIG_UNREADABLE_NOTICE);
+        else if (notSaved)
+            notices.Add(LauncherConfig.NOT_SAVED_LINE);
 
-        if (GlobalSettings.IsSameFolder(folder, loadFailedFolder))
+        if (loadNotice is not null)
+            notices.Add(loadNotice);
+
+        if (folderLoadFailed)
             notices.Add(LOAD_FAILED_NOTICE);
 
         return notices;

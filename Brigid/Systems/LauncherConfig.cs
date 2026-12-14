@@ -154,11 +154,24 @@ public static class LauncherConfig
     public static int? WindowMultiplier { get; set; }
 
     /// <summary>
-    ///     The data folder whose load ended the last start, or null. <c>ChaosGame</c> sets it and saves it when the load
-    ///     throws, and clears it after a load that succeeds. While it names the data folder, the next start shows the
-    ///     launcher (<c>GlobalSettings.DecideStart</c>), so a damaged data file does not end each start.
+    ///     The data folders whose load ended a start (<see cref="LoadDataFolder" />), each with the stamp of its archive files
+    ///     at that time. The start takes a valid folder that is not marked, else shows the launcher
+    ///     (<c>GlobalSettings.DecideStart</c>), so a damaged data file does not end each start, also when <c>DA_ASSET_PATH</c>
+    ///     and the saved folder are both damaged. A repair of the folder changes its stamp, so the mark stops, and the start
+    ///     takes the folder again.
     /// </summary>
-    public static string? LoadFailedFolder { get; set; }
+    public static List<FailedFolder> LoadFailedFolders { get; private set; } = [];
+
+    /// <summary>
+    ///     True when the load of <paramref name="folder" /> ended a start and its archive files did not change after it
+    ///     (<see cref="LoadFailedFolders" />, <see cref="DatArchiveFiles.StampOf" />).
+    /// </summary>
+    public static bool IsLoadFailed(string? folder)
+        => LoadFailedFolders.Exists(marked => GlobalSettings.IsSameFolder(marked.Folder, folder)
+                                              && ((marked.Stamp ?? string.Empty) == DatArchiveFiles.StampOf(folder!.Trim())));
+
+    /// <summary>True when <paramref name="folder" /> is one of <paramref name="failed" />, as <c>GlobalSettings.IsSameFolder</c> compares them.</summary>
+    public static bool IsLoadFailed(IEnumerable<string> failed, string? folder) => failed.Any(marked => GlobalSettings.IsSameFolder(marked, folder));
 
     /// <summary>
     ///     True when the last <see cref="Load()" /> could not read the file (another program held it, or it was denied). The
@@ -168,10 +181,25 @@ public static class LauncherConfig
     public static bool IsUnreadable { get; private set; }
 
     /// <summary>
-    ///     The text that tells the player that the file was not saved, or null. The first save that is refused or fails in a
-    ///     session sets it; the lobby shows it as an alert and the world as a system message.
+    ///     The save that did not go through, or null. A save that is refused or fails sets it, and a save that succeeds clears
+    ///     it. The lobby shows its text as an alert; the world and the launcher show <see cref="NOT_SAVED_LINE" />. Each
+    ///     failure after a save that succeeded has a new <see cref="SaveFailure.Id" />, so a host that showed or dismissed one
+    ///     failure shows the next one.
     /// </summary>
-    public static string? NotSavedNotice { get; private set; }
+    public static SaveFailure? NotSaved { get; private set; }
+
+    //the id of the last failure
+    private static int LastFailureId;
+
+    /// <summary>The one line that the world and the launcher show while <see cref="NotSaved" /> is set.</summary>
+    public const string NOT_SAVED_LINE = "Your launcher settings were not saved (config.json).";
+
+    /// <summary>
+    ///     Why the last <see cref="Load()" /> lost the player's choice, or null: the file did not parse, or the selected
+    ///     server was not valid and was dropped. The start then shows the launcher (<c>GlobalSettings.DecideStart</c>), so
+    ///     the client does not connect to another server, and the launcher shows this text.
+    /// </summary>
+    public static string? LoadNotice { get; private set; }
 
     /// <summary>
     ///     <c>%LOCALAPPDATA%\Erisco\Brigid</c> (Windows), <c>~/.config/Erisco/Brigid</c> (Linux/macOS) via
@@ -195,8 +223,9 @@ public static class LauncherConfig
     /// <summary>
     ///     Loads the config file into the static state. A missing, unreadable or corrupt file, or an empty list, gives
     ///     <see cref="DefaultServers" />. A file that cannot be read sets <see cref="IsUnreadable" />. A corrupt file is copied
-    ///     to <c>&lt;name&gt;.bad</c>, and the saves are allowed. A server with no host or a port that is not valid is dropped.
-    ///     The legacy single host/port shape (from the first version of this file) becomes a list entry.
+    ///     to <c>&lt;name&gt;.bad</c>, the saves are allowed, and <see cref="LoadNotice" /> says so. A server with no host or a
+    ///     port that is not valid is dropped; when it was the selection, <see cref="LoadNotice" /> says so. The legacy single
+    ///     host/port shape (from the first version of this file) becomes a list entry.
     /// </summary>
     public static void Load()
     {
@@ -209,6 +238,8 @@ public static class LauncherConfig
     /// <param name="read">Reads the file; the tests give a read that fails.</param>
     internal static void Load(string path, Func<string, string>? read = null)
     {
+        LoadNotice = null;
+
         var model = ReadModel(path, read ?? File.ReadAllText);
 
         Servers = [];
@@ -219,7 +250,7 @@ public static class LauncherConfig
         AssetPath = model?.AssetPath;
         WindowMultiplier = model?.WindowMultiplier;
         ShowLauncherAtStart = model?.ShowLauncherAtStart ?? false;
-        LoadFailedFolder = model?.LoadFailedFolder;
+        LoadFailedFolders = model?.LoadFailedFolders?.Where(marked => !string.IsNullOrWhiteSpace(marked?.Folder)).ToList() ?? [];
 
         //migrate the pre-server-list shape: a single Host/Port becomes a list entry
         if (!string.IsNullOrWhiteSpace(model?.Host)
@@ -229,13 +260,23 @@ public static class LauncherConfig
         if (Servers.Count == 0)
             Servers = DefaultServers();
 
-        if (GetSelectedServer() is null)
-            SelectedServer = Servers[0].Key;
+        if (FindSelected() is not null)
+            return;
+
+        //a selection that the load dropped (an IPv6 address, for example) is not replaced by another server at the start
+        if (SelectedServer is not null)
+        {
+            NoticeDebugLog.Write($"[config] the selected server {SelectedServer} is not in the list, so the launcher shows");
+            LoadNotice ??= $"The server that you chose ({SelectedServer}) is not valid. Choose a server.";
+        }
+
+        SelectedServer = Servers[0].Key;
     }
 
     //a hand edit can save a server that the Servers window refuses (no host, a bad host or port, an IPv6 address), and the
     //window cannot show it. A saved server takes the rules of a typed one (SavedServer.TryCreate), or the load drops it.
-    //The rules can change the host (outer spaces, a trailing dot), so a selection of the old form moves to the new form
+    //The rules can change the host (outer spaces, a trailing dot), and a host that differs only in letter case merges with
+    //the saved one, so a selection that names the server of the row takes the key of the server that the list keeps
     private static SavedServer? KeepChecked(string? name, string? host, int? port)
     {
         var portText = port?.ToString(CultureInfo.InvariantCulture);
@@ -247,11 +288,26 @@ public static class LauncherConfig
             return null;
         }
 
-        if (SelectedServer == $"{host}:{portText}")
-            SelectedServer = server.Key;
+        var kept = AddServer(server);
 
-        return AddServer(server);
+        if ((SelectedServer == $"{host}:{portText}") || Names(SelectedServer, kept))
+            SelectedServer = kept.Key;
+
+        return kept;
     }
+
+    //true when key ("host:port") names server by the rules of a typed server: the same host in any letter case
+    private static bool Names(string? key, SavedServer server)
+    {
+        var colon = key?.LastIndexOf(':') ?? -1;
+
+        return (colon > 0)
+               && SavedServer.TryCreate(null, key![..colon], key[(colon + 1)..], out var named, out _)
+               && server.IsSame(named.Host, named.Port);
+    }
+
+    //the saved server whose key is the selection, with no fall back to the first
+    private static SavedServer? FindSelected() => Servers.FirstOrDefault(s => s.Key == SelectedServer);
 
     //the read opens the file, and only a file that it does not find is missing: File.Exists is also false when the check
     //fails, and a file that a check could not see then loaded as missing, and the next save wrote the defaults over it
@@ -296,7 +352,10 @@ public static class LauncherConfig
         var name = Path.GetFileName(path);
 
         if (DataDiagnostics.Try(() => File.Copy(path, path + ".bad", true), $"copy {name} to {name}.bad"))
+        {
             NoticeDebugLog.Write($"[config] {name} could not be parsed ({reason}); the defaults load, and {name}.bad holds the file");
+            LoadNotice = $"Brigid could not parse {name}, so the default servers load. {name}.bad holds the old file.";
+        }
         else
         {
             IsUnreadable = true;
@@ -331,8 +390,8 @@ public static class LauncherConfig
     }
 
     /// <summary>
-    ///     Saves the config file. Returns false when the save is refused (<see cref="IsUnreadable" />) or the write fails;
-    ///     the first such save of a session sets <see cref="NotSavedNotice" />.
+    ///     Saves the config file through <see cref="ThroughTemp" />. Returns false when the save is refused
+    ///     (<see cref="IsUnreadable" />) or the write fails, and sets <see cref="NotSaved" />; a save that succeeds clears it.
     /// </summary>
     public static bool Save() => Save(FilePath);
 
@@ -344,7 +403,7 @@ public static class LauncherConfig
         if (IsUnreadable)
         {
             NoticeDebugLog.Write($"[config] did not save {name}: it could not be read at the start");
-            NotSavedNotice ??= $"Brigid could not read `{name}` at the start, so it does not save your servers, data folder or window size this session. Close any program that uses the file, then start Brigid again.";
+            NoteNotSaved($"Brigid could not read `{name}` at the start, so it does not save your servers, data folder or window size this session. Close any program that uses the file, then start Brigid again.");
 
             return false;
         }
@@ -356,32 +415,29 @@ public static class LauncherConfig
             AssetPath = AssetPath,
             WindowMultiplier = WindowMultiplier,
             ShowLauncherAtStart = ShowLauncherAtStart,
-            LoadFailedFolder = LoadFailedFolder
+            LoadFailedFolders = LoadFailedFolders.Count > 0 ? LoadFailedFolders : null
         };
 
-        //the write goes to a file beside the target, which then replaces it, so a write that fails part way (a full disk)
-        //keeps the old file
-        var temp = path + ".tmp";
+        if (ThroughTemp.WriteText(path, JsonSerializer.Serialize(model, SerializerOptions), $"save {name}"))
+        {
+            NotSaved = null;
 
-        if (DataDiagnostics.Try(
-                () =>
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    File.WriteAllText(temp, JsonSerializer.Serialize(model, SerializerOptions));
-                    File.Move(temp, path, overwrite: true);
-                }, $"save {name}"))
             return true;
+        }
 
-        NotSavedNotice ??= $"Brigid could not save `{name}`, so a change to your servers, data folder or window size is lost at the next start. Check that your user account can write to `{Path.GetDirectoryName(path)}` and that the disk has space.";
-        DataDiagnostics.Try(() => File.Delete(temp), $"delete {name}.tmp");
+        NoteNotSaved($"Brigid could not save `{name}`, so a change to your servers, data folder or window size is lost at the next start. Check that your user account can write to `{Path.GetDirectoryName(path)}` and that the disk has space.");
 
         return false;
     }
 
+    //a failure after a save that succeeded is a new failure, which a host that dismissed the last one shows
+    private static void NoteNotSaved(string notice) => NotSaved ??= new SaveFailure(++LastFailureId, notice);
+
     /// <summary>
     ///     Runs <paramref name="load" />, the load of the data folder <paramref name="folder" />. When it throws, the folder is
-    ///     saved as <see cref="LoadFailedFolder" />, so the next start shows the launcher, and the exception goes on: the data
-    ///     archives are static, and a second load in the same process cannot work. A load that succeeds clears the mark.
+    ///     added to <see cref="LoadFailedFolders" /> and saved, so the next start does not take it, and the exception goes on:
+    ///     the data archives are static, and a second load in the same process cannot work. A load that succeeds takes its
+    ///     folder out of the list; the other folders stay in it.
     /// </summary>
     /// <remarks>
     ///     While the file could not be read (<see cref="IsUnreadable" />) the mark is not saved, so a start after the file
@@ -394,22 +450,23 @@ public static class LauncherConfig
             load();
         } catch (Exception ex)
         {
-            NoticeDebugLog.Write($"[config] the load of the data folder {folder} failed, so the launcher shows at the next start: {ex.Message}");
-            LoadFailedFolder = folder;
+            NoticeDebugLog.Write($"[config] the load of the data folder {folder} failed, so the next start does not take it: {ex.Message}");
+
+            LoadFailedFolders.RemoveAll(marked => GlobalSettings.IsSameFolder(marked.Folder, folder));
+            LoadFailedFolders.Add(new FailedFolder { Folder = folder, Stamp = DatArchiveFiles.StampOf(folder.Trim()) });
             Save();
 
             throw;
         }
 
-        if (LoadFailedFolder is null)
-            return;
-
-        LoadFailedFolder = null;
-        Save();
+        //a good load of the saved folder, which the start took in place of a marked DA_ASSET_PATH, keeps the mark of that
+        //folder, so the next start does not go back to it
+        if (LoadFailedFolders.RemoveAll(marked => GlobalSettings.IsSameFolder(marked.Folder, folder)) > 0)
+            Save();
     }
 
-    /// <summary>Clears <see cref="NotSavedNotice" />, for the tests.</summary>
-    internal static void ClearNotSavedNoticeForTest() => NotSavedNotice = null;
+    /// <summary>Clears <see cref="NotSaved" />, for the tests.</summary>
+    internal static void ClearNotSavedForTest() => NotSaved = null;
 
     /// <summary>
     ///     The servers of a new list: Hybrasyl first, so that it is the selection, then the legacy Dark Ages server. A list
@@ -427,7 +484,7 @@ public static class LauncherConfig
         if (Servers.Count == 0)
             return null;
 
-        return Servers.FirstOrDefault(s => s.Key == SelectedServer) ?? Servers[0];
+        return FindSelected() ?? Servers[0];
     }
 
     /// <summary>
@@ -470,10 +527,20 @@ public static class LauncherConfig
         public string? AssetPath { get; set; }
         public int? WindowMultiplier { get; set; }
         public bool ShowLauncherAtStart { get; set; }
-        public string? LoadFailedFolder { get; set; }
+        public List<FailedFolder>? LoadFailedFolders { get; set; }
 
         //legacy (pre-server-list) fields, migrated into Servers on load
         public string? Host { get; set; }
         public int? Port { get; set; }
     }
 }
+
+/// <summary>A data folder whose load ended a start, and the stamp of its archive files at that time (<see cref="DatArchiveFiles.StampOf" />).</summary>
+public sealed class FailedFolder
+{
+    public string Folder { get; set; } = "";
+    public string? Stamp { get; set; }
+}
+
+/// <summary>A save of the launcher config that did not go through: its number in the session, and the text for the player.</summary>
+public readonly record struct SaveFailure(int Id, string Text);

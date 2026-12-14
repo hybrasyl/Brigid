@@ -21,4 +21,13 @@ public class LobbyHomepageTests
     [InlineData("not a url", LobbyLoginScreen.DEFAULT_HOMEPAGE)]
     public void HomepageOpensTheServerUrl_ElseTheHybrasylHomepage(string? serverUrl, string expected)
         => Assert.Equal(expected, LobbyLoginScreen.HomepageFor(serverUrl));
+
+    //the kept homepage could belong to another world, when a lobby has two and the second never answers
+    [Theory]
+    [InlineData("Temuair", "Temuair", true)]
+    [InlineData("Temuair", "Medenia", false)]
+    [InlineData("", "Temuair", false)]
+    [InlineData("Temuair", null, false)]
+    public void APickOfAnotherWorldForgetsTheHomepage(string currentWorld, string? pickedWorld, bool keeps)
+        => Assert.Equal(keeps, LobbyLoginScreen.KeepsHomepage(currentWorld, pickedWorld));
 }
