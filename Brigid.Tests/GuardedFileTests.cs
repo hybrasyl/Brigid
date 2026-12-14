@@ -198,6 +198,34 @@ public sealed class GuardedFileTests : IDisposable
         Assert.False(File.Exists(file.Path));
     }
 
+    //a legacy file that was not taken in is still not taken in when a later read finds no file; a character file is read
+    //again at each world entry, after the import refused it
+    [Fact]
+    public void AReadThatFindsNoFileKeepsTheRefusal()
+    {
+        var file = FileNamed("Macro.cfg");
+        file.RefuseSavesUntilRead("legacy/Macro.cfg");
+
+        ReadText(file);
+
+        Assert.True(file.IsUnreadable);
+        Assert.Equal("legacy/Macro.cfg", file.UnreadableFileName);
+        Assert.Equal(SaveResult.Unreadable, SaveText(file, "defaults"));
+        Assert.False(File.Exists(file.Path));
+    }
+
+    [Fact]
+    public void AReadOfTheFileEndsTheRefusal()
+    {
+        var file = FileNamed("Macro.cfg");
+        File.WriteAllText(file.Path, "good");
+        file.RefuseSavesUntilRead("legacy/Macro.cfg");
+
+        Assert.Equal("good", ReadText(file));
+        Assert.False(file.IsUnreadable);
+        Assert.Equal(SaveResult.Saved, SaveText(file, "edited"));
+    }
+
     //the JSON settings files save into the app folder, which a first start has not made yet
     [Fact]
     public void AJsonSaveMakesItsFolderAndReadsBack()

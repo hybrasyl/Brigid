@@ -61,4 +61,15 @@ public sealed class ChatBoxSettingsTests : IDisposable
         Assert.Equal(["Party", "Mixed"], ClientSettings.ChatTabs.Select(tab => tab.Name));
         Assert.Equal(new HashSet<ChatChannel> { ChatChannel.System, ChatChannel.Whisper }, ClientSettings.ChatTabs[1].Channels);
     }
+
+    //a tab name is typed text: half an emoji threw from the default encoder of the write
+    [Fact]
+    public void ATabNameWithHalfAnEmojiSaves()
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.ChatTabs = [new ChatTab("Loot\uD83D", new HashSet<ChatChannel> { ChatChannel.Say })];
+
+        Assert.Equal(Brigid.Data.SaveResult.Saved, ClientSettings.Save(path));
+        Assert.Contains("Loot�", File.ReadAllText(path));
+    }
 }

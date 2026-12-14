@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 
 namespace Brigid.Data;
@@ -35,6 +36,11 @@ public sealed class GuardedFile
     private static readonly Lock NoticeGate = new();
     private static readonly HashSet<string> Noticed = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, GuardedFile> SessionFiles = new(StringComparer.Ordinal);
+
+    //the encoding of each text file that a save writes: UTF-8 with no byte order mark. A lone half of a surrogate pair
+    //(half an emoji, in typed text or in a name from the server) is written as U+FFFD. The default encoder of
+    //File.WriteAllText and StreamWriter throws on it, and no caller catches that
+    private static readonly Encoding TextEncoding = new UTF8Encoding(false);
 
     /// <summary>
     ///     A file of one character, which the client reads again at the next login (<see cref="ReadAgainAtLogin" />). Make
@@ -86,6 +92,9 @@ public sealed class GuardedFile
 
     private volatile string? UnreadableSource;
 
+    //the refusal of a save was logged since the last read
+    private volatile bool RefusalLogged;
+
     /// <summary>True when the last read found no file. A file that cannot be read is not missing.</summary>
     public bool WasMissing { get; private set; }
 
@@ -127,8 +136,14 @@ public sealed class GuardedFile
                 }
             }, $"read {FileName}");
 
-        UnreadableFlag = !ok;
-        UnreadableSource = null;
+        //a read that finds no file does not end a legacy refusal: the legacy file is still not taken into this one
+        if (!(ok && missing && (UnreadableSource is not null)))
+        {
+            UnreadableFlag = !ok;
+            UnreadableSource = null;
+            RefusalLogged = false;
+        }
+
         WasMissing = ok && missing;
 
         return value;
@@ -154,27 +169,49 @@ public sealed class GuardedFile
         }
     }
 
-    /// <summary>Saves <paramref name="value" /> as JSON (<see cref="Save(Action{string})" />), and makes the folder when it is not there.</summary>
-    public SaveResult SaveJson<T>(T value, JsonSerializerOptions options)
+    /// <summary>Saves <paramref name="value" /> as JSON (<see cref="Save(Action{string})" />).</summary>
+    public SaveResult SaveJson<T>(T value, JsonSerializerOptions options) => SaveText(JsonSerializer.Serialize(value, options));
+
+    /// <summary>Saves <paramref name="text" /> as the file (<see cref="SaveText(Action{TextWriter})" />).</summary>
+    public SaveResult SaveText(string text) => SaveText(writer => writer.Write(text));
+
+    /// <summary>Saves <paramref name="lines" />, one line each (<see cref="SaveText(Action{TextWriter})" />).</summary>
+    public SaveResult SaveLines(IEnumerable<string> lines)
+        => SaveText(
+            writer =>
+            {
+                foreach (var line in lines)
+                    writer.WriteLine(line);
+            });
+
+    /// <summary>
+    ///     Saves the text that <paramref name="write" /> writes (<see cref="Save(Action{string})" />), in UTF-8 with no
+    ///     byte order mark, and makes the folder when it is not there. Half an emoji is written as U+FFFD. Save a text
+    ///     file through these methods, not through <see cref="Save(Action{string})" />, whose writer chooses its encoding.
+    /// </summary>
+    public SaveResult SaveText(Action<TextWriter> write)
         => Save(
             path =>
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonSerializer.Serialize(value, options));
+
+                using var writer = new StreamWriter(path, false, TextEncoding);
+                write(writer);
             });
 
     /// <summary>
     ///     Refuses each save of the file, as a failed read does: the file is missing, and the legacy file that it takes the
     ///     place of was not taken into it (the legacy <c>Darkages.cfg</c> of <c>brigid.cfg</c>). A save of the defaults
     ///     would make the file, and the client would not try the legacy file again. Only for a legacy file that the client
-    ///     tries at each start.
+    ///     tries again: at each start, or at each login for a character file (a legacy character file that the import could
+    ///     not copy). A read that finds no file keeps the refusal; a read of the file ends it.
     /// </summary>
     /// <param name="source">The name or path of the legacy file, as the player can find it.</param>
     public void RefuseSavesUntilRead(string source)
     {
         UnreadableFlag = true;
         UnreadableSource = source;
-        DataDiagnostics.Log?.Invoke($"[data] {FileName} is not saved this session: the legacy {source} was not taken into it, and it is tried again at the next start");
+        DataDiagnostics.Log?.Invoke($"[data] {FileName} is not saved this session: the legacy {source} was not taken into it, and it is tried again at the next {(ReadAgainAtLogin ? "login" : "start")}");
     }
 
     /// <summary>
@@ -212,7 +249,13 @@ public sealed class GuardedFile
     {
         if (IsUnreadable)
         {
-            DataDiagnostics.Log?.Invoke($"[data] did not save {FileName}: the last read of it failed");
+            //a file that saves at each change (the hotbar at each wheel notch) logs its refusal once
+            if (!RefusalLogged)
+            {
+                RefusalLogged = true;
+                DataDiagnostics.Log?.Invoke($"[data] did not save {FileName}: the last read of it failed");
+            }
+
             RaiseNotSaved(SaveResult.Unreadable);
 
             return SaveResult.Unreadable;
@@ -225,7 +268,7 @@ public sealed class GuardedFile
 
         using (SaveGate.EnterScope())
         {
-            if (DataDiagnostics.Try(
+            if (DataDiagnostics.TryWrite(
                     () =>
                     {
                         write(temp);

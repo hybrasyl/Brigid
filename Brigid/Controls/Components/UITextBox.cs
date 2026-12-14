@@ -810,7 +810,7 @@ public class UITextBox : UIElement
         if (ColorCodesEnabled && (position >= 3) && TextRenderer.IsColorCode(Text, position - 3))
             return position - 3;
 
-        return position - 1;
+        return (position >= 2) && char.IsSurrogatePair(Text[position - 2], Text[position - 1]) ? position - 2 : position - 1;
     }
 
     /// <summary>
@@ -825,8 +825,23 @@ public class UITextBox : UIElement
         if (ColorCodesEnabled && TextRenderer.IsColorCode(Text, position))
             return Math.Min(position + 3, Text.Length);
 
-        return position + 1;
+        return ((position + 1) < Text.Length) && char.IsSurrogatePair(Text[position], Text[position + 1]) ? position + 2 : position + 1;
     }
+
+    //how many chars of text fit in place of the selection, under MaxLength; a cut never keeps the first half of an emoji
+    private int FitInPlaceOfSelection(string text)
+    {
+        var fits = Math.Min(text.Length, MaxLength - Text.Length + (SelectionEnd - SelectionStart));
+
+        if ((fits > 0) && (fits < text.Length) && char.IsHighSurrogate(text[fits - 1]))
+            fits--;
+
+        return Math.Max(fits, 0);
+    }
+
+    //a position between the two halves of a surrogate pair (an emoji) moves past the pair, so no edit keeps half of it
+    private int SnapPastSurrogatePair(int position)
+        => (position > 0) && (position < Text.Length) && char.IsSurrogatePair(Text[position - 1], Text[position]) ? position + 1 : position;
 
     /// <summary>
     ///     Strips {=x} color codes from text for clipboard operations.
@@ -946,10 +961,10 @@ public class UITextBox : UIElement
 
     private int HitTestFromScreenPos(int screenX, int screenY)
     {
-        if (IsMultiLine)
-            return HitTestMultiLine(screenX, screenY);
+        var position = IsMultiLine ? HitTestMultiLine(screenX, screenY) : HitTestCursorPosition(screenX - ScreenX - PaddingLeft);
 
-        return HitTestCursorPosition(screenX - ScreenX - PaddingLeft);
+        //a masked box measures one '*' for each char, so a click can land between the two halves of an emoji
+        return SnapPastSurrogatePair(position);
     }
 
     private static bool IsEffectivelyVisible(UIElement element)
@@ -1009,8 +1024,8 @@ public class UITextBox : UIElement
         if (clipText.Length == 0)
             return;
 
-        //nothing to do if the box is full and there is no selection to replace
-        if (!HasSelection && ((MaxLength - Text.Length) <= 0))
+        //nothing to do when none of the text fits, also in place of the selection: the selection stays
+        if (FitInPlaceOfSelection(clipText) == 0)
             return;
 
         //capture pre-edit state once; commit it to undo only if the edit sticks (a rejected overflow never touches undo)
@@ -1020,19 +1035,22 @@ public class UITextBox : UIElement
         if (HasSelection)
             DeleteSelection();
 
-        //truncate to maxlength
-        var available = MaxLength - Text.Length;
+        //truncate to maxlength; a cut after the first half of an emoji leaves the whole emoji out
+        var fits = Math.Min(clipText.Length, MaxLength - Text.Length);
 
-        if (available <= 0)
+        if ((fits > 0) && (fits < clipText.Length) && char.IsHighSurrogate(clipText[fits - 1]))
+            fits--;
+
+        if (fits <= 0)
         {
             //the selection deletion above is a real mutation — keep it undoable
-            CommitUndo(EditKind.Paste, preEdit);
+            if (Text != preEdit.Text)
+                CommitUndo(EditKind.Paste, preEdit);
 
             return;
         }
 
-        if (clipText.Length > available)
-            clipText = clipText[..available];
+        clipText = clipText[..fits];
 
         var insertPos = CursorPosition;
         Text = Text.Insert(insertPos, clipText);
@@ -1572,8 +1590,14 @@ public class UITextBox : UIElement
         if (char.IsControl(c) || (DigitsOnly && !char.IsAsciiDigit(c)))
             return;
 
-        //nothing to insert if the box is full and there is no selection to replace
-        if (!HasSelection && (Text.Length >= MaxLength))
+        //one Unicode scalar: one char, or both halves of an emoji. Half an emoji alone is never typed
+        var typed = e.Text.Length > 0 ? e.Text : c.ToString();
+
+        if ((typed.Length == 1) && char.IsSurrogate(c))
+            return;
+
+        //nothing to insert when the scalar does not fit, also in place of the selection: the selection stays
+        if (FitInPlaceOfSelection(typed) < typed.Length)
             return;
 
         //capture pre-edit state once; commit it to undo only if the edit sticks (a rejected overflow never touches undo)
@@ -1584,7 +1608,7 @@ public class UITextBox : UIElement
         if (HasSelection)
             DeleteSelection();
 
-        if (Text.Length >= MaxLength)
+        if ((Text.Length + typed.Length) > MaxLength)
         {
             //the selection deletion above is a real mutation — keep it undoable
             CommitUndo(EditKind.Typing, preEdit);
@@ -1594,8 +1618,8 @@ public class UITextBox : UIElement
 
         //capture position before mutation to avoid setter interactions
         var insertPos = CursorPosition;
-        Text = Text.Insert(insertPos, c.ToString());
-        CursorPosition = insertPos + 1;
+        Text = Text.Insert(insertPos, typed);
+        CursorPosition = insertPos + typed.Length;
         SelectionAnchor = CursorPosition;
         ResetCursor();
 

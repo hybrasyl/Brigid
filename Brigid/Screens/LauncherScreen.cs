@@ -139,6 +139,15 @@ public sealed class LauncherScreen : IScreen, ISaveNoticeHost
     ///     this visit, and the selected entry is not the server that the client uses now (BRIG-105). A pick of the entry
     ///     that was already selected counts, so a client that DA_HOST started can change to that entry.
     /// </summary>
+    /// <summary>The text with its last Unicode scalar removed: Backspace removes both halves of an emoji (a surrogate pair).</summary>
+    internal static string WithoutLastScalar(string text)
+        => text.Length switch
+        {
+            0                                                  => text,
+            >= 2 when char.IsSurrogatePair(text[^2], text[^1]) => text[..^2],
+            _                                                  => text[..^1]
+        };
+
     internal static bool PicksNewServer(ServerEntry? selected, bool picked)
         => picked && (selected is not null) && !GlobalSettings.IsLobbyServer(selected.Host, selected.Port);
 
@@ -607,8 +616,7 @@ public sealed class LauncherScreen : IScreen, ISaveNoticeHost
         {
             var index = (int)AddFocused;
 
-            if (AddText[index].Length > 0)
-                AddText[index] = AddText[index][..^1];
+            AddText[index] = WithoutLastScalar(AddText[index]);
         }
 
         if (InputBuffer.WasKeyPressed(Keys.Tab))

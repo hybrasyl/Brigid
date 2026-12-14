@@ -1,7 +1,6 @@
 #region
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Text;
 using Brigid.Data.Models;
 #endregion
 
@@ -78,12 +77,17 @@ public sealed class LocalPlayerSettingsRepository
     internal static string? CombineBareName(string directory, string fileName)
         => FileNames.IsSafeName(fileName) ? Path.Combine(directory, fileName) : null;
 
-    private void EnsureFileExists(string fileName)
+    //an empty file in place of a legacy file that could not be copied would count as imported; only that refusal can
+    //mark a file unreadable before its first read
+    private void EnsureFileExists(CharacterFile file)
     {
-        var path = Path.Combine(PlayerDirectory, fileName);
+        if (Files[file].IsUnreadable)
+            return;
+
+        var path = Files[file].Path;
 
         if (!File.Exists(path))
-            DataDiagnostics.Try(() => File.Create(path).Dispose(), $"create {fileName}");
+            DataDiagnostics.Try(() => File.Create(path).Dispose(), $"create {Files[file].FileName}");
     }
 
     /// <summary>
@@ -100,12 +104,17 @@ public sealed class LocalPlayerSettingsRepository
         Open(AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName)), server);
 
         //only pull in the old in-game-folder config if the user opted into the one-time import
-        if (importLegacy)
-            ImportLegacyCharacterFiles(characterName);
+        ImportAndMakeDefaultFiles(importLegacy ? LegacyFolderFor(DataContext.DataPath, characterName) : null);
+    }
 
-        EnsureFileExists(FAMILY_LIST_FILE);
-        EnsureFileExists(FRIEND_LIST_FILE);
-        EnsureFileExists(MACRO_FILE);
+    private void ImportAndMakeDefaultFiles(string? legacyDir)
+    {
+        if (legacyDir is not null)
+            ImportLegacyCharacterFiles(legacyDir);
+
+        EnsureFileExists(CharacterFile.FamilyList);
+        EnsureFileExists(CharacterFile.FriendList);
+        EnsureFileExists(CharacterFile.Macros);
     }
 
     //a new character or session reads every file again, so a file that could not be read gets another try. The files
@@ -147,13 +156,23 @@ public sealed class LocalPlayerSettingsRepository
     /// </summary>
     internal void UseFolderForTests(string folder, string server = "test.example Test") => Open(folder, server);
 
+    /// <summary>Opens <paramref name="folder" /> as <see cref="Initialize" /> does, with the import from <paramref name="legacyDir" />.</summary>
+    internal void OpenWithImportForTests(string folder, string legacyDir)
+    {
+        Open(folder, "test.example Test");
+        ImportAndMakeDefaultFiles(legacyDir);
+    }
+
     /// <summary>
     ///     True when the old in-game-folder location holds per-character config worth importing — a subdirectory of
     ///     <c>DataPath</c> containing at least one recognizable config file. Drives the one-time import offer.
     /// </summary>
-    public bool HasLegacyCharacterData()
+    public bool HasLegacyCharacterData() => HasLegacyCharacterData(DataContext.DataPath);
+
+    /// <summary>As <see cref="HasLegacyCharacterData()" />, in <paramref name="dataPath" />. Internal for the tests.</summary>
+    internal static bool HasLegacyCharacterData(string? dataPath)
     {
-        if (string.IsNullOrEmpty(DataContext.DataPath) || !Directory.Exists(DataContext.DataPath))
+        if (string.IsNullOrEmpty(dataPath) || !Directory.Exists(dataPath))
             return false;
 
         string[] probe = [FAMILY_LIST_FILE, FRIEND_LIST_FILE, MACRO_FILE, SKILL_BOOK_FILE, SPELL_BOOK_FILE];
@@ -162,8 +181,8 @@ public sealed class LocalPlayerSettingsRepository
         DataDiagnostics.Try(
             () =>
             {
-                foreach (var dir in Directory.EnumerateDirectories(DataContext.DataPath))
-                    if (probe.Any(f => File.Exists(Path.Combine(dir, f))))
+                foreach (var dir in Directory.EnumerateDirectories(dataPath))
+                    if (probe.Any(f => DirectoryEntries.FindName(dir, f, StringComparison.OrdinalIgnoreCase, DirectoryEntryKind.Files) is not null))
                     {
                         found = true;
 
@@ -188,26 +207,54 @@ public sealed class LocalPlayerSettingsRepository
     ///     Copies only files that don't already exist in the target, so it runs harmlessly on every init and does nothing
     ///     once migrated. The legacy files are left in place (the source may be read-only).
     /// </summary>
-    private void ImportLegacyCharacterFiles(string characterName)
+    private void ImportLegacyCharacterFiles(string legacyDir)
     {
-        if (LegacyFolderFor(DataContext.DataPath, characterName) is not { } legacyDir)
-            return;
-
         if (!Directory.Exists(legacyDir) || string.Equals(legacyDir, PlayerDirectory, StringComparison.OrdinalIgnoreCase))
             return;
 
         //materialize the listing under a guard — enumeration itself can throw (denied listing) on the legacy dir
-        var sources = Array.Empty<string>();
-        DataDiagnostics.Try(() => sources = Directory.GetFiles(legacyDir), "list legacy character files");
+        var names = Array.Empty<string>();
 
-        foreach (var source in sources)
+        if (!DataDiagnostics.Try(() => names = Directory.GetFiles(legacyDir).Select(Path.GetFileName).ToArray()!, "list legacy character files"))
         {
-            var target = Path.Combine(PlayerDirectory, Path.GetFileName(source));
+            //the folder is there, but its files are not known: a character file that the folder can hold is not made,
+            //or the import would never copy it. The next login lists the folder again
+            foreach (var file in Enum.GetValues<CharacterFile>())
+                if (!SpecOf(file).PerServer && !File.Exists(Files[file].Path))
+                    Files[file].RefuseSavesUntilRead(legacyDir);
 
-            if (!File.Exists(target))
-                DataDiagnostics.Try(() => File.Copy(source, target), $"import {Path.GetFileName(source)}");
+            return;
         }
+
+        var characterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        //a character file takes its legacy file in any case (an unpacker can write another case), under its own name
+        foreach (var file in Enum.GetValues<CharacterFile>())
+        {
+            var (name, _, perServer) = SpecOf(file);
+
+            if (perServer)
+                continue;
+
+            characterNames.Add(name);
+
+            if (DirectoryEntries.FirstMatch(names, name, StringComparison.OrdinalIgnoreCase) is not { } legacyName)
+                continue;
+
+            //the copy failed (another program holds the legacy file): refuse the saves of the file, or a save of the
+            //defaults makes it, and the import never copies the player's file. The next login tries the copy again
+            if (!Import(Path.Combine(legacyDir, legacyName), Files[file].Path))
+                Files[file].RefuseSavesUntilRead(Path.Combine(legacyDir, legacyName));
+        }
+
+        //each other file under its own name; a second case of a character file is not copied
+        foreach (var name in names.Where(name => !characterNames.Contains(name)))
+            Import(Path.Combine(legacyDir, name), Path.Combine(PlayerDirectory, name));
     }
+
+    //copies a legacy file that the character folder does not have; false when the copy failed
+    private static bool Import(string source, string target)
+        => File.Exists(target) || DataDiagnostics.Try(() => File.Copy(source, target), $"import {Path.GetFileName(source)}");
 
     /// <summary>
     ///     Loads skill chant entries from a chant book config file.
@@ -337,7 +384,7 @@ public sealed class LocalPlayerSettingsRepository
         return guarded.IsUnreadable ? null : lines;
     }
 
-    private SaveResult SaveLines(CharacterFile file, IEnumerable<string> lines) => Files[file].Save(path => File.WriteAllLines(path, lines));
+    private SaveResult SaveLines(CharacterFile file, IEnumerable<string> lines) => Files[file].SaveLines(lines);
 
     /// <summary>
     ///     Loads the family list from Familylist.cfg.
@@ -426,21 +473,26 @@ public sealed class LocalPlayerSettingsRepository
 
     public List<SkillChantEntry> LoadSkillChants() => ParseChantBook(Files[CharacterFile.SkillChants].Read(File.ReadAllText, string.Empty));
 
-    /// <summary>Loads the skill chants. Returns false when the file cannot be read, so that the caller keeps the chants it has.</summary>
+    /// <summary>
+    ///     Loads the skill chants. Returns false when the file cannot be read, so that the caller keeps the chants it has. A
+    ///     missing file whose saves the import refused has no chants to keep, so it loads as empty.
+    /// </summary>
     public bool TryLoadSkillChants(out List<SkillChantEntry> entries)
     {
         entries = LoadSkillChants();
 
-        return !Files[CharacterFile.SkillChants].IsUnreadable;
+        return LoadedOrMissing(CharacterFile.SkillChants);
     }
 
-    /// <summary>Loads the spell chants. Returns false when the file cannot be read, so that the caller keeps the chants it has.</summary>
+    /// <summary>Loads the spell chants, as <see cref="TryLoadSkillChants" /> does.</summary>
     public bool TryLoadSpellChants(out List<SpellChantEntry> entries)
     {
         entries = LoadSpellChants();
 
-        return !Files[CharacterFile.SpellChants].IsUnreadable;
+        return LoadedOrMissing(CharacterFile.SpellChants);
     }
+
+    private bool LoadedOrMissing(CharacterFile file) => !Files[file].IsUnreadable || Files[file].WasMissing;
 
     /// <summary>
     ///     Loads spell chant entries from SpellBook.cfg.
@@ -497,10 +549,9 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>
     ///     Saves skill chant entries to a chant book config file.
     /// </summary>
-    private static SaveResult SaveChantBook(GuardedFile file, List<SkillChantEntry> entries) => file.Save(
-        path =>
+    private static SaveResult SaveChantBook(GuardedFile file, List<SkillChantEntry> entries) => file.SaveText(
+        writer =>
         {
-            using var writer = new StreamWriter(path, false, Encoding.UTF8);
             writer.NewLine = "\n";
 
             writer.WriteLine("SkillbookUsed");
@@ -531,14 +582,14 @@ public sealed class LocalPlayerSettingsRepository
             family.Brother6
         };
 
-        return Files[CharacterFile.FamilyList].Save(path => File.WriteAllLines(path, lines));
+        return SaveLines(CharacterFile.FamilyList, lines);
     }
 
     /// <summary>
     ///     Saves friend names to Friendlist.cfg.
     /// </summary>
     public SaveResult SaveFriendList(List<string> names)
-        => Files[CharacterFile.FriendList].Save(path => File.WriteAllLines(path, names.Take(20)));
+        => SaveLines(CharacterFile.FriendList, names.Take(20));
 
     /// <summary>
     ///     Saves macro text to Macro.cfg.
@@ -547,7 +598,7 @@ public sealed class LocalPlayerSettingsRepository
     {
         var lines = FormatMacros(macros);
 
-        return Files[CharacterFile.Macros].Save(path => File.WriteAllLines(path, lines));
+        return SaveLines(CharacterFile.Macros, lines);
     }
 
     /// <summary>Formats the 10 macro slots as Macro.cfg lines; <see cref="ParseMacros" /> reads them back.</summary>
@@ -570,10 +621,9 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>
     ///     Saves spell chant entries to SpellBook.cfg.
     /// </summary>
-    public SaveResult SaveSpellChants(List<SpellChantEntry> entries) => Files[CharacterFile.SpellChants].Save(
-        path =>
+    public SaveResult SaveSpellChants(List<SpellChantEntry> entries) => Files[CharacterFile.SpellChants].SaveText(
+        writer =>
         {
-            using var writer = new StreamWriter(path, false, Encoding.UTF8);
             writer.NewLine = "\n";
 
             writer.WriteLine("SpellbookUsed");
@@ -594,7 +644,7 @@ public sealed class LocalPlayerSettingsRepository
     public SaveResult SaveProfileText(string text)
     {
         if (IsInitialized)
-            return Files[CharacterFile.ProfileText].Save(path => File.WriteAllText(path, text));
+            return Files[CharacterFile.ProfileText].SaveText(text);
 
         DataDiagnostics.Log?.Invoke("[data] did not save profile.txt: no character is open");
 

@@ -103,7 +103,14 @@ public sealed class KeyUpEvent : KeyEvent;
 
 public sealed class TextInputEvent : InputEvent
 {
+    /// <summary>The first char of <see cref="Text" />.</summary>
     public char Character { get; set; }
+
+    /// <summary>
+    ///     One Unicode scalar: one char, or both halves of a surrogate pair (an emoji), so that a consumer never gets half
+    ///     an emoji. Empty when only <see cref="Character" /> is set.
+    /// </summary>
+    public string Text { get; set; } = string.Empty;
 }
 
 //── drag events ──

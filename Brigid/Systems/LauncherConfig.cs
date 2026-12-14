@@ -101,7 +101,7 @@ public static class LauncherConfig
         var legacyUnread = TakesLegacyConfig(path) && !CopyLegacyConfig(legacyPath, path);
         Load(path);
 
-        //after the load: its read of the missing file clears a refusal. The full path, because the two files have one name
+        //the full path in the notice, because the two files have one name
         if (legacyUnread)
             GuardedFile.ForSession(path, FILE_DESCRIPTION).RefuseSavesUntilRead(legacyPath);
     }

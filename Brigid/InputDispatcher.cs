@@ -542,6 +542,7 @@ public sealed class InputDispatcher : IDisposable
 
                     TextInput.Reset();
                     TextInput.Character = evt.Character;
+                    TextInput.Text = evt.Text ?? string.Empty;
                     DispatchKeyboardEvent(root, TextInput);
 
                     break;

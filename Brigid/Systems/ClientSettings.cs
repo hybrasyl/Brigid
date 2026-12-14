@@ -277,12 +277,9 @@ public static class ClientSettings
     public static void Save() => Save(FilePath);
 
     /// <summary>Saves the current settings to the file at <paramref name="path" />. Internal for the tests.</summary>
-    internal static SaveResult Save(string path) => GuardedFile.ForSession(path, FILE_DESCRIPTION).Save(
-        p =>
+    internal static SaveResult Save(string path) => GuardedFile.ForSession(path, FILE_DESCRIPTION).SaveText(
+        writer =>
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-
-            using var writer = new StreamWriter(p, false);
             writer.WriteLine("Version: 9728");
             writer.WriteLine("Port: 5");
             writer.WriteLine($"Speed: {Speed}");

@@ -786,12 +786,12 @@ public sealed partial class WorldScreen
 
     private void LoadPersonalViewPins() => EquipmentWindow.SetPins(PersonalStats.Parse(DataContext.LocalPlayerSettings.LoadPersonalViewPins() ?? []));
 
-    //a hotbar file that could not be read, or that a newer client wrote: this session does not write over it. GuardedFile
-    //also refuses the save of a file that could not be read, but the hotbar saves at each wheel notch, and each refusal logs
+    //a hotbar file that a newer client wrote: this session does not write over it. A file that could not be read is
+    //GuardedFile's to refuse, so that the save tells the player
     private bool HotbarSaveBlocked;
 
     private void LoadHotbar()
-        => HotbarSaveBlocked = DataContext.LocalPlayerSettings.LoadHotbar() is not { } lines || !WorldState.Hotbar.Load(lines);
+        => HotbarSaveBlocked = DataContext.LocalPlayerSettings.LoadHotbar() is { } lines && !WorldState.Hotbar.Load(lines);
 
     //the files of this screen's character are open only after LoadLocalFilesOnEntry; before it, the folder can still be the
     //one of the character before a logout, and a save would write the empty state of the screen over its files. Each
