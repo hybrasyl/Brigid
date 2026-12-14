@@ -1,9 +1,12 @@
 #region
 using Brigid.Collections;
+using Brigid.Controls.Components;
+using Brigid.Controls.World.Popups;
 using Brigid.Data.Models;
 using Brigid.Data.Repositories;
 using Brigid.Definitions;
 using Brigid.Networking;
+using Brigid.Rendering;
 using Brigid.Screens;
 using Brigid.Systems;
 using Brigid.ViewModel;
@@ -21,6 +24,21 @@ public class SpellCastTests
 {
     private static SpellBook.SpellSlotData Spell(SpellType type, byte lines, string[]? chants = null)
         => new(1, "beag ioc (Lev:25/50)", type, null, lines, chants);
+
+    //puts a spell in a book slot, as the server does
+    internal static void Put(SpellBook book, byte slot, SpellBook.SpellSlotData data)
+        => book.SetSlot(slot, data.Sprite, data.Name, data.SpellType, data.Prompt, data.CastLines, data.Chants);
+
+    //a spell book that holds each spell in its slot: a cast reads its lines from the book
+    internal static SpellBook BookWith(params (byte Slot, SpellBook.SpellSlotData Data)[] spells)
+    {
+        var book = new SpellBook();
+
+        foreach (var (slot, data) in spells)
+            Put(book, slot, data);
+
+        return book;
+    }
 
     [Fact]
     public void ANoTargetSpellWithNoLinesCastsAtOnce()
@@ -79,8 +97,9 @@ public class SpellCastTests
     public void AChantOfASpellWithNoLinesCastsAndStartsNoChant()
     {
         using var connection = new ConnectionManager();
-        var casting = new CastingSystem();
-        casting.BeginTargeting(SpellCast.Of(1, Spell(SpellType.Targeted, 0))!);
+        var data = Spell(SpellType.Targeted, 0);
+        var casting = new CastingSystem(BookWith((1, data)));
+        casting.BeginTargeting(SpellCast.Of(1, data)!);
 
         Assert.False(casting.SelectTarget(5, 1, 1, connection));
         Assert.False(casting.IsActive);
@@ -90,8 +109,9 @@ public class SpellCastTests
     public void ASpellWithLinesChantsEachLineAndThenCasts()
     {
         using var connection = new ConnectionManager();
-        var casting = new CastingSystem();
-        var spell = SpellCast.Of(1, Spell(SpellType.Targeted, 2, ["one", "two"]))!;
+        var data = Spell(SpellType.Targeted, 2, ["one", "two"]);
+        var casting = new CastingSystem(BookWith((1, data)));
+        var spell = SpellCast.Of(1, data)!;
         casting.BeginTargeting(spell);
 
         Assert.True(casting.SelectTarget(5, 1, 1, connection));
@@ -109,8 +129,9 @@ public class SpellCastTests
     public void ASpellWithMoreLinesThanTheKeptChantsChantsToItsEnd()
     {
         using var connection = new ConnectionManager();
-        var casting = new CastingSystem();
-        casting.BeginTargeting(SpellCast.Of(1, Spell(SpellType.Targeted, 12))!);
+        var data = Spell(SpellType.Targeted, 12);
+        var casting = new CastingSystem(BookWith((1, data)));
+        casting.BeginTargeting(SpellCast.Of(1, data)!);
         casting.SelectTarget(5, 1, 1, connection);
 
         for (var i = 0; i < 11; i++)
@@ -126,11 +147,13 @@ public class SpellCastTests
     public void ANewTargetTakesOverAChantThatRuns()
     {
         using var connection = new ConnectionManager();
-        var casting = new CastingSystem();
-        casting.BeginTargeting(SpellCast.Of(1, Spell(SpellType.Targeted, 3))!);
+        var first = Spell(SpellType.Targeted, 3);
+        var second = Spell(SpellType.Targeted, 2);
+        var casting = new CastingSystem(BookWith((1, first), (2, second)));
+        casting.BeginTargeting(SpellCast.Of(1, first)!);
         casting.SelectTarget(5, 1, 1, connection);
 
-        var next = SpellCast.Of(2, Spell(SpellType.Targeted, 2))!;
+        var next = SpellCast.Of(2, second)!;
         casting.BeginTargeting(next);
         Assert.Equal(1, casting.ChantingSpell!.Slot);
 
@@ -143,8 +166,14 @@ public class SpellCastTests
 [Collection("WorldState")]
 public class BookChantTests : IDisposable
 {
+    private readonly string Folder = Directory.CreateTempSubdirectory("brigid-chants-").FullName;
+
+    //the chant files of the edits, in the temp folder
+    private readonly LocalPlayerSettingsRepository Settings = new();
+
     public BookChantTests()
     {
+        Settings.UseFolderForTests(Folder, "qa.hybrasyl.com QA");
         WorldState.SpellBook.Clear();
         WorldState.SkillBook.Clear();
         WorldState.InvalidateChantCache();
@@ -155,6 +184,7 @@ public class BookChantTests : IDisposable
         WorldState.SpellBook.Clear();
         WorldState.SkillBook.Clear();
         WorldState.InvalidateChantCache();
+        Directory.Delete(Folder, true);
     }
 
     [Fact]
@@ -179,7 +209,7 @@ public class BookChantTests : IDisposable
         WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1);
         Read(skills: [new SkillChantEntry { Name = "Kick", Chant = "Hiya!" }]);
 
-        WorldScreen.EditChants("ard ioc", ["new"], true, false);
+        WorldScreen.EditChants("ard ioc", ["new"], true, Settings);
 
         Assert.Equal(["Kick"], WorldState.SkillChantFile!.Select(entry => entry.Name));
     }
@@ -251,7 +281,7 @@ public class BookChantTests : IDisposable
         WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 2);
         Read(spells: [new SpellChantEntry { Name = "ard ioc", Chants = SpellBook.ChantLinesOf(["a", "b", "c"]) }]);
 
-        WorldScreen.EditChants("ard ioc", ["x", "y"], true, false);
+        WorldScreen.EditChants("ard ioc", ["x", "y"], true, Settings);
 
         Assert.Equal(["x", "y", "c", "", "", "", "", "", "", ""], WorldState.SpellBook.GetSlot(4).Chants!);
     }
@@ -262,23 +292,44 @@ public class BookChantTests : IDisposable
         WorldState.SkillBook.SetSlot(2, 9, "Assail", "old");
         Read();
 
-        WorldScreen.EditChants("Assail", ["new"], false, false);
+        WorldScreen.EditChants("Assail", ["new"], false, Settings);
 
         Assert.Equal("new", WorldState.SkillBook.GetSlot(2).Chant);
     }
 
+    //the tests covered the writer of a chant file, not the edit that calls it
     [Fact]
-    public void AnEditWithNoCharacterFolderChangesTheBookAndSavesNothing()
+    public void AnEditIsSavedToTheChantFileOfItsKind()
     {
-        WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1, ["old"]);
+        WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1);
         WorldState.SkillBook.SetSlot(2, 9, "Assail");
+        Read(skills: [new SkillChantEntry { Name = "Kick", Chant = "Hiya!" }]);
+
+        Assert.True(WorldScreen.EditChants("ard ioc", ["heal"], true, Settings));
+        Assert.True(WorldScreen.EditChants("Assail", ["Hah!"], false, Settings));
+
+        var spell = Assert.Single(Settings.LoadSpellChants()!);
+        Assert.Equal(("ard ioc", "heal"), (spell.Name, spell.Chants[0]));
+        Assert.Equal([("Kick", "Hiya!"), ("Assail", "Hah!")], Settings.LoadSkillChants()!.Select(entry => (entry.Name, entry.Chant)));
+    }
+
+    [Fact]
+    public void AnEditWhoseSaveFailsKeepsItInTheCache()
+    {
+        //a folder in the place of the file: the save fails on every platform
+        Directory.CreateDirectory(Settings.SpellBookPath);
+        WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1);
         Read();
 
-        Assert.False(WorldScreen.EditChants("ard ioc", ["new"], true, false));
-        Assert.False(WorldScreen.EditChants("Assail", [], false, false));
+        Assert.False(WorldScreen.EditChants("ard ioc", ["heal"], true, Settings));
+        Assert.Equal("heal", WorldState.LookupSpellChants("ard ioc")![0]);
+    }
 
-        Assert.Equal("new", WorldState.SpellBook.GetSlot(4).Chants![0]);
-        Assert.Equal(string.Empty, WorldState.SkillBook.GetSlot(2).Chant);
+    [Fact]
+    public void TheNoticeOfAFailedSaveNamesTheKind()
+    {
+        Assert.Contains("spell chants", WorldScreen.ChantsNotSavedText(true));
+        Assert.Contains("skill chants", WorldScreen.ChantsNotSavedText(false));
     }
 
     [Theory]
@@ -359,13 +410,15 @@ public class BookChantTests : IDisposable
         WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1, ["old"]);
         WorldState.SkillBook.SetSlot(2, 9, "Assail", "old");
 
-        Assert.Null(WorldScreen.EditChants("ard ioc", ["new"], true, false));
-        Assert.Null(WorldScreen.EditChants("Assail", ["new"], false, false));
+        Assert.Null(WorldScreen.EditChants("ard ioc", ["new"], true, Settings));
+        Assert.Null(WorldScreen.EditChants("Assail", ["new"], false, Settings));
 
         Assert.Equal("old", WorldState.SpellBook.GetSlot(4).Chants![0]);
         Assert.Equal("old", WorldState.SkillBook.GetSlot(2).Chant);
         Assert.Null(WorldState.SpellChantFile);
         Assert.Null(WorldState.SkillChantFile);
+        Assert.False(File.Exists(Settings.SpellBookPath));
+        Assert.False(File.Exists(Settings.SkillBookPath));
     }
 
     //one failed read stopped both files for the session: each file is read on its own, and a failed one is read again
@@ -377,7 +430,7 @@ public class BookChantTests : IDisposable
 
         Assert.Equal((false, true), WorldState.LoadChants(() => null, () => [new SkillChantEntry { Name = "Assail", Chant = "Hah!" }]));
         Assert.Equal("Hah!", WorldState.SkillBook.GetSlot(2).Chant);
-        Assert.Null(WorldScreen.EditChants("ard ioc", ["new"], true, false));
+        Assert.Null(WorldScreen.EditChants("ard ioc", ["new"], true, Settings));
 
         var skillsReadAgain = false;
 
@@ -418,8 +471,8 @@ public class BookChantTests : IDisposable
         WorldState.SkillBook.SetSlot(2, 9, "Assail");
         Read();
 
-        WorldScreen.EditChants("ard ioc", ["new"], true, false);
-        WorldScreen.EditChants("Assail", ["Hah!"], false, false);
+        WorldScreen.EditChants("ard ioc", ["new"], true, Settings);
+        WorldScreen.EditChants("Assail", ["Hah!"], false, Settings);
 
         Assert.Equal("new", WorldState.LookupSpellChants("ard ioc (Lev:2/100)")![0]);
         Assert.Equal("Hah!", WorldState.LookupSkillChant("Assail (Lev:2/100)"));
@@ -432,7 +485,7 @@ public class BookChantTests : IDisposable
         WorldState.SpellBook.SetSlot(4, 12, "dall", SpellType.Targeted, null, 1);
         Read(spells: [new SpellChantEntry { Name = "dall", Chants = SpellBook.ChantLinesOf(["dark"]) }]);
 
-        WorldScreen.EditChants("ard ioc", ["heal"], true, false);
+        WorldScreen.EditChants("ard ioc", ["heal"], true, Settings);
 
         Assert.Equal("dark", WorldState.SpellBook.GetSlot(4).Chants![0]);
         Assert.Equal("heal", WorldState.LookupSpellChants("ard ioc")![0]);
@@ -440,7 +493,6 @@ public class BookChantTests : IDisposable
 }
 
 /// <summary>BRIG-187: the packets of a use of a skill or a spell, read back.</summary>
-[Collection("WorldState")]
 public class AbilityUseTests
 {
     private sealed class Recorder : IAbilityConnection
@@ -461,8 +513,9 @@ public class AbilityUseTests
     public void AChantSendsEachLineInOrderAndThenTheCast()
     {
         var connection = new Recorder();
-        var casting = new CastingSystem();
-        casting.BeginTargeting(SpellCast.Of(3, Spell(3, "one", "two", "three"))!);
+        var data = Spell(3, "one", "two", "three");
+        var casting = new CastingSystem(SpellCastTests.BookWith((3, data)));
+        casting.BeginTargeting(SpellCast.Of(3, data)!);
         casting.SelectTarget(9, 1, 1, connection);
 
         for (var i = 0; i < 3; i++)
@@ -471,17 +524,18 @@ public class AbilityUseTests
         Assert.Equal(["begin 3", "chant one", "chant two", "chant three", "chant ard ioc", "cast 3 at 9"], connection.Sent);
     }
 
-    //a staff on or off changes the lines of a spell; the cast read the lines of the key press
+    //a staff on or off changes the lines of a spell: the server sends the spell again. The cast read the lines of the key
+    //press
     [Theory]
     [InlineData(4, 1, 1)]
     [InlineData(1, 4, 4)]
     public void ACastFollowsAChangeOfItsLines(byte atPress, byte atTarget, int ticks)
     {
         var connection = new Recorder();
-        var lines = atPress;
-        var casting = new CastingSystem(_ => lines);
+        var book = SpellCastTests.BookWith((3, Spell(atPress)));
+        var casting = new CastingSystem(book);
         casting.BeginTargeting(SpellCast.Of(3, Spell(atPress))!);
-        lines = atTarget;
+        SpellCastTests.Put(book, 3, Spell(atTarget));
 
         casting.SelectTarget(9, 1, 1, connection);
 
@@ -502,12 +556,13 @@ public class AbilityUseTests
     public void AChantWhoseSlotNowHoldsAnotherSpellStopsWithNoCast()
     {
         var connection = new Recorder();
-        byte? lines = 2;
-        var casting = new CastingSystem(_ => lines);
-        casting.BeginTargeting(SpellCast.Of(3, Spell(2, "one", "two"))!);
+        var data = Spell(2, "one", "two");
+        var book = SpellCastTests.BookWith((3, data));
+        var casting = new CastingSystem(book);
+        casting.BeginTargeting(SpellCast.Of(3, data)!);
         casting.SelectTarget(9, 1, 1, connection);
 
-        lines = null;
+        SpellCastTests.Put(book, 3, Spell(2) with { Name = "dall" });
         casting.Update(1000, connection);
         casting.Update(1000, connection);
 
@@ -520,8 +575,10 @@ public class AbilityUseTests
     public void ASpellWhoseSlotNowHoldsAnotherSpellIsNotCastAtTheTarget()
     {
         var connection = new Recorder();
-        var casting = new CastingSystem(_ => null);
+        var book = SpellCastTests.BookWith((3, Spell(0)));
+        var casting = new CastingSystem(book);
         casting.BeginTargeting(SpellCast.Of(3, Spell(0))!);
+        SpellCastTests.Put(book, 3, Spell(0) with { Name = "dall" });
 
         Assert.False(casting.SelectTarget(9, 1, 1, connection));
         Assert.Empty(connection.Sent);
@@ -531,18 +588,12 @@ public class AbilityUseTests
     [Fact]
     public void ACastReadsTheLinesOfTheBookSlotWhileItHoldsTheSpell()
     {
-        WorldState.SpellBook.Clear();
-        WorldState.SpellBook.SetSlot(3, 1, "ard ioc (Lev:5/100)", SpellType.Targeted, null, 2);
+        var book = new SpellBook();
+        book.SetSlot(3, 1, "ard ioc (Lev:5/100)", SpellType.Targeted, null, 2);
 
-        try
-        {
-            Assert.Equal((byte?)2, WorldState.SpellBook.CastLinesOf(3, "ard ioc"));
-            Assert.Null(WorldState.SpellBook.CastLinesOf(3, "dall"));
-            Assert.Null(WorldState.SpellBook.CastLinesOf(4, "ard ioc"));
-        } finally
-        {
-            WorldState.SpellBook.Clear();
-        }
+        Assert.Equal((byte?)2, book.CastLinesOf(3, "ard ioc"));
+        Assert.Null(book.CastLinesOf(3, "dall"));
+        Assert.Null(book.CastLinesOf(4, "ard ioc"));
     }
 
     [Fact]
@@ -569,12 +620,12 @@ public class AbilityUseTests
         book.SetSlot(3, 1, "mor ioc", SpellType.NoTarget, null, 0);
         var connection = new Recorder();
 
-        AbilityUse.UseSpell(3, book, new CastingSystem(), connection, 1, 0, 0);
+        AbilityUse.UseSpell(3, new CastingSystem(book), connection, 1, 0, 0);
         Assert.Equal(["spell 3"], connection.Sent);
 
         connection.Sent.Clear();
         book.SetCooldown(3, 5);
-        AbilityUse.UseSpell(3, book, new CastingSystem(), connection, 1, 0, 0);
+        AbilityUse.UseSpell(3, new CastingSystem(book), connection, 1, 0, 0);
 
         Assert.Empty(connection.Sent);
     }
@@ -585,9 +636,9 @@ public class AbilityUseTests
         var book = new SpellBook();
         book.SetSlot(3, 1, "mor ioc", SpellType.NoTarget, null, 1, ["heal"]);
         var connection = new Recorder();
-        var casting = new CastingSystem();
+        var casting = new CastingSystem(book);
 
-        AbilityUse.UseSpell(3, book, casting, connection, 7, 2, 2);
+        AbilityUse.UseSpell(3, casting, connection, 7, 2, 2);
         casting.Update(1000, connection);
 
         Assert.Equal(["begin 1", "chant heal", "chant mor ioc", "cast 3 at 7"], connection.Sent);
@@ -642,5 +693,32 @@ public class ChantFileTests
         {
             Directory.Delete(folder, true);
         }
+    }
+}
+
+/// <summary>
+///     BRIG-187: a castable popup that opens before the chant file of its kind was read shows its lines read-only. The
+///     reason went to the System tab, which the new HUD does not show by default, so the player saw only a grey Save.
+/// </summary>
+//Show sets the static text box focus and pushes onto the dispatcher, so the class runs in the focus collection
+[Collection("UITextBoxFocus")]
+public class CastablePopupNoteTests
+{
+    public CastablePopupNoteTests() => FontEngine.Initialize(0);
+
+    [Theory]
+    [InlineData(false, 1, true)]
+    [InlineData(true, 1, false)]
+    [InlineData(false, 0, false)]
+    public void APopupThatCannotEditSaysWhy(bool canEdit, int lines, bool noteShows)
+    {
+        var popup = new CastablePopupControl();
+        popup.Show(1, "ard ioc", string.Empty, null, ["heal"], lines, true, canEdit);
+
+        var note = popup.FindChild<UILabel>("ReadOnlyNote")!;
+
+        Assert.Equal(noteShows, note.Visible);
+        Assert.Equal(CastablePopupControl.READ_ONLY_NOTE, note.Text);
+        popup.Hide();
     }
 }

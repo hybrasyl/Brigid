@@ -71,7 +71,7 @@ public sealed partial class WorldScreen : IScreen
     //legacy data, so without a pack entry the bed is a silent no-op
     private const int RAIN_AMBIENT_ID = 1;
 
-    private readonly CastingSystem CastingSystem = new(spell => WorldState.SpellBook.CastLinesOf(spell.Slot, spell.AbilityName));
+    private readonly CastingSystem CastingSystem = new(WorldState.SpellBook);
 
     private readonly WorldDebugRenderer DebugRenderer = new();
 

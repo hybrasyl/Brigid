@@ -336,7 +336,6 @@ public sealed partial class WorldScreen
 
         AbilityUse.UseSpell(
             slot,
-            WorldState.SpellBook,
             CastingSystem,
             Game.Connection,
             Game.Connection.AislingId,
@@ -615,11 +614,9 @@ public sealed partial class WorldScreen
 
         var icon = isSpell ? UiRenderer.Instance?.GetSpellIcon(view.Sprite) : UiRenderer.Instance?.GetSkillIcon(view.Sprite);
 
-        //before the chant file of the kind was read, an edit is not taken: the popup shows the lines and does not edit them
+        //before the chant file of the kind was read, an edit is not taken: the popup shows the lines, does not edit them,
+        //and says why
         var canEdit = isSpell ? WorldState.SpellChantFile is not null : WorldState.SkillChantFile is not null;
-
-        if (!canEdit)
-            WorldState.Chat.Add(ChatChannel.System, CHANTS_NOT_READ, TextColors.System);
 
         CastablePopup.Show(
             slot,
@@ -643,37 +640,38 @@ public sealed partial class WorldScreen
 
     private void HandleChantSet(string name, string[] chantLines, bool isSpell)
     {
-        var saved = EditChants(name, chantLines, isSpell, CharacterFolderReady);
-
-        if (saved is null)
+        //a chant file is read only after the character folder is ready (LoadPlayerExperience), so an edit that is taken
+        //can save
+        if (EditChants(name, chantLines, isSpell, DataContext.LocalPlayerSettings) is not { } saved)
             return;
 
-        if (isSpell)
-            SpellChantsUnsaved = saved == false;
-        else
-            SkillChantsUnsaved = saved == false;
+        ref var unsaved = ref isSpell ? ref SpellChantsUnsaved : ref SkillChantsUnsaved;
+
+        //the player is told once, at the first save that fails; the end of the session tries it again
+        if (!saved && !unsaved)
+            ShowToast(new Toast(ChantsNotSavedText(isSpell)));
+
+        unsaved = !saved;
     }
 
-    /// <summary>The message of a castable popup that opens before the chant file of its kind was read for this character.</summary>
-    internal const string CHANTS_NOT_READ = "The chant file of this character is not read. You cannot change its chants now.";
+    /// <summary>The message of the first chant save of a kind that fails.</summary>
+    internal static string ChantsNotSavedText(bool isSpell)
+        => $"Your {(isSpell ? "spell" : "skill")} chants could not be saved. The client tries again when you log out.";
 
     /// <summary>
     ///     An edited chant from the castable popup, by the ability's name: it goes to the chant cache and to each book slot
     ///     that holds the ability, then to the character file. The popup gives the lines that the spell casts; the lines after
     ///     them keep their chants. Before the chant file of the kind was read for this character, the edit changes nothing
     ///     and the method returns null: a save would write the chants of the other abilities as blank, or the chants of the
-    ///     character before a logout. Else it returns whether the save went through. Before the character folder of this
-    ///     character is ready (<paramref name="canSave" />) nothing is saved.
+    ///     character before a logout. Else it returns whether the save went through.
     /// </summary>
-    internal static bool? EditChants(string name, string[] chantLines, bool isSpell, bool canSave)
+    internal static bool? EditChants(string name, string[] chantLines, bool isSpell, LocalPlayerSettingsRepository settings)
     {
         if (isSpell)
-            return WorldState.EditSpellChants(name, chantLines) is { } spells
-                ? canSave && DataContext.LocalPlayerSettings.SaveSpellChants(spells)
-                : null;
+            return WorldState.EditSpellChants(name, chantLines) is { } spells ? settings.SaveSpellChants(spells) : null;
 
         return WorldState.EditSkillChant(name, chantLines.Length > 0 ? chantLines[0] : string.Empty) is { } skills
-            ? canSave && DataContext.LocalPlayerSettings.SaveSkillChants(skills)
+            ? settings.SaveSkillChants(skills)
             : null;
     }
 

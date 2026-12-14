@@ -1,5 +1,6 @@
 #region
 using Brigid.Networking;
+using Brigid.ViewModel;
 #endregion
 
 namespace Brigid.Systems;
@@ -11,16 +12,18 @@ public sealed class CastingSystem
 {
     private const float CHANT_INTERVAL_MS = 1000f;
 
-    //the cast lines of a spell now: the server sends a spell again when its lines change (a staff on or off), so the cast
-    //reads them at the target and at each tick, not at the key press. Null when its slot holds another spell now: the
-    //cast stops, so it does not cast the other spell (BRIG-187)
-    private readonly Func<SpellCast, byte?> LinesOf;
+    /// <summary>
+    ///     The book of the spells that this system casts. The server sends a spell again when its lines change (a staff on or
+    ///     off), so the cast reads the lines from the book at the target and at each tick, not at the key press (BRIG-187).
+    /// </summary>
+    public SpellBook Book { get; }
 
-    /// <param name="linesOf">
-    ///     The cast lines of a spell now, or null when the spell went away; by default the lines that the spell had at the key
-    ///     press.
-    /// </param>
-    public CastingSystem(Func<SpellCast, byte?>? linesOf = null) => LinesOf = linesOf ?? (spell => spell.CastLines);
+    /// <param name="book">The spell book that holds the spells that this system casts.</param>
+    public CastingSystem(SpellBook book) => Book = book;
+
+    //the cast lines of a spell now; null when its slot holds another spell now: the cast stops, so it does not cast the
+    //other spell
+    private byte? LinesOf(SpellCast spell) => Book.CastLinesOf(spell.Slot, spell.AbilityName);
 
     private float ElapsedMs;
     private int LineIndex;

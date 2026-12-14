@@ -70,7 +70,11 @@ public sealed class CastablePopupControl : CenteredModalPanel
     private ScrollModel LineScroll = null!;
     private ScrollBarBinder LineBarBinder = null!;
     private readonly TextButton SaveButton;
+    private UILabel ReadOnlyNote = null!;
     private readonly CastableDetailsPane Details;
+
+    /// <summary>The note under the lines of a popup that cannot edit them: the chant file of the kind is not read yet.</summary>
+    internal const string READ_ONLY_NOTE = "The chant file is not read, so Save is off.";
 
     private CastableTab Active = CastableTab.Lines;
 
@@ -162,6 +166,22 @@ public sealed class CastablePopupControl : CenteredModalPanel
 
         content.AddChild(LineScrollBar);
 
+        //the reason for a grey Save, on every HUD: one line under the six rows that show
+        ReadOnlyNote = new UILabel
+        {
+            Name = "ReadOnlyNote",
+            X = 0,
+            Y = pane.Height - TextRenderer.CHAR_HEIGHT,
+            Width = boxWidth,
+            Height = TextRenderer.CHAR_HEIGHT,
+            Text = READ_ONLY_NOTE,
+            Visible = false,
+            IsHitTestVisible = false
+        };
+
+        ReadOnlyNote.SetForegroundRole(ThemeRoles.TextError);
+        content.AddChild(ReadOnlyNote);
+
         LineScroll = new ScrollModel();
         LineBarBinder = new ScrollBarBinder(LineScroll, LineScrollBar);
         LineScroll.Changed += _ => LayoutLines();
@@ -224,7 +244,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
     /// <summary>
     ///     Opens the popup for a castable slot, on the Lines tab. <paramref name="chants" /> may be shorter than
     ///     <paramref name="lineCount" />; missing lines start empty. When <paramref name="canEdit" /> is false, the lines are
-    ///     read-only and Save is disabled.
+    ///     read-only, Save is disabled, and a note under the lines (when there are lines) says why.
     /// </summary>
     public void Show(
         byte slot,
@@ -243,6 +263,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
 
         SetTitle(name);
         SaveButton.SetEnabled(canEdit);
+        ReadOnlyNote.Visible = !canEdit && (LineCount > 0);
 
         for (var i = 0; i < MAX_LINES; i++)
         {

@@ -26,18 +26,20 @@ public static class AbilityUse
     }
 
     /// <summary>
-    ///     A spell casts at once, chants on the player (<paramref name="selfId" /> at its tile), or waits for a target
-    ///     (<see cref="SpellCast.Use" />).
+    ///     A spell of the book of <paramref name="casting" /> casts at once, chants on the player (<paramref name="selfId" />
+    ///     at its tile), or waits for a target (<see cref="SpellCast.Use" />). The spell and its cast lines come from the one
+    ///     book.
     /// </summary>
     public static void UseSpell(
         byte slot,
-        SpellBook book,
         CastingSystem casting,
         IAbilityConnection connection,
         uint selfId,
         int selfX,
         int selfY)
     {
+        var book = casting.Book;
+
         if (SpellCast.Of(slot, book.GetSlot(slot)) is not { } spell)
             return;
 
