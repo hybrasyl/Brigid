@@ -179,6 +179,33 @@ public class TextBoxSurrogatePairTests
         Assert.Equal("ab", box.Text);
     }
 
+    //room for "x" and half of the emoji after it: a cut that kept the half wrote text that is not valid UTF-16
+    [Fact]
+    public void APasteCutInTheEmojiAfterTextKeepsTheText()
+    {
+        var box = FocusedBox(maxLength: 4);
+        Type(box, "ab");
+        TestClipboard.Instance.Text = "x" + EMOJI;
+
+        Key(box, Keys.V, KeyModifiers.Ctrl);
+
+        Assert.Equal("abx", box.Text);
+    }
+
+    //the same cut in place of a selection
+    [Fact]
+    public void APasteInPlaceOfASelectionIsCutBeforeTheEmoji()
+    {
+        var box = FocusedBox(maxLength: 4);
+        Type(box, "abc");
+        Key(box, Keys.Left, KeyModifiers.Shift);
+        TestClipboard.Instance.Text = "x" + EMOJI;
+
+        Key(box, Keys.V, KeyModifiers.Ctrl);
+
+        Assert.Equal("abx", box.Text);
+    }
+
     [Fact]
     public void APasteThatFitsKeepsTheEmoji()
     {

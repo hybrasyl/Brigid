@@ -1024,8 +1024,11 @@ public class UITextBox : UIElement
         if (clipText.Length == 0)
             return;
 
-        //nothing to do when none of the text fits, also in place of the selection: the selection stays
-        if (FitInPlaceOfSelection(clipText) == 0)
+        //the text that fits in place of the selection, cut at the max length; a cut after the first half of an emoji leaves
+        //the whole emoji out. Nothing to do when none of it fits: the selection stays
+        var fits = FitInPlaceOfSelection(clipText);
+
+        if (fits == 0)
             return;
 
         //capture pre-edit state once; commit it to undo only if the edit sticks (a rejected overflow never touches undo)
@@ -1034,21 +1037,6 @@ public class UITextBox : UIElement
 
         if (HasSelection)
             DeleteSelection();
-
-        //truncate to maxlength; a cut after the first half of an emoji leaves the whole emoji out
-        var fits = Math.Min(clipText.Length, MaxLength - Text.Length);
-
-        if ((fits > 0) && (fits < clipText.Length) && char.IsHighSurrogate(clipText[fits - 1]))
-            fits--;
-
-        if (fits <= 0)
-        {
-            //the selection deletion above is a real mutation — keep it undoable
-            if (Text != preEdit.Text)
-                CommitUndo(EditKind.Paste, preEdit);
-
-            return;
-        }
 
         clipText = clipText[..fits];
 

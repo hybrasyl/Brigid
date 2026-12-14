@@ -165,33 +165,68 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     True when the old in-game-folder location holds per-character config worth importing — a subdirectory of
-    ///     <c>DataPath</c> containing at least one recognizable config file. Drives the one-time import offer.
+    ///     <c>DataPath</c> containing at least one recognizable config file. Drives the one-time import offer. Null when
+    ///     the scan found none but could not read a folder (a denied <c>lost+found</c>), so the answer is not known.
     /// </summary>
-    public bool HasLegacyCharacterData() => HasLegacyCharacterData(DataContext.DataPath);
+    public bool? HasLegacyCharacterData() => HasLegacyCharacterData(DataContext.DataPath);
 
     /// <summary>As <see cref="HasLegacyCharacterData()" />, in <paramref name="dataPath" />. Internal for the tests.</summary>
-    internal static bool HasLegacyCharacterData(string? dataPath)
+    /// <param name="dataPath">The game folder.</param>
+    /// <param name="listFolders">Lists the folders of the game folder; the tests give them in a fixed order.</param>
+    /// <param name="listFiles">Lists the files of a folder; the tests give one that is denied.</param>
+    internal static bool? HasLegacyCharacterData(string? dataPath, Func<string, string[]>? listFolders = null, Func<string, string[]>? listFiles = null)
     {
-        if (string.IsNullOrEmpty(dataPath) || !Directory.Exists(dataPath))
+        if (string.IsNullOrEmpty(dataPath))
             return false;
 
-        string[] probe = [FAMILY_LIST_FILE, FRIEND_LIST_FILE, MACRO_FILE, SKILL_BOOK_FILE, SPELL_BOOK_FILE];
-        var found = false;
+        listFolders ??= Directory.GetDirectories;
+        listFiles ??= Directory.GetFiles;
+        var folders = Array.Empty<string>();
+        var missing = false;
 
-        DataDiagnostics.Try(
-            () =>
-            {
-                foreach (var dir in Directory.EnumerateDirectories(dataPath))
-                    if (probe.Any(f => DirectoryEntries.FindName(dir, f, StringComparison.OrdinalIgnoreCase, DirectoryEntryKind.Files) is not null))
+        //Directory.Exists is also false when the check fails, so only a listing that does not find the folder makes it
+        //missing; a listing that fails otherwise is not known
+        if (!DataDiagnostics.Try(
+                () =>
+                {
+                    try
                     {
-                        found = true;
-
-                        break;
+                        folders = listFolders(dataPath);
+                    } catch (DirectoryNotFoundException)
+                    {
+                        missing = true;
                     }
-            }, "scan legacy character data");
+                }, "list the data folder for legacy character data"))
+            return null;
 
-        return found;
+        if (missing)
+            return false;
+
+        //each folder on its own: one folder that cannot be read does not end the scan of the others
+        var unknown = false;
+
+        foreach (var folder in folders)
+        {
+            var names = Array.Empty<string?>();
+
+            if (!DataDiagnostics.Try(() => names = listFiles(folder).Select(Path.GetFileName).ToArray(), $"scan {Path.GetFileName(folder)} for legacy character data"))
+            {
+                unknown = true;
+
+                continue;
+            }
+
+            if (names.Any(name => name is not null && LegacyProbeFiles.Contains(name)))
+                return true;
+        }
+
+        return unknown ? null : false;
     }
+
+    //the character files whose presence in a folder of the game folder makes it legacy character data, in any case
+    private static readonly HashSet<string> LegacyProbeFiles = new(
+        [FAMILY_LIST_FILE, FRIEND_LIST_FILE, MACRO_FILE, SKILL_BOOK_FILE, SPELL_BOOK_FILE],
+        StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     The legacy character folder, <c>{dataPath}/{characterName}</c>, or null when there is no data folder or the name
@@ -247,14 +282,43 @@ public sealed class LocalPlayerSettingsRepository
                 Files[file].RefuseSavesUntilRead(Path.Combine(legacyDir, legacyName));
         }
 
-        //each other file under its own name; a second case of a character file is not copied
-        foreach (var name in names.Where(name => !characterNames.Contains(name)))
+        //each other file under its own name; a second case of a character file is not copied, and a temporary file is
+        //not copied, because the copy of the file beside it writes through that name
+        foreach (var name in names.Where(name => !characterNames.Contains(name) && !name.EndsWith(GuardedFile.TEMP_SUFFIX, StringComparison.OrdinalIgnoreCase)))
             Import(Path.Combine(legacyDir, name), Path.Combine(PlayerDirectory, name));
     }
 
-    //copies a legacy file that the character folder does not have; false when the copy failed
-    private static bool Import(string source, string target)
-        => File.Exists(target) || DataDiagnostics.Try(() => File.Copy(source, target), $"import {Path.GetFileName(source)}");
+    /// <summary>
+    ///     Copies a legacy file that the character folder does not have; false when the copy failed. The copy goes through
+    ///     <see cref="GuardedFile.WriteThroughTemp" />, so a copy that stops part way (a full disk) leaves no cut file that the
+    ///     next login takes as imported. The move does not replace a file. A legacy file can be read-only (a copy from a
+    ///     disc), and a copy keeps the attribute, so the copy clears it: a read-only temporary file that a failed move left
+    ///     cannot be deleted or copied over, and a read-only character file refuses each save. Internal for the tests, which
+    ///     give a copy that fails.
+    /// </summary>
+    internal static bool Import(string source, string target, Action<string, string>? copy = null)
+    {
+        if (File.Exists(target))
+            return true;
+
+        copy ??= static (from, to) =>
+        {
+            ClearReadOnly(to);
+            File.Copy(from, to, overwrite: true);
+            ClearReadOnly(to);
+        };
+
+        return GuardedFile.WriteThroughTemp(target, temp => copy(source, temp), static (temp, to) => File.Move(temp, to), $"import {Path.GetFileName(source)}");
+    }
+
+    //clears the read-only attribute of a file that is there
+    private static void ClearReadOnly(string path)
+    {
+        var file = new FileInfo(path);
+
+        if (file.Exists && file.IsReadOnly)
+            file.IsReadOnly = false;
+    }
 
     /// <summary>
     ///     Loads skill chant entries from a chant book config file.

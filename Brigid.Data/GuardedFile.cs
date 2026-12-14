@@ -264,24 +264,37 @@ public sealed class GuardedFile
         //the write goes to a file beside the target, which then replaces the target, so a write that fails part way
         //leaves the old file as it was. Two threads can save one file (the trust store saves on the game loop and on the
         //connect task), and they share the temporary file, so one save at a time
-        var temp = Path + TEMP_SUFFIX;
-
         using (SaveGate.EnterScope())
-        {
-            if (DataDiagnostics.TryWrite(
-                    () =>
-                    {
-                        write(temp);
-                        MoveOver(temp, Path, move);
-                    }, $"save {FileName}"))
+            if (WriteThroughTemp(Path, write, move, $"save {FileName}"))
                 return SaveResult.Saved;
-
-            DataDiagnostics.Try(() => File.Delete(temp), $"delete {FileName}{TEMP_SUFFIX}");
-        }
 
         RaiseNotSaved(SaveResult.Failed);
 
         return SaveResult.Failed;
+    }
+
+    /// <summary>
+    ///     Writes <paramref name="target" /> through <c>&lt;target&gt;.tmp</c>: <paramref name="write" /> writes the temporary
+    ///     file, which <paramref name="move" /> then moves over the target (tried again while a virus scanner holds it; a
+    ///     move that does not replace a file fails each try when the target is there), so a write that fails part way keeps
+    ///     the old file. A failure is logged, the temporary file is deleted, and the
+    ///     result is false. Raises no <see cref="NotSaved" />: that is for <see cref="Save(Action{string})" />.
+    /// </summary>
+    internal static bool WriteThroughTemp(string target, Action<string> write, Action<string, string> move, string what)
+    {
+        var temp = target + TEMP_SUFFIX;
+
+        if (DataDiagnostics.TryWrite(
+                () =>
+                {
+                    write(temp);
+                    MoveOver(temp, target, move);
+                }, what))
+            return true;
+
+        DataDiagnostics.Try(() => File.Delete(temp), $"delete {System.IO.Path.GetFileName(temp)}");
+
+        return false;
     }
 
     /// <summary>The tries of the move over the file, which a virus scanner or a search indexer can hold for a moment.</summary>

@@ -134,11 +134,6 @@ public sealed class LauncherScreen : IScreen, ISaveNoticeHost
         LobbyWasReady = lobbyWasReady;
     }
 
-    /// <summary>
-    ///     True when the return from Config changes the lobby server: the player <paramref name="picked" /> an entry during
-    ///     this visit, and the selected entry is not the server that the client uses now (BRIG-105). A pick of the entry
-    ///     that was already selected counts, so a client that DA_HOST started can change to that entry.
-    /// </summary>
     /// <summary>The text with its last Unicode scalar removed: Backspace removes both halves of an emoji (a surrogate pair).</summary>
     internal static string WithoutLastScalar(string text)
         => text.Length switch
@@ -148,6 +143,11 @@ public sealed class LauncherScreen : IScreen, ISaveNoticeHost
             _                                                  => text[..^1]
         };
 
+    /// <summary>
+    ///     True when the return from Config changes the lobby server: the player <paramref name="picked" /> an entry during
+    ///     this visit, and the selected entry is not the server that the client uses now (BRIG-105). A pick of the entry
+    ///     that was already selected counts, so a client that DA_HOST started can change to that entry.
+    /// </summary>
     internal static bool PicksNewServer(ServerEntry? selected, bool picked)
         => picked && (selected is not null) && !GlobalSettings.IsLobbyServer(selected.Host, selected.Port);
 

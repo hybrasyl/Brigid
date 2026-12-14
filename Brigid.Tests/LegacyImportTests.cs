@@ -1,5 +1,6 @@
 using Brigid.Data;
 using Brigid.Data.Repositories;
+using Brigid.Screens;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -74,6 +75,111 @@ public sealed class LegacyImportTests : IDisposable
         File.WriteAllText(Path.Combine(dataPath, "Kedian", name), "Macro1: \"hello\"\n");
 
         Assert.True(LocalPlayerSettingsRepository.HasLegacyCharacterData(dataPath));
+    }
+
+    //one folder that could not be read (a denied lost+found) ended the scan, which said that there was nothing, and the
+    //lobby saved that as the player's decision, so the offer never came again
+    //the denied folder lists first on every file system, so the scan must go on past it
+    [Fact]
+    public void AFolderThatCannotBeReadDoesNotEndTheScan()
+    {
+        var dataPath = Path.Combine(Folder, "data");
+        Directory.CreateDirectory(Path.Combine(dataPath, "lost+found"));
+        Directory.CreateDirectory(Path.Combine(dataPath, "Rowan"));
+        File.WriteAllText(Path.Combine(dataPath, "Rowan", "Macro.cfg"), "Macro1: \"hello\"\n");
+
+        Assert.True(LocalPlayerSettingsRepository.HasLegacyCharacterData(dataPath, DeniedFirst, DeniesLostAndFound));
+    }
+
+    private static string[] DeniedFirst(string dataPath)
+        => [.. Directory.GetDirectories(dataPath).OrderBy(folder => Path.GetFileName(folder) != "lost+found")];
+
+    //Directory.Exists is also false when the check fails: a data folder whose listing fails is not known, and only a
+    //folder that is not there has nothing to import
+    [Fact]
+    public void ADataFolderThatCannotBeListedIsNotKnown()
+    {
+        Assert.Null(LocalPlayerSettingsRepository.HasLegacyCharacterData(Folder, _ => throw new UnauthorizedAccessException("denied")));
+        Assert.False(LocalPlayerSettingsRepository.HasLegacyCharacterData(Path.Combine(Folder, "absent")));
+    }
+
+    [Fact]
+    public void AScanThatCouldNotReadAFolderIsNotKnown()
+    {
+        var dataPath = Path.Combine(Folder, "data");
+        Directory.CreateDirectory(Path.Combine(dataPath, "lost+found"));
+        Directory.CreateDirectory(Path.Combine(dataPath, "music"));
+
+        Assert.Null(LocalPlayerSettingsRepository.HasLegacyCharacterData(dataPath, listFiles: DeniesLostAndFound));
+        Assert.False(LocalPlayerSettingsRepository.HasLegacyCharacterData(dataPath));
+    }
+
+    private static string[] DeniesLostAndFound(string folder)
+        => Path.GetFileName(folder) == "lost+found" ? throw new UnauthorizedAccessException("denied") : Directory.GetFiles(folder);
+
+    [Theory]
+    [InlineData(true, LobbyLoginScreen.LegacyImportStep.Ask)]
+    [InlineData(false, LobbyLoginScreen.LegacyImportStep.Skip)]
+    [InlineData(null, LobbyLoginScreen.LegacyImportStep.Wait)]
+    public void AScanThatIsNotKnownSavesNoDecision(bool? hasLegacyData, LobbyLoginScreen.LegacyImportStep step)
+        => Assert.Equal(step, LobbyLoginScreen.LegacyImportStepFor(hasLegacyData));
+
+    //with a full disk, the copy left a cut file, and the next login took it as imported
+    [Fact]
+    public void ACopyThatStopsPartWayLeavesNoFile()
+    {
+        var source = Path.Combine(LegacyFolder, "Macro.cfg");
+        var target = Path.Combine(Folder, "Macro.cfg");
+
+        Assert.False(LocalPlayerSettingsRepository.Import(source, target, (_, to) =>
+        {
+            File.WriteAllText(to, "Macro1: \"hel");
+
+            throw new IOException("the disk is full");
+        }));
+
+        Assert.False(File.Exists(target));
+        Assert.False(File.Exists(target + ".tmp"));
+
+        Assert.True(LocalPlayerSettingsRepository.Import(source, target));
+        Assert.Equal(File.ReadAllText(source), File.ReadAllText(target));
+    }
+
+    //a read-only legacy file: a move that failed left a read-only temporary file, which no later copy could replace, and
+    //an imported read-only file refused each save
+    [Fact]
+    public void AReadOnlyLegacyFileImportsAsAFileThatSaves()
+    {
+        var source = Path.Combine(LegacyFolder, "Macro.cfg");
+        var target = Path.Combine(Folder, "Macro.cfg");
+        File.SetAttributes(source, FileAttributes.ReadOnly);
+
+        try
+        {
+            File.WriteAllText(target + GuardedFile.TEMP_SUFFIX, "left by a move that failed");
+            File.SetAttributes(target + GuardedFile.TEMP_SUFFIX, FileAttributes.ReadOnly);
+
+            Assert.True(LocalPlayerSettingsRepository.Import(source, target));
+
+            Assert.False(new FileInfo(target).IsReadOnly);
+            Assert.Equal(File.ReadAllText(source), File.ReadAllText(target));
+        } finally
+        {
+            File.SetAttributes(source, FileAttributes.Normal);
+        }
+    }
+
+    //a legacy X.tmp beside X: the copy of X wrote through X.tmp and took the file that the import had copied before it
+    [Fact]
+    public void ALegacyTemporaryFileIsNotImported()
+    {
+        File.WriteAllText(Path.Combine(LegacyFolder, "Notes.txt"), "notes");
+        File.WriteAllText(Path.Combine(LegacyFolder, "Notes.txt.tmp"), "a cut copy");
+
+        Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder);
+
+        Assert.Equal("notes", File.ReadAllText(Path.Combine(CharacterFolder, "Notes.txt")));
+        Assert.False(File.Exists(Path.Combine(CharacterFolder, "Notes.txt.tmp")));
     }
 
     [Fact]
