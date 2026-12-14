@@ -7,6 +7,7 @@ namespace Brigid.Tests;
 // Hotbar.cfg was written in place at each change, also at each wheel notch, so a crash or a write that failed part way
 // left an empty or cut file that loaded as valid, and the bindings were lost. The new HUD files are written to a file
 // beside the target, which then replaces it.
+[Collection("DataDiagnostics")]
 public sealed class LinesThroughTempTests : IDisposable
 {
     private readonly string Folder = Directory.CreateTempSubdirectory("brigid-linestemp-").FullName;
@@ -89,6 +90,75 @@ public sealed class LinesThroughTempTests : IDisposable
         Directory.CreateDirectory(settings.FamilyPath);
         Assert.Null(settings.LoadFamily(out missing));
         Assert.False(missing);
+    }
+
+    //a friend list or a macro file that could not be read loaded as empty, and the next save wrote over it
+    [Fact]
+    public void TheFriendListAndTheMacrosThatCannotBeReadLoadAsNull()
+    {
+        var settings = new LocalPlayerSettingsRepository();
+        settings.UseFolderForTests(Folder);
+
+        Assert.Empty(settings.LoadFriendList()!);
+        Assert.NotNull(settings.LoadMacros());
+
+        Directory.CreateDirectory(settings.FriendListPath);
+        Directory.CreateDirectory(settings.MacroPath);
+
+        Assert.Null(settings.LoadFriendList());
+        Assert.Null(settings.LoadMacros());
+    }
+
+    //a leave of the Macros tab after a read of Macro.cfg that failed wrote ten empty lines over the file
+    [Fact]
+    public void TheMacrosSaveOnlyAfterAReadOfTheFileSucceeded()
+    {
+        var settings = new LocalPlayerSettingsRepository();
+        settings.UseFolderForTests(Folder);
+        File.WriteAllLines(settings.MacroPath, ["wave"]);
+
+        //before the load
+        Assert.False(settings.SaveMacros(["bow"]));
+        Assert.Equal(["wave"], File.ReadAllLines(settings.MacroPath));
+
+        Assert.Equal("wave", settings.LoadMacros()![0]);
+        Assert.True(settings.SaveMacros(["bow"]));
+        Assert.Equal("bow", LocalPlayerSettingsRepository.ParseMacros(File.ReadAllLines(settings.MacroPath))[0]);
+
+        //a read that fails refuses the saves again
+        var file = settings.MacroPath + ".keep";
+        File.Move(settings.MacroPath, file);
+        Directory.CreateDirectory(settings.MacroPath);
+
+        Assert.Null(settings.LoadMacros());
+        Directory.Delete(settings.MacroPath);
+        File.Move(file, settings.MacroPath);
+
+        Assert.False(settings.SaveMacros(["nod"]));
+        Assert.Equal("bow", LocalPlayerSettingsRepository.ParseMacros(File.ReadAllLines(settings.MacroPath))[0]);
+
+        //the end of a session, and a new character, start with no read
+        Assert.NotNull(settings.LoadMacros());
+        settings.CloseCharacter();
+        Assert.False(settings.SaveMacros(["nod"]));
+
+        Assert.NotNull(settings.LoadMacros());
+        settings.UseFolderForTests(Folder);
+        Assert.False(settings.SaveMacros(["nod"]));
+    }
+
+    //the notes of the friends go to their file, only for a friend with a note, and read back
+    [Fact]
+    public void TheFriendNotesSaveOnlyTheFriendsWithANote()
+    {
+        var settings = new LocalPlayerSettingsRepository();
+        settings.UseFolderForTests(Folder);
+
+        Assert.True(settings.SaveFriendNotes([new SocialEntry("Bran", "met in Mileth"), new SocialEntry("Cara")]));
+
+        var notes = settings.LoadFriendNotes()!;
+        Assert.Equal("Bran", Assert.Single(notes).Name);
+        Assert.Equal("met in Mileth", notes[0].Note);
     }
 
     [Fact]

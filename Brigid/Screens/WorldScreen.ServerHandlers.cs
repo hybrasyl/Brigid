@@ -47,7 +47,7 @@ public sealed partial class WorldScreen
             var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
             DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
-            LoadSocialLists();
+            SocialFiles.Load();
             LoadPlayerMacros();
             MainHud.ConvertsExperiencePastCap = OnHybrasyl;
             LoadPlayerExperience();
@@ -271,15 +271,9 @@ public sealed partial class WorldScreen
         var entity = WorldState.GetEntity(args.SourceId);
         var isNpc = entity is not null && entity.Type is not ClientEntityType.Aisling;
 
-        //an ignored Aisling's say or shout does not show, in the chat or over the aisling (BRIG-154). The sender is the
-        //aisling's name, else the name in the text: a shout from off the screen, an invisible aisling
-        if (!isNpc && WorldState.Social.HasIgnored)
-        {
-            var sender = entity?.Name is { Length: > 0 } name ? name : ChatSender.OfPublic(args.Message, messageType == PublicMessageType.Shout);
-
-            if (WorldState.Social.IsIgnored(sender))
-                return;
-        }
+        //an ignored Aisling's say or shout does not show, in the chat or over the aisling (BRIG-154)
+        if (!isNpc && IsIgnoredSpeaker(WorldState.Social, entity?.Name, args.Message, messageType == PublicMessageType.Shout))
+            return;
 
         var color = messageType switch
         {
@@ -352,15 +346,15 @@ public sealed partial class WorldScreen
         if (ServerChannelOf(type, args.Message) is { } channel)
         {
             //an ignored Aisling's whisper does not show (BRIG-154); a retail server also blocks it on the ignore packet
-            if ((channel == ChatChannel.Whisper) && WorldState.Social.HasIgnored && WorldState.Social.IsIgnored(ChatSender.OfWhisper(args.Message)))
+            if ((channel == ChatChannel.Whisper) && IsIgnoredWhisper(WorldState.Social, args.Message))
                 return;
 
             var color = ServerMessageColor(channel);
             WorldState.Chat.Add(channel, args.Message, color);
 
-            //the server tells the other members of a join or a leave only by a text, so the new HUD asks for the self
-            //profile, and its unit frames follow the group (BRIG-200)
-            if ((channel == ChatChannel.System) && (WorldHud == MainHud) && GroupState.IsGroupNotice(args.Message))
+            //the server tells the other members of a join or a leave only by a text, so the client asks for the self
+            //profile on any HUD: the unit frames follow the group (BRIG-200), and a request to group checks the members
+            if ((channel == ChatChannel.System) && GroupState.IsGroupNotice(args.Message))
                 RefreshGroup();
 
             //the pane draws an active message in its own default colour
@@ -910,6 +904,17 @@ public sealed partial class WorldScreen
     /// <summary>The class name of a master in the self profile.</summary>
     internal const string MASTER_CLASS_NAME = "Master";
 
+    /// <summary>
+    ///     True for a say or a shout of an ignored Aisling. The sender is the aisling's name, else the name in the text: a
+    ///     shout from off the screen, an invisible aisling.
+    /// </summary>
+    internal static bool IsIgnoredSpeaker(SocialLists social, string? entityName, string message, bool shout)
+        => social.HasIgnored && social.IsIgnored(entityName is { Length: > 0 } name ? name : ChatSender.OfPublic(message, shout));
+
+    /// <summary>True for a whisper of an ignored Aisling.</summary>
+    internal static bool IsIgnoredWhisper(SocialLists social, string message)
+        => social.HasIgnored && social.IsIgnored(ChatSender.OfWhisper(message));
+
     private void HandleSelfProfile(SelfProfilePacket args)
     {
         GroupRefreshPending = false;
@@ -966,9 +971,9 @@ public sealed partial class WorldScreen
         WorldState.Events.SetMetadata(eventMetadata, args.Legend.Select(mark => mark.Prefix), (BaseClass)args.Class, WorldState.IsMaster);
         ShowStatusBookEvents();
 
-        //family info — DALib self-profile has no spouse field; derived below from the group string.
+        //family info — DALib self-profile has no spouse field; derived below from the group string. The family members
+        //follow the family list (OnSocialChanged), so a profile does not reset an edit in progress on the Family tab
         StatusBook.SetFamilyInfo(string.Empty);
-        StatusBook.SetFamilyMembers(WorldState.Social.ToLegacy());
 
         //paperdoll — render the player's full aisling at south-facing idle
         var playerEntity = WorldState.GetPlayerEntity();
@@ -981,22 +986,25 @@ public sealed partial class WorldScreen
         WorldState.UserOptions.SetValue(GROUP_OPEN_OPTION, args.CanGroup);
         UpdateHuds(HudOps.SetGroupOpen, args.CanGroup);
 
-        //group members — parse groupstring into state, ui subscribes via event
-        if (!string.IsNullOrEmpty(args.GroupStatusText))
+        //group members — parse groupstring into state, ui subscribes via event. The spouse shows only when the player has
+        //no group, so a profile with neither a group nor a spouse ends the marriage on the Family tab and the family list
+        var groupStatus = args.GroupStatusText ?? string.Empty;
+
+        if (groupStatus.StartsWithI(GROUP_MEMBERS_PREFIX))
+            WorldState.Group.ParseAndSet(groupStatus);
+        else
         {
-            if (args.GroupStatusText.StartsWithI(GROUP_MEMBERS_PREFIX))
-                WorldState.Group.ParseAndSet(args.GroupStatusText);
-            else if (args.GroupStatusText.StartsWithI(SPOUSE_PREFIX))
-            {
-                var spouseName = args.GroupStatusText[SPOUSE_PREFIX.Length..]
-                                     .Trim();
-                StatusBook.SetFamilyInfo(spouseName);
-                WorldState.Social.SetSpouse(spouseName);
-                WorldState.Group.Clear();
-            } else
-                WorldState.Group.Clear();
-        } else
+            var spouseName = groupStatus.StartsWithI(SPOUSE_PREFIX) ? groupStatus[SPOUSE_PREFIX.Length..].Trim() : null;
+            StatusBook.SetFamilyInfo(spouseName ?? string.Empty);
+            WorldState.Social.SetSpouse(spouseName);
             WorldState.Group.Clear();
+        }
+
+        //the server's own group box is in the profile: a box that it deleted (the group closed) or refused is not active
+        if (args.Recruit is { } recruit && recruit.RecruiterName.EqualsI(WorldState.PlayerName))
+            WorldState.Group.MarkGroupBoxActive();
+        else
+            WorldState.Group.MarkGroupBoxInactive();
 
         if (GroupHighlightRequested)
         {
