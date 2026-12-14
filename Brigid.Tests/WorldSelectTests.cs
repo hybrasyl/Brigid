@@ -210,6 +210,58 @@ public class WorldSelectTests
         Assert.Equal(0, picked);
     }
 
+    //hold the mouse on world B, press Enter for A, then release: both picks went out, and the client took B's name
+    [Fact]
+    public void AHiddenListPicksNothing()
+    {
+        var list = ListOf(Server(4, "A"), Server(7, "B"));
+        List<byte> picked = [];
+        list.OnWorldSelected += picked.Add;
+
+        list.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+        Row(list, 1).OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal([4], picked);
+    }
+
+    //the list waits for another panel that shows on the control stack, and does not take its keys and clicks
+    [Fact]
+    public void TheListWaitsForAnotherPanelThatShows()
+    {
+        var list = new WorldSelectControl();
+        var form = new UIPanel { Visible = true };
+
+        Assert.True(LobbyLoginScreen.MustWait(form, list));
+        Assert.False(LobbyLoginScreen.MustWait(list, list));
+        Assert.False(LobbyLoginScreen.MustWait(null, list));
+
+        form.Visible = false;
+        Assert.False(LobbyLoginScreen.MustWait(form, list));
+    }
+
+    //the test list opens only from the debug overlay
+    [Fact]
+    public void CtrlLOpensTheTestListOnlyWithTheDebugOverlay()
+    {
+        var ctrlL = new KeyDownEvent { Key = Keys.L, Modifiers = KeyModifiers.Ctrl };
+
+        Assert.True(LobbyLoginScreen.OpensTestWorldList(ctrlL, true));
+        Assert.False(LobbyLoginScreen.OpensTestWorldList(ctrlL, false));
+        Assert.False(LobbyLoginScreen.OpensTestWorldList(new KeyDownEvent { Key = Keys.L }, true));
+    }
+
+    //the test list has its own title, so that it is not taken for the server's list
+    [Fact]
+    public void TheTestListSaysThatItIsATestList()
+    {
+        var lobby = new WorldSelectControl();
+        var test = LobbyLoginScreen.NewTestWorldList();
+
+        Assert.Equal("Worlds", lobby.FindChild<UILabel>("title")!.Text);
+        Assert.Equal("Worlds (test)", test.FindChild<UILabel>("title")!.Text);
+        Assert.NotEqual(lobby.Name, test.Name);
+    }
+
     //the screen hides the list when the connection goes, which is not a cancel by the player
     [Fact]
     public void AHideByTheScreenIsQuiet()

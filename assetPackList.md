@@ -363,6 +363,7 @@ return TryGetImage($"{fileName}/{frameIndex:D4}.png", out image);   // UiSpriteO
   A frame index beyond the legacy file's frame count is silently ignored.
 - Guards: empty `fileName` or `frameIndex < 0` → miss.
 - Manifest fields read: **none**.
+- **Files that the client no longer reads (BRIG-217).** An override of `mouse.epf`, `scroll.epf`, `dlgframe.epf`, `_nsvr` or `_nloadm` with `_nloadb0`–`2` does nothing. Use the `ui_theme` parts: `cursor.pointer` and `cursor.hand` for the cursor; `scrollbar.up`, `scrollbar.down`, `scrollbar.left`, `scrollbar.right` and their `.pressed` parts for the scroll arrows; `frame.panel` for the markdown notice and the map loading window, with `progress.track` and `progress.fill` for its bar; the modal parts with `row.hover` and `row.selected` for the server list.
 
 **Three consuming call sites**, all in `Brigid.Data/Repositories/UiComponentRepository.cs`:
 
@@ -609,7 +610,7 @@ so every themed button gets the same `button.normal` art. Roles ignore case.
 
 - `density` — art pixels for each logical (640×480) pixel, from `0.25` to `16`. Default `1`.
 - `filter` — `linear` (default) or `nearest`: how a part is sampled where it is enlarged. Use
-  `nearest` for pixel art at 1× density. A part can set its own `filter`.
+  `nearest` for pixel art at 1× density. A part can set its own `filter`. A draw that shrinks a part always filters.
 - `parts.*.file` — the image entry (PNG or WebP). `slice` — nine-slice insets in art pixels,
   `[left, top, right, bottom]`, each from 0 to 16384; the corners keep their shape and the edges
   and centre stretch, or repeat when `tile` is `true`. `fit` — `stretch` (default), `cover` or

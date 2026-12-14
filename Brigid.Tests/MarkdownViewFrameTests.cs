@@ -39,6 +39,10 @@ public sealed class MarkdownViewFrameTests : IDisposable
         return view;
     }
 
+    //the notice in the world did not take the theme: the world's root does not, and only the lobby's parent did
+    [Fact]
+    public void TheNoticeTakesTheThemeItself() => Assert.Equal(true, new MarkdownView(new Rectangle(0, 0, 400, 300)).UseTheme);
+
     [Fact]
     public void ItShowsWithNoGameDataInTheFlatFrame()
     {

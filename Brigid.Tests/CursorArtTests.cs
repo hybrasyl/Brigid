@@ -106,6 +106,164 @@ public sealed class CursorArtTests : IDisposable
         Assert.Equal(new Vector2(CursorArt.BUILT_IN_SIZE), size);
     }
 
+    //a thin line fell between the pixels that nearest filtering sampled at a smaller size: the review's crosshair had no
+    //visible pixel at 1x and 2x, and the system cursor stayed hidden. A draw that shrinks the art now filters
+    [Fact]
+    public void AThinLineOfANearestThemeCursorShowsAtEverySize()
+    {
+        using var bitmap = new SKBitmap(64, 64);
+        bitmap.Erase(SKColors.Transparent);
+
+        for (var i = 0; i < 64; i++)
+        {
+            bitmap.SetPixel(i, 31, SKColors.White);
+            bitmap.SetPixel(31, i, SKColors.White);
+        }
+
+        InstallTheme("""{ "density": 4, "filter": "nearest", "parts": { "cursor.pointer": { "file": "p.png" } } }""", ("p.png", Encode(bitmap)));
+
+        foreach (var scale in new[] { 1f, 1.5f, 2f, 3f })
+        {
+            var size = (int)(16 * scale);
+            using var composite = ThemeArt.CompositeActivePart(ThemeRoles.CursorPointer, size, size, scale, scale);
+
+            Assert.True(composite is not null && ThemeArt.HasVisiblePixel(composite), $"no visible pixel at {scale}x");
+        }
+    }
+
+    //a part with no visible pixel at the size that it draws at gives Brigid's own art there: an alpha of 1 shrinks to 0. The
+    //rule is for a role that has Brigid's own art (a cursor, an icon): the same art for a frame is drawn
+    [Fact]
+    public void APartWithNoVisiblePixelGivesBrigidsOwnArt()
+    {
+        using var bitmap = new SKBitmap(64, 64);
+        bitmap.Erase(SKColors.Transparent);
+        bitmap.SetPixel(10, 10, new SKColor(255, 255, 255, 1));
+        InstallTheme(
+            """{ "density": 4, "parts": { "cursor.pointer": { "file": "p.png" }, "cursor.hand": { "file": "p.png" }, "icon.status.awake": { "file": "p.png" }, "frame.panel": { "file": "p.png" } } }""",
+            ("p.png", Encode(bitmap)));
+
+        Assert.Null(ThemeArt.CompositeActivePart(ThemeRoles.CursorPointer, 16, 16, 1f, 1f));
+        Assert.Null(ThemeArt.CompositeActivePart(ThemeRoles.CursorHand, 16, 16, 1f, 1f));
+        Assert.Null(ThemeArt.CompositeActivePart(ThemeRoles.StatusAwake, 16, 16, 1f, 1f));
+
+        using var panel = ThemeArt.CompositeActivePart(ThemeRoles.FramePanel, 16, 16, 1f, 1f);
+        Assert.NotNull(panel);
+    }
+
+    //a nine-slice part took one filter from its art scale, so an edge that shrinks to fit a narrow control kept nearest
+    //sampling and skipped its thin lines. Each piece now takes the filter of its own scale
+    [Fact]
+    public void AShrunkEdgeOfANearestSlicedPartFilters()
+    {
+        using var bitmap = new SKBitmap(64, 8);
+        bitmap.Erase(SKColors.Transparent);
+
+        for (var x = 4; x < 60; x += 2)
+            for (var y = 0; y < 4; y++)
+                bitmap.SetPixel(x, y, SKColors.White);
+
+        InstallTheme(
+            """{ "density": 1, "filter": "nearest", "parts": { "frame.panel": { "file": "f.png", "slice": [4, 4, 4, 4] } } }""",
+            ("f.png", Encode(bitmap)));
+
+        using var composite = ThemeArt.CompositeActivePart(ThemeRoles.FramePanel, 30, 8, 1f, 1f);
+        var alpha = ThemeArt.ReadAlpha(composite!)!;
+        var edge = Enumerable.Range(4, 22).Select(x => alpha[x]);
+
+        Assert.Contains(edge, value => value is > 0 and < 255);
+    }
+
+    //one filter served both axes of a piece: an edge that shrinks along its length was blurred across its width too. The
+    //edge now shrinks with a linear draw first, then enlarges with the nearest draw
+    [Fact]
+    public void AnEdgeThatShrinksAlongItsLengthStaysSharpAcrossItsWidth()
+    {
+        using var bitmap = new SKBitmap(64, 8);
+        bitmap.Erase(SKColors.Transparent);
+
+        for (var x = 0; x < 64; x++)
+            for (var y = 0; y < 2; y++)
+                bitmap.SetPixel(x, y, SKColors.White);
+
+        InstallTheme(
+            """{ "density": 1, "filter": "nearest", "parts": { "frame.panel": { "file": "f.png", "slice": [4, 4, 4, 4] } } }""",
+            ("f.png", Encode(bitmap)));
+
+        //at 2x the top edge is 8 px high, and the 56 px of its length go into 24 px
+        using var composite = ThemeArt.CompositeActivePart(ThemeRoles.FramePanel, 40, 24, 2f, 2f);
+        var alpha = ThemeArt.ReadAlpha(composite!)!;
+        var column = Enumerable.Range(0, 8).Select(y => alpha[y * 40 + 20]).ToArray();
+
+        Assert.Equal(new byte[] { 255, 255, 255, 255, 0, 0, 0, 0 }, column);
+    }
+
+    //a theme hides an icon with a part that has no visible pixel: the rule gives Brigid's own art only for art that is lost
+    [Fact]
+    public void AnEmptyIconPartHidesTheIcon()
+    {
+        InstallTheme("""{ "parts": { "icon.status.awake": { "file": "p.png" } } }""", ("p.png", Image(16, 16)));
+
+        using var composite = ThemeArt.CompositeActivePart(ThemeRoles.StatusAwake, 16, 16, 1f, 1f);
+
+        Assert.NotNull(composite);
+        Assert.False(ThemeArt.HasVisiblePixel(composite!));
+    }
+
+    //a stretched part of a nearest theme that is narrower than its art: one sampler blurred the axis that enlarges. A width
+    //that halves to a size that does not come back exactly in float (13 to 7) missed the fix
+    [Theory]
+    [InlineData(64, 24)]
+    [InlineData(13, 4)]
+    public void AStretchedPartThatShrinksOnOneAxisStaysSharpOnTheOther(int artWidth, int width)
+    {
+        using var bitmap = new SKBitmap(artWidth, 8);
+        bitmap.Erase(SKColors.Transparent);
+
+        for (var x = 0; x < artWidth; x++)
+            for (var y = 0; y < 4; y++)
+                bitmap.SetPixel(x, y, SKColors.White);
+
+        InstallTheme("""{ "density": 1, "filter": "nearest", "parts": { "frame.panel": { "file": "f.png" } } }""", ("f.png", Encode(bitmap)));
+
+        using var composite = ThemeArt.CompositeActivePart(ThemeRoles.FramePanel, width, 16, 2f, 2f);
+        var alpha = ThemeArt.ReadAlpha(composite!)!;
+        var column = Enumerable.Range(0, 16).Select(y => alpha[y * width + width / 2]).ToArray();
+
+        Assert.Equal(Enumerable.Repeat((byte)255, 8).Concat(Enumerable.Repeat((byte)0, 8)).ToArray(), column);
+    }
+
+    //a tiled edge in a window that is not 4:3: the scale shrinks along the edge and enlarges across it
+    [Fact]
+    public void ATiledEdgeThatShrinksOnOneAxisStaysSharpOnTheOther()
+    {
+        using var bitmap = new SKBitmap(64, 8);
+        bitmap.Erase(SKColors.Transparent);
+
+        for (var x = 0; x < 64; x++)
+            for (var y = 0; y < 2; y++)
+                bitmap.SetPixel(x, y, SKColors.White);
+
+        InstallTheme(
+            """{ "density": 2, "filter": "nearest", "parts": { "frame.panel": { "file": "f.png", "slice": [4, 4, 4, 4], "tile": true } } }""",
+            ("f.png", Encode(bitmap)));
+
+        //art scale 0.75 along the edge and 2 across it: the top edge is 8 px high
+        using var composite = ThemeArt.CompositeActivePart(ThemeRoles.FramePanel, 60, 24, 1.5f, 4f);
+        var alpha = ThemeArt.ReadAlpha(composite!)!;
+
+        Assert.Equal(new byte[] { 255, 255, 255, 255, 0, 0, 0, 0 }, Enumerable.Range(0, 8).Select(y => alpha[y * 60 + 30]).ToArray());
+    }
+
+    //a nearest theme keeps its pixels where the art is enlarged, and filters where it shrinks
+    [Theory]
+    [InlineData(UiThemeFilter.Nearest, 2f, 2f, SKFilterMode.Nearest)]
+    [InlineData(UiThemeFilter.Nearest, 1f, 1f, SKFilterMode.Nearest)]
+    [InlineData(UiThemeFilter.Nearest, 0.75f, 2f, SKFilterMode.Linear)]
+    [InlineData(UiThemeFilter.Linear, 2f, 2f, SKFilterMode.Linear)]
+    public void NearestSamplingIsOnlyForADrawThatEnlarges(UiThemeFilter filter, float scaleX, float scaleY, SKFilterMode expected)
+        => Assert.Equal(expected, ThemeArt.SamplingFor(filter, scaleX, scaleY).Filter);
+
     [Fact]
     public void WithNoArtThereIsNoCursor()
     {
@@ -193,6 +351,14 @@ public sealed class CursorArtTests : IDisposable
 
         Assert.False(ThemeArt.HasUsablePart(ThemeRoles.CursorPointer));
         Assert.Equal(IntPtr.Zero, image.Handle);
+    }
+
+    private static byte[] Encode(SKBitmap bitmap)
+    {
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+
+        return data.ToArray();
     }
 
     private void InstallTheme(string json, params (string Name, byte[] Bytes)[] entries)

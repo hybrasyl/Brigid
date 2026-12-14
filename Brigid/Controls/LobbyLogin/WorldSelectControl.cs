@@ -23,8 +23,9 @@ public sealed class WorldSelectControl : ServerListModal
     /// <summary>Raised when the player closes the list with no world: Cancel or Escape.</summary>
     public event Action? Cancelled;
 
-    public WorldSelectControl()
-        : base("Worlds", "worlds") { }
+    /// <param name="title">The title; the debug list says that it is a test list.</param>
+    public WorldSelectControl(string title = "Worlds")
+        : base(title, "worlds") { }
 
     /// <summary>Sets the worlds, fits the height to them, and selects the first.</summary>
     public void SetWorlds(IList<ServerEntry> entries)
@@ -40,10 +41,13 @@ public sealed class WorldSelectControl : ServerListModal
 
     protected override void OnRowClicked(int index) => Pick(index);
 
-    /// <summary>Picks the world at <paramref name="index" />: hides the list and raises <see cref="OnWorldSelected" />.</summary>
+    /// <summary>
+    ///     Picks the world at <paramref name="index" />: hides the list and raises <see cref="OnWorldSelected" />. A hidden
+    ///     list picks nothing, so a click that ends after Enter picked a world does not pick a second one.
+    /// </summary>
     internal override void Pick(int index)
     {
-        if (!IsRow(index))
+        if (!Visible || !IsRow(index))
             return;
 
         Hide();

@@ -491,13 +491,19 @@ public sealed class LobbyLoginScreen : IScreen
     #region Button Handlers
     private bool AnyFormOpen => LoginForm.Visible || PasswordForm.Visible || Creator.Visible;
 
-    //a panel that goes on the control stack (the server list, the greeting) waits for every other visible panel on it: a
+    //a panel that goes on the control stack (the world list, the greeting) waits for every other visible panel on it: a
     //form (a form that timed out stays open while the lobby connects again), a prompt, a message, the Servers window, the
     //About text (which is not modal) or the Story. Over such a panel it would take the keys and the clicks that the panel
     //waits for. The insecure connection prompt opens at the connection, before the server table comes
-    private bool MustWaitFor(UIPanel panel) => Game.Dispatcher.TopControl is { Visible: true } top && (top != panel);
+    private bool MustWaitFor(UIPanel panel) => MustWait(Game.Dispatcher.TopControl, panel);
 
     private bool ListMustWait => MustWaitFor(WorldList);
+
+    /// <summary>True when <paramref name="top" />, the top of the control stack, is another panel that shows. Internal for the tests.</summary>
+    internal static bool MustWait(UIPanel? top, UIPanel panel) => top is { Visible: true } && (top != panel);
+
+    /// <summary>True for Ctrl+L while the debug overlay is up: the test world list. Internal for the tests.</summary>
+    internal static bool OpensTestWorldList(KeyDownEvent e, bool debugOverlay) => debugOverlay && e is { Key: Keys.L, Ctrl: true };
 
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;
@@ -864,22 +870,33 @@ public sealed class LobbyLoginScreen : IScreen
     //the name of the test world list, which is not the list of the lobby
     private const string TEST_WORLD_LIST = "worldselect_test";
 
+    //the title of the test world list, so that it is not taken for the server's list
+    private const string TEST_WORLD_LIST_TITLE = "Worlds (test)";
+
     /// <summary>
-    ///     Ctrl+L while the debug overlay is up: the server list with sample worlds (BRIG-217). No server sends more than one
+    ///     Ctrl+L while the debug overlay is up: the world list with sample worlds (BRIG-217). No server sends more than one
     ///     world now, so the list has no other way to show. A pick or a cancel writes a log line, and sends nothing.
     /// </summary>
     private void ShowTestWorldList()
     {
         if (Root!.FindChild<WorldSelectControl>(TEST_WORLD_LIST) is not { } list)
         {
-            list = new WorldSelectControl { Name = TEST_WORLD_LIST, ZIndex = 2 };
-            list.OnWorldSelected += id => NoticeDebugLog.Write($"[test world list] picked world {id}; nothing is sent");
-            list.Cancelled += () => NoticeDebugLog.Write("[test world list] cancelled; the connection stays");
+            list = NewTestWorldList();
             Root.AddChild(list);
         }
 
         list.SetWorlds(TestWorlds());
         list.Show();
+    }
+
+    /// <summary>The test world list: its own name and title, and a log line in place of a send. Internal for the tests.</summary>
+    internal static WorldSelectControl NewTestWorldList()
+    {
+        var list = new WorldSelectControl(TEST_WORLD_LIST_TITLE) { Name = TEST_WORLD_LIST, ZIndex = 2 };
+        list.OnWorldSelected += id => NoticeDebugLog.Write($"[test world list] picked world {id}; nothing is sent");
+        list.Cancelled += () => NoticeDebugLog.Write("[test world list] cancelled; the connection stays");
+
+        return list;
     }
 
     //three named worlds, then enough more that the list scrolls
@@ -1313,8 +1330,8 @@ public sealed class LobbyLoginScreen : IScreen
                 return;
             }
 
-            //ctrl+l while the debug overlay is up — the server list with sample worlds (BRIG-217)
-            if (DebugOverlay.IsActive && e is { Key: Keys.L, Ctrl: true })
+            //ctrl+l while the debug overlay is up — the world list with sample worlds (BRIG-217)
+            if (OpensTestWorldList(e, DebugOverlay.IsActive))
             {
                 Screen.ShowTestWorldList();
                 e.Handled = true;

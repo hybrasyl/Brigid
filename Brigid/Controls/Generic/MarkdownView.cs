@@ -45,6 +45,9 @@ public sealed class MarkdownView : FramePanel
     public MarkdownView(Rectangle viewportBounds)
     {
         Name = "markdownview";
+
+        //the world adds the notice to its root, which does not take the theme, so the notice sets it itself
+        UseTheme = true;
         Visible = false;
         UsesControlStack = true;
         ViewportBounds = viewportBounds;
