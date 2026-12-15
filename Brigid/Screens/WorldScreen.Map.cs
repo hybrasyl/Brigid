@@ -118,7 +118,8 @@ public sealed partial class WorldScreen
         Game.AislingRenderer.ClearCompositeCache();
         Overlays.Clear();
         DebugRenderer.Clear();
-        NpcSession.HideAll();
+        HideNpcDialogue();
+        Dialogue.End();
 
         //the NPC windows belong to the NPC of the last map: they close, and its menu state ends with them
         NpcWindows.CloseAll();

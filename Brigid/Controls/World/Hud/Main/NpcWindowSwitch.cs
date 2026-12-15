@@ -32,7 +32,10 @@ namespace Brigid.Controls.World.Hud.Main;
 ///         <see cref="VAULT_WAIT_MS" />, or a list that does not come for a send, ends the sends that wait, and a chat line
 ///         says so.</item>
 ///         <item>A click on an NPC is a new request: a list that it brings shows, also after the player closed a list.</item>
-///         <item>A retail sell list shows in the dialogue, not in the Merchant window (<see cref="MerchantFlow.SellsInWindow" />).</item>
+///         <item>
+///             A retail sell list shows in the NPC list window, as retail shows it in a list like the learn and forget lists,
+///             not in the Merchant window (<see cref="MerchantFlow.SellsInWindow" />).
+///         </item>
 ///         <item>A deposit list that opens the Vault asks for the withdraw list, when no pick waits, so the items show.</item>
 ///     </list>
 /// </summary>
@@ -138,10 +141,10 @@ internal sealed class NpcWindowSwitch
     /// </summary>
     public MerchantStep? Tick()
     {
-        if ((Wait == VaultWait.Refresh) && WaitedFor(REFRESH_WAIT_MS))
+        //the refresh waits in the menu state, for REFRESH_WAIT_MS at most
+        if ((Wait == VaultWait.Refresh) && !Flow.IsWaiting)
         {
             Wait = VaultWait.None;
-            VaultWaitSince = null;
             LateRefresh = true;
         }
 
@@ -257,9 +260,9 @@ internal sealed class NpcWindowSwitch
 
         var window = NpcMenuRoute.WindowFor(newHud, Flow.ListShown);
 
-        //a retail sell list shows in the dialogue
+        //a retail sell list shows in the NPC list window
         if ((window == NpcMenuWindow.Merchant) && (Flow.ListShown == MerchantListKind.Sell) && !Flow.SellsInWindow)
-            window = NpcMenuWindow.Session;
+            window = NpcMenuWindow.NpcList;
 
         return Dismissed && (window != NpcMenuWindow.Session) ? NpcMenuWindow.None : window;
     }
@@ -309,13 +312,10 @@ internal sealed class NpcWindowSwitch
 
     private MerchantStep? RequestWithdrawList()
     {
-        var step = Flow.Request(MerchantRequest.Show(MerchantListKind.Withdraw));
+        var step = Flow.Request(MerchantRequest.Show(MerchantListKind.Withdraw), REFRESH_WAIT_MS);
 
         if (step is not null)
-        {
             Wait = VaultWait.Refresh;
-            VaultWaitSince = Clock();
-        }
 
         return step;
     }

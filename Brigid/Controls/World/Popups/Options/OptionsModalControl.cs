@@ -48,6 +48,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private const int SETTING_ROW_H = 18;
     private const int SETTING_LABEL_X = 20;
+    private const int TOAST_GAP = 12;
 
     private const int MACRO_COUNT = 10;
     private const int MACRO_MAX_LENGTH = 63;
@@ -168,20 +169,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             SettingChecks[i] = check;
             content.AddChild(check);
 
-            var label = new UILabel
-            {
-                X = SETTING_LABEL_X,
-                Y = rowY,
-                Width = pane.Width - SETTING_LABEL_X,
-                Height = CheckBox.DEFAULT_SIZE,
-                PaddingLeft = 0,
-                PaddingTop = 0,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            SettingLabels[i] = label;
-            content.AddChild(label);
+            SettingLabels[i] = AddCheckLabel(content, check, pane.Width);
         }
 
         FontButton = new TextButton($"Font : {FontEngine.Instance.ActiveFontName}", 220, 16)
@@ -191,6 +179,21 @@ public sealed class OptionsModalControl : CenteredModalPanel
         };
         FontButton.Clicked += CycleFont;
         content.AddChild(FontButton);
+
+        //the toasts of the new HUD (BRIG-162), beside the font button: the setting rows fill the pane above it
+        var toastCheck = new CheckBox
+        {
+            Name = "show_toasts",
+            X = FontButton.Width + TOAST_GAP,
+            Y = FontButton.Y + (FontButton.Height - CheckBox.DEFAULT_SIZE) / 2,
+            Checked = ClientSettings.ShowToasts
+        };
+        toastCheck.CheckedChanged += ChooseShowToasts;
+        content.AddChild(toastCheck);
+
+        var toastLabel = AddCheckLabel(content, toastCheck, pane.Width, "show_toasts_label");
+        toastLabel.SetForegroundRole(ThemeRoles.Text);
+        toastLabel.Text = "Show toasts";
 
         //client-local settings draw their text from msg.tbl (see RefreshLabel); only server settings need a
         //name pushed in later via SetSettingName.
@@ -431,6 +434,34 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
         SettingLabels[index].SetForegroundRole(ThemeRoles.Text);
         SettingLabels[index].Text = text;
+    }
+
+    //the label of a check box: to its right, to the right edge of the pane
+    private static UILabel AddCheckLabel(UIPanel content, CheckBox check, int paneWidth, string name = "")
+    {
+        var label = new UILabel
+        {
+            Name = name,
+            X = check.X + SETTING_LABEL_X,
+            Y = check.Y,
+            Width = paneWidth - check.X - SETTING_LABEL_X,
+            Height = CheckBox.DEFAULT_SIZE,
+            PaddingLeft = 0,
+            PaddingTop = 0,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        content.AddChild(label);
+
+        return label;
+    }
+
+    //the switch of every toast (BRIG-162); a toast that is off goes to the System chat tab
+    private static void ChooseShowToasts(bool show)
+    {
+        ClientSettings.ShowToasts = show;
+        ClientSettings.Save();
     }
 
     /// <summary>Sets the display name for a setting (server response for server settings). Refreshes its label.</summary>

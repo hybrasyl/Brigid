@@ -25,7 +25,8 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///         here a tab is a request to the NPC. An entry that the player knows shows greyed out and takes no double
 ///         click.</item>
 ///         <item>Forget (the player's own skill or spell book): the same tabs, which ask for the forget lists.</item>
-///         <item>Items (any other item list, for example a repair): no tabs. For a list of the player's items, an item of the
+///         <item>Items (any other item list, for example a repair): no tabs. A retail sell list has the Buy and Sell tabs; Buy
+///         asks for the buy list, which the Merchant window shows. For a list of the player's items, an item of the
 ///         inventory dropped on the window offers that slot (<see cref="ItemDropped" />).</item>
 ///     </list>
 ///     A double click on an entry raises <see cref="Picked" /> with the request of the pick, made from the window's own list
@@ -39,12 +40,16 @@ internal sealed class NpcListWindowControl : HudWindowContent
     private static readonly MerchantListKind?[] LearnTabs = [MerchantListKind.LearnSkill, MerchantListKind.LearnSpell, null];
     private static readonly MerchantListKind?[] ForgetTabs = [MerchantListKind.ForgetSkill, MerchantListKind.ForgetSpell, null];
 
+    //the Buy and Sell tabs of a retail sell list: Buy asks for the buy list, which the Merchant window shows
+    private static readonly MerchantListKind?[] SellTabs = [MerchantListKind.Buy, MerchantListKind.Sell];
+
     private readonly Func<MerchantListKind, bool> CanShow;
     private readonly SkillBook Skills;
     private readonly SpellBook Spells;
     private readonly Inventory Items;
     private readonly NpcListIcons Icons;
     private readonly TabStrip Tabs;
+    private readonly TabStrip ShopTabs;
     private readonly UILabel Header;
     private readonly UILabel EmptyHint;
     private readonly ScrollModel Scroll = new();
@@ -79,6 +84,10 @@ internal sealed class NpcListWindowControl : HudWindowContent
         Tabs = new TabStrip(["Skill", "Spell", "Trait"], MainHudLayout.MERCHANT_TAB_WIDTH, MainHudLayout.MERCHANT_TAB_HEIGHT) { Name = "tabs" };
         Tabs.TabClicked += OnTabClicked;
         AddChild(Tabs);
+
+        ShopTabs = new TabStrip(["Buy", "Sell"], MainHudLayout.MERCHANT_TAB_WIDTH, MainHudLayout.MERCHANT_TAB_HEIGHT) { Name = "shop_tabs" };
+        ShopTabs.TabClicked += OnTabClicked;
+        AddChild(ShopTabs);
 
         Header = HudText.Label("header", ThemeRoles.TextTitle);
         AddChild(Header);
@@ -125,6 +134,8 @@ internal sealed class NpcListWindowControl : HudWindowContent
     internal IReadOnlyList<NpcListRow> RowControls => Rows;
 
     internal TabStrip TabStrip => Tabs;
+
+    internal TabStrip ShopTabStrip => ShopTabs;
 
     internal string HeaderShown => Header.Text;
 
@@ -194,7 +205,7 @@ internal sealed class NpcListWindowControl : HudWindowContent
         //a tab whose list the NPC does not offer now is greyed out; the tab that shows stays as it is
         if (TabKinds is { } kinds)
             for (var i = 0; i < kinds.Length; i++)
-                Tabs.SetTabEnabled(i, kinds[i] is { } kind && ((kind == ShownKind) || CanShow(kind)));
+                ShownTabs.SetTabEnabled(i, kinds[i] is { } kind && ((kind == ShownKind) || CanShow(kind)));
 
         base.Update(gameTime);
     }
@@ -217,6 +228,7 @@ internal sealed class NpcListWindowControl : HudWindowContent
         Layout = layout;
 
         Place(Tabs, layout.Tabs);
+        Place(ShopTabs, layout.Tabs);
         Header.SetBounds(layout.Header);
         Bar.SetBounds(layout.Bar);
         EmptyHint.SetBounds(MainHudLayout.HintIn(layout.List));
@@ -241,8 +253,12 @@ internal sealed class NpcListWindowControl : HudWindowContent
         {
             NpcListMode.Learn => LearnTabs,
             NpcListMode.Forget => ForgetTabs,
+            _ when ShownKind == MerchantListKind.Sell => SellTabs,
             _ => null
         };
+
+    //the strip of the tabs that show: Buy and Sell for a sell list, else Skill, Spell and Trait
+    private TabStrip ShownTabs => ShownKind == MerchantListKind.Sell ? ShopTabs : Tabs;
 
     private void OnTabClicked(int index)
     {
@@ -285,19 +301,21 @@ internal sealed class NpcListWindowControl : HudWindowContent
             Scroll.SetMetrics((Entries.Count + MainHudLayout.NPC_LIST_COLUMNS - 1) / MainHudLayout.NPC_LIST_COLUMNS, layout.RowsShown);
     }
 
-    //the tabs show for the learn and forget lists, with the tab of the list that shows selected; the heading and the empty
-    //line name the mode
+    //the tabs show for the learn and forget lists and for a sell list, with the tab of the list that shows selected; the
+    //heading and the empty line name the mode
     private void ShowMode()
     {
-        Tabs.Visible = TabKinds is not null;
+        Tabs.Visible = (TabKinds is not null) && (ShownTabs == Tabs);
+        ShopTabs.Visible = (TabKinds is not null) && (ShownTabs == ShopTabs);
 
         if (TabKinds is { } kinds)
-            Tabs.SetSelected(Array.IndexOf(kinds, ShownKind));
+            ShownTabs.SetSelected(Array.IndexOf(kinds, ShownKind));
 
         (Header.Text, EmptyHint.Text) = Mode switch
         {
             NpcListMode.Learn => ("Learn", "Nothing to learn here."),
             NpcListMode.Forget => ("Forget", "Nothing to forget."),
+            _ when ShownKind == MerchantListKind.Sell => ("Sell", "Nothing to sell."),
             _ => ("Items", "No items.")
         };
     }

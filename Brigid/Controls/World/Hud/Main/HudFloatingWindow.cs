@@ -20,10 +20,10 @@ namespace Brigid.Controls.World.Hud.Main;
 /// </summary>
 internal sealed class HudFloatingWindow : FramePanel
 {
-    public const int PADDING = HudPanel.PADDING;
-    public const int TITLE_HEIGHT = HudPanel.TITLE_HEIGHT;
-    public const int TITLE_BUTTON_SIZE = HudPanel.TITLE_BUTTON_SIZE;
-    private const int BUTTON_GAP = HudPanel.BUTTON_GAP;
+    public const int PADDING = TitleRowSizes.PADDING;
+    public const int TITLE_HEIGHT = TitleRowSizes.HEIGHT;
+    public const int TITLE_BUTTON_SIZE = TitleRowSizes.BUTTON;
+    private const int BUTTON_GAP = TitleRowSizes.GAP;
 
     private readonly UILabel Title;
     private Point GrabOffset;

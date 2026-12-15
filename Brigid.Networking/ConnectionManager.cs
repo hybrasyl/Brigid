@@ -1293,13 +1293,6 @@ public sealed class ConnectionManager : IDisposable
     public bool InventoryLocked => Swaps.Locked;
 
     /// <summary>
-    ///     Sends the answer to a menu of the player's items: the inventory slot of the item that the player selected. A held
-    ///     slot is refused, as for the other item sends (<see cref="HoldsSlot" />).
-    /// </summary>
-    public void SendItemMenuResponse(byte objectType, uint entityId, ushort pursuitId, byte inventorySlot)
-        => SendSlotMenuResponse(objectType, entityId, pursuitId, PanelType.Inventory, inventorySlot);
-
-    /// <summary>
     ///     Sends the answer to a menu of the player's items, skills or spells: the slot of <paramref name="panel" /> that the
     ///     player selected. A held slot is refused (<see cref="HoldsSlot" />), and the slot is held until the reply goes, so
     ///     that no move changes it before the server reads it.
@@ -1322,26 +1315,14 @@ public sealed class ConnectionManager : IDisposable
     }
 
     /// <summary>
-    ///     Sends a menu interaction response (pursuit selection / text / option).
+    ///     Sends a menu interaction response (pursuit selection or text). A slot goes through
+    ///     <see cref="SendSlotMenuResponse" />, which holds it.
     /// </summary>
-    public void SendMenuResponse(
-        byte objectType,
-        uint entityId,
-        ushort pursuitId,
-        byte? slot = null,
-        string[]? args = null)
+    public void SendMenuResponse(byte objectType, uint entityId, ushort pursuitId, string[]? args = null)
     {
         Cli.NpcMainMenuPacket packet;
 
-        if (slot is { } slotValue)
-            packet = new Cli.NpcOptionResponsePacket
-            {
-                ObjectType = objectType,
-                ObjectId = entityId,
-                PursuitId = pursuitId,
-                Option = slotValue
-            };
-        else if (args is { Length: >= 2 })
+        if (args is { Length: >= 2 })
             packet = new Cli.NpcTextPairResponsePacket
             {
                 ObjectType = objectType,

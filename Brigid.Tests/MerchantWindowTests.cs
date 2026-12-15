@@ -387,7 +387,9 @@ public class MerchantWindowTests : IDisposable
     [InlineData("Apple", "Sword", false, false)]
     [InlineData("Apple", null, false, false)]
     [InlineData("Apple", "Apple", true, false)]
-    public void APickBySlotGoesOnlyWhenItsSlotHoldsTheSameItemAndNoMoveWaits(string picked, string? now, bool moveWaits, bool goes)
+    [InlineData(null, "Apple", false, true)]
+    [InlineData(null, null, true, false)]
+    public void APickBySlotGoesOnlyWhenItsSlotHoldsTheSameItemAndNoMoveWaits(string? picked, string? now, bool moveWaits, bool goes)
         => Assert.Equal(goes, NpcMenuRoute.PickStillFits(picked, now, moveWaits));
 
     // the layout and the hooks

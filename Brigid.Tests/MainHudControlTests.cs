@@ -120,16 +120,6 @@ public class MainHudControlTests : IDisposable
         Assert.True(hud.IsThemed);
     }
 
-    //the toast is the place of a later card (BRIG-162); the hotbar of BRIG-146 takes the mouse
-    [Fact]
-    public void TheToastHasAPlaceThatDoesNotTakeTheMouse()
-    {
-        var (hud, _) = NewHud();
-        var place = hud.Children.Single(child => child.Name == "toast");
-
-        Assert.False(place.IsHitTestVisible);
-    }
-
     [Fact]
     public void TheBarsTakeTheMouse()
     {
