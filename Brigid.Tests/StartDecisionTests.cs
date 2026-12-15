@@ -114,8 +114,8 @@ public sealed class StartDecisionTests
     {
         Assert.Equal(
             [LauncherScreen.CONFIG_UNREADABLE_NOTICE, "lost", "The last start could not load this data folder. Repair it, or choose another."],
-            LauncherScreen.StartNotices(configUnreadable: true, new FailedFolder { Folder = "games" }, "lost", notSaved: true));
-        Assert.Empty(LauncherScreen.StartNotices(configUnreadable: false, loadFailure: null, null, notSaved: false));
+            LauncherScreen.StartNotices(configUnreadable: true, new FailedFolder { Folder = "games" }, "lost"));
+        Assert.Empty(LauncherScreen.StartNotices(configUnreadable: false, loadFailure: null, null));
     }
 
     //the launcher did not name the archive that ended the start
@@ -125,14 +125,9 @@ public sealed class StartDecisionTests
             ["The last start could not load this data folder: it could not read khanpal.dat. Repair it, or choose another.",
              "The last start could not load this data folder. Repair it, or choose another."],
             [
-                ..LauncherScreen.StartNotices(configUnreadable: false, new FailedFolder { Folder = "games", Archive = "khanpal.dat" }, null, notSaved: false),
-                ..LauncherScreen.StartNotices(configUnreadable: false, new FailedFolder { Folder = "games", Archive = " " }, null, notSaved: false)
+                ..LauncherScreen.StartNotices(configUnreadable: false, new FailedFolder { Folder = "games", Archive = "khanpal.dat" }, null),
+                ..LauncherScreen.StartNotices(configUnreadable: false, new FailedFolder { Folder = "games", Archive = " " }, null)
             ]);
-
-    //a save in the launcher that failed (the start box, the window size) was lost with no word
-    [Fact]
-    public void TheLauncherSaysThatASaveFailed()
-        => Assert.Equal([LauncherConfig.NOT_SAVED_LINE], LauncherScreen.StartNotices(configUnreadable: false, loadFailure: null, null, notSaved: true));
 
     //a config file that did not parse, or a selected server that the load dropped, went to the lobby of another server
     [Fact]

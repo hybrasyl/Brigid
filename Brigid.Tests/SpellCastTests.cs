@@ -2,6 +2,7 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Popups;
+using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Data.Repositories;
 using Brigid.Definitions;
@@ -199,8 +200,13 @@ public class BookChantTests : IDisposable
     }
 
     //the chant files of this character are read: their entries go into the cache, and an edit is taken
-    private static void Read(List<SpellChantEntry>? spells = null, List<SkillChantEntry>? skills = null)
-        => Assert.Equal((true, true), WorldState.LoadChants(() => spells ?? [], () => skills ?? []));
+    //the repository saves a file only after this open read it, so the chant files are read through it first
+    private void Read(List<SpellChantEntry>? spells = null, List<SkillChantEntry>? skills = null)
+    {
+        Settings.LoadSpellChants();
+        Settings.LoadSkillChants();
+        Assert.Equal((true, true), WorldState.LoadChants(() => spells ?? [], () => skills ?? []));
+    }
 
     [Fact]
     public void AnEditOfOneKindKeepsTheCachedChantsOfTheOtherKind()
@@ -305,8 +311,8 @@ public class BookChantTests : IDisposable
         WorldState.SkillBook.SetSlot(2, 9, "Assail");
         Read(skills: [new SkillChantEntry { Name = "Kick", Chant = "Hiya!" }]);
 
-        Assert.True(WorldScreen.EditChants("ard ioc", ["heal"], true, Settings));
-        Assert.True(WorldScreen.EditChants("Assail", ["Hah!"], false, Settings));
+        Assert.Equal(SaveResult.Saved, WorldScreen.EditChants("ard ioc", ["heal"], true, Settings));
+        Assert.Equal(SaveResult.Saved, WorldScreen.EditChants("Assail", ["Hah!"], false, Settings));
 
         var spell = Assert.Single(Settings.LoadSpellChants()!);
         Assert.Equal(("ard ioc", "heal"), (spell.Name, spell.Chants[0]));
@@ -316,20 +322,14 @@ public class BookChantTests : IDisposable
     [Fact]
     public void AnEditWhoseSaveFailsKeepsItInTheCache()
     {
-        //a folder in the place of the file: the save fails on every platform
-        Directory.CreateDirectory(Settings.SpellBookPath);
         WorldState.SpellBook.SetSlot(4, 12, "ard ioc", SpellType.Targeted, null, 1);
         Read();
 
-        Assert.False(WorldScreen.EditChants("ard ioc", ["heal"], true, Settings));
-        Assert.Equal("heal", WorldState.LookupSpellChants("ard ioc")![0]);
-    }
+        //a folder in the place of the file after the read: the save fails on every platform
+        Directory.CreateDirectory(Settings.SpellBookPath);
 
-    [Fact]
-    public void TheNoticeOfAFailedSaveNamesTheKind()
-    {
-        Assert.Contains("spell chants", WorldScreen.ChantsNotSavedText(true));
-        Assert.Contains("skill chants", WorldScreen.ChantsNotSavedText(false));
+        Assert.Equal(SaveResult.Failed, WorldScreen.EditChants("ard ioc", ["heal"], true, Settings));
+        Assert.Equal("heal", WorldState.LookupSpellChants("ard ioc")![0]);
     }
 
     [Theory]
@@ -660,8 +660,8 @@ public class ChantFileTests
             Assert.Empty(settings.LoadSkillChants()!);
             Assert.Empty(settings.LoadSpellChants()!);
 
-            Assert.True(settings.SaveSkillChants([new SkillChantEntry { Name = "Assail", Chant = "Hah!" }]));
-            Assert.True(settings.SaveSpellChants([new SpellChantEntry { Name = "ard ioc", Chants = SpellBook.ChantLinesOf(["heal", "now"]) }]));
+            Assert.Equal(SaveResult.Saved, settings.SaveSkillChants([new SkillChantEntry { Name = "Assail", Chant = "Hah!" }]));
+            Assert.Equal(SaveResult.Saved, settings.SaveSpellChants([new SpellChantEntry { Name = "ard ioc", Chants = SpellBook.ChantLinesOf(["heal", "now"]) }]));
 
             var skill = Assert.Single(settings.LoadSkillChants()!);
             Assert.Equal(("Assail", "Hah!"), (skill.Name, skill.Chant));
@@ -688,7 +688,7 @@ public class ChantFileTests
             Directory.CreateDirectory(settings.SkillBookPath);
 
             Assert.Null(settings.LoadSkillChants());
-            Assert.False(settings.SaveSkillChants([]));
+            Assert.Equal(SaveResult.Unreadable, settings.SaveSkillChants([]));
         } finally
         {
             Directory.Delete(folder, true);

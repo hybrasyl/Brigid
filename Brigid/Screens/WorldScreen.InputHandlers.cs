@@ -2,6 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Brigid.Collections;
 using Brigid.Controls.Components;
+using Brigid.Controls.LobbyLogin;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
@@ -644,32 +645,23 @@ public sealed partial class WorldScreen
 
     private void HandleChantSet(string name, string[] chantLines, bool isSpell)
     {
-        //a chant file is read only after the character folder is ready (LoadPlayerExperience), so an edit that is taken
-        //can save
-        if (EditChants(name, chantLines, isSpell, DataContext.LocalPlayerSettings) is not { } saved)
+        //a chant file is read only after the character files open (LoadLocalFilesOnEntry), so an edit that is taken can
+        //save. A save that does not go through tells the player through GuardedFile, and the end of the session tries it again
+        if (EditChants(name, chantLines, isSpell, DataContext.LocalPlayerSettings) is not { } result)
             return;
 
         ref var unsaved = ref isSpell ? ref SpellChantsUnsaved : ref SkillChantsUnsaved;
-
-        //the player is told once, at the first save that fails; the end of the session tries it again
-        if (!saved && !unsaved)
-            ShowToast(new Toast(ChantsNotSavedText(isSpell)));
-
-        unsaved = !saved;
+        unsaved = result == SaveResult.Failed;
     }
-
-    /// <summary>The message of the first chant save of a kind that fails.</summary>
-    internal static string ChantsNotSavedText(bool isSpell)
-        => $"Your {(isSpell ? "spell" : "skill")} chants could not be saved. The client tries again when you log out.";
 
     /// <summary>
     ///     An edited chant from the castable popup, by the ability's name: it goes to the chant cache and to each book slot
     ///     that holds the ability, then to the character file. The popup gives the lines that the spell casts; the lines after
     ///     them keep their chants. Before the chant file of the kind was read for this character, the edit changes nothing
     ///     and the method returns null: a save would write the chants of the other abilities as blank, or the chants of the
-    ///     character before a logout. Else it returns whether the save went through.
+    ///     character before a logout. Else it returns the result of the save.
     /// </summary>
-    internal static bool? EditChants(string name, string[] chantLines, bool isSpell, LocalPlayerSettingsRepository settings)
+    internal static SaveResult? EditChants(string name, string[] chantLines, bool isSpell, LocalPlayerSettingsRepository settings)
     {
         if (isSpell)
             return WorldState.EditSpellChants(name, chantLines) is { } spells ? settings.SaveSpellChants(spells) : null;
@@ -685,17 +677,53 @@ public sealed partial class WorldScreen
 
     private void SaveUnsavedChants()
     {
-        if (!CharacterFolderReady)
+        if (!LocalFilesOpen)
             return;
 
         if (SkillChantsUnsaved && WorldState.SkillChantFile is { } skills)
-            SkillChantsUnsaved = !DataContext.LocalPlayerSettings.SaveSkillChants(skills);
+            SkillChantsUnsaved = DataContext.LocalPlayerSettings.SaveSkillChants(skills) == SaveResult.Failed;
 
         if (SpellChantsUnsaved && WorldState.SpellChantFile is { } spells)
-            SpellChantsUnsaved = !DataContext.LocalPlayerSettings.SaveSpellChants(spells);
+            SpellChantsUnsaved = DataContext.LocalPlayerSettings.SaveSpellChants(spells) == SaveResult.Failed;
     }
 
     //--- cache / persistence helpers ---
+
+    /// <summary>Shows a save that did not go through as a toast, or a System chat line on a classic HUD (<see cref="SaveNotices" />).</summary>
+    public void ShowSaveNotice(GuardedFile file, SaveResult result) => ShowToast(new Toast(MenuAlerts.NotSavedLine(file, result)));
+
+    //the files open at world entry, a relog (a new screen), another character or another server (see LocalFilesKey), and
+    //not at a map change: a new open makes new GuardedFiles, which forget a file that could not be read. The hotbar, the
+    //pins and the level starts go in the folder of the server, which the host and its name give
+    private void LoadLocalFilesOnEntry(string name)
+    {
+        var server = $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}";
+        var filesKey = $"{server}/{name}";
+
+        if (filesKey == LocalFilesKey)
+            return;
+
+        var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+        var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
+        var folder = DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.CharacterFolder : null;
+        DataContext.LocalPlayerSettings.Initialize(name, serverKey, server, importLegacy);
+        LocalFilesKey = filesKey;
+
+        //the chants of another character are read again from its files
+        if (DataContext.LocalPlayerSettings.CharacterFolder != folder)
+            WorldState.InvalidateChantCache();
+        LoadPlayerMacros();
+        LoadPlayerExperience();
+        LoadPersonalViewPins();
+        LoadHotbar();
+        LoadOwnProfile(name);
+    }
+
+    private void SavePlayerMacros()
+    {
+        if (LocalFilesOpen)
+            DataContext.LocalPlayerSettings.SaveMacros(OptionsModal.GetMacroValues());
+    }
 
     private void LoadPlayerMacros()
     {
@@ -706,34 +734,11 @@ public sealed partial class WorldScreen
     //the level starts that the client learned for the character, so the experience bar is correct at a new login (BRIG-148)
     private void LoadPlayerExperience()
     {
-        CharacterFolderReady = true;
-        var saved = DataContext.LocalPlayerSettings.LoadExperience();
-        ExperienceSaveBlocked = saved is null;
-
-        if (saved is not null)
+        if (DataContext.LocalPlayerSettings.LoadExperience() is { } saved)
             WorldState.Attributes.RestoreStarts(saved);
     }
 
-    //Experience.cfg could not be read: a save would write only the starts of this session over the player's file
-    private bool ExperienceSaveBlocked;
-
-    //the pins of Personal View, once for this screen's character: a display packet of the player comes at each map change,
-    //and a load there would put back the pins of a save that failed (BRIG-151)
-    private bool PersonalViewPinsLoaded;
-
-    //the pin file could not be read: a save would write the pins of this session over the player's file
-    private bool PersonalViewPinsSaveBlocked;
-
-    private void LoadPersonalViewPins()
-    {
-        if (PersonalViewPinsLoaded)
-            return;
-
-        PersonalViewPinsLoaded = true;
-        var lines = DataContext.LocalPlayerSettings.LoadPersonalViewPins();
-        PersonalViewPinsSaveBlocked = lines is null;
-        EquipmentWindow.SetPins(PersonalStats.Parse(lines ?? []));
-    }
+    private void LoadPersonalViewPins() => EquipmentWindow.SetPins(PersonalStats.Parse(DataContext.LocalPlayerSettings.LoadPersonalViewPins() ?? []));
 
     //the chants of the character files go into the books. A file that was read is not read again, so a map change does not
     //put the file's chants over an edit whose save did not go through; a file that could not be read is read again at the
@@ -747,29 +752,23 @@ public sealed partial class WorldScreen
             CastablePopup.Hide();
     }
 
-    //the hotbar, once for this screen's character, as the pins of Personal View (BRIG-146)
-    private bool HotbarLoaded;
-
-    //a file that could not be read, or that a newer client wrote: this session does not write over it
+    //a hotbar file that a newer client wrote: this session does not write over it. A file that could not be read is
+    //GuardedFile's to refuse, so that the save tells the player
     private bool HotbarSaveBlocked;
 
     private void LoadHotbar()
-    {
-        if (HotbarLoaded)
-            return;
+        => HotbarSaveBlocked = DataContext.LocalPlayerSettings.LoadHotbar() is { } lines && !WorldState.Hotbar.Load(lines);
 
-        HotbarLoaded = true;
-        var lines = DataContext.LocalPlayerSettings.LoadHotbar();
+    //the files of this screen's character are open only after LoadLocalFilesOnEntry; before it, the folder can still be the
+    //one of the character before a logout, and a save would write the empty state of the screen over its files. Each
+    //save of a character file checks it
+    private bool LocalFilesOpen => LocalFilesKey is not null;
 
-        HotbarSaveBlocked = lines is null || !WorldState.Hotbar.Load(lines);
-    }
-
-    //the hotbar, saved for the character at each change, after its load: a save before the load would write the empty
-    //hotbar of the screen over this character's file (BRIG-146)
+    //the hotbar, saved for the character at each change (BRIG-146)
     private void SaveHotbar()
     {
-        if (CharacterFolderReady && HotbarLoaded && !HotbarSaveBlocked)
-            HotbarUnsaved = !DataContext.LocalPlayerSettings.SaveHotbar(WorldState.Hotbar.Format());
+        if (LocalFilesOpen && !HotbarSaveBlocked)
+            HotbarUnsaved = DataContext.LocalPlayerSettings.SaveHotbar(WorldState.Hotbar.Format()) == SaveResult.Failed;
     }
 
     //the last hotbar save failed; the end of the session tries it again, so the last change of a session is not lost
@@ -778,18 +777,13 @@ public sealed partial class WorldScreen
     //the pins of Personal View, saved for the character at each change (BRIG-151)
     private void SavePersonalViewPins(IReadOnlyList<PersonalStat> pins)
     {
-        //a toggle before the load is not saved: the load puts the player's pins in its place
-        if (CharacterFolderReady && PersonalViewPinsLoaded && !PersonalViewPinsSaveBlocked)
+        if (LocalFilesOpen)
             DataContext.LocalPlayerSettings.SavePersonalViewPins(PersonalStats.Format(pins));
     }
 
-    //the character folder is the one of this screen's character only after its first display packet; before it, the
-    //folder can still be the one of the character before a logout
-    private bool CharacterFolderReady;
-
     private void SavePlayerExperience()
     {
-        if (CharacterFolderReady && !ExperienceSaveBlocked)
+        if (LocalFilesOpen)
             DataContext.LocalPlayerSettings.SaveExperience(WorldState.Attributes.SavedStarts());
     }
 

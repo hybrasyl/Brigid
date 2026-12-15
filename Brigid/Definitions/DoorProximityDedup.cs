@@ -2,7 +2,7 @@ namespace Brigid.Definitions;
 
 /// <summary>
 ///     Collapses a proximity-sorted list of door-tile hits into one entry per connected door. Real doors
-///     span 1–4 tiles along a single axis (see <see cref="DoorTable" /> and docs/doors.md), so a 5x5 tile
+///     span 1–4 tiles along a single axis (see <see cref="DoorTable" /> and docs/plans/hybrasyl-server/reference/doors.md in the docs repo), so a 5x5 tile
 ///     scan around the cursor can match every panel of a multi-tile door. 4-neighbor adjacency merges
 ///     those panels while keeping distinct doors separate — diagonal tiles are treated as separate doors.
 /// </summary>

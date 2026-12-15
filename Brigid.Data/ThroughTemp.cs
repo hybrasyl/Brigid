@@ -10,11 +10,15 @@ namespace Brigid.Data;
 ///     so a crash or a write that fails part way (a full disk) keeps the old file. A link keeps its place: the write
 ///     replaces the file that it names. Each process has its own temporary file, so two clients that save at once do not
 ///     write one file. A failure is logged through <see cref="DataDiagnostics" />, and the temporary file is deleted.
+///     <see cref="GuardedFile" /> saves through it.
 /// </summary>
 public static class ThroughTemp
 {
+    /// <summary>The extension of each temporary file of a save.</summary>
+    public const string TEMP_EXTENSION = ".tmp";
+
     /// <summary>The temporary file of this process for <paramref name="target" />.</summary>
-    public static string TempPathOf(string target) => $"{target}.{Environment.ProcessId}.tmp";
+    public static string TempPathOf(string target) => $"{target}.{Environment.ProcessId}{TEMP_EXTENSION}";
 
     /// <summary>
     ///     UTF-8 with no byte order mark. A lone half of a surrogate pair (half an emoji) is written as U+FFFD: the default
@@ -26,18 +30,29 @@ public static class ThroughTemp
     public static bool WriteText(string path, string text, string what) => Write(path, temp => File.WriteAllText(temp, text, FileText), what);
 
     /// <summary>Writes <paramref name="lines" /> to <paramref name="path" />. Returns false on a failure.</summary>
-    public static bool WriteLines(string path, IEnumerable<string> lines, string what)
+    internal static bool WriteLines(string path, IEnumerable<string> lines, string what)
         => Write(path, temp => File.WriteAllLines(temp, lines, FileText), what);
 
     /// <summary>
     ///     Writes <paramref name="path" /> through <paramref name="write" />, which writes the temporary file that it gets.
     ///     Returns false on a failure.
     /// </summary>
-    public static bool Write(string path, Action<string> write, string what)
+    public static bool Write(string path, Action<string> write, string what) => Write(path, write, Replace, what);
+
+    internal static void Replace(string temp, string target) => File.Move(temp, target, overwrite: true);
+
+    /// <param name="path">The file to write.</param>
+    /// <param name="write">Writes the temporary file that it gets.</param>
+    /// <param name="move">
+    ///     Moves the temporary file over the target. The legacy import gives a move that does not replace a file; the tests
+    ///     give a move that fails for a moment.
+    /// </param>
+    /// <param name="what">The write, for the log.</param>
+    internal static bool Write(string path, Action<string> write, Action<string, string> move, string what)
     {
         string? temp = null;
 
-        if (DataDiagnostics.Try(
+        if (DataDiagnostics.TryWrite(
                 () =>
                 {
                     var target = FileLinks.Behind(path);
@@ -45,7 +60,7 @@ public static class ThroughTemp
 
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
                     write(temp);
-                    File.Move(temp, target, overwrite: true);
+                    MoveOver(temp, target, move);
                 }, what))
         {
             if (Swept.TryAdd(Path.GetFullPath(temp!), 0))
@@ -60,6 +75,27 @@ public static class ThroughTemp
         return false;
     }
 
+    /// <summary>The tries of the move over the file, which a virus scanner or a search indexer can hold for a moment.</summary>
+    internal const int MOVE_TRIES = 3;
+
+    private const int MOVE_RETRY_MS = 50;
+
+    //a program that opens the new file just after the write (a virus scanner, the search indexer) makes the move fail
+    //for a moment; the last failure goes on to the caller
+    private static void MoveOver(string temp, string target, Action<string, string> move)
+    {
+        for (var tries = 1; ; tries++)
+            try
+            {
+                move(temp, target);
+
+                return;
+            } catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && (tries < MOVE_TRIES))
+            {
+                Thread.Sleep(MOVE_RETRY_MS);
+            }
+    }
+
     //a temporary file that is older than this is not the save of another client that runs now
     private static readonly TimeSpan STALE_AGE = TimeSpan.FromMinutes(1);
 
@@ -71,7 +107,7 @@ public static class ThroughTemp
     private static void DeleteStaleTemps(string temp, string what)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(temp))!;
-        var name = Path.GetFileName(temp)[..^$".{Environment.ProcessId}.tmp".Length];
+        var name = Path.GetFileName(temp)[..^$".{Environment.ProcessId}{TEMP_EXTENSION}".Length];
         var cutoff = DateTime.UtcNow - STALE_AGE;
 
         DataDiagnostics.Try(
@@ -92,13 +128,13 @@ public static class ThroughTemp
     {
         var prefix = $"{name}.";
 
-        if (!candidate.StartsWith(prefix, StringComparison.Ordinal) || !candidate.EndsWith(".tmp", StringComparison.Ordinal))
+        if (!candidate.StartsWith(prefix, StringComparison.Ordinal) || !candidate.EndsWith(TEMP_EXTENSION, StringComparison.Ordinal))
             return false;
 
-        if (candidate.Length == prefix.Length + "tmp".Length)
+        if (candidate.Length == prefix.Length + TEMP_EXTENSION.Length - 1)
             return true;
 
-        var id = candidate.AsSpan(prefix.Length, candidate.Length - prefix.Length - ".tmp".Length);
+        var id = candidate.AsSpan(prefix.Length, candidate.Length - prefix.Length - TEMP_EXTENSION.Length);
 
         return (id.Length > 0) && !id.ContainsAnyExceptInRange('0', '9');
     }

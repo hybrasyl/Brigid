@@ -445,7 +445,7 @@ with no extra bookkeeping.
 
 Snow and rain overlay driven by the low nibble of the map's `MapFlags` byte — `0` = none, `1` = snow, `2` = rain, `3` =
 darkness (handled by `DarknessRenderer`, so this renderer stays inactive on value 3). The high nibble is unrelated (
-`NoTabMap`, `SnowTileset`). See `docs/re_notes/map_flags.md` for the full encoding. Snow uses the `snowaNN.epf` sprite
+`NoTabMap`, `SnowTileset`). The docs repo has the full encoding in `docs/protocol/server/0x15-map-info.md`. Snow uses the `snowaNN.epf` sprite
 files from `legend.dat`; rain uses `rain01.epf`. Both load paths share a cached `legend01.pal` palette — the same
 palette the retail client uses for weather sprites. Owned by `WorldScreen` in parallel with `DarknessRenderer`;
 `OnMapChanged` only touches textures when the nibble actually changes, and asset-load failures clear the nibble so

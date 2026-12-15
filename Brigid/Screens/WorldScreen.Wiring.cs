@@ -1142,7 +1142,7 @@ public sealed partial class WorldScreen
     //can be the last character's, and the name is empty
     private void ToggleRecording()
     {
-        if (Recorder.IsRecording || (CanStartRecording(CharacterFolderReady, WorldState.PlayerName) && DataContext.LocalPlayerSettings.IsInitialized))
+        if (Recorder.IsRecording || (CanStartRecording(LocalFilesOpen, WorldState.PlayerName) && DataContext.LocalPlayerSettings.IsInitialized))
             Recorder.Toggle(new DiaryStore(DataContext.LocalPlayerSettings.CharacterFolder, WorldState.PlayerName));
     }
 

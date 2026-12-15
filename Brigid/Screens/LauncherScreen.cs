@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.LobbyLogin;
 using Brigid.Controls.Scrolling;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
@@ -27,7 +28,7 @@ namespace Brigid.Screens;
 ///         <see cref="ChaosGame.FinishAssetInitialization" />, which saves it and applies it as the packs load.
 ///     </para>
 /// </summary>
-public sealed class LauncherScreen : IScreen
+public sealed class LauncherScreen : IScreen, ISaveNoticeHost
 {
     private enum Mode
     {
@@ -60,6 +61,10 @@ public sealed class LauncherScreen : IScreen
     private static readonly Color BadColor = new(225, 130, 120);
 
     private readonly SystemTextPainter Painter = new();
+
+    //the saves that did not go through while the launcher shows, one line for each (SaveNotices); a player who quits from
+    //the launcher saw none of them before
+    private readonly List<string> SaveNoticeLines = [];
     private readonly List<(Rectangle Row, SavedServer Entry)> DropdownRows = [];
     private readonly List<(Rectangle Row, int Multiplier)> ResolutionRows = [];
     private readonly List<(Rectangle Row, int Index)> ThemeRows = [];
@@ -80,11 +85,10 @@ public sealed class LauncherScreen : IScreen
     private string? AssetPathProblem;
     private bool AssetPathValid => AssetPathProblem is null;
 
-    //the text of the folder problem and the notices below the panel; they change only with the folder and with the result
-    //of a save, so they are made then, not at each draw
+    //the text of the folder problem and the notices below the panel; they change only with the folder and with a save that
+    //did not go through, so they are made then, not at each draw
     private string AssetPathProblemText = "";
     private List<string> Notices = [];
-    private bool NoticesShowNotSaved;
     private bool Completed;
 
     //the theme entries and the chosen value; ThemeChosen is set by a choice, which Connect hands on
@@ -139,10 +143,6 @@ public sealed class LauncherScreen : IScreen
 
         Layout();
         HandleMouse();
-
-        //a save in the launcher (the start box, the window size) can fail, or succeed after a failure
-        if ((LauncherConfig.NotSaved is not null) != NoticesShowNotSaved)
-            RefreshNotices();
     }
 
     //the world/render-target pass is unused: the launcher has no world layer and draws entirely in the native pass so its
@@ -165,6 +165,24 @@ public sealed class LauncherScreen : IScreen
 
         spriteBatch.End();
     }
+
+    /// <summary>
+    ///     Shows a save that did not go through below the panel (<see cref="SaveNotices.ShowOn" />). A save of the config
+    ///     file that its own failed read refused adds no line while <see cref="CONFIG_UNREADABLE_NOTICE" /> shows, which
+    ///     says the same; a refusal for the legacy config names the legacy file.
+    /// </summary>
+    public void ShowSaveNotice(GuardedFile file, SaveResult result)
+    {
+        if ((result == SaveResult.Unreadable) && (file.Path == LauncherConfig.FilePath) && LauncherConfig.IsUnreadable
+            && (file.UnreadableFileName == file.FileName))
+            return;
+
+        SaveNoticeLines.Add(MenuAlerts.NotSavedLine(file, result));
+        RefreshNotices();
+    }
+
+    /// <summary>The notices that the launcher shows, for the tests.</summary>
+    internal IReadOnlyList<string> NoticesForTests => Notices;
 
     public void UnloadContent() => Painter.Dispose();
 
@@ -469,14 +487,7 @@ public sealed class LauncherScreen : IScreen
     }
 
     private void RefreshNotices()
-    {
-        NoticesShowNotSaved = LauncherConfig.NotSaved is not null;
-        Notices = StartNotices(
-            LauncherConfig.IsUnreadable,
-            LauncherConfig.LoadFailureOf(AssetPath),
-            LauncherConfig.LoadNotice,
-            NoticesShowNotSaved);
-    }
+        => Notices = [.. StartNotices(LauncherConfig.IsUnreadable, LauncherConfig.LoadFailureOf(AssetPath), LauncherConfig.LoadNotice), .. SaveNoticeLines];
 
     private bool CanConnect() => PickedServer is not null && AssetPathValid;
 
@@ -536,7 +547,7 @@ public sealed class LauncherScreen : IScreen
             DrawResolutionDropdownList();
     }
 
-    //why the launcher shows when the player did not ask for it, and a save that failed, below the panel; each notice wraps
+    //why the launcher shows when the player did not ask for it, and the saves that failed, below the panel; each notice wraps
     //to the width of the panel, and the lines stop at the bottom of the window
     private void DrawStartNotices()
     {
@@ -558,16 +569,15 @@ public sealed class LauncherScreen : IScreen
     /// <summary>
     ///     The notices below the panel: the config file could not be read, so the session does not save; the load of the
     ///     data folder ended the last start (<paramref name="loadFailure" />, with the archive that it names); the load of the
-    ///     config file lost the player's choice (<paramref name="loadNotice" />); a save failed. Internal for the tests.
+    ///     config file lost the player's choice (<paramref name="loadNotice" />). The saves that did not go through come after
+    ///     them (<see cref="ShowSaveNotice" />). Internal for the tests.
     /// </summary>
-    internal static List<string> StartNotices(bool configUnreadable, FailedFolder? loadFailure, string? loadNotice, bool notSaved)
+    internal static List<string> StartNotices(bool configUnreadable, FailedFolder? loadFailure, string? loadNotice)
     {
         List<string> notices = [];
 
         if (configUnreadable)
             notices.Add(CONFIG_UNREADABLE_NOTICE);
-        else if (notSaved)
-            notices.Add(LauncherConfig.NOT_SAVED_LINE);
 
         if (loadNotice is not null)
             notices.Add(loadNotice);

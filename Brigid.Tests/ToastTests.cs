@@ -502,7 +502,7 @@ public sealed class ToastStackTests : IDisposable
 }
 
 /// <summary>BRIG-162: the toast settings, and where a toast that does not show goes.</summary>
-[Collection("ClientSettings")]
+[Collection("SettingsFiles")]
 public sealed class ToastSettingsTests : IDisposable
 {
     private readonly string Root = Path.Combine(Path.GetTempPath(), "brigid-toast-cfg-" + Guid.NewGuid().ToString("N"));
@@ -544,7 +544,7 @@ public sealed class ToastSettingsTests : IDisposable
 
         ClientSettings.ShowToasts = true;
         ClientSettings.ToastSourcesOff = new HashSet<string> { "other" };
-        ClientSettings.Read(path);
+        ClientSettings.Load(path);
 
         Assert.False(ClientSettings.ShowToasts);
         Assert.Equal(new HashSet<string> { "help", "mail" }, ClientSettings.ToastSourcesOff);
@@ -558,7 +558,7 @@ public sealed class ToastSettingsTests : IDisposable
         File.WriteAllLines(path, ["Version: 9728", "Speed: 100"]);
         ClientSettings.ToastSourcesOff = new HashSet<string> { "stale" };
 
-        ClientSettings.Read(path);
+        ClientSettings.Load(path);
 
         Assert.Empty(ClientSettings.ToastSourcesOff);
     }

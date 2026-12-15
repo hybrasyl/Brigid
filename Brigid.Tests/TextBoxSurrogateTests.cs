@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Data;
 using Brigid.Data.Repositories;
 using Brigid.Definitions;
 using Microsoft.Xna.Framework.Input;
@@ -66,6 +67,9 @@ public class TextBoxSurrogateTests
         Assert.Equal("a", box.Text);
     }
 
+    //the input buffer gives an emoji as one event with both halves (TextInputEvent.Text)
+    private static void TypeEmoji(UITextBox box) => box.OnTextInput(new TextInputEvent { Character = EMOJI[0], Text = EMOJI });
+
     [Fact]
     public void AnEmojiIsTypedOnlyWithRoomForBothHalves()
     {
@@ -74,15 +78,13 @@ public class TextBoxSurrogateTests
         box.CursorPosition = 1;
         box.ClearSelection();
 
-        foreach (var c in EMOJI)
-            box.OnTextInput(new TextInputEvent { Character = c });
+        TypeEmoji(box);
 
         Assert.Equal("a", box.Text);
 
         box.MaxLength = 3;
 
-        foreach (var c in EMOJI)
-            box.OnTextInput(new TextInputEvent { Character = c });
+        TypeEmoji(box);
 
         Assert.Equal("a" + EMOJI, box.Text);
     }
@@ -95,8 +97,7 @@ public class TextBoxSurrogateTests
         box.Text = "a";
         box.SelectAll();
 
-        foreach (var c in EMOJI)
-            box.OnTextInput(new TextInputEvent { Character = c });
+        TypeEmoji(box);
 
         Assert.Equal("a", box.Text);
 
@@ -128,8 +129,8 @@ public class TextBoxSurrogateTests
         {
             var path = Path.Combine(folder, "note.txt");
 
-            Assert.True(LocalPlayerSettingsRepository.WriteTextThroughTemp(path, "a" + EMOJI[0], "test"));
-            Assert.True(LocalPlayerSettingsRepository.WriteLinesThroughTemp(path + "2", ["b" + EMOJI[1]], "test"));
+            Assert.True(ThroughTemp.WriteText(path, "a" + EMOJI[0], "test"));
+            Assert.True(ThroughTemp.WriteLines(path + "2", ["b" + EMOJI[1]], "test"));
 
             Assert.Equal("a�", File.ReadAllText(path));
             Assert.Equal(["b�"], File.ReadAllLines(path + "2"));

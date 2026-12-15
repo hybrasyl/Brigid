@@ -890,6 +890,7 @@ public sealed class ChaosGame : Game
         MetaSync.Update(Connection.State);
 
         Screens.Update(gameTime);
+        SaveNotices.ShowOn(Screens.ActiveScreen);
 
         base.Update(gameTime);
     }
