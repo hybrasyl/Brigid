@@ -19,7 +19,7 @@ namespace Brigid.Networking;
 ///     <see cref="IServerPacket" /> values; handlers cast and fire events that carry the DALib packet directly. Outbound
 ///     sends translate the public method arguments into typed DALib <see cref="IClientPacket" /> values.
 /// </summary>
-public sealed class ConnectionManager : IDisposable
+public sealed class ConnectionManager : IDisposable, IAbilityConnection
 {
     private readonly Action<IServerPacket>?[] PacketHandlers = new Action<IServerPacket>?[byte.MaxValue + 1];
     private WorldEntryState EntryState;

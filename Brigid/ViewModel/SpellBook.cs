@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Models;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 #endregion
@@ -149,8 +150,60 @@ public sealed class SpellBook
             spellType,
             prompt,
             castLines,
-            chants);
+            ChantLinesOf(chants));
         SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>
+    ///     Sets the first chant lines of the spell in a 1-based slot; the lines after <paramref name="lines" /> keep their
+    ///     chants. An empty slot does not change. Fires <see cref="SlotChanged" />.
+    /// </summary>
+    public void SetChants(byte slot, string[] lines)
+    {
+        var index = slot - 1;
+
+        if ((index is < 0 or >= MAX_SLOTS) || !Slots[index].IsOccupied)
+            return;
+
+        Slots[index] = Slots[index] with { Chants = WithFirstLines(Slots[index].Chants, lines) };
+        SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>
+    ///     The cast lines of the spell in a 1-based slot, while the slot holds the spell <paramref name="abilityName" />; null
+    ///     for another spell or an empty slot (BRIG-187).
+    /// </summary>
+    public byte? CastLinesOf(byte slot, string abilityName)
+    {
+        var index = slot - 1;
+
+        return (index is >= 0 and < MAX_SLOTS) && Slots[index].AbilityName is { } held && held.EqualsI(abilityName) ? Slots[index].CastLines : null;
+    }
+
+    /// <summary>
+    ///     <see cref="ChantLinesOf" /> of <paramref name="chants" /> with <paramref name="lines" /> in the place of the first
+    ///     lines; the lines after them keep their chants.
+    /// </summary>
+    public static string[] WithFirstLines(string[]? chants, string[] lines)
+    {
+        var result = ChantLinesOf(chants);
+        Array.Copy(lines, result, Math.Min(lines.Length, result.Length));
+
+        return result;
+    }
+
+    /// <summary>
+    ///     A copy of <see cref="SpellChantEntry.MAX_LINES" /> chant lines, with an empty line where <paramref name="chants" />
+    ///     has no text. The book keeps each spell's chants in this form, so a reader does not pad them.
+    /// </summary>
+    public static string[] ChantLinesOf(string[]? chants)
+    {
+        var lines = new string[SpellChantEntry.MAX_LINES];
+
+        for (var i = 0; i < lines.Length; i++)
+            lines[i] = (chants is not null) && (i < chants.Length) ? chants[i] ?? string.Empty : string.Empty;
+
+        return lines;
     }
 
     /// <summary>
@@ -212,7 +265,7 @@ public sealed class SpellBook
         /// </summary>
         public bool IsOccupied => Name is not null;
 
-        private static string? ParseAbilityName(string? name)
+        internal static string? ParseAbilityName(string? name)
         {
             if (string.IsNullOrEmpty(name))
                 return null;

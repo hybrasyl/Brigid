@@ -302,9 +302,9 @@ public delegate void PanelSlotDragStartedHandler(PanelSlot panelSlot);
 
 #region Controls/World/Popups Delegates
 /// <summary>
-///     A chant was set. Parameters: slot (1-based), chant lines array, isSpell.
+///     A chant was set. Parameters: the ability name (with no level), the chant lines, isSpell.
 /// </summary>
-public delegate void ChantSetHandler(byte slot, string[] lines, bool isSpell);
+public delegate void ChantSetHandler(string name, string[] lines, bool isSpell);
 
 /// <summary>
 ///     An amount was confirmed.

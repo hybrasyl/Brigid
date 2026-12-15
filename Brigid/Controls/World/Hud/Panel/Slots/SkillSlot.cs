@@ -1,9 +1,4 @@
 namespace Brigid.Controls.World.Hud.Panel.Slots;
 
-/// <summary>
-///     Skill slot with a single chant line.
-/// </summary>
-public sealed class SkillSlot : AbilitySlotControl
-{
-    public string Chant { get; set; } = string.Empty;
-}
+/// <summary>A skill slot. The skill's chant is in the skill book (BRIG-187).</summary>
+public sealed class SkillSlot : AbilitySlotControl;

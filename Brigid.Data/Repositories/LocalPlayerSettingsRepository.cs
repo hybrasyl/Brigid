@@ -183,20 +183,11 @@ public sealed class LocalPlayerSettingsRepository
     }
 
     /// <summary>
-    ///     Loads skill chant entries from a chant book config file.
+    ///     The skill chant entries of the lines of SkillBook.cfg: a header, then pairs of (skill name, "Skill:" + chant).
     /// </summary>
-    /// <remarks>
-    ///     File format: LF-delimited, first line is a header, then repeating pairs of (skill name, "Skill:" + chant text).
-    /// </remarks>
-    private static List<SkillChantEntry> LoadChantBook(string path)
+    private static List<SkillChantEntry> ParseSkillChants(string[] lines)
     {
         var entries = new List<SkillChantEntry>();
-
-        if (!File.Exists(path))
-            return entries;
-
-        var lines = File.ReadAllText(path)
-                        .Split('\n');
 
         //skip first line (header), then read pairs
         for (var i = 1; i < (lines.Length - 1); i += 2)
@@ -555,23 +546,24 @@ public sealed class LocalPlayerSettingsRepository
         return macros;
     }
 
-    public List<SkillChantEntry> LoadSkillChants() => LoadChantBook(SkillBookPath);
+    /// <summary>
+    ///     The skill chants of SkillBook.cfg: none when the file is absent, and null when it cannot be read (the failure is
+    ///     logged). A caller does not save over a file that it could not read (BRIG-187).
+    /// </summary>
+    public List<SkillChantEntry>? LoadSkillChants()
+        => ReadLinesOrNull(SkillBookPath, "LoadSkillChants") is { } lines ? ParseSkillChants(lines) : null;
+
+    /// <summary>The spell chants of SpellBook.cfg, as <see cref="LoadSkillChants" />.</summary>
+    public List<SpellChantEntry>? LoadSpellChants()
+        => ReadLinesOrNull(SpellBookPath, "LoadSpellChants") is { } lines ? ParseSpellChants(lines) : null;
 
     /// <summary>
-    ///     Loads spell chant entries from SpellBook.cfg.
+    ///     The spell chant entries of the lines of SpellBook.cfg: a header, then groups of (spell name, 10 "SpellN:" chant
+    ///     lines).
     /// </summary>
-    /// <remarks>
-    ///     File format: LF-delimited, first line is a header, then repeating groups of (spell name, 10 "SpellN:" chant lines).
-    /// </remarks>
-    public List<SpellChantEntry> LoadSpellChants()
+    private static List<SpellChantEntry> ParseSpellChants(string[] lines)
     {
         var entries = new List<SpellChantEntry>();
-
-        if (!File.Exists(SpellBookPath))
-            return entries;
-
-        var lines = File.ReadAllText(SpellBookPath)
-                        .Split('\n');
 
         //skip first line (header), then read groups of 11 (name + 10 chant lines)
         var i = 1;
@@ -613,23 +605,21 @@ public sealed class LocalPlayerSettingsRepository
         return entries;
     }
 
-    /// <summary>
-    ///     Saves skill chant entries to a chant book config file.
-    /// </summary>
-    private static void SaveChantBook(string path, List<SkillChantEntry> entries) => DataDiagnostics.Try(
-        () =>
-        {
-            using var writer = new StreamWriter(path, false, Encoding.UTF8);
-            writer.NewLine = "\n";
-
-            writer.WriteLine("SkillbookUsed");
-
-            foreach (var entry in entries)
+    //a chant file: its header, then its lines, LF-delimited. It goes through a temporary file, so a write that fails part
+    //way keeps the old file. Returns false on a failure
+    private static bool SaveChantFile(string path, string header, IEnumerable<string> lines, string what)
+        => WriteThroughTemp(
+            path,
+            temp =>
             {
-                writer.WriteLine(entry.Name);
-                writer.WriteLine($"Skill:{entry.Chant}");
-            }
-        }, "SaveChantBook");
+                using var writer = new StreamWriter(temp, false, Encoding.UTF8);
+                writer.NewLine = "\n";
+                writer.WriteLine(header);
+
+                foreach (var line in lines)
+                    writer.WriteLine(line);
+            },
+            what);
 
     /// <summary>
     ///     Saves the family list to Familylist.cfg.
@@ -677,25 +667,15 @@ public sealed class LocalPlayerSettingsRepository
         return lines;
     }
 
-    public void SaveSkillChants(List<SkillChantEntry> entries) => SaveChantBook(SkillBookPath, entries);
+    /// <summary>Saves the skill chant entries to SkillBook.cfg. Returns false when the save did not go through.</summary>
+    public bool SaveSkillChants(List<SkillChantEntry> entries)
+        => SaveChantFile(SkillBookPath, "SkillbookUsed", entries.SelectMany(entry => new[] { entry.Name, $"Skill:{entry.Chant}" }), "SaveSkillChants");
 
-    /// <summary>
-    ///     Saves spell chant entries to SpellBook.cfg.
-    /// </summary>
-    public void SaveSpellChants(List<SpellChantEntry> entries) => DataDiagnostics.Try(
-        () =>
-        {
-            using var writer = new StreamWriter(SpellBookPath, false, Encoding.UTF8);
-            writer.NewLine = "\n";
-
-            writer.WriteLine("SpellbookUsed");
-
-            foreach (var entry in entries)
-            {
-                writer.WriteLine(entry.Name);
-
-                for (var i = 0; i < 10; i++)
-                    writer.WriteLine($"Spell{i}:{entry.Chants[i]}");
-            }
-        }, "SaveSpellChants");
+    /// <summary>Saves the spell chant entries to SpellBook.cfg. Returns false when the save did not go through.</summary>
+    public bool SaveSpellChants(List<SpellChantEntry> entries)
+        => SaveChantFile(
+            SpellBookPath,
+            "SpellbookUsed",
+            entries.SelectMany(entry => (string[])[entry.Name, .. Enumerable.Range(0, 10).Select(i => $"Spell{i}:{entry.Chants[i]}")]),
+            "SaveSpellChants");
 }
