@@ -152,7 +152,7 @@ internal sealed class PostComposePane : UIPanel
 
         PartyLabel.Text = isMail ? "To" : "By";
         //this pane is a reused singleton: each box drops the last message's selection and undo
-        PartyBox.LoadText(party ?? string.Empty);
+        PartyBox.ResetText(party ?? string.Empty);
         PartyBox.IsReadOnly = !editable;
         //a fixed recipient or author is in the less prominent text colour, so that it does not read as a field
         if (editable)
@@ -161,8 +161,8 @@ internal sealed class PostComposePane : UIPanel
             PartyBox.SetForegroundRole(ThemeRoles.TextDisabled);
         PartyBox.IsTabStop = editable;
 
-        SubjectBox.LoadText(subject);
-        BodyField.Box.LoadText(TextCut.To(body, BODY_MAX_LENGTH));
+        SubjectBox.ResetText(subject);
+        BodyField.Box.ResetText(TextCut.To(body, BODY_MAX_LENGTH));
 
         ClearFocus();
 

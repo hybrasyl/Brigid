@@ -121,7 +121,7 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
         Editing = tab;
         Title = tab is null ? "New chat tab" : "Edit chat tab";
         SetTitle(Title);
-        NameBox.LoadText(tab?.Name ?? string.Empty, caretAtEnd: true);
+        NameBox.ResetText(tab?.Name ?? string.Empty, cursorAtEnd: true);
 
         foreach (var (channel, box, _) in Channels)
             box.Checked = tab?.Channels.Contains(channel) ?? false;

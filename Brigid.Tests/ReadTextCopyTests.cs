@@ -77,12 +77,12 @@ public sealed class ReadTextCopyTests
         box.SelectAll();
         Assert.True(box.HasSelection);
 
-        box.LoadText("Shopping list", caretAtEnd: true);
+        box.ResetText("Shopping list", cursorAtEnd: true);
 
         Assert.False(box.HasSelection);
         Assert.Equal(13, box.CursorPosition);
 
-        box.LoadText("Food");
+        box.ResetText("Food");
 
         Assert.Equal(0, box.CursorPosition);
         Assert.False(box.HasSelection);

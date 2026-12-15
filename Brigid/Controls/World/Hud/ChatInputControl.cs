@@ -226,7 +226,7 @@ public sealed class ChatInputControl : UIPanel
         if (Mode == ChatMode.Prompt)
         {
             RestoreFromPrompt();
-            TextBox.LoadText(string.Empty);
+            TextBox.ResetText(string.Empty);
         }
 
         Mode = mode;
@@ -283,7 +283,7 @@ public sealed class ChatInputControl : UIPanel
         Mode = ChatMode.Prompt;
         PrefixLabel.BackgroundColor = Color.White;
         UpdateLayout(prefix, Color.Black);
-        TextBox.LoadText(string.Empty);
+        TextBox.ResetText(string.Empty);
         TextBox.IsFocused = true;
         FocusChanged?.Invoke(true);
     }
@@ -299,7 +299,7 @@ public sealed class ChatInputControl : UIPanel
         WhisperTarget = null;
         TextBox.IsReadOnly = false;
         TextBox.IsFocused = false;
-        TextBox.LoadText(string.Empty);
+        TextBox.ResetText(string.Empty);
         TextBox.ForegroundColor = Color.White;
         UpdateLayout(string.Empty, Color.White);
 
@@ -474,7 +474,7 @@ public sealed class ChatInputControl : UIPanel
                     WhisperTarget = targetName;
                     Mode = ChatMode.WhisperMessage;
                     UpdateLayout($"-> {targetName}: ", TextBox.ForegroundColor);
-                    TextBox.LoadText(string.Empty);
+                    TextBox.ResetText(string.Empty);
                 }
 
                 break;
@@ -514,7 +514,7 @@ public sealed class ChatInputControl : UIPanel
                 Mode = ChatMode.IgnoreAdd;
                 TextBox.IsReadOnly = false;
                 UpdateLayout("ID of people you wish to reject whisper >", TextBox.ForegroundColor);
-                TextBox.LoadText(string.Empty);
+                TextBox.ResetText(string.Empty);
                 e.Handled = true;
 
                 break;
@@ -523,7 +523,7 @@ public sealed class ChatInputControl : UIPanel
                 Mode = ChatMode.IgnoreRemove;
                 TextBox.IsReadOnly = false;
                 UpdateLayout("ID of people you wish to cancel rejection of whisper >", TextBox.ForegroundColor);
-                TextBox.LoadText(string.Empty);
+                TextBox.ResetText(string.Empty);
                 e.Handled = true;
 
                 break;

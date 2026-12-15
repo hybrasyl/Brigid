@@ -461,7 +461,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
     //the box shows the text of the last save, from its top, with no undo
     private void ResetBox()
     {
-        NoteEdit.Box.LoadText(EditStart);
+        NoteEdit.Box.ResetText(EditStart);
     }
 
     private void ClearNote()
@@ -652,7 +652,7 @@ internal sealed class DiaryWindowControl : HudWindowContent
             return;
 
         NamingMode = mode;
-        NameBox.LoadText(mode == Naming.Rename ? EditTitle : string.Empty, caretAtEnd: true);
+        NameBox.ResetText(mode == Naming.Rename ? EditTitle : string.Empty, cursorAtEnd: true);
         NamePane.Visible = true;
         NameBox.IsFocused = true;
         Refresh();

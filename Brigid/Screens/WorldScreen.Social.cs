@@ -333,7 +333,7 @@ public sealed partial class WorldScreen
     //the packets, the chat and the lists of the player menu's entries
     private sealed class ScreenPlayerMenuActions(WorldScreen screen) : IPlayerMenuActions
     {
-        public void Inspect(uint entityId) => screen.Game.Connection.ClickEntity(entityId);
+        public void Inspect(uint entityId) => screen.NpcSteps.ClickEntity(entityId);
 
         public void GroupRequest(string name) => screen.AskToGroup(name);
 

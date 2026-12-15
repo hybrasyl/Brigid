@@ -23,6 +23,30 @@ public sealed class ToastQueueTests
 
     private static string[] Texts(ToastQueue queue) => queue.Shown.Select(shown => shown.Toast.Text).ToArray();
 
+    //a toast that waited does not show when the player turned toasts off while it waited: it goes to Refused
+    [Fact]
+    public void AWaitingToastThatIsNoLongerAdmittedGoesToRefused()
+    {
+        var shows = true;
+        var refused = new List<string>();
+        var queue = new ToastQueue { Admits = _ => shows };
+        queue.Refused += toast => refused.Add(toast.Text);
+
+        foreach (var text in new[] { "one", "two", "three", "four", "five" })
+            queue.Add(Named(text));
+
+        shows = false;
+
+        foreach (var shown in queue.Shown.ToList())
+            queue.Close(shown);
+
+        queue.Advance(ToastQueue.MOTION_MS);
+
+        Assert.Equal(["four", "five"], refused);
+        Assert.Equal(0, queue.WaitingCount);
+        Assert.Empty(queue.Shown);
+    }
+
     [Fact]
     public void ANewToastRisesAtTheBottom_AndTheOthersMoveUpOnePlace()
     {

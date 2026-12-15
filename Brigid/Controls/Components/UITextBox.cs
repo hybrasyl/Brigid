@@ -450,18 +450,37 @@ public class UITextBox : UIElement
         => IsMasked ? new string('*', SelectionLength) : ColorCodesEnabled ? TextRenderer.StripColorCodes(SelectedText) : SelectedText;
 
     /// <summary>
-    ///     Puts new content in the box: the text, with the caret at its start or at its end, no selection, the scroll at
-    ///     the top and no undo. A selection of the last content is not kept, so the first key does not replace a part of
-    ///     the new text.
+    ///     Gives the box a new <paramref name="text" /> that the player did not type: the cursor at the start (or at the end),
+    ///     no selection, no scroll, and no undo to the text before it. A box that a new prompt or paper uses again starts
+    ///     with this, so the last text cannot come back and a kept selection does not take the first typed character.
     /// </summary>
-    public void LoadText(string text, bool caretAtEnd = false)
+    public void ResetText(string text = "", bool cursorAtEnd = false)
     {
         Text = text;
-        CursorPosition = caretAtEnd ? text.Length : 0;
-        SelectionAnchor = CursorPosition;
+        CursorPosition = cursorAtEnd ? text.Length : 0;
+        ClearSelection();
         ScrollOffset = 0;
         ResetUndoHistory();
     }
+
+    /// <summary>
+    ///     A key that the focused box does not take, and that goes on to its parent and the screen: true passes the key.
+    ///     Null (the default) takes every key, as a focused box does. Give it only keys that the box cannot type.
+    /// </summary>
+    public Func<KeyDownEvent, bool>? PassesKey { get; set; }
+
+    /// <summary>
+    ///     Takes a text that the player typed in another field (a HUD switch moves a prompt): the rules of a paste, digits
+    ///     only in a digits box and no more than <see cref="MaxLength" />, with the cursor at its end.
+    /// </summary>
+    internal void TakeTypedText(string text)
+    {
+        text = AllowedCharacters(text);
+        ResetText(TextCut.To(text, MaxLength), cursorAtEnd: true);
+    }
+
+    //a digits box takes only the digits of a text that it is given
+    private string AllowedCharacters(string text) => DigitsOnly ? string.Concat(text.Where(char.IsAsciiDigit)) : text;
 
     /// <summary>Reverts the most recent edit group (single level). A second consecutive undo is inert.</summary>
     public void Undo()
@@ -1004,8 +1023,7 @@ public class UITextBox : UIElement
 
         clipText = NormalizeLineBreaks(clipText, IsMultiLine);
 
-        if (DigitsOnly)
-            clipText = string.Concat(clipText.Where(char.IsAsciiDigit));
+        clipText = AllowedCharacters(clipText);
 
         //re-check after stripping — a newline-only clipboard becomes empty and must not record a no-op undo
         if (clipText.Length == 0)
@@ -1267,7 +1285,7 @@ public class UITextBox : UIElement
 
     public override void OnKeyDown(KeyDownEvent e)
     {
-        if (!IsFocused || !Enabled)
+        if (!IsFocused || !Enabled || (PassesKey?.Invoke(e) == true))
             return;
 
         //Update skips a hidden box, so text cleared while the box was hidden can leave the cursor past the end
