@@ -417,6 +417,9 @@ public abstract class CenteredModalPanel : FramePanel
     /// </summary>
     protected virtual void CloseByPlayer() => Hide();
 
+    //the quiet close, as a hide by the caller: a press outside is not a cancel
+    protected internal override void DismissForPressOutside() => Hide();
+
     /// <summary>Removes the panel from the control stack, hides it, and raises <see cref="OnClose" />. Idempotent.</summary>
     public virtual void Hide()
     {

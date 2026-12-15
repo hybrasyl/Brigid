@@ -16,7 +16,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     of the legacy Legend tab. The player sees their own invisible marks: such a row shows the text in the disabled text
 ///     colour (<see cref="LegendMarkEntry.IsHidden" />). A row gets its icon when it binds, so a pack icon of any id
 ///     shows. A new list of marks shows from the top; a reply with the same marks keeps the scroll. The book in the title
-///     row of the Details window opens it.
+///     row of the Details window opens it. The L button of the Inspect window opens it with another player's marks
+///     (<see cref="ShowOther" />, BRIG-196): it shows no invisible mark of another player, as the other-profile view does
+///     not.
 /// </summary>
 internal sealed class LegendWindowControl : HudWindowContent
 {
@@ -48,6 +50,26 @@ internal sealed class LegendWindowControl : HudWindowContent
     /// <summary>The marks that have a row, in the order of the profile.</summary>
     public IReadOnlyList<LegendMarkEntry> Marks { get; private set; } = [];
 
+    //another player's visible marks while the window shows them, else null for the player's own
+    private IReadOnlyList<LegendMarkEntry>? OtherMarks;
+
+    /// <summary>True while the window shows another player's marks.</summary>
+    public bool ShowsOther => OtherMarks is not null;
+
+    /// <summary>Shows another player's marks, from the profile that Inspect shows, with no invisible mark.</summary>
+    public void ShowOther(IReadOnlyList<LegendMarkEntry> marks)
+    {
+        OtherMarks = marks.Where(mark => !mark.IsHidden).ToList();
+        ShowMarks();
+    }
+
+    /// <summary>Shows the player's own marks again (the window closed).</summary>
+    public void ShowOwn()
+    {
+        OtherMarks = null;
+        ShowMarks();
+    }
+
     internal bool EmptyShown => EmptyText.Visible;
 
     internal IEnumerable<LegendMarkRow> Rows => List?.Children.OfType<LegendMarkRow>() ?? [];
@@ -61,13 +83,15 @@ internal sealed class LegendWindowControl : HudWindowContent
     //marks
     private void ShowMarks()
     {
-        if (!Profile.LegendMarks.SequenceEqual(Marks))
+        var marks = OtherMarks ?? Profile.LegendMarks;
+
+        if (!marks.SequenceEqual(Marks))
         {
-            Marks = Profile.LegendMarks.ToList();
+            Marks = marks.ToList();
             List?.SetItems(Marks);
         }
 
-        EmptyText.Visible = Profile.HasProfile && (Marks.Count == 0);
+        EmptyText.Visible = (ShowsOther || Profile.HasProfile) && (Marks.Count == 0);
     }
 
     public override void Dispose()

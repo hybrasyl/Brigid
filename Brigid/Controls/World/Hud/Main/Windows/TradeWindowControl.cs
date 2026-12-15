@@ -143,8 +143,8 @@ internal sealed class TradeWindowControl : HudWindowContent
         TheirText.SetForegroundRole(State.IsOtherAccepted ? ThemeRoles.TextSelected : ThemeRoles.TextDisabled);
     }
 
-    /// <summary>The pointer is no longer on a slot: the window closed under it.</summary>
-    public void ClearHover()
+    //the exchange ended: no slot keeps its hover for the next exchange
+    private void ClearHover()
     {
         Mine.ClearHover();
         Theirs.ClearHover();

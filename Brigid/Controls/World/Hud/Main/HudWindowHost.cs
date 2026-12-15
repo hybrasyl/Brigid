@@ -1,7 +1,8 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
-using Brigid.Systems.Keybinds;
+using Brigid.Extensions;
+using Microsoft.Xna.Framework;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main;
@@ -21,7 +22,6 @@ namespace Brigid.Controls.World.Hud.Main;
 internal sealed class HudWindowHost
 {
     private readonly HudPanelHost Host = new();
-    private readonly HudTooltip Tooltip;
     private readonly Dictionary<HudWindow, IconButton> Buttons = [];
     private readonly Dictionary<HudWindow, HudPanel> PanelOf = [];
     private readonly Dictionary<HudWindow, WindowBinding> Bindings = [];
@@ -33,22 +33,19 @@ internal sealed class HudWindowHost
     //what a window card does when its panel opens and closes
     private sealed record PanelBinding(Action? Opened, Action? Closed);
 
-    public HudWindowHost(HudTooltip tooltip)
+    public HudWindowHost()
     {
-        Tooltip = tooltip;
         Row = new UIPanel { Name = "window_buttons", IsPassThrough = true };
         Row.SetBounds(MainHudLayout.WindowButtons);
 
         for (var i = 0; i < HudWindows.All.Length; i++)
         {
             var window = HudWindows.All[i];
-            var bounds = MainHudLayout.WindowButtonAt(i, HudWindows.All.Length);
-            var button = new IconButton(window.IconRole, bounds with { X = bounds.X - Row.X, Y = bounds.Y - Row.Y }) { Name = window.Id };
+            var button = new IconButton(window.IconRole, ButtonBounds(i, focused: false)) { Name = window.Id };
 
             button.Clicked += () => Toggle(window);
             button.RightClicked += () => RightClick(window);
-            button.Entered += hovered => Tooltip.ShowAbove(hovered, () => Lines(window));
-            button.Left += Tooltip.Hide;
+            button.TooltipLines = () => Lines(window);
             Buttons[window] = button;
             Row.AddChild(button);
 
@@ -76,23 +73,38 @@ internal sealed class HudWindowHost
         panel.SwapSidesRequested += SwapSides;
         PanelOf[window] = panel;
 
-        //the link opens its window, which can close this panel under a cursor that does not move, so the click hides the
-        //tooltip; the title row is at the top of the world, so the tooltip shows under the button
+        //the link opens its window; its tooltip names that window, as a window button does
         if (panel.LinkButton is { } button)
         {
             var link = window.TitleLink!;
-            button.Clicked += () =>
-            {
-                Tooltip.Hide();
-                Open(link);
-            };
-            button.Entered += hovered => Tooltip.ShowBelow(hovered, () => Lines(link));
-            button.Left += Tooltip.Hide;
+            button.Clicked += () => Open(link);
+            button.TooltipLines = () => Lines(link);
         }
     }
 
     /// <summary>The row of window buttons.</summary>
     public UIPanel Row { get; }
+
+    /// <summary>
+    ///     Puts the row in the bottom row of focused chat, 16 × 16 buttons from the left, or back in the bottom area
+    ///     (BRIG-216).
+    /// </summary>
+    public void SetFocusedRow(bool focused)
+    {
+        Row.SetBounds(focused ? MainHudLayout.FocusedWindowButtons : MainHudLayout.WindowButtons);
+
+        for (var i = 0; i < HudWindows.All.Length; i++)
+            Buttons[HudWindows.All[i]].SetBounds(ButtonBounds(i, focused));
+    }
+
+    //a button in the coordinates of the row
+    private static Rectangle ButtonBounds(int index, bool focused)
+    {
+        var row = focused ? MainHudLayout.FocusedWindowButtons : MainHudLayout.WindowButtons;
+        var bounds = focused ? MainHudLayout.FocusedWindowButtonAt(index) : MainHudLayout.WindowButtonAt(index, HudWindows.All.Length);
+
+        return bounds.RelativeTo(row.Location);
+    }
 
     /// <summary>The panels of the windows that open in the HUD, hidden until they open.</summary>
     public IEnumerable<HudPanel> Panels => PanelOf.Values;
@@ -175,10 +187,6 @@ internal sealed class HudWindowHost
         return true;
     }
 
-    /// <summary>True when an open panel is at the screen point, so that a click or a drop there does not reach the world.</summary>
-    public bool IsOverPanel(int screenX, int screenY)
-        => PanelOf.Values.Any(panel => panel.Visible && panel.ScreenBounds.Contains(screenX, screenY));
-
     /// <summary>
     ///     Each button shows selected while its window is open: a panel while the host has it open, a bound window while its
     ///     binding says so. The HUD calls it at each update, because a bound window can open or close elsewhere.
@@ -225,10 +233,8 @@ internal sealed class HudWindowHost
         if (Bindings.TryGetValue(window, out var binding) && binding.Lines is { } extra)
             lines.AddRange(extra());
 
-        var key = window.Key is { } command ? KeybindCatalog.Format(Keybinds.Effective(command)) : window.FixedKey;
-
-        if (key is not null)
-            lines.Add(TooltipLine.Themed($"Key: {key}", ThemeRoles.TextDisabled));
+        if (HudTooltip.KeyLine(window.Key, window.FixedKey) is { } key)
+            lines.Add(key);
 
         return lines;
     }

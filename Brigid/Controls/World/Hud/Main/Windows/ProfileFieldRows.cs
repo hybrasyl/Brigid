@@ -1,0 +1,43 @@
+#region
+using Brigid.Controls.Components;
+using Brigid.Rendering;
+#endregion
+
+namespace Brigid.Controls.World.Hud.Main.Windows;
+
+/// <summary>
+///     The field rows of a profile, which the Details window and the Inspect window share (BRIG-151, BRIG-196): a label in
+///     the disabled text role beside each value, for Name, Class, Species, Guild, Rank, Nation and Title.
+/// </summary>
+internal static class ProfileFieldRows
+{
+    /// <summary>The fields, in the order of the rows.</summary>
+    public static readonly string[] Names = ["Name", "Class", "Species", "Guild", "Rank", "Nation", "Title"];
+
+    /// <summary>The label of each field, added to <paramref name="parent" />.</summary>
+    public static UILabel[] AddLabels(UIPanel parent)
+        => Names.Select(name =>
+                {
+                    var label = HudText.Label($"{name.ToLowerInvariant()}_label", ThemeRoles.TextDisabled);
+                    label.Text = name;
+                    parent.AddChild(label);
+
+                    return label;
+                })
+                .ToArray();
+
+    /// <summary>
+    ///     A value label for each of the first <paramref name="count" /> fields, added to <paramref name="parent" />. The
+    ///     Details window has one fewer: its Title is a drop-down.
+    /// </summary>
+    public static UILabel[] AddValues(UIPanel parent, int count)
+        => Names.Take(count)
+                .Select(name =>
+                {
+                    var value = HudText.Label(name.ToLowerInvariant(), ThemeRoles.Text);
+                    parent.AddChild(value);
+
+                    return value;
+                })
+                .ToArray();
+}

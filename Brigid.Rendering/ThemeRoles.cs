@@ -109,6 +109,13 @@ public static class ThemeRoles
     public const string IconChatShow = "icon.chat.show";
     public const string IconChatAdd = "icon.chat.add";
 
+    //focused chat (BRIG-216): the max button of the windowed box, and the Emotes, Start Journal and Windowed buttons of
+    //the focused bottom row
+    public const string IconChatMaximize = "icon.chat.maximize";
+    public const string IconChatEmotes = "icon.chat.emotes";
+    public const string IconChatJournal = "icon.chat.journal";
+    public const string IconChatWindowed = "icon.chat.windowed";
+
     //the icons of the window buttons of the new HUD (BRIG-144)
     public const string IconWindowAbilities = "icon.window.abilities";
     public const string IconWindowInventory = "icon.window.inventory";
@@ -118,6 +125,7 @@ public static class ThemeRoles
     public const string IconWindowMenu = "icon.window.menu";
     public const string IconWindowMail = "icon.window.mail";
     public const string IconWindowCommunity = "icon.window.community";
+    public const string IconWindowReputation = "icon.window.reputation";
     public const string IconWindowMap = "icon.window.map";
     public const string IconWindowGroup = "icon.window.group";
     public const string IconWindowScreenshot = "icon.window.screenshot";
@@ -237,8 +245,16 @@ public static class ThemeRoles
     public static readonly string[] WindowIcons =
     [
         IconWindowAbilities, IconWindowInventory, IconWindowEquipment, IconWindowMastery, IconWindowQuests, IconWindowMenu,
-        IconWindowMail, IconWindowCommunity, IconWindowMap, IconWindowGroup, IconWindowScreenshot
+        IconWindowMail, IconWindowCommunity, IconWindowReputation, IconWindowMap, IconWindowGroup, IconWindowScreenshot
     ];
+
+    //the marks of a row of the Reputation window of the new HUD (BRIG-196): the one faction that the player champions, and
+    //a faction or culture that the player knows of and has not met
+    public const string IconReputationChampion = "icon.reputation.champion";
+    public const string IconReputationLocked = "icon.reputation.locked";
+
+    /// <summary>The marks of the Reputation window's rows, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] ReputationIcons = [IconReputationChampion, IconReputationLocked];
 
     /// <summary>The icons of the top bar of the new HUD, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudIcons =
@@ -248,7 +264,7 @@ public static class ThemeRoles
     ];
 
     /// <summary>The icons of the chat box of the new HUD, which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd];
+    public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd, IconChatMaximize, IconChatEmotes, IconChatJournal, IconChatWindowed];
 
     /// <summary>The icons of the Inventory window of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] InventoryIcons = [IconInventoryGoldBag];

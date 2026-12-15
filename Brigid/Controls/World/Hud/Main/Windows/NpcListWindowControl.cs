@@ -168,13 +168,6 @@ internal sealed class NpcListWindowControl : HudWindowContent
     /// <summary>True when a list of <paramref name="kind" /> with <paramref name="pursuit" /> is the list that shows.</summary>
     public bool IsSameList(MerchantListKind kind, ushort pursuit) => (kind == ShownKind) && (pursuit == ShownPursuit);
 
-    /// <summary>The pointer is no longer on a row: the window closed under it.</summary>
-    public void ClearHover()
-    {
-        foreach (var row in Rows)
-            row.ClearHover();
-    }
-
     //an item of the inventory dropped on a list of the player's items offers it
     public override void OnDragDrop(DragDropEvent e)
     {

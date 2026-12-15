@@ -108,6 +108,105 @@ public class CancelDragTests
         Assert.Equal(0, target.Clicks);
     }
 
+    //a right press and release during a left drag took the capture, and the left release then dropped nothing
+    [Fact]
+    public void AnotherButtonDuringADragDoesNotEndIt()
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var root = new Panel(0, 0, 640, 480);
+        var slot = new Panel(10, 10, 40, 20) { StartsDrag = true };
+        var target = new Panel(100, 100, 40, 20);
+        root.AddChild(slot);
+        root.AddChild(target);
+        root.Laid();
+
+        Press(dispatcher, root, 20, 15);
+        Assert.True(dispatcher.TryStartDrag(30, 30));
+
+        dispatcher.DispatchMouseButton(root, 110, 110, 0, KeyModifiers.None, MouseButton.Right, isPress: true);
+        dispatcher.DispatchMouseButton(root, 110, 110, 0, KeyModifiers.None, MouseButton.Right, isPress: false);
+
+        Assert.True(dispatcher.IsDragging);
+        Assert.Equal(0, target.Clicks);
+
+        Release(dispatcher, root, 110, 110);
+        Assert.Equal(1, target.Drops);
+        Assert.False(dispatcher.HasCapture);
+    }
+
+    //a right press and release while the left button held a button took the capture, so the left release clicked nothing
+    [Fact]
+    public void AnotherButtonDuringAPressDoesNotTakeItsClick()
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var root = new Panel(0, 0, 640, 480);
+        var button = new Panel(10, 10, 40, 20);
+        var other = new Panel(100, 100, 40, 20);
+        root.AddChild(button);
+        root.AddChild(other);
+        root.Laid();
+
+        Press(dispatcher, root, 20, 15);
+        dispatcher.DispatchMouseButton(root, 110, 110, 0, KeyModifiers.None, MouseButton.Right, isPress: true);
+        dispatcher.DispatchMouseButton(root, 110, 110, 0, KeyModifiers.None, MouseButton.Right, isPress: false);
+
+        Assert.True(dispatcher.HasCapture);
+        Assert.Equal(0, other.Clicks);
+
+        Release(dispatcher, root, 20, 15);
+        Assert.Equal(1, button.Clicks);
+        Assert.False(dispatcher.HasCapture);
+    }
+
+    //where a modal blocks the mouse, the release of another button ended the drag too
+    [Fact]
+    public void AnotherButtonWhereTheMouseIsBlockedDoesNotEndADrag()
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var root = new Panel(0, 0, 640, 480);
+        var modal = new Panel(10, 10, 100, 60) { IsModal = true, UsesControlStack = true };
+        var slot = new Panel(20, 20, 40, 20) { StartsDrag = true };
+        modal.AddChild(slot);
+        root.AddChild(modal);
+        root.Laid();
+        dispatcher.EnforceModals = true;
+        dispatcher.PushControl(modal);
+
+        Press(dispatcher, root, 40, 35);
+        Assert.True(dispatcher.TryStartDrag(60, 60));
+
+        dispatcher.DispatchMouseButton(root, 300, 300, 0, KeyModifiers.None, MouseButton.Right, isPress: true);
+        dispatcher.DispatchMouseButton(root, 300, 300, 0, KeyModifiers.None, MouseButton.Right, isPress: false);
+
+        Assert.True(dispatcher.IsDragging);
+        Assert.Equal(0, slot.DragCancels);
+    }
+
+    //a world transfer clears the dispatcher: a drag in progress ends with no drop, and its source is told
+    [Fact]
+    public void AClearEndsADrag()
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var root = new Panel(0, 0, 640, 480);
+        var slot = new Panel(10, 10, 40, 20) { StartsDrag = true };
+        var target = new Panel(100, 100, 40, 20);
+        root.AddChild(slot);
+        root.AddChild(target);
+        root.Laid();
+
+        Press(dispatcher, root, 20, 15);
+        Assert.True(dispatcher.TryStartDrag(30, 30));
+
+        dispatcher.Clear();
+
+        Assert.False(dispatcher.IsDragging);
+        Assert.False(dispatcher.HasCapture);
+        Assert.Equal(1, slot.DragCancels);
+
+        Release(dispatcher, root, 110, 110);
+        Assert.Equal(0, target.Drops);
+    }
+
     [Fact]
     public void ACancelWithNoDragChangesNothing()
     {

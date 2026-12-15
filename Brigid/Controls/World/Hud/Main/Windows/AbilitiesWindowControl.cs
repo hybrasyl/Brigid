@@ -81,8 +81,8 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
 
         (UnlearnedBox, UnlearnedLabel) = AddFilter("unlearned", "Unlearned", false);
         (LearnedBox, LearnedLabel) = AddFilter("learned", "Learned", true);
-        PreviousButton = AddPageButton("previous_page", "<", -1);
-        NextButton = AddPageButton("next_page", ">", 1);
+        PreviousButton = AddPageButton("previous_page", "<", -1, "Previous page");
+        NextButton = AddPageButton("next_page", ">", 1, "Next page");
 
         PageNumber = AddText("page_number", HorizontalAlignment.Center, ThemeRoles.TextDisabled);
 
@@ -267,9 +267,9 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
         return (check, label);
     }
 
-    private TextButton AddPageButton(string name, string text, int delta)
+    private TextButton AddPageButton(string name, string text, int delta, string tooltip)
     {
-        var button = new TextButton(text, MainHudLayout.ABILITY_ARROW, MainHudLayout.ABILITY_ARROW) { Name = name };
+        var button = new TextButton(text, MainHudLayout.ABILITY_ARROW, MainHudLayout.ABILITY_ARROW) { Name = name, TooltipLines = ButtonTooltip.Text(tooltip) };
         button.Clicked += () => TurnPage(delta);
         AddChild(button);
 

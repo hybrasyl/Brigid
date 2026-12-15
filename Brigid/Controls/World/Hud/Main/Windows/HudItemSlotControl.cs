@@ -118,14 +118,8 @@ internal abstract class HudItemSlotControl : UIPanel
 
     public override void OnDragMove(DragMoveEvent e) => IsDropTarget = Usable && TakesDrop(e.Payload);
 
-    //a drag can end with no drop and no leave (a release that a modal blocks): the border ends with the drag
-    public override void Update(GameTime gameTime)
-    {
-        if (IsDropTarget && !TakesDrop(InputDispatcher.Instance?.ActiveDragPayload))
-            IsDropTarget = false;
-
-        base.Update(gameTime);
-    }
+    //the dispatcher sends the leave when the drag moves off the slot and when it ends, also with no drop
+    public override void OnDragLeave() => IsDropTarget = false;
 
     public override void OnDragDrop(DragDropEvent e)
     {

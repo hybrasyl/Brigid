@@ -41,14 +41,18 @@ internal static class HudWindows
     public static readonly HudWindow Quests = new("quests", "Quests", Panel: HudPanelSize.Compact);
     public static readonly HudWindow Menu = new("menu", "Menu", CommandId.World_TogglePauseMenu);
     public static readonly HudWindow Mail = new("mail", "Mail", CommandId.World_ToggleBoard);
-    public static readonly HudWindow Community = new("community", "Community", CommandId.World_ToggleWorldList);
+    //the Community window (BRIG-154): the Social tab in place of the Aisling list of the classic HUDs
+    public static readonly HudWindow Community = new("community", "Community", CommandId.World_ToggleWorldList, Panel: HudPanelSize.Compact);
+
+    //the Reputation window (BRIG-196, D62): the standing with each faction and culture
+    public static readonly HudWindow Reputation = new("reputation", "Reputation", Panel: HudPanelSize.Compact);
     public static readonly HudWindow Map = new("map", "Map", CommandId.World_TownMap);
     //Group's key opens the group window, which is the right click, so its binding names the key
     public static readonly HudWindow Group = new("group", "Group");
     public static readonly HudWindow Screenshot = new("screenshot", "Screenshot", FixedKey: "F12");
 
     /// <summary>The row, from the left.</summary>
-    public static readonly HudWindow[] All = [Abilities, Inventory, Equipment, Mastery, Quests, Menu, Mail, Community, Map, Group, Screenshot];
+    public static readonly HudWindow[] All = [Abilities, Inventory, Equipment, Mastery, Quests, Menu, Mail, Community, Reputation, Map, Group, Screenshot];
 
     //the panel windows with no button (BRIG-151): the book in the title row of Details opens Legend, and the player plate
     //and G open Details. A window is declared after the window of its title link, so the link is not null
@@ -64,8 +68,15 @@ internal static class HudWindows
     //the NPC list window (BRIG-198): a learn, forget or other item list opens it, beside the Inventory panel
     public static readonly HudWindow NpcList = new("npc_list", "List", Panel: HudPanelSize.Compact);
 
+    //the Inspect window (BRIG-196): another player's profile, which the player menu's inspect (a click on the aisling) opens
+    public static readonly HudWindow Inspect = new("inspect", "Inspect", Panel: HudPanelSize.Compact);
+
+    //Group Recruitment (BRIG-200): the player's group box, the members, and another player's group box; a right click on
+    //the Group button, Y and the + of the unit frames open it
+    public static readonly HudWindow GroupRecruitment = new("group_recruitment", "Group Recruitment", Panel: HudPanelSize.Compact);
+
     /// <summary>The panel windows that have no button in the row; a key, the plate, another window or a server reply opens them.</summary>
-    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant, Vault, NpcList];
+    public static readonly HudWindow[] Unlisted = [Details, Legend, Merchant, Vault, NpcList, Inspect, GroupRecruitment];
 
     /// <summary>The windows that show an NPC's list in place of the dialogue (<see cref="NpcWindowSwitch" />).</summary>
     public static readonly HudWindow[] NpcWindows = [Merchant, Vault, NpcList];

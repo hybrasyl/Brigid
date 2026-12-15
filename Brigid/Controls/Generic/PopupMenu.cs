@@ -55,6 +55,8 @@ public class PopupMenu : FramePanel
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxEntries);
 
+        //a press outside the menu closes it (the dispatcher's rule, BRIG-141, BRIG-193)
+        DismissesOnPressOutside = true;
         Visible = false;
         UseTheme = true;
         UsesControlStack = true;
@@ -141,6 +143,8 @@ public class PopupMenu : FramePanel
 
         Visible = true;
     }
+
+    protected internal override void DismissForPressOutside() => Hide();
 
     /// <summary>Closes the menu. Does nothing when the menu is not open.</summary>
     public void Hide()

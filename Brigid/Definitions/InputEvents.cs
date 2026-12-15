@@ -151,3 +151,25 @@ public sealed class DragDropEvent : DragEvent
         DropTarget = null;
     }
 }
+
+/// <summary>
+///     The end of a drag, sent to its source after the drop or the cancel. <see cref="Dropped" /> is true when an element
+///     handled the drop; <see cref="Cancelled" /> is true when the drag ended with no drop (a blocked release, or
+///     <see cref="InputDispatcher.CancelDrag" />).
+/// </summary>
+public sealed class DragEndEvent : DragEvent
+{
+    public object? Payload { get; set; }
+    public UIElement? DropTarget { get; set; }
+    public bool Dropped { get; set; }
+    public bool Cancelled { get; set; }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Payload = null;
+        DropTarget = null;
+        Dropped = false;
+        Cancelled = false;
+    }
+}

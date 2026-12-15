@@ -49,6 +49,14 @@ public static class ClientSettings
     //the view of the Vault window of the new HUD (BRIG-198): true for the grid of item slots, false for the rows. Not a
     //legacy key.
     public static bool VaultIconView { get; set; }
+
+    //the group unit frames of the new HUD (BRIG-200): true when the player folded them to their buttons. Not a legacy key.
+    public static bool GroupFramesFolded { get; set; }
+
+    //the chat of the new HUD (BRIG-216): true for focused chat, and the place of the windowed chat box in virtual px, or
+    //null for its default place. Not legacy keys.
+    public static bool ChatFocused { get; set; }
+    public static (int X, int Y)? ChatBoxPlace { get; set; }
     public static bool GroupOpen { get; set; }
     public static int MusicVolume { get; set; } = 5;
     public static int AmbienceVolume { get; set; } = 5;
@@ -294,6 +302,24 @@ public static class ClientSettings
 
                         break;
 
+                    case "GroupFramesFolded":
+                        GroupFramesFolded = value == "1";
+
+                        break;
+
+                    case "ChatFocused":
+                        ChatFocused = value == "1";
+
+                        break;
+
+                    case "ChatBoxPlace":
+                        if (TryParsePlace(value, out var chatPlace))
+                            ChatBoxPlace = chatPlace;
+                        else
+                            DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the chat box place \"{value}\"");
+
+                        break;
+
                     case "MovableInventoryPlace":
                         if (TryParsePlace(value, out var place))
                             MovableInventoryPlace = place;
@@ -352,6 +378,11 @@ public static class ClientSettings
 
             writer.WriteLine($"MovableInventoryOpen: {(MovableInventoryOpen ? 1 : 0)}");
             writer.WriteLine($"VaultIconView: {(VaultIconView ? 1 : 0)}");
+            writer.WriteLine($"GroupFramesFolded: {(GroupFramesFolded ? 1 : 0)}");
+            writer.WriteLine($"ChatFocused: {(ChatFocused ? 1 : 0)}");
+
+            if (ChatBoxPlace is { } chatPlace)
+                writer.WriteLine($"ChatBoxPlace: {chatPlace.X},{chatPlace.Y}");
 
             if (MovableInventoryPlace is { } place)
                 writer.WriteLine($"MovableInventoryPlace: {place.X},{place.Y}");

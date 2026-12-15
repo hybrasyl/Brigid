@@ -119,11 +119,13 @@ public sealed partial class WorldScreen : IScreen
     private NpcListWindowControl NpcListWindow = null!;
     private NpcWindowSwitch NpcWindows = null!;
     private readonly MerchantFlow NpcMenus = new();
-    private readonly TooltipFrame StockTooltip = new(178) { Name = "stock_tooltip", ZIndex = 5, Visible = false };
     private byte NpcMenuSourceType;
     private uint NpcMenuSourceId;
     private EquipmentWindowControl EquipmentWindow = null!;
-    private AislingContextMenu AislingContext = null!;
+    private PlayerMenu PlayerMenuPopup = null!;
+
+    //the Emotes menu of focused chat (BRIG-216)
+    private EmoteMenu EmoteMenu = null!;
     private DoorContextMenu DoorContext = null!;
     private ChatTabMenu ChatTabMenu = null!;
     private ChatTabEditorControl ChatTabEditor = null!;
@@ -141,9 +143,6 @@ public sealed partial class WorldScreen : IScreen
     private Camera Camera = null!;
     private CastablePopupControl CastablePopup = null!;
 
-    //the pointer during a drag with its own icon (IDragIconPayload). The frame that starts a drag also moves it, so a new
-    //drag never draws at the place of the drag before
-    private Point? DragIconPosition;
     private ushort CurrentMapCheckSum;
     private MapFlags CurrentMapFlags;
     private short CurrentMapId;
@@ -161,8 +160,6 @@ public sealed partial class WorldScreen : IScreen
     //event detail popup (from events tab)
     private EventMetadataDetailsControl EventMetadataDetails = null!;
 
-    //the context menus and the details popups that a press outside closes (WorldScreen.Update), with their hide
-    private (UIPanel Popup, Action Hide)[] PressOutsidePopups = [];
     private ExchangeControl Exchange = null!;
     private OkPopupMessageControl ExchangeResultPopup = null!;
 
@@ -183,10 +180,11 @@ public sealed partial class WorldScreen : IScreen
     private float GroupHighlightTimer;
     private GroupTabControl GroupPanel = null!;
     private HotkeyHelpControl HotkeyHelp = null!;
-    //the item tooltip shows for an item of the classic inventory or of the Inventory window
-    private bool InventoryTooltipShown;
     private bool IsGameMaster => WorldState.Attributes.IsGameMaster;
     private ItemTooltipControl ItemTooltip = null!;
+
+    //the window of the new hud whose item tooltip shows, and whether the item is the player's (ShowWindowTooltip)
+    private (UIElement Window, bool PlayerItem)? WindowTooltipOf;
     //the user option of the group open state (the server's group toggle)
     private const int GROUP_OPEN_OPTION = 12;
 
@@ -268,6 +266,13 @@ public sealed partial class WorldScreen : IScreen
     private Texture2D? TileCursorTexture;
     private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
+    private CommunityWindowControl CommunityWindow = null!;
+    private InspectWindowControl InspectWindow = null!;
+    private LegendWindowControl LegendWindow = null!;
+    private GroupRecruitmentWindowControl GroupRecruitment = null!;
+
+    //true after the close of a Legend window that showed another player's marks: its X opens Inspect again
+    private bool LegendReturnsToInspect;
     private TownMapControl TownMapControl = null!;
     private ServerInfoControl ServerInfo = null!;
     private WorldMap WorldMap = null!;
@@ -399,13 +404,7 @@ public sealed partial class WorldScreen : IScreen
         GroupPanel = new GroupTabControl();
         GroupPanel.SetViewportBounds(WorldHud.ViewportBounds);
 
-        GroupPanel.MembersPanel.OnKick += name =>
-        {
-            Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
-            // Retail sends a SelfProfileRequest (0x2D) after a kick to refresh group state.
-            // Ref: docs/research/group-ui-original-re.md §7.2.7.
-            Game.Connection.RequestSelfProfile();
-        };
+        GroupPanel.MembersPanel.OnKick += KickGroupMember;
 
         GroupPanel.RecruitPanel.OnCreateGroupBox += (
             name,
@@ -416,49 +415,9 @@ public sealed partial class WorldScreen : IScreen
             maxWiz,
             maxR,
             maxP,
-            maxM) =>
-        {
-            // USDA reads wire bytes 2 and 4 as Monk and Rogue, the reverse of what the retail
-            // client sends, so the caps must be pre-swapped for it to store what the player asked
-            // for. See RetailGroupBoxQuirk; no-op off retail.
-            var (rogueField, monkField) =
-                RetailGroupBoxQuirk.CapsForWire(maxR, maxM, GlobalSettings.IsCursed);
+            maxM) => SendGroupBox(new GroupBoxRequest(name, note, minLvl, maxLvl, [maxW, maxWiz, maxR, maxP, maxM]));
 
-            Game.Connection.SendCreateGroupBox(
-                WorldState.PlayerName,
-                name,
-                note,
-                minLvl,
-                maxLvl,
-                maxW,
-                maxWiz,
-                rogueField,
-                maxP,
-                monkField);
-            WorldState.Group.MarkGroupBoxActive();
-        };
-
-        GroupPanel.RecruitPanel.OnRemoveGroupBox += () =>
-        {
-            //RemoveGroupBox (0x2E/6) writes the owner's own name in the TargetName
-            //field on the wire per the retail client (ref: group-ui-original-re.md
-            //§6.3). The server doesn't validate the value but protocol parity matters.
-            Game.Connection.SendGroupInvite(ClientGroupSwitch.RemoveGroupBox, WorldState.PlayerName);
-            //Retail sends a SelfProfileRequest (0x2D) after RemoveGroupBox so the
-            //server's profile response confirms the state transition. Queue both
-            //packets on the wire before flipping the local flag.
-            //Ref: docs/research/group-ui-original-re.md §7.2.7.
-            Game.Connection.RequestSelfProfile();
-            WorldState.Group.MarkGroupBoxInactive();
-
-            //Server's RemoveGroupBox handler sets Aisling.GroupBox = null but does
-            //NOT broadcast Display(), so no fresh DisplayAisling (0x33) packet
-            //arrives and WorldEntity.GroupBoxText stays stale. Clear our own
-            //overhead banner manually.
-            //Ref: docs/research/group-protocol-spec.md §Gap 2.
-            if (WorldState.GetPlayerEntity() is { } player)
-                player.GroupBoxText = null;
-        };
+        GroupPanel.RecruitPanel.OnRemoveGroupBox += RemoveGroupBox;
 
         GroupPanel.RecruitPanel.OnRequestJoin += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.RequestToJoin, name);
 
@@ -652,13 +611,7 @@ public sealed partial class WorldScreen : IScreen
 
         SocialStatusPicker = new SocialStatusControl();
 
-        SocialStatusPicker.OnStatusSelected += status =>
-        {
-            Game.Connection.SendSocialStatus(status);
-            StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
-
-            UpdateHuds(HudOps.SetEmoteStatus, status);
-        };
+        SocialStatusPicker.OnStatusSelected += SetSocialStatus;
 
         TextPopup = new TextPopupControl
         {
@@ -683,7 +636,7 @@ public sealed partial class WorldScreen : IScreen
         {
             ZIndex = 2
         };
-        OtherProfile.OnGroupInviteRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        OtherProfile.OnGroupInviteRequested += AskToGroup;
 
         //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
         //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
@@ -709,7 +662,12 @@ public sealed partial class WorldScreen : IScreen
         };
         MapLoading.CenterIn(viewport);
 
-        AislingContext = new AislingContextMenu
+        PlayerMenuPopup = new PlayerMenu
+        {
+            ZIndex = 3
+        };
+
+        EmoteMenu = new EmoteMenu
         {
             ZIndex = 3
         };
@@ -777,20 +735,18 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(CastablePopup);
         Root.AddChild(WorldMap);
         Root.AddChild(SocialStatusPicker);
-        Root.AddChild(AislingContext);
+        Root.AddChild(PlayerMenuPopup);
+        Root.AddChild(EmoteMenu);
         Root.AddChild(DoorContext);
         Root.AddChild(ChatTabMenu);
         Root.AddChild(ChatTabEditor);
 
-        PressOutsidePopups =
-        [
-            (AislingContext, AislingContext.Hide),
-            (DoorContext, DoorContext.Hide),
-            (ChatTabMenu, ChatTabMenu.Hide),
-            (AbilityMetadataDetails, AbilityMetadataDetails.Hide),
-            (EventMetadataDetails, EventMetadataDetails.Hide),
-            (InventoryLists, InventoryLists.Hide)
-        ];
+        //a press outside a details popup closes it, as a press outside a menu closes the menu: the dispatcher's rule
+        //(BRIG-141, BRIG-193)
+        foreach (var popup in (UIPanel[])[AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
+            popup.DismissesOnPressOutside = true;
+
+        CreateSocialModals();
 
         Root.AddChild(TownMapControl);
         Root.AddChild(ServerInfo);
@@ -951,7 +907,11 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
+        SocialFiles.EndSession();
+        DataContext.LocalPlayerSettings.CloseCharacter();
+
         WorldState.Hotbar.Changed -= SaveHotbar;
+        WorldState.Social.Changed -= OnSocialChanged;
         WorldState.ResetAll();
 
         MapRenderer.Dispose();

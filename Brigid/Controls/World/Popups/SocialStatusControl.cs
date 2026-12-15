@@ -107,6 +107,13 @@ public sealed class SocialStatusControl : PrefabPanel
         }
     }
 
+    /// <summary>Shows <paramref name="status" /> as the player's status, with no <see cref="OnStatusSelected" />.</summary>
+    public void SetCurrent(SocialStatus status)
+    {
+        CurrentStatus = status;
+        UpdateSelectedState();
+    }
+
     private void UpdateSelectedState()
     {
         for (var i = 0; i < STATUS_COUNT; i++)

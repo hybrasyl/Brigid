@@ -337,9 +337,9 @@ public class InventoryWindowTests : IDisposable
         var (window, _, _) = NewWindow();
 
         SlotOf(window, 5).OnDragMove(new DragMoveEvent { Payload = new ItemDragPayload(1, null) });
-        SlotOf(window, 5).Update(new GameTime());
 
-        //no drag is active in the tests, as after a drag that a blocked release cancelled
+        //the dispatcher sends the leave when the drag moves off the slot or ends, also with no drop
+        SlotOf(window, 5).OnDragLeave();
         Assert.False(SlotOf(window, 5).ShowsDropTarget);
     }
 
@@ -377,43 +377,10 @@ public class InventoryWindowTests : IDisposable
         SlotOf(window, 3).OnMouseEnter();
         items.SetSlot(3, 400, DisplayColor.Default, "Arrow", true, 20, 0, 0);
         items.ClearSlot(3);
-        window.ClearHover();
+        SlotOf(window, 3).OnMouseLeave();
 
         Assert.Equal([2, null, null, 3, null, null], hovers);
         Assert.Null(window.HoveredSlot);
-    }
-
-    //the item tooltip showed over the other slots during a drag; the classic inventory shows none
-    [Fact]
-    public void DuringADragNoSlotIsHovered()
-    {
-        object? drag = null;
-        var window = new InventoryWindowControl(NewWindow().Items, new PlayerAttributes(), FakeIcon, activeDrag: () => drag);
-        Owned.Add(window);
-        var hovers = new List<byte?>();
-        window.HoverChanged += hovers.Add;
-
-        SlotOf(window, 1).OnMouseEnter();
-        drag = new object();
-        SlotOf(window, 2).OnMouseEnter();
-        SlotOf(window, 2).OnMouseLeave();
-        SlotOf(window, 1).OnMouseEnter();
-
-        Assert.Equal([1, null], hovers);
-        Assert.Null(window.HoveredSlot);
-
-        //a drag that starts on the hovered slot hides its tooltip at the next update, with the pointer still on it
-        drag = null;
-        SlotOf(window, 3).OnMouseEnter();
-        drag = new object();
-        window.Update(new GameTime());
-
-        Assert.Null(window.HoveredSlot);
-
-        drag = null;
-        SlotOf(window, 2).OnMouseEnter();
-
-        Assert.Equal((byte)2, window.HoveredSlot);
     }
 
     [Fact]
@@ -437,8 +404,8 @@ public class InventoryWindowTests : IDisposable
         window.HoverChanged += hovers.Add;
 
         items.SetSlot(3, 400, DisplayColor.Default, "Arrow", true, 20, 0, 0);
-        window.ClearHover();
-        window.ClearHover();
+        SlotOf(window, 2).OnMouseLeave();
+        SlotOf(window, 2).OnMouseLeave();
 
         Assert.Equal([null], hovers);
     }

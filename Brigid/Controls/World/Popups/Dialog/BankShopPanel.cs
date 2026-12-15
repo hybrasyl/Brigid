@@ -94,7 +94,6 @@ public sealed class BankShopPanel : FramePanel
     private readonly TooltipFrame ItemTooltip = new(TOOLTIP_TEXT_W) { Name = "itemtooltip" };
     private readonly TooltipFrame CategoryTooltip = new(CATEGORY_TOOLTIP_TEXT_W) { Name = "categorytooltip" };
     private int TooltipCachedIndex = -1;
-    private string? CategoryTooltipText;
 
     //category-tab hover: HoveredCategory is the full name to show (set only when the tab label was truncated)
     private int HoveredTabSlot = -1;
@@ -313,18 +312,7 @@ public sealed class BankShopPanel : FramePanel
         if ((hoveredIndex >= 0) && (hoveredIndex < Entries.Count))
             DrawTooltip(spriteBatch, hoveredIndex);
         else if (HoveredCategory is { } category)
-            DrawLineTooltip(spriteBatch, category);
-    }
-
-    private void DrawLineTooltip(SpriteBatch spriteBatch, string text)
-    {
-        if (text != CategoryTooltipText)
-        {
-            CategoryTooltip.SetLines([TooltipLine.Themed(text, ThemeRoles.Text)]);
-            CategoryTooltipText = text;
-        }
-
-        DrawAtCursor(spriteBatch, CategoryTooltip);
+            CategoryTooltip.DrawLineAtCursor(spriteBatch, category, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
     private void DrawTooltip(SpriteBatch spriteBatch, int index)
@@ -332,15 +320,8 @@ public sealed class BankShopPanel : FramePanel
         if (index != TooltipCachedIndex)
             BuildTooltip(Entries[index], index);
 
-        DrawAtCursor(spriteBatch, ItemTooltip);
-    }
-
-    //a tooltip has no parent, so its position is in screen coordinates and nothing clips it
-    private static void DrawAtCursor(SpriteBatch spriteBatch, TooltipFrame tooltip)
-    {
-        tooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        tooltip.Visible = true;
-        tooltip.Draw(spriteBatch);
+        //a tooltip has no parent, so its position is in screen coordinates and nothing clips it
+        ItemTooltip.DrawAtCursor(spriteBatch, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
     //sets the tooltip lines for one entry, once, when the hovered item changes; the tooltip wraps them. The name and

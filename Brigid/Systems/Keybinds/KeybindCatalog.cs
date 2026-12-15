@@ -70,6 +70,7 @@ public static class KeybindCatalog
         new(CommandId.World_KeybindMenu, "Keybinds", KeybindSection.Panels),
         new(CommandId.World_SwapHudLayout, "Swap HUD Layout", KeybindSection.Panels),
         new(CommandId.World_ToggleMainHud, "New HUD", KeybindSection.Panels),
+        new(CommandId.World_FocusedChat, "Focused Chat", KeybindSection.Panels),
 
         new(CommandId.World_TabInventory, "Inventory", KeybindSection.HudTabs),
         new(CommandId.World_TabInventoryExpand, "Inventory (Expand)", KeybindSection.HudTabs),
@@ -126,6 +127,10 @@ public static class KeybindCatalog
         _                           => section.ToString()
     };
 
+    /// <summary>The key of <paramref name="command" /> as the keybinds resolve it now, or null while it has no key.</summary>
+    public static string? KeyText(CommandId command)
+        => Keybinds.Effective(command) is { Primary.Key: not Microsoft.Xna.Framework.Input.Keys.None } binding ? Format(binding) : null;
+
     /// <summary>
     ///     Formats a binding for the chord button: the primary chord, plus <c>" / "</c> and the secondary when
     ///     the command has an alternate chord (movement's zxcv, redo's Ctrl+Y).
@@ -163,6 +168,7 @@ public static class KeybindCatalog
     /// <summary>A readable name for a physical key. Falls back to the enum name for anything unmapped.</summary>
     public static string KeyName(Keys key) => key switch
     {
+        Keys.None                 => "—",
         >= Keys.D0 and <= Keys.D9 => ((char)('0' + (key - Keys.D0))).ToString(),
         Keys.OemMinus             => "-",
         Keys.OemPlus              => "=",

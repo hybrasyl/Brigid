@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Rendering;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main;
@@ -26,5 +27,25 @@ internal static class HudText
         label.SetForegroundRole(role);
 
         return label;
+    }
+
+    /// <summary>
+    ///     A text field of a window of the new HUD: the input text role, the focus fill of the input slots, at most
+    ///     <paramref name="maxLength" /> characters. The caller places it and adds it to an <see cref="InputSlotPane" />,
+    ///     which draws its slot.
+    /// </summary>
+    public static UITextBox Field(string name, int maxLength, bool digitsOnly = false)
+    {
+        var box = new UITextBox
+        {
+            Name = name,
+            MaxLength = maxLength,
+            DigitsOnly = digitsOnly,
+            FocusedBackgroundColor = DialogPalette.InputFocus
+        };
+
+        box.SetForegroundRole(ThemeRoles.InputText);
+
+        return box;
     }
 }

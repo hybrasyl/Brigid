@@ -15,6 +15,16 @@ public static class UIElementExtensions
 
     extension(UIElement element)
     {
+        /// <summary>True when <paramref name="other" /> is this element or an element in it.</summary>
+        public bool Holds(UIElement? other)
+        {
+            for (var current = other; current is not null; current = current.Parent)
+                if (current == element)
+                    return true;
+
+            return false;
+        }
+
         public void AlignBottomIn(Rectangle rect, int padding = 0) => element.Y = rect.AlignBottom(element.Height, padding);
 
         public void AlignLeftIn(Rectangle rect, int padding = 0) => element.X = rect.AlignLeft(padding);

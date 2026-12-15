@@ -33,12 +33,14 @@ public sealed class ItemTooltipControl : TooltipFrame
         int mouseX,
         int mouseY)
     {
-        SetLines(
-            maxDurability > 0
-                ? [TooltipLine.Themed(itemName, ThemeRoles.Text), TooltipLine.Literal($"{currentDurability}/{maxDurability}", DurabilityColor)]
-                : [TooltipLine.Themed(itemName, ThemeRoles.Text)]);
-
+        SetLines(LinesOf(itemName, currentDurability, maxDurability));
         PlaceAtCursor(mouseX, mouseY);
         Visible = true;
     }
+
+    /// <summary>The lines of an item: its name, and its durability in the literal blue when it has one.</summary>
+    internal static IReadOnlyList<TooltipLine> LinesOf(string itemName, int currentDurability, int maxDurability)
+        => maxDurability > 0
+            ? [TooltipLine.Themed(itemName, ThemeRoles.Text), TooltipLine.Literal($"{currentDurability}/{maxDurability}", DurabilityColor)]
+            : [TooltipLine.Themed(itemName, ThemeRoles.Text)];
 }

@@ -32,20 +32,17 @@ internal sealed record InventoryListEntry(string Name, uint Amount);
 ///     The server sends no currencies (the wallet is HS-1588) and no item tags today, so both lists are empty and the
 ///     modal says so.
 /// </summary>
-internal sealed class InventoryListModal : CenteredModalPanel
+internal sealed class InventoryListModal : TooltipModal
 {
     public const int WIDTH = 230;
     public const int ROW_HEIGHT = 20;
     public const int ROWS = 10;
-    private const int TOOLTIP_TEXT_WIDTH = 160;
 
     private readonly VirtualizedListView<InventoryListEntry, InventoryListRow> List;
     private readonly UILabel EmptyText;
-    private readonly TooltipFrame AmountTooltip = new(TOOLTIP_TEXT_WIDTH) { Name = "amount_tooltip" };
-    private string? AmountTooltipText;
 
     public InventoryListModal()
-        : base(TitleOf(InventoryListKind.Currency), WIDTH, 0, true)
+        : base(TitleOf(InventoryListKind.Currency), WIDTH, 0, ModalFrame.Themed)
     {
         Name = "inventory_list";
         IsModal = true;
@@ -54,7 +51,7 @@ internal sealed class InventoryListModal : CenteredModalPanel
         List = new VirtualizedListView<InventoryListEntry, InventoryListRow>(
             ContentBounds,
             ROW_HEIGHT,
-            (width, index) => new InventoryListRow(width, ROW_HEIGHT) { Name = $"row_{index}" },
+            (width, index) => WatchHover(new InventoryListRow(width, ROW_HEIGHT) { Name = $"row_{index}" }),
             (row, slot) => row.Bind(slot))
         {
             Name = "list"
@@ -113,35 +110,14 @@ internal sealed class InventoryListModal : CenteredModalPanel
         EmptyText.SetBounds(content);
     }
 
-    public override void Draw(SpriteBatch spriteBatch)
+    //the amount of a row in its short form shows in full in the modal's tooltip; the row can bind another entry under a
+    //still pointer (the wheel), so its amount is read while the tooltip shows
+    private InventoryListRow WatchHover(InventoryListRow row)
     {
-        if (!Visible)
-            return;
+        row.PointerEntered += _ => ShowTooltip(row, () => row.FullAmount is { } full ? [TooltipLine.Themed(full, ThemeRoles.Text)] : []);
+        row.PointerLeft += HideTooltip;
 
-        base.Draw(spriteBatch);
-
-        //the tooltip has no parent: its position is in screen coordinates, and the modal does not clip it
-        var hovered = Rows.FirstOrDefault(row => row.Visible && row.ContainsPoint(InputBuffer.MouseX, InputBuffer.MouseY));
-
-        if (hovered?.FullAmount is not { } full)
-            return;
-
-        if (full != AmountTooltipText)
-        {
-            AmountTooltip.SetLines([TooltipLine.Themed(full, ThemeRoles.Text)]);
-            AmountTooltipText = full;
-        }
-
-        AmountTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        AmountTooltip.Visible = true;
-        AmountTooltip.Draw(spriteBatch);
-    }
-
-    public override void Dispose()
-    {
-        AmountTooltip.Dispose();
-
-        base.Dispose();
+        return row;
     }
 }
 
@@ -165,11 +141,14 @@ internal sealed class InventoryListRow : UIPanel
         Height = height;
         Visible = false;
 
+        //the row takes the pointer, not its texts, so it gets the hover for its tooltip
         NameText = HudText.Label("name", ThemeRoles.Text);
+        NameText.IsHitTestVisible = false;
         NameText.SetBounds(new Rectangle(GAP + ICON + GAP, 0, width - 3 * GAP - ICON - AMOUNT_WIDTH, height));
         AddChild(NameText);
 
         AmountText = HudText.Label("amount", ThemeRoles.Text, HorizontalAlignment.Right);
+        AmountText.IsHitTestVisible = false;
         AmountText.SetBounds(new Rectangle(width - GAP - AMOUNT_WIDTH, 0, AMOUNT_WIDTH, height));
         AddChild(AmountText);
     }

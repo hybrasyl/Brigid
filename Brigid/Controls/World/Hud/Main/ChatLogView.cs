@@ -40,14 +40,15 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
     private int WrappedWidth = -1;
 
     /// <param name="log">The chat log.</param>
-    /// <param name="bounds">The view at its tallest, in the coordinates of the chat box.</param>
-    public ChatLogView(Chat log, Rectangle bounds)
+    /// <param name="bounds">The view, in the coordinates of the chat box.</param>
+    /// <param name="tallest">The most height that the view takes (<see cref="Place" />), which sets the number of its lines.</param>
+    public ChatLogView(Chat log, Rectangle bounds, int tallest)
     {
         Name = "chat_log";
         Log = log;
         SetBounds(bounds);
 
-        Lines = new UILabel[bounds.Height / LINE_HEIGHT];
+        Lines = new UILabel[Math.Max(bounds.Height, tallest) / LINE_HEIGHT];
         Window = new ChatLogWindow(log, Lines.Length, WrapEntry);
 
         for (var i = 0; i < Lines.Length; i++)
@@ -99,6 +100,27 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
     private int TextWidth => Width - MainHudLayout.CHAT_SCROLL_WIDTH - 2;
 
     private static int TextSize => FontEngine.Instance.UiSize;
+
+    /// <summary>
+    ///     Moves the view to <paramref name="bounds" /> (the box of focused chat, BRIG-216), with a line area of
+    ///     <paramref name="lineArea" /> (<see cref="SetLineArea" />): the lines take the new width, and the scroll bar goes to
+    ///     the right edge. The tab and the scroll position stay. A place that did not change does nothing.
+    /// </summary>
+    public void Place(Rectangle bounds, int lineArea)
+    {
+        if (bounds != new Rectangle(X, Y, Width, Height))
+        {
+            SetBounds(bounds);
+
+            foreach (var line in Lines)
+                line.Width = TextWidth;
+
+            Bar.SetBounds(new Rectangle(bounds.Width - MainHudLayout.CHAT_SCROLL_WIDTH, 0, MainHudLayout.CHAT_SCROLL_WIDTH, bounds.Height));
+            Dirty = true;
+        }
+
+        SetLineArea(lineArea);
+    }
 
     /// <summary>
     ///     Makes the line area <paramref name="height" /> tall, from the top of the view: the lines that fit show, and

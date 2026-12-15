@@ -11,7 +11,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     The profile text of the Details window (BRIG-151): a read-only text box on the input slot art, with the size of the
 ///     profile text editor's box, so it wraps the text as the editor does. A left click raises <see cref="Clicked" />. The
 ///     wheel scrolls a text that has more lines than the box shows, for example a text that the editor saved before its
-///     box took this size (Sabrael, 2026-11-18).
+///     box took this size (Sabrael, 2026-11-18). The Inspect window (BRIG-196) shows another player's text in a box only
+///     122 px wide, beside the slots: there the text wraps at that width, not as the editor wrapped it, and the wheel
+///     scrolls the lines that do not fit.
 /// </summary>
 internal sealed class ProfileTextBox : UIPanel
 {

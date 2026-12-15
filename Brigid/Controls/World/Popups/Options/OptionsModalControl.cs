@@ -342,6 +342,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     {
         switch (tab)
         {
+            //the file refuses a save of macros that did not load (LocalPlayerSettingsRepository.SaveMacros)
             case OptionsTab.Macros:
                 DataContext.LocalPlayerSettings.SaveMacros(GetMacroValues());
 
@@ -506,8 +507,14 @@ public sealed class OptionsModalControl : CenteredModalPanel
         return values;
     }
 
-    public void SetMacros(string[] macros)
+    /// <summary>
+    ///     Fills the macro boxes from Macro.cfg. Null is a read that failed: the boxes are empty, and the file refuses their
+    ///     save, so the player's file stays.
+    /// </summary>
+    public void SetMacros(string[]? macros)
     {
+        macros ??= [];
+
         for (var i = 0; i < MACRO_COUNT; i++)
             MacroBoxes[i].Text = i < macros.Length ? macros[i] : string.Empty;
     }

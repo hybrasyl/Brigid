@@ -77,11 +77,39 @@ public class MainHudControlTests : IDisposable
         Assert.True(hud.DrawsChatInputOnTop);
 
         //the input draws once, after the panels, and the tooltip after it
-        Assert.Equal([hud.ChatBox.Input, (Brigid.Controls.Components.UIElement)hud.Children.Single(child => child.Name == "hud_tooltip")], hud.LateDraws);
+        Assert.Equal([hud.ChatBox.Input, (Brigid.Controls.Components.UIElement)hud.Children.Single(child => child.Name == "hud_tooltip")], hud.HitTestFirst);
 
         hud.ChatBox.Input.Unfocus();
         Assert.False(hud.DrawsChatInputOnTop);
-        Assert.Empty(hud.LateDraws);
+        Assert.Empty(hud.HitTestFirst);
+    }
+
+    //the focused input draws over the panels, but a click on it went to the panel under it
+    [Fact]
+    public void AClickOnTheFocusedChatInputGoesToTheInput()
+    {
+        var (hud, _) = NewHud();
+        var input = hud.ChatBox.Input;
+        hud.ChatBox.Input.Focus("Sabrael: ", Microsoft.Xna.Framework.Color.White);
+
+        var cover = new Brigid.Controls.Components.UIPanel
+        {
+            Name = "cover",
+            X = input.ScreenX - hud.ScreenX,
+            Y = input.ScreenY - hud.ScreenY,
+            Width = input.Width,
+            Height = input.Height,
+            ZIndex = 10
+        };
+        hud.AddChild(cover);
+        UiClips.Lay(hud);
+
+        var x = input.ScreenX + 2;
+        var y = input.ScreenY + 2;
+        Assert.True(InputDispatcher.HitTest(hud, x, y) is { } hit && IsIn(input, hit));
+
+        input.Unfocus();
+        Assert.Same(cover, InputDispatcher.HitTest(hud, x, y));
     }
 
     //after a character switch a packet with no primary or current block showed the level, health and mana of the character before
@@ -140,11 +168,13 @@ public class MainHudControlTests : IDisposable
         window.MoveTo(new Microsoft.Xna.Framework.Point(200, 100));
 
         Assert.Same(hud, window.Parent);
-        Assert.False(hud.IsOverPanel(window.ScreenX + 10, window.ScreenY + 10));
+        UiClips.Lay(hud);
+        Assert.False(InputDispatcher.HitTest(hud, window.ScreenX + 10, window.ScreenY + 10) is { } hidden && IsIn(window, hidden));
 
         window.Visible = true;
 
-        Assert.True(hud.IsOverPanel(window.ScreenX + 10, window.ScreenY + 10));
+        UiClips.Lay(hud);
+        Assert.True(InputDispatcher.HitTest(hud, window.ScreenX + 10, window.ScreenY + 10) is { } shown && IsIn(window, shown));
 
         hud.EnsureChildOrder();
         var order = hud.Children.ToList();
@@ -218,13 +248,15 @@ public class MainHudControlTests : IDisposable
         var box = MainHudLayout.ChatBox;
         var row = MainHudLayout.ChatCollapsedRow;
 
-        Assert.True(hud.IsOverPanel(box.X + 40, box.Y + 30));
-        Assert.False(hud.IsOverPanel(box.Right + 5, box.Y + 30));
+        UiClips.Lay(hud);
+        Assert.True(InputDispatcher.HitTest(hud, box.X + 40, box.Y + 30) is { } shown && IsIn(hud.ChatBox, shown));
+        Assert.False(InputDispatcher.HitTest(hud, box.Right + 5, box.Y + 30) is { } beside && IsIn(hud.ChatBox, beside));
 
         hud.ChatBox.SetCollapsed(true);
 
-        Assert.False(hud.IsOverPanel(box.X + 40, box.Y + 30));
-        Assert.True(hud.IsOverPanel(box.X + 40, box.Y + row.Y + 2));
+        UiClips.Lay(hud);
+        Assert.False(InputDispatcher.HitTest(hud, box.X + 40, box.Y + 30) is { } above && IsIn(hud.ChatBox, above));
+        Assert.True(InputDispatcher.HitTest(hud, box.X + 40, box.Y + row.Y + 2) is { } onRow && IsIn(hud.ChatBox, onRow));
     }
 
     //BRIG-145: the chat input is the new HUD's own, in its chat box, and F and Shift+F act on the box
@@ -274,5 +306,15 @@ public class MainHudControlTests : IDisposable
         Assert.Null(hud.EmoteButton);
         Assert.Null(hud.MailButton);
         Assert.Empty(hud.InventoryTabButtons);
+    }
+
+    //true when the element is the panel or in it
+    private static bool IsIn(Controls.Components.UIElement panel, Controls.Components.UIElement element)
+    {
+        for (var current = element; current is not null; current = current.Parent)
+            if (current == panel)
+                return true;
+
+        return false;
     }
 }

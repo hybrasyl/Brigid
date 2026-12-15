@@ -46,8 +46,7 @@ public sealed partial class WorldScreen
             var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
             DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
-            LoadPlayerFamilyList();
-            LoadPlayerFriendList();
+            SocialFiles.Load();
             LoadPlayerMacros();
             MainHud.ConvertsExperiencePastCap = ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
             LoadPlayerExperience();
@@ -86,7 +85,13 @@ public sealed partial class WorldScreen
                 MainHud.SetPlayerAppearance(Game.AislingRenderer, in appearance);
                 EquipmentWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
             } else
+            {
                 OtherProfile.RefreshPaperdoll(args.Id, Game.AislingRenderer, in appearance);
+
+                //the figure of the Inspect window, while it shows that aisling; a new profile renders it again at the open
+                if ((InspectWindow.Profile?.EntityId == args.Id) && MainHud.Windows.PanelFor(HudWindows.Inspect).Visible)
+                    InspectWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
+            }
         } else if (args.Id == Game.Connection.AislingId)
         {
             MainHud.ClearPlayerAppearance();
@@ -101,6 +106,8 @@ public sealed partial class WorldScreen
 
         if (entity is { Type: ClientEntityType.Creature })
             CreateDyingEffect(entity);
+        else if (entity is { Type: ClientEntityType.Aisling, Name: { Length: > 0 } name })
+            WorldState.Group.ClearHealth(name);
 
         //clean up aisling composited texture cache
         Game.AislingRenderer.RemoveCachedEntity(id);
@@ -261,6 +268,10 @@ public sealed partial class WorldScreen
         var entity = WorldState.GetEntity(args.SourceId);
         var isNpc = entity is not null && entity.Type is not ClientEntityType.Aisling;
 
+        //an ignored Aisling's say or shout does not show, in the chat or over the aisling (BRIG-154)
+        if (!isNpc && IsIgnoredSpeaker(WorldState.Social, entity?.Name, args.Message, messageType == PublicMessageType.Shout))
+            return;
+
         var color = messageType switch
         {
             PublicMessageType.Shout => TextColors.Shout,
@@ -331,8 +342,17 @@ public sealed partial class WorldScreen
 
         if (ServerChannelOf(type, args.Message) is { } channel)
         {
+            //an ignored Aisling's whisper does not show (BRIG-154); a retail server also blocks it on the ignore packet
+            if ((channel == ChatChannel.Whisper) && IsIgnoredWhisper(WorldState.Social, args.Message))
+                return;
+
             var color = ServerMessageColor(channel);
             WorldState.Chat.Add(channel, args.Message, color);
+
+            //the server tells the other members of a join or a leave only by a text, so the client asks for the self
+            //profile on any HUD: the unit frames follow the group (BRIG-200), and a request to group checks the members
+            if ((channel == ChatChannel.System) && GroupState.IsGroupNotice(args.Message))
+                RefreshGroup();
 
             //the pane draws an active message in its own default colour
             //the new hud hides the pane; its tabs hold these messages
@@ -872,7 +892,9 @@ public sealed partial class WorldScreen
                 var info = recruit.Info;
                 var sourceName = info.RecruiterName;
 
-                if (sourceName.EqualsI(WorldState.PlayerName))
+                if (WorldHud == MainHud)
+                    ShowGroupBox(sourceName, info);
+                else if (sourceName.EqualsI(WorldState.PlayerName))
                 {
                     WorldState.Group.MarkGroupBoxActive();
                     GroupPanel.ShowRecruitOwnerEdit(info);
@@ -975,8 +997,21 @@ public sealed partial class WorldScreen
         DataDiagnostics.Try(() => File.WriteAllText(profilePath, text), "SaveProfileText");
     }
 
+    /// <summary>
+    ///     True for a say or a shout of an ignored Aisling. The sender is the aisling's name, else the name in the text: a
+    ///     shout from off the screen, an invisible aisling.
+    /// </summary>
+    internal static bool IsIgnoredSpeaker(SocialLists social, string? entityName, string message, bool shout)
+        => social.HasIgnored && social.IsIgnored(entityName is { Length: > 0 } name ? name : ChatSender.OfPublic(message, shout));
+
+    /// <summary>True for a whisper of an ignored Aisling.</summary>
+    internal static bool IsIgnoredWhisper(SocialLists social, string message)
+        => social.HasIgnored && social.IsIgnored(ChatSender.OfWhisper(message));
+
     private void HandleSelfProfile(SelfProfilePacket args)
     {
+        GroupRefreshPending = false;
+
         //DALib's self-profile carries no master-quest flag; default off.
         WorldState.IsMaster = false;
 
@@ -984,7 +1019,7 @@ public sealed partial class WorldScreen
         StatusBook.SetNation(args.NationFlag);
 
         //social status display
-        var status = SocialStatusPicker.CurrentStatus;
+        var status = WorldState.SocialStatus;
         StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
 
         MainHud.SetPlayerClass(args.ClassName);
@@ -1043,9 +1078,9 @@ public sealed partial class WorldScreen
         } else
             StatusBook.ClearEvents();
 
-        //family info — DALib self-profile has no spouse field; derived below from the group string.
+        //family info — DALib self-profile has no spouse field; derived below from the group string. The family members
+        //follow the family list (OnSocialChanged), so a profile does not reset an edit in progress on the Family tab
         StatusBook.SetFamilyInfo(string.Empty);
-        LoadPlayerFamilyList();
 
         //paperdoll — render the player's full aisling at south-facing idle
         var playerEntity = WorldState.GetPlayerEntity();
@@ -1058,21 +1093,25 @@ public sealed partial class WorldScreen
         WorldState.UserOptions.SetValue(GROUP_OPEN_OPTION, args.CanGroup);
         UpdateHuds(HudOps.SetGroupOpen, args.CanGroup);
 
-        //group members — parse groupstring into state, ui subscribes via event
-        if (!string.IsNullOrEmpty(args.GroupStatusText))
+        //group members — parse groupstring into state, ui subscribes via event. The spouse shows only when the player has
+        //no group, so a profile with neither a group nor a spouse ends the marriage on the Family tab and the family list
+        var groupStatus = args.GroupStatusText ?? string.Empty;
+
+        if (groupStatus.StartsWithI(GROUP_MEMBERS_PREFIX))
+            WorldState.Group.ParseAndSet(groupStatus);
+        else
         {
-            if (args.GroupStatusText.StartsWithI(GROUP_MEMBERS_PREFIX))
-                WorldState.Group.ParseAndSet(args.GroupStatusText);
-            else if (args.GroupStatusText.StartsWithI(SPOUSE_PREFIX))
-            {
-                var spouseName = args.GroupStatusText[SPOUSE_PREFIX.Length..]
-                                     .Trim();
-                StatusBook.SetFamilyInfo(spouseName);
-                WorldState.Group.Clear();
-            } else
-                WorldState.Group.Clear();
-        } else
+            var spouseName = groupStatus.StartsWithI(SPOUSE_PREFIX) ? groupStatus[SPOUSE_PREFIX.Length..].Trim() : null;
+            StatusBook.SetFamilyInfo(spouseName ?? string.Empty);
+            WorldState.Social.SetSpouse(spouseName);
             WorldState.Group.Clear();
+        }
+
+        //the server's own group box is in the profile: a box that it deleted (the group closed) or refused is not active
+        if (args.Recruit is { } recruit && recruit.RecruiterName.EqualsI(WorldState.PlayerName))
+            WorldState.Group.MarkGroupBoxActive();
+        else
+            WorldState.Group.MarkGroupBoxInactive();
 
         if (GroupHighlightRequested)
         {
@@ -1138,6 +1177,14 @@ public sealed partial class WorldScreen
                             m.Icon,
                             m.Prefix))
                         .ToList();
+
+        //the new hud shows another player in the Inspect window (BRIG-196); the classic huds keep the other-profile view
+        if (WorldHud == MainHud)
+        {
+            ShowInspect(args, marks);
+
+            return;
+        }
 
         OtherProfile.Show(args, marks, Game.AislingRenderer);
     }
@@ -1436,6 +1483,7 @@ public sealed partial class WorldScreen
     private void HandleHealthBar(HealthBarPacket args)
     {
         Overlays.AddOrResetHealthBar(args.SourceId, args.HealthPercent);
+        TrackMateHealth(args.SourceId, args.HealthPercent);
 
         if (args.Sound != 0xFF)
             Game.SoundSystem.PlaySound(args.Sound);
