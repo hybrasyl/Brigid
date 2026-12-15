@@ -63,6 +63,10 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     private bool Dirty;
     private IReadOnlyList<TItem> Items = [];
 
+    //the items and the scroll at the last left press: a click whose rows changed under it since then (a wheel turn, new
+    //items) picks nothing, because another item is under the pointer than the one that the player pressed
+    private (IReadOnlyList<TItem> Items, int Offset)? Press;
+
     /// <summary>
     ///     Optional predicate gating click/double-click selection — returns false to suppress it (e.g. while the host
     ///     panel is mid-slide). Wheel is never gated. When unset, selection is always live.
@@ -308,6 +312,16 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
 
     private bool InteractionSuppressed => InteractionGate is not null && !InteractionGate();
 
+    public override void OnMouseDown(MouseDownEvent e)
+    {
+        if (e.Button == MouseButton.Left)
+            Press = (Items, Model.Offset);
+
+        base.OnMouseDown(e);
+    }
+
+    private bool RowsMovedSincePress => Press is { } press && (!ReferenceEquals(press.Items, Items) || (press.Offset != Model.Offset));
+
     public override void OnClick(ClickEvent e)
     {
         if (!Selectable || InteractionSuppressed || (e.Button != MouseButton.Left))
@@ -317,7 +331,7 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
             return;
         }
 
-        var index = HitRow(e.ScreenX, e.ScreenY);
+        var index = RowsMovedSincePress ? -1 : HitRow(e.ScreenX, e.ScreenY);
 
         if (index >= 0)
         {
@@ -338,7 +352,7 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
             return;
         }
 
-        var index = HitRow(e.ScreenX, e.ScreenY);
+        var index = RowsMovedSincePress ? -1 : HitRow(e.ScreenX, e.ScreenY);
 
         if (index >= 0)
         {

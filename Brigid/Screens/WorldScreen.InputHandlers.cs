@@ -150,14 +150,14 @@ public sealed partial class WorldScreen
     //w: the boards and the mail; on the new hud the Mail window on the Inbox
     private void ToggleBoards()
     {
+        ForceCloseOtherTogglePanels(Keys.W);
+
         if (WorldHud == MainHud)
         {
             MainHud.Windows.Toggle(HudWindows.Mail);
 
             return;
         }
-
-        ForceCloseOtherTogglePanels(Keys.W);
 
         if (BoardsModal.Visible)
             WorldState.Board.CloseSession();
@@ -177,6 +177,8 @@ public sealed partial class WorldScreen
     //r: the status picker; on the new hud the Social tab of the Community window, which has the status drop-down
     private void ToggleSocialStatus()
     {
+        ForceCloseOtherTogglePanels(Keys.R);
+
         if (WorldHud == MainHud)
         {
             if (StatusKeyShowsSocialTab(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
@@ -187,21 +189,20 @@ public sealed partial class WorldScreen
             return;
         }
 
-        ForceCloseOtherTogglePanels(Keys.R);
         ToggleSocialStatusPicker();
     }
 
     //e: the aisling list; on the new hud the Community window
     private void ToggleWorldList()
     {
+        ForceCloseOtherTogglePanels(Keys.E);
+
         if (WorldHud == MainHud)
         {
             MainHud.Windows.Toggle(HudWindows.Community);
 
             return;
         }
-
-        ForceCloseOtherTogglePanels(Keys.E);
 
         if (WorldList.Visible)
             WorldList.Close();
@@ -252,8 +253,8 @@ public sealed partial class WorldScreen
     private void HandleInventoryDropInViewport(byte slot, int mouseX, int mouseY)
     {
         //dropped onto the exchange window — add item to exchange. While a cancel waits, the drop sends nothing, and it does
-        //not fall through to the ground under the window
-        if ((slot != 0) && Exchange.Visible && Exchange.ContainsPoint(mouseX, mouseY))
+        //not fall through to the ground under the window. A drop on a popup over the window is not on the window
+        if ((slot != 0) && Exchange.Visible && Exchange.Holds(CurrentRootDrop?.DropTarget))
         {
             OfferToExchange(slot);
 
@@ -261,7 +262,7 @@ public sealed partial class WorldScreen
         }
 
         //dropped onto an equipment slot — equip the item
-        if ((slot != 0) && StatusBook.Visible && StatusBook.ContainsEquipmentSlotPoint(mouseX, mouseY))
+        if ((slot != 0) && StatusBook.Visible && StatusBook.Holds(CurrentRootDrop?.DropTarget) && StatusBook.ContainsEquipmentSlotPoint(mouseX, mouseY))
         {
             Game.Connection.UseItem(slot);
 
@@ -326,56 +327,20 @@ public sealed partial class WorldScreen
 
     //--- skills / spells ---
 
-    //a use of a skill or a spell reads the book, on every HUD (BRIG-187): the books hold the chants, the spell types, the
-    //cast lines and the cooldowns
-    private void HandleSkillSlotClicked(byte slot)
-    {
-        if (WorldState.SkillBook.IsOnCooldown(slot))
-            return;
-
-        var chant = WorldState.SkillBook.GetSlot(slot).Chant;
-
-        if (!string.IsNullOrEmpty(chant))
-            Game.Connection.SendChant(chant);
-
-        Game.Connection.UseSkill(slot);
-    }
+    //a use of a skill or a spell reads the book, on every HUD (BRIG-187)
+    private void HandleSkillSlotClicked(byte slot) => AbilityUse.UseSkill(slot, WorldState.SkillBook, Game.Connection);
 
     private void HandleSpellSlotClicked(byte slot)
     {
-        if (SpellCast.Of(slot, WorldState.SpellBook.GetSlot(slot)) is not { } spell)
-            return;
+        var player = WorldState.GetPlayerEntity();
 
-        if (WorldState.SpellBook.IsOnCooldown(slot))
-            return;
-
-        switch (spell.Use)
-        {
-            case SpellUse.CastNow:
-                Game.Connection.UseSpell(slot);
-
-                break;
-
-            case SpellUse.ChantOnSelf:
-            {
-                CastingSystem.BeginTargeting(spell);
-
-                var player = WorldState.GetPlayerEntity();
-
-                CastingSystem.SelectTarget(
-                    Game.Connection.AislingId,
-                    player?.TileX ?? 0,
-                    player?.TileY ?? 0,
-                    Game.Connection);
-
-                break;
-            }
-
-            case SpellUse.Target:
-                CastingSystem.BeginTargeting(spell);
-
-                break;
-        }
+        AbilityUse.UseSpell(
+            slot,
+            CastingSystem,
+            Game.Connection,
+            Game.Connection.AislingId,
+            player?.TileX ?? 0,
+            player?.TileY ?? 0);
     }
 
     /// <summary>
@@ -389,7 +354,11 @@ public sealed partial class WorldScreen
         => ((dropTarget is null) || (dropTarget == root)) && viewport.Contains(x, y);
 
     //the drop that the root handles now is on the world; the classic panels' drops reach the handlers through the root too
-    private bool RootDropOverWorld;
+    private bool RootDropOverWorld
+        => CurrentRootDrop is { } drop && IsWorldDrop(drop.DropTarget, Root, WorldHud.ViewportBounds, drop.ScreenX, drop.ScreenY);
+
+    //the drop that the root handles now, or null; a drop on a popup over a window is not on the window
+    private DragDropEvent? CurrentRootDrop;
 
     /// <summary>True for an entity that a dropped spell is cast at: an aisling or a creature, not a ground item.</summary>
     internal static bool IsSpellDropTarget(ClientEntityType? type) => type is ClientEntityType.Aisling or ClientEntityType.Creature;
@@ -649,6 +618,10 @@ public sealed partial class WorldScreen
 
         var icon = isSpell ? UiRenderer.Instance?.GetSpellIcon(view.Sprite) : UiRenderer.Instance?.GetSkillIcon(view.Sprite);
 
+        //before the chant file of the kind was read, an edit is not taken: the popup shows the lines, does not edit them,
+        //and says why
+        var canEdit = isSpell ? WorldState.SpellChantFile is not null : WorldState.SkillChantFile is not null;
+
         CastablePopup.Show(
             slot,
             view.Name,
@@ -656,7 +629,8 @@ public sealed partial class WorldScreen
             icon?.Texture,
             view.Chants,
             view.Lines,
-            isSpell);
+            isSpell,
+            canEdit);
     }
 
     //--- chant editing ---
@@ -668,33 +642,57 @@ public sealed partial class WorldScreen
                 ability.OnRightClick += s => ShowCastablePopup(ability is SpellSlot, s);
     }
 
-    private void HandleChantSet(byte slot, string[] chantLines, bool isSpell) => EditChants(slot, chantLines, isSpell, CharacterFolderReady);
+    private void HandleChantSet(string name, string[] chantLines, bool isSpell)
+    {
+        //a chant file is read only after the character folder is ready (LoadPlayerExperience), so an edit that is taken
+        //can save
+        if (EditChants(name, chantLines, isSpell, DataContext.LocalPlayerSettings) is not { } saved)
+            return;
+
+        ref var unsaved = ref isSpell ? ref SpellChantsUnsaved : ref SkillChantsUnsaved;
+
+        //the player is told once, at the first save that fails; the end of the session tries it again
+        if (!saved && !unsaved)
+            ShowToast(new Toast(ChantsNotSavedText(isSpell)));
+
+        unsaved = !saved;
+    }
+
+    /// <summary>The message of the first chant save of a kind that fails.</summary>
+    internal static string ChantsNotSavedText(bool isSpell)
+        => $"Your {(isSpell ? "spell" : "skill")} chants could not be saved. The client tries again when you log out.";
 
     /// <summary>
-    ///     An edited chant from the castable popup: it goes to the book, then to the character file and the chant cache. The
-    ///     popup gives the lines that the spell casts; the lines after them keep their chants (<see cref="SpellBook.SetChants" />).
-    ///     The cache keeps the edit, so a slot that the server fills again keeps it, also when the save did not go through or
-    ///     did not occur. Before the character folder of
-    ///     this character is ready (<paramref name="canSave" />) nothing is saved: the folder can still be the one of the
-    ///     character before a logout.
+    ///     An edited chant from the castable popup, by the ability's name: it goes to the chant cache and to each book slot
+    ///     that holds the ability, then to the character file. The popup gives the lines that the spell casts; the lines after
+    ///     them keep their chants. Before the chant file of the kind was read for this character, the edit changes nothing
+    ///     and the method returns null: a save would write the chants of the other abilities as blank, or the chants of the
+    ///     character before a logout. Else it returns whether the save went through.
     /// </summary>
-    internal static void EditChants(byte slot, string[] chantLines, bool isSpell, bool canSave)
+    internal static bool? EditChants(string name, string[] chantLines, bool isSpell, LocalPlayerSettingsRepository settings)
     {
         if (isSpell)
-        {
-            WorldState.SpellBook.SetChants(slot, chantLines);
-            var spells = WorldState.KeepSpellChants(WorldState.SpellBook.ChantEntries());
+            return WorldState.EditSpellChants(name, chantLines) is { } spells ? settings.SaveSpellChants(spells) : null;
 
-            if (canSave)
-                DataContext.LocalPlayerSettings.SaveSpellChants(spells);
-        } else
-        {
-            WorldState.SkillBook.SetChant(slot, chantLines.Length > 0 ? chantLines[0] : string.Empty);
-            var skills = WorldState.KeepSkillChants(WorldState.SkillBook.ChantEntries());
+        return WorldState.EditSkillChant(name, chantLines.Length > 0 ? chantLines[0] : string.Empty) is { } skills
+            ? settings.SaveSkillChants(skills)
+            : null;
+    }
 
-            if (canSave)
-                DataContext.LocalPlayerSettings.SaveSkillChants(skills);
-        }
+    //the last save of a chant file failed; the end of the session tries it again, as the hotbar's, so the edit is not lost
+    private bool SkillChantsUnsaved;
+    private bool SpellChantsUnsaved;
+
+    private void SaveUnsavedChants()
+    {
+        if (!CharacterFolderReady)
+            return;
+
+        if (SkillChantsUnsaved && WorldState.SkillChantFile is { } skills)
+            SkillChantsUnsaved = !DataContext.LocalPlayerSettings.SaveSkillChants(skills);
+
+        if (SpellChantsUnsaved && WorldState.SpellChantFile is { } spells)
+            SpellChantsUnsaved = !DataContext.LocalPlayerSettings.SaveSpellChants(spells);
     }
 
     //--- cache / persistence helpers ---
@@ -737,17 +735,16 @@ public sealed partial class WorldScreen
         EquipmentWindow.SetPins(PersonalStats.Parse(lines ?? []));
     }
 
-    //the chants of the character file go into the books once for this screen's character, as the hotbar: a read at each map
-    //change would put the file's chants over an edit whose save did not go through (BRIG-187)
-    private bool ChantsLoaded;
-
+    //the chants of the character files go into the books. A file that was read is not read again, so a map change does not
+    //put the file's chants over an edit whose save did not go through; a file that could not be read is read again at the
+    //next display of the player (BRIG-187). A castable popup that shows closes when the file of its kind loads: it shows
+    //the chants of before the load, and does not edit them
     private void LoadChants()
     {
-        if (ChantsLoaded)
-            return;
+        var (spells, skills) = WorldState.LoadChants();
 
-        ChantsLoaded = true;
-        WorldState.ReloadChants();
+        if (CastablePopup.Visible && (CastablePopup.ShowsSpell ? spells : skills))
+            CastablePopup.Hide();
     }
 
     //the hotbar, once for this screen's character, as the pins of Personal View (BRIG-146)
@@ -920,10 +917,32 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
             && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow))
         {
-            Game.Connection.ClickEntity(uint.MaxValue);
+            NpcSteps.ClickEntity(uint.MaxValue);
             e.Handled = true;
 
             return;
+        }
+
+        //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the other hud's
+        //window (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
+        //takes only digits, so it passes the two keys on (NpcGold.PassesKey)
+        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow, NpcGold))
+        {
+            if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
+            {
+                SwapHudLayout();
+                e.Handled = true;
+
+                return;
+            }
+
+            if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
+            {
+                ToggleMainHud();
+                e.Handled = true;
+
+                return;
+            }
         }
 
         //stack guard: suppress all game hotkeys when a popup is active
@@ -1151,24 +1170,6 @@ public sealed partial class WorldScreen
             else
                 OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
 
-            e.Handled = true;
-
-            return;
-        }
-
-        // — swap hud layout (small <-> large)
-        if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
-        {
-            SwapHudLayout();
-            e.Handled = true;
-
-            return;
-        }
-
-        //shift+/ — the new hud and back, while it is built
-        if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
-        {
-            ToggleMainHud();
             e.Handled = true;
 
             return;
@@ -1552,13 +1553,13 @@ public sealed partial class WorldScreen
                         var firstEmptySlot = WorldState.Inventory.GetFirstEmptySlot();
                         Game.Connection.PickupItem(entity.TileX, entity.TileY, firstEmptySlot);
                     } else if (entity.Type != ClientEntityType.Aisling)
-                        Game.Connection.ClickEntity(entity.Id);
+                        NpcSteps.ClickEntity(entity.Id);
                     else if (ClientSettings.EnableProfileClick)
                     {
                         if (entity.Id == Game.Connection.AislingId)
                             OpenOwnProfile();
                         else
-                            Game.Connection.ClickEntity(entity.Id);
+                            NpcSteps.ClickEntity(entity.Id);
                     }
                 } else if (MapRenderer.TryHitTestForeground(MapFile, Camera, e.ScreenX - viewport.X, e.ScreenY - viewport.Y, out var fgX, out var fgY))
                     //retail UX: messageboard signposts open on double-click. Signposts are tile-attached (not broadcast
@@ -1641,14 +1642,14 @@ public sealed partial class WorldScreen
     private void OnRootDragDrop(DragDropEvent e)
     {
         //the verdict is for this drop only, so each way out resets it
-        RootDropOverWorld = IsWorldDrop(e.DropTarget, Root, WorldHud.ViewportBounds, e.ScreenX, e.ScreenY);
+        CurrentRootDrop = e;
 
         try
         {
             e.Handled = HandleRootDrop(e);
         } finally
         {
-            RootDropOverWorld = false;
+            CurrentRootDrop = null;
         }
     }
 
@@ -1827,7 +1828,7 @@ public sealed partial class WorldScreen
         {
             (_, var entityName) = groupBoxHit.Value;
 
-            Game.Connection.SendGroupInvite(ClientGroupSwitch.ViewGroupBox, entityName);
+            AskForGroupBox(entityName);
 
             return;
         }
@@ -1836,7 +1837,7 @@ public sealed partial class WorldScreen
         var entity = GetEntityAtScreen(mouseX, mouseY);
 
         if (entity?.Type is ClientEntityType.Creature)
-            Game.Connection.ClickEntity(entity.Id);
+            NpcSteps.ClickEntity(entity.Id);
         else if (TileHasForeground(tileX, tileY))
             ClickForegroundTile(tileX, tileY);
     }

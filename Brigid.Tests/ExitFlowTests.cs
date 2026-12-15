@@ -1,3 +1,4 @@
+using Brigid.Screens;
 using Brigid.Systems;
 using Xunit;
 
@@ -25,6 +26,77 @@ public sealed class ExitFlowTests
         Flow.Confirm();
 
         Assert.True(Flow.IsAwaitingLogout);
+    }
+
+    //an exit dropped a form of the Mail window that was not sent, with no question: that exit waits for OK
+    [Fact]
+    public void AnExitThatWouldDropAFormWaitsForOk()
+    {
+        Assert.True(Flow.Begin(false, waitsForOk: true));
+
+        Assert.Equal(ExitStep.None, Flow.Tick(ExitFlow.CONFIRM_SECONDS * 3, redirecting: false));
+        Assert.True(Flow.IsConfirming);
+
+        var (title, text) = WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk);
+        Assert.Equal("Log Out", title);
+        Assert.Equal("The Mail window has a form that is not sent.\nPress OK to log out, and the form is lost.", text);
+
+        Flow.Confirm();
+        Assert.False(Flow.WaitsForOk);
+        Assert.True(Flow.IsAwaitingLogout);
+    }
+
+    //a Cancel ends the wait, and the next exit with no form confirms by itself again
+    [Fact]
+    public void AfterACancelTheNextExitConfirmsByItself()
+    {
+        Flow.Begin(true, waitsForOk: true);
+        Assert.Equal(
+            ("Exit Game", "The Mail window has a form that is not sent.\nPress OK to exit, and the form is lost."),
+            WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk));
+        Flow.Cancel();
+        Assert.False(Flow.WaitsForOk);
+
+        Flow.Begin(false);
+
+        Assert.Equal(
+            ("Log Out", $"Logging out in {(int)ExitFlow.CONFIRM_SECONDS} s.\nPress OK to log out now."),
+            WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk));
+        Assert.Equal(("Exit Game", "Exiting the game in 3 s.\nPress OK to exit now."), WorldScreen.ExitConfirmationText(true, 3, false));
+        Assert.Equal(ExitStep.Confirm, Flow.Tick(ExitFlow.CONFIRM_SECONDS, redirecting: false));
+    }
+
+    //a cancelled exit saved the note: the save runs at the confirm, and a save that fails stops the exit
+    [Fact]
+    public void TheWorkSavesAtTheConfirmAndAFailedSaveStopsTheExit()
+    {
+        var saves = 0;
+        Flow.Begin(false);
+        Flow.Cancel();
+        Assert.Equal(0, saves);
+
+        Flow.Begin(false);
+        Assert.False(Flow.Confirm(() => ++saves > 1));
+        Assert.Equal(1, saves);
+        Assert.False(Flow.IsConfirming);
+        Assert.False(Flow.IsAwaitingLogout);
+
+        Flow.Begin(false);
+        Assert.True(Flow.Confirm(() => ++saves > 1));
+        Assert.True(Flow.IsAwaitingLogout);
+    }
+
+    //a second exit while the confirmation is open can make it wait; it never ends a wait
+    [Fact]
+    public void ASecondExitCanMakeTheConfirmationWait()
+    {
+        Flow.Begin(false);
+        Flow.Begin(true, waitsForOk: true);
+        Assert.True(Flow.WaitsForOk);
+
+        Flow.Begin(false);
+        Assert.True(Flow.WaitsForOk);
+        Assert.Equal(ExitStep.None, Flow.Tick(ExitFlow.CONFIRM_SECONDS, redirecting: false));
     }
 
     [Fact]

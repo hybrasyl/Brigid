@@ -7,6 +7,8 @@ using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Data.Repositories;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Screens;
+using Brigid.Systems;
 using Brigid.ViewModel;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -516,6 +518,22 @@ public sealed class DiaryWindowTests : IDisposable
         Assert.Equal("9 Dec 2026|Angelique|Routes", window.InfoText);
     }
 
+    //a rename wrote the old author back over a change from another editor
+    [Fact]
+    public void ARenameKeepsTheAuthorOfTheFile()
+    {
+        var note = Store.NewNoteName(Morning);
+        Store.SaveNote(note, new NoteText("Plans", "Bob", "old"));
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        Store.SaveNote(note, new NoteText("Plans", "Carol", "changed"));
+
+        Click(window, "rename_note");
+        Name(window, "Routes");
+
+        Assert.Equal(new NoteText("Routes", "Carol", "changed"), Read(note));
+        Assert.Equal("9 Dec 2026|Carol|Routes", window.InfoText);
+    }
+
     [Fact]
     public void AnEmptyRenameKeepsTheTitle()
     {
@@ -547,12 +565,12 @@ public sealed class DiaryWindowTests : IDisposable
     {
         var note = Note(Morning, "Plans", "old");
         var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "new text";
         File.Delete(NotePath(note));
         window.Closed();
         window.Opened();
         Assert.Empty(window.ItemsShown);
 
-        window.EditField.Text = "new text";
         Click(window, "save");
 
         Assert.Equal(new DiaryItem(note, "Plans", false), Assert.Single(window.ItemsShown));
@@ -944,5 +962,244 @@ public sealed class DiaryWindowTests : IDisposable
         var (_, window) = NewWindow();
 
         UiAssert.NamedTree(window);
+    }
+
+    // ── review fixes ──
+
+    //another editor changed the note
+    private void WriteOutside(string note, string title, string body) => File.WriteAllText(NotePath(note), DiaryStore.Format(new NoteText(title, CHARACTER, body)));
+
+    //a rename wrote the old body back over a change made in another editor, and the clean box then wrote it at the logout
+    [Fact]
+    public void ARenameKeepsTheBodyThatAnotherEditorWrote()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        WriteOutside(note, "Plans", "outside");
+
+        Click(window, "rename_note");
+        Name(window, "Routes");
+
+        Assert.Equal(new NoteText("Routes", CHARACTER, "outside"), Read(note));
+        Assert.Equal("outside", window.EditField.Text);
+
+        Assert.True(window.SaveEdit());
+        Assert.Equal("outside", Read(note).Body);
+    }
+
+    //a rename with a change in the box keeps the change as a change, over the body of the file
+    [Fact]
+    public void ARenameKeepsTheChangeInTheBox()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        WriteOutside(note, "Plans", "outside");
+        window.EditField.Text = "typed";
+
+        Click(window, "rename_note");
+        Name(window, "Routes");
+
+        Assert.Equal(new NoteText("Routes", CHARACTER, "outside"), Read(note));
+        Assert.Equal("typed", window.EditField.Text);
+    }
+
+    //a note that became too long in another editor is not cut by a rename
+    [Fact]
+    public void ARenameDoesNotCutANoteThatBecameTooLong()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var longBody = new string('x', DiaryStore.MAX_NOTE_LENGTH + 1);
+        File.WriteAllText(NotePath(note), "title: Plans\n\n" + longBody);
+
+        Click(window, "rename_note");
+        Name(window, "Routes");
+
+        Assert.Equal(longBody, Read(note).Body);
+        Assert.Equal(DiaryWindowControl.TOO_LONG_LINE, window.StatusText);
+    }
+
+    //a note that shows was never read again, so a save wrote over a change made in another editor
+    [Fact]
+    public void ANoteWithNoChangeIsReadAgainAtAnOpenAndAClick()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (hud, window) = NewWindow(DiaryMode.Notes);
+
+        WriteOutside(note, "Plans", "outside");
+        hud.Windows.Close(HudWindows.Diary);
+        hud.Windows.Open(HudWindows.Diary);
+        Assert.Equal("outside", window.EditField.Text);
+
+        WriteOutside(note, "Plans", "again");
+        ClickRow(window, "Plans");
+        Assert.Equal("again", window.EditField.Text);
+    }
+
+    //a note that was too long stayed locked after it was cut in another editor, until another note was selected
+    [Fact]
+    public void ATooLongNoteCutInAnotherEditorTakesAnEditAtAClick()
+    {
+        Directory.CreateDirectory(Path.Combine(Root, DiaryStore.NOTES_FOLDER));
+        const string NOTE = "20261209-083015.md";
+        File.WriteAllText(NotePath(NOTE), "title: Long\n\n" + new string('x', DiaryStore.MAX_NOTE_LENGTH + 1));
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        Assert.True(window.EditField.IsReadOnly);
+
+        File.WriteAllText(NotePath(NOTE), "title: Long\n\nshort");
+        ClickRow(window, "Long");
+
+        Assert.False(window.EditField.IsReadOnly);
+        Assert.Equal("short", window.EditField.Text);
+        Assert.Equal(string.Empty, window.StatusText);
+    }
+
+    //a renamed note showed its old title in the list when another note was selected
+    [Fact]
+    public void ARenamedNoteKeepsItsTitleInTheList()
+    {
+        Note(Morning.AddDays(-1), "Older", "older");
+        Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Click(window, "rename_note");
+        Name(window, "Routes");
+        ClickRow(window, "Older");
+
+        Assert.Equal(["Routes", "Older"], window.ItemsShown.Select(item => item.Text));
+    }
+
+    //the last name kept its selection, so the first key of a rename replaced a part of the title
+    [Fact]
+    public void ANameStartsWithNoSelection()
+    {
+        Note(Morning, "Shopping list", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+
+        Click(window, "new_note");
+        window.NameField.Text = "Food";
+        window.NameField.SelectAll();
+        Press(window.FindChild<InputSlotPane>("name_pane")!, Keys.Escape);
+        window.Update(new GameTime());
+
+        Click(window, "rename_note");
+
+        Assert.Equal("Shopping list", window.NameField.Text);
+        Assert.False(window.NameField.HasSelection);
+    }
+
+    //Tab in a note went on to the world, and toggled the tab map
+    [Fact]
+    public void TabStaysInTheNote()
+    {
+        Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var tab = new KeyDownEvent { Key = Keys.Tab };
+        window.EditField.IsFocused = true;
+
+        window.EditField.OnKeyDown(tab);
+        window.EditField.IsFocused = false;
+
+        Assert.True(tab.Handled);
+    }
+
+    //a note is plain text: a cut and a paste kept no colour code
+    [Fact]
+    public void ACutOfANoteKeepsItsColourCodes()
+    {
+        Note(Morning, "Plans", "a {=bblue} word");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var clipboard = TestClipboard.Instance.Text;
+
+        try
+        {
+            window.EditField.IsFocused = true;
+            window.EditField.SelectAll();
+            window.EditField.OnKeyDown(new KeyDownEvent { Key = Keys.X, Modifiers = KeyModifiers.Ctrl | KeyModifiers.Meta });
+
+            Assert.Equal("a {=bblue} word", TestClipboard.Instance.Text);
+        } finally
+        {
+            window.EditField.IsFocused = false;
+            TestClipboard.Instance.Text = clipboard;
+        }
+    }
+
+    //M on the journal of a recording that could not be read showed an empty area and no line
+    [Fact]
+    public void MOnARecordingThatCannotBeReadShowsTheErrorLine()
+    {
+        var journal = Journal(Morning, "lines");
+        var (_, window) = NewWindow();
+        window.SetRecording(journal);
+        Store.OpenText = _ => throw new IOException("locked");
+
+        Click(window, "send_mail");
+
+        Assert.Equal(DiaryWindowControl.UNREADABLE_JOURNAL_LINE, window.StatusText);
+        Assert.False(window.ShowsJournalText);
+    }
+
+    //a rename whose read failed (another program held the file) marked the note unreadable, so no save took the change
+    [Fact]
+    public void ARenameWhoseReadFailsKeepsTheNoteSaveable()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        window.EditField.Text = "typed";
+        var open = Store.OpenText;
+        Store.OpenText = _ => throw new IOException("locked");
+
+        try
+        {
+            Click(window, "rename_note");
+            Name(window, "Routes");
+        } finally
+        {
+            Store.OpenText = open;
+        }
+
+        Assert.Equal("Plans", Read(note).Title);
+        Assert.Equal("typed", window.EditField.Text);
+        Assert.True(window.SaveEdit());
+        Assert.Equal(new NoteText("Plans", CHARACTER, "typed"), Read(note));
+    }
+
+    //a note whose file was gone left its text in the undo of the empty box
+    [Fact]
+    public void ANoteThatIsGoneLeavesNoUndo()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (hud, window) = NewWindow(DiaryMode.Notes);
+        File.Delete(NotePath(note));
+
+        hud.Windows.Close(HudWindows.Diary);
+        hud.Windows.Open(HudWindows.Diary);
+        window.EditField.OnKeyDown(new KeyDownEvent { Key = Keys.Z, Modifiers = KeyModifiers.Ctrl | KeyModifiers.Meta });
+
+        Assert.Equal(string.Empty, window.EditField.Text);
+        Assert.True(window.EditField.IsReadOnly);
+    }
+
+    //the world screen's confirm: a changed note saves first, and a failed save stops the exit
+    [Fact]
+    public void TheExitConfirmSavesTheNoteFirst()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var undo = MakeSaveFail(note);
+        window.EditField.Text = "typed at the exit";
+        var flow = new ExitFlow();
+
+        Assert.True(flow.Begin(false));
+        Assert.False(WorldScreen.ConfirmsExit(flow, window));
+        Assert.False(flow.IsConfirming);
+        Assert.False(flow.IsAwaitingLogout);
+
+        undo();
+        Assert.True(flow.Begin(false));
+        Assert.True(WorldScreen.ConfirmsExit(flow, window));
+        Assert.True(flow.IsAwaitingLogout);
+        Assert.Equal("typed at the exit", Read(note).Body);
     }
 }

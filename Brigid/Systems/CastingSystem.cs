@@ -1,5 +1,6 @@
 #region
 using Brigid.Networking;
+using Brigid.ViewModel;
 #endregion
 
 namespace Brigid.Systems;
@@ -10,6 +11,20 @@ namespace Brigid.Systems;
 public sealed class CastingSystem
 {
     private const float CHANT_INTERVAL_MS = 1000f;
+
+    /// <summary>
+    ///     The book of the spells that this system casts. The server sends a spell again when its lines change (a staff on or
+    ///     off), so the cast reads the lines from the book at the target and at each tick, not at the key press (BRIG-187).
+    /// </summary>
+    public SpellBook Book { get; }
+
+    /// <param name="book">The spell book that holds the spells that this system casts.</param>
+    public CastingSystem(SpellBook book) => Book = book;
+
+    //the cast lines of a spell now; null when its slot holds another spell now: the cast stops, so it does not cast the
+    //other spell
+    private byte? LinesOf(SpellCast spell) => Book.CastLinesOf(spell.Slot, spell.AbilityName);
+
     private float ElapsedMs;
     private int LineIndex;
 
@@ -78,14 +93,15 @@ public sealed class CastingSystem
 
     /// <summary>
     ///     Uses the currently-targeting spell on the supplied target. Aborts any in-progress chant (the new
-    ///     spell always takes over) and either casts immediately (0-line spells) or begins a new chant.
-    ///     Returns true if a chant was started, false if the spell was cast immediately or no-op'd.
+    ///     spell always takes over) and either casts immediately (0-line spells) or begins a new chant. A spell whose slot holds
+    ///     another spell now is not cast. Returns true if a chant was started, false if the spell was cast immediately or
+    ///     no-op'd.
     /// </summary>
     public bool SelectTarget(
         uint targetId,
         int targetX,
         int targetY,
-        ConnectionManager connection)
+        IAbilityConnection connection)
     {
         var selected = TargetingSpell;
         TargetingSpell = null;
@@ -96,7 +112,10 @@ public sealed class CastingSystem
         //new spell overrides the current chant whether 0-line or multi-line
         CancelChant();
 
-        if (selected.CastLines == 0)
+        if (LinesOf(selected) is not { } lines)
+            return false;
+
+        if (lines == 0)
         {
             connection.UseSpellOnTarget(
                 selected.Slot,
@@ -115,7 +134,7 @@ public sealed class CastingSystem
         LineIndex = 1;
         ElapsedMs = 0;
 
-        connection.SendBeginChant(selected.CastLines);
+        connection.SendBeginChant(lines);
 
         var firstChant = selected.ChantAt(0);
 
@@ -127,9 +146,9 @@ public sealed class CastingSystem
 
     /// <summary>
     ///     Ticks the chant timer. Sends the next chant line every second. On the final tick, sends the spell name and cast
-    ///     packet.
+    ///     packet. A chant whose slot holds another spell now stops with no cast.
     /// </summary>
-    public void Update(float deltaMs, ConnectionManager connection)
+    public void Update(float deltaMs, IAbilityConnection connection)
     {
         if (ChantingSpell is null)
             return;
@@ -141,7 +160,12 @@ public sealed class CastingSystem
 
         ElapsedMs -= CHANT_INTERVAL_MS;
 
-        var castLines = ChantingSpell.CastLines;
+        if (LinesOf(ChantingSpell) is not { } castLines)
+        {
+            CancelChant();
+
+            return;
+        }
 
         if (LineIndex < castLines)
         {

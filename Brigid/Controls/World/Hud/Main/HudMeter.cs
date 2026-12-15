@@ -22,10 +22,18 @@ internal sealed class HudMeter : ProgressBarControl
         : base(trackRole, fillRole, flatFill, DialogPalette.MeterTrack, ThemeRoles.Divider)
     {
         Name = name;
-        SetBounds(bounds);
 
         LabelText = AddText("label", HorizontalAlignment.Left);
         ValueText = AddText("value", HorizontalAlignment.Right);
+        SetBounds(bounds);
+    }
+
+    //the texts fill the meter: a group frame makes its meter with no size and sizes it later
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        LabelText.SetBounds(new Rectangle(0, 0, Width, Height));
+        ValueText.SetBounds(new Rectangle(0, 0, Width, Height));
     }
 
     /// <summary>The text at the left of the meter.</summary>
@@ -70,7 +78,6 @@ internal sealed class HudMeter : ProgressBarControl
             IsHitTestVisible = false
         };
 
-        label.SetBounds(new Rectangle(0, 0, Width, Height));
         label.SetForegroundRole(ThemeRoles.Text);
         AddChild(label);
 

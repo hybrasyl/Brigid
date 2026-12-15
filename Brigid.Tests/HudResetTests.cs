@@ -28,6 +28,17 @@ public sealed class HudResetTests : IDisposable
         Assert.Equal(0, WorldState.Hotbar.Page);
     }
 
+    //a master character's flag stayed for the next character after a relog
+    [Fact]
+    public void AResetForgetsTheMasterFlag()
+    {
+        WorldState.IsMaster = true;
+
+        WorldState.ResetAll();
+
+        Assert.False(WorldState.IsMaster);
+    }
+
     [Fact]
     public void TheHeadDrawsNoWeaponAndNoShield()
     {

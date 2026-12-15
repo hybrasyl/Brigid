@@ -16,6 +16,12 @@ public sealed class InputDispatcher : IDisposable
     //last element is the "top" (active keyboard target).
     private readonly List<UIPanel> ControlStack = [];
 
+    //the selectable text that the last left press went to: it copies its selection also where no panel takes the keys
+    private UILabel? PressedText;
+
+    //the control stack at that press: a panel that came on the stack after it takes the copy key
+    private UIPanel[] PressedTextStack = [];
+
     //focus active before each panel pushed onto the stack. lets RemoveControl restore
     //the original textbox (etc.) when the panel pops, instead of falling through to
     //the new top panel — which would route keys to a panel that doesn't accept text.
@@ -344,6 +350,8 @@ public sealed class InputDispatcher : IDisposable
     public void Clear()
     {
         EnforceModals = false;
+        PressedText = null;
+        PressedTextStack = [];
         ControlStack.Clear();
         StashedFocus.Clear();
         TextFocusKeepers.Clear();
@@ -477,6 +485,17 @@ public sealed class InputDispatcher : IDisposable
     internal UIElement? Hovered => HoveredElement;
 
     /// <summary>
+    ///     The next click on <paramref name="element" /> is a first click, not the second click of a double click. A control
+    ///     whose content changes under the pointer (a list row that shows another entry) calls it, so that two clicks on two
+    ///     entries are not a double click.
+    /// </summary>
+    public void ForgetClick(UIElement element)
+    {
+        if (LastClickTarget == element)
+            LastClickTarget = null;
+    }
+
+    /// <summary>
     ///     Dispatches the frame's events in their order. A left press that closes a popup outside it goes no further
     ///     (<see cref="DismissPopupsOutside" />). Internal for the tests.
     /// </summary>
@@ -506,6 +525,9 @@ public sealed class InputDispatcher : IDisposable
 
                 case BufferedInputKind.MouseWheel:
                 {
+                    //a wheel turn can move other content under the pointer: the next click is a first click
+                    LastClickTarget = null;
+
                     //per-event wheel dispatch — hit-test at the captured cursor position
                     //so a scroll that lands in a different panel than the frame-end cursor
                     //is still routed correctly.
@@ -540,8 +562,10 @@ public sealed class InputDispatcher : IDisposable
                     KeyDown.IsRepeat = evt.IsRepeat;
                     DispatchKeyboardEvent(root, KeyDown);
 
-                    if ((focusBefore is null) && (ExplicitFocusElement is not null))
-                        suppressNextTextInput = true;
+                    //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
+                    //the field of the other HUD). The flag covers only the text input of this key: a key with no text
+                    //input (Tab, Enter, Escape) must not drop the character of the next key
+                    suppressNextTextInput = (ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore);
 
                     break;
                 }
@@ -648,6 +672,11 @@ public sealed class InputDispatcher : IDisposable
         MouseButton button,
         bool isPress)
     {
+        //a press holds the mouse until its own button comes up: another button neither takes the capture nor ends it, nor
+        //ends a drag, also where the mouse is blocked
+        if ((CapturedElement is not null) && (button != MouseDownButton))
+            return;
+
         if (!IsMouseBlocked(mouseX, mouseY))
         {
             ProcessMouseButton(root, mouseX, mouseY, totalMs, modifiers, button, isPress, !isPress);
@@ -736,6 +765,12 @@ public sealed class InputDispatcher : IDisposable
             MouseDown.Button = button;
             MouseDown.Modifiers = modifiers;
             DispatchBubble(target, MouseDown);
+
+            if (button == MouseButton.Left)
+            {
+                PressedText = target is UILabel { IsSelectable: true } text ? text : null;
+                PressedTextStack = [.. ControlStack];
+            }
         }
 
         if (wasReleased)
@@ -822,35 +857,37 @@ public sealed class InputDispatcher : IDisposable
         //so the sort from update/draw may not have run yet this frame.
         panel.EnsureChildOrder();
 
+        //the elements that draw over the children are hit first, the last drawn first
+        var first = panel.HitTestFirst;
+
+        for (var i = first.Count - 1; i >= 0; i--)
+            if (HitTestChild(first[i], screenX, screenY) is { } hit)
+                return hit;
+
         //children are sorted by zindex ascending — iterate in reverse for highest-first
         var children = panel.Children;
 
         for (var i = children.Count - 1; i >= 0; i--)
-        {
-            var child = children[i];
-
-            if (!child.Visible || !child.Enabled || !child.IsHitTestVisible)
-                continue;
-
-            if (child is UIPanel childPanel)
-            {
-                //skip panels that don't contain the cursor — children don't extend beyond parent bounds
-                if (!childPanel.ContainsPoint(screenX, screenY))
-                    continue;
-
-                var hit = HitTest(childPanel, screenX, screenY);
-
-                if (hit is not null)
-                    return hit;
-            } else if (child.ContainsPoint(screenX, screenY))
-                return child;
-        }
+            if (HitTestChild(children[i], screenX, screenY) is { } hit)
+                return hit;
 
         //check the panel itself — pass-through panels only match children, never themselves
         if (!panel.IsPassThrough && panel.ContainsPoint(screenX, screenY))
             return panel;
 
         return null;
+    }
+
+    private static UIElement? HitTestChild(UIElement child, int screenX, int screenY)
+    {
+        if (!child.Visible || !child.Enabled || !child.IsHitTestVisible)
+            return null;
+
+        //skip panels that don't contain the cursor — children don't extend beyond parent bounds
+        if (child is UIPanel childPanel)
+            return childPanel.ContainsPoint(screenX, screenY) ? HitTest(childPanel, screenX, screenY) : null;
+
+        return child.ContainsPoint(screenX, screenY) ? child : null;
     }
 
     //── dispatch ──
@@ -924,6 +961,19 @@ public sealed class InputDispatcher : IDisposable
 
             //explicit focus is no longer visible — clear it
             ClearExplicitFocus();
+
+        //phase 1.75: the copy key copies the selection of the text that the last left press went to. A window of the new
+        //HUD is not on the stack, so its text gets no keys in phase 2. A focused text box owns the copy key, also with no
+        //selection, so an old selection of a text is not copied over the clipboard. A panel that came on the stack after
+        //the press and does not hold the text takes the key, so the selection of a text behind a popup is not copied in
+        //place of its own
+        if (e is KeyDownEvent key
+            && ExplicitFocusElement is not UITextBox
+            && PressedText is { HasSelection: true } text
+            && (TopControl is not { } top || PressedTextStack.Contains(top) || top.Holds(text))
+            && IsEffectivelyVisible(text)
+            && text.TryCopy(key))
+            return;
 
         //phase 2: stack dispatch with bubbling
         var target = TopControl ?? root;
