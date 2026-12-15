@@ -275,10 +275,12 @@ public static class GlobalSettings
     public static bool IsLobbyServer(string host, int port) => IsSameServer(host, port, LobbyHost, LobbyPort);
 
     /// <summary>
-    ///     True when two endpoints name the same server. A host name compares with no letter case and no outer spaces.
+    ///     True when two endpoints name the same server. A host name compares in its <see cref="ServerProfileKey.HostForm" />,
+    ///     with no letter case.
     /// </summary>
     internal static bool IsSameServer(string host, int port, string otherHost, int otherPort)
-        => (port == otherPort) && string.Equals(host.Trim(), otherHost.Trim(), StringComparison.OrdinalIgnoreCase);
+        => (port == otherPort)
+           && string.Equals(ServerProfileKey.HostForm(host), ServerProfileKey.HostForm(otherHost), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server. Returns false, and changes

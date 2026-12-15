@@ -405,6 +405,7 @@ public class ServerEntryRulesTests
     [InlineData(null, "", SavedServer.NO_HOST)]
     [InlineData("   ", "", SavedServer.NO_HOST)]
     [InlineData(".", "", SavedServer.NO_HOST)]
+    [InlineData("da0.kru.com..", "", SavedServer.BAD_HOST)]
     [InlineData("bad host", "", SavedServer.BAD_HOST)]
     [InlineData("host:2610", "", SavedServer.BAD_HOST)]
     //the client socket is IPv4 only, so an IPv6 server showed only as offline

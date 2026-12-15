@@ -17,11 +17,28 @@ public static class ServerProfileKey
     private const string UnknownKey = "unknown";
     private const int MaxSlugLength = 64;
 
-    /// <summary>True when the host belongs to retail Dark Ages (KRU-operated: <c>kru.com</c> or any <c>*.kru.com</c>).</summary>
-    public static bool IsRetail(string? host) =>
-        !string.IsNullOrWhiteSpace(host)
-        && (host.Equals("kru.com", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".kru.com", StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    ///     True when the host belongs to retail Dark Ages (KRU-operated: <c>kru.com</c> or any <c>*.kru.com</c>), in its
+    ///     <see cref="HostForm" /> (<c>da0.kru.com.</c> is retail).
+    /// </summary>
+    public static bool IsRetail(string? host)
+    {
+        var form = HostForm(host);
+
+        return form.Equals("kru.com", StringComparison.OrdinalIgnoreCase) || form.EndsWith(".kru.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     The one form of a host, for a comparison and the server type: no outer spaces and no trailing dot
+    ///     (<c>da0.kru.com.</c> is <c>da0.kru.com</c>). A typed server takes this form; a saved server keeps a trailing dot,
+    ///     because a certificate is saved under its host.
+    /// </summary>
+    public static string HostForm(string? host)
+    {
+        var clean = host?.Trim() ?? string.Empty;
+
+        return clean.EndsWith('.') ? clean[..^1] : clean;
+    }
 
     /// <summary>
     ///     Resolves the profile key for the connected server. Retail (<c>*.kru.com</c>) → <c>kru</c>; Hybrasyl →

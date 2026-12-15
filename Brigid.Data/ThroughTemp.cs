@@ -28,7 +28,7 @@ public static class ThroughTemp
         if (DataDiagnostics.Try(
                 () =>
                 {
-                    var target = LinkTarget(path);
+                    var target = FileLinks.Behind(path);
                     temp = TempPathOf(target);
 
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
@@ -89,13 +89,5 @@ public static class ThroughTemp
         var id = candidate.AsSpan(prefix.Length, candidate.Length - prefix.Length - ".tmp".Length);
 
         return (id.Length > 0) && !id.ContainsAnyExceptInRange('0', '9');
-    }
-
-    //the file that a link at path names, through each link; path itself when it is not a link (or not there yet)
-    private static string LinkTarget(string path)
-    {
-        var file = new FileInfo(path);
-
-        return file.LinkTarget is null ? path : file.ResolveLinkTarget(true)?.FullName ?? path;
     }
 }

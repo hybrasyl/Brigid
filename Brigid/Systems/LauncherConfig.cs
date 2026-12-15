@@ -34,7 +34,7 @@ public sealed class SavedServer
 
     /// <summary>
     ///     True when this server is <paramref name="host" />:<paramref name="port" />: the one rule of the same server
-    ///     (<c>GlobalSettings.IsSameServer</c>, no letter case and no outer spaces in the host).
+    ///     (<c>GlobalSettings.IsSameServer</c>: no letter case, no outer spaces and no trailing dot in the host).
     /// </summary>
     public bool IsSame(string host, int port) => GlobalSettings.IsSameServer(Host, Port, host, port);
 
@@ -48,7 +48,7 @@ public sealed class SavedServer
     public static bool TryCreate(string? name, string? host, string? port, out SavedServer server, out string error)
     {
         server = new SavedServer();
-        var cleanHost = NormalizeHost(host);
+        var cleanHost = ServerProfileKey.HostForm(host);
         var cleanPort = port?.Trim() ?? string.Empty;
 
         if (cleanHost.Length == 0)
@@ -60,7 +60,8 @@ public sealed class SavedServer
 
         var hostType = Uri.CheckHostName(cleanHost);
 
-        if (hostType == UriHostNameType.Unknown)
+        //one trailing dot ends a full DNS name; a second one is not a host
+        if ((hostType == UriHostNameType.Unknown) || cleanHost.EndsWith('.'))
         {
             error = BAD_HOST;
 
@@ -94,16 +95,6 @@ public sealed class SavedServer
         error = string.Empty;
 
         return true;
-    }
-
-    private static string NormalizeHost(string? host)
-    {
-        var clean = host?.Trim() ?? string.Empty;
-
-        if (clean.EndsWith('.'))
-            clean = clean[..^1];
-
-        return clean;
     }
 }
 
@@ -162,13 +153,16 @@ public static class LauncherConfig
     /// </summary>
     public static List<FailedFolder> LoadFailedFolders { get; private set; } = [];
 
+    /// <summary>True when <paramref name="folder" /> has a mark (<see cref="LoadFailureOf" />).</summary>
+    public static bool IsLoadFailed(string? folder) => LoadFailureOf(folder) is not null;
+
     /// <summary>
-    ///     True when the load of <paramref name="folder" /> ended a start and its archive files did not change after it
-    ///     (<see cref="LoadFailedFolders" />, <see cref="DatArchiveFiles.StampOf" />).
+    ///     The mark of <paramref name="folder" /> when its load ended a start and its archive files did not change after it
+    ///     (<see cref="LoadFailedFolders" />, <see cref="DatArchiveFiles.StampOf" />), else null.
     /// </summary>
-    public static bool IsLoadFailed(string? folder)
-        => LoadFailedFolders.Exists(marked => GlobalSettings.IsSameFolder(marked.Folder, folder)
-                                              && ((marked.Stamp ?? string.Empty) == DatArchiveFiles.StampOf(folder!.Trim())));
+    public static FailedFolder? LoadFailureOf(string? folder)
+        => LoadFailedFolders.Find(marked => GlobalSettings.IsSameFolder(marked.Folder, folder)
+                                            && ((marked.Stamp ?? string.Empty) == DatArchiveFiles.StampOf(folder!.Trim())));
 
     /// <summary>True when <paramref name="folder" /> is one of <paramref name="failed" />, as <c>GlobalSettings.IsSameFolder</c> compares them.</summary>
     public static bool IsLoadFailed(IEnumerable<string> failed, string? folder) => failed.Any(marked => GlobalSettings.IsSameFolder(marked, folder));
@@ -275,8 +269,11 @@ public static class LauncherConfig
 
     //a hand edit can save a server that the Servers window refuses (no host, a bad host or port, an IPv6 address), and the
     //window cannot show it. A saved server takes the rules of a typed one (SavedServer.TryCreate), or the load drops it.
-    //The rules can change the host (outer spaces, a trailing dot), and a host that differs only in letter case merges with
-    //the saved one, so a selection that names the server of the row takes the key of the server that the list keeps
+    //A row with a DNS name keeps its trailing dot: a certificate is saved under the host, so a host that lost the dot
+    //lost it. An address takes the form of the rules, because the connect parses an address with no dot. Outer spaces go:
+    //the name lookup of a host with them fails, so nothing is saved under it. A host in another form of the same server
+    //(GlobalSettings.IsSameServer) merges with the saved one, so a selection that names the server of the row takes the
+    //key of the server that the list keeps
     private static SavedServer? KeepChecked(string? name, string? host, int? port)
     {
         var portText = port?.ToString(CultureInfo.InvariantCulture);
@@ -288,15 +285,18 @@ public static class LauncherConfig
             return null;
         }
 
+        if (Uri.CheckHostName(server.Host) == UriHostNameType.Dns)
+            server.Host = host!.Trim();
+
         var kept = AddServer(server);
 
-        if ((SelectedServer == $"{host}:{portText}") || Names(SelectedServer, kept))
+        if (Names(SelectedServer, kept))
             SelectedServer = kept.Key;
 
         return kept;
     }
 
-    //true when key ("host:port") names server by the rules of a typed server: the same host in any letter case
+    //true when key ("host:port") names server by the rules of a typed server (GlobalSettings.IsSameServer)
     private static bool Names(string? key, SavedServer server)
     {
         var colon = key?.LastIndexOf(':') ?? -1;
@@ -378,7 +378,7 @@ public static class LauncherConfig
             //migrate when the new config is absent OR a 0-byte artifact of a crashed first Save (File.WriteAllText
             //truncates before writing, so a mid-write crash leaves an empty file). A present, non-empty file is
             //authoritative and left untouched — the overwrite below only ever replaces the empty placeholder.
-            if (File.Exists(FilePath) && (new FileInfo(FilePath).Length > 0))
+            if (!MayMigrateOver(FilePath))
                 return;
 
             Directory.CreateDirectory(ConfigDirectory);
@@ -388,6 +388,13 @@ public static class LauncherConfig
             //best effort — a missing/locked legacy file just means a fresh default config
         }
     }
+
+    /// <summary>
+    ///     True when the legacy config may be copied over the config file at <paramref name="path" />: it is not there, or it
+    ///     is empty. The size is the size of the file behind a link (<see cref="FileLinks.Behind" />): the size of a link is 0
+    ///     on Windows, so a linked config file read as empty, and the copy wrote over it. Internal for the tests.
+    /// </summary>
+    internal static bool MayMigrateOver(string path) => !File.Exists(path) || (new FileInfo(FileLinks.Behind(path)).Length == 0);
 
     /// <summary>
     ///     Saves the config file through <see cref="ThroughTemp" />. Returns false when the save is refused
@@ -453,7 +460,7 @@ public static class LauncherConfig
             NoticeDebugLog.Write($"[config] the load of the data folder {folder} failed, so the next start does not take it: {ex.Message}");
 
             LoadFailedFolders.RemoveAll(marked => GlobalSettings.IsSameFolder(marked.Folder, folder));
-            LoadFailedFolders.Add(new FailedFolder { Folder = folder, Stamp = DatArchiveFiles.StampOf(folder.Trim()) });
+            LoadFailedFolders.Add(new FailedFolder { Folder = folder, Stamp = DatArchiveFiles.StampOf(folder.Trim()), Archive = ArchiveReadException.FileNameIn(ex) });
             Save();
 
             throw;
@@ -535,11 +542,15 @@ public static class LauncherConfig
     }
 }
 
-/// <summary>A data folder whose load ended a start, and the stamp of its archive files at that time (<see cref="DatArchiveFiles.StampOf" />).</summary>
+/// <summary>
+///     A data folder whose load ended a start, the stamp of its archive files at that time (<see cref="DatArchiveFiles.StampOf" />),
+///     and the archive that was damaged, when the load named one (<see cref="ArchiveReadException" />).
+/// </summary>
 public sealed class FailedFolder
 {
     public string Folder { get; set; } = "";
     public string? Stamp { get; set; }
+    public string? Archive { get; set; }
 }
 
 /// <summary>A save of the launcher config that did not go through: its number in the session, and the text for the player.</summary>

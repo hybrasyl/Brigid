@@ -473,7 +473,7 @@ public sealed class LauncherScreen : IScreen
         NoticesShowNotSaved = LauncherConfig.NotSaved is not null;
         Notices = StartNotices(
             LauncherConfig.IsUnreadable,
-            LauncherConfig.IsLoadFailed(AssetPath),
+            LauncherConfig.LoadFailureOf(AssetPath),
             LauncherConfig.LoadNotice,
             NoticesShowNotSaved);
     }
@@ -557,10 +557,10 @@ public sealed class LauncherScreen : IScreen
 
     /// <summary>
     ///     The notices below the panel: the config file could not be read, so the session does not save; the load of the
-    ///     data folder ended the last start; the load of the config file lost the player's choice
-    ///     (<paramref name="loadNotice" />); a save failed. Internal for the tests.
+    ///     data folder ended the last start (<paramref name="loadFailure" />, with the archive that it names); the load of the
+    ///     config file lost the player's choice (<paramref name="loadNotice" />); a save failed. Internal for the tests.
     /// </summary>
-    internal static List<string> StartNotices(bool configUnreadable, bool folderLoadFailed, string? loadNotice, bool notSaved)
+    internal static List<string> StartNotices(bool configUnreadable, FailedFolder? loadFailure, string? loadNotice, bool notSaved)
     {
         List<string> notices = [];
 
@@ -572,14 +572,17 @@ public sealed class LauncherScreen : IScreen
         if (loadNotice is not null)
             notices.Add(loadNotice);
 
-        if (folderLoadFailed)
-            notices.Add(LOAD_FAILED_NOTICE);
+        if (loadFailure is not null)
+            notices.Add(LoadFailedNotice(loadFailure.Archive));
 
         return notices;
     }
 
     internal const string CONFIG_UNREADABLE_NOTICE = "Brigid could not read its settings, so it does not save your choices this session.";
-    internal const string LOAD_FAILED_NOTICE = "The last start could not load this data folder. Repair it, or choose another.";
+
+    /// <summary>The notice of a data folder whose load ended the last start: it names the archive that could not be read, when the load named one.</summary>
+    internal static string LoadFailedNotice(string? archive)
+        => $"The last start could not load this data folder{(string.IsNullOrWhiteSpace(archive) ? "" : $": it could not read {archive}")}. Repair it, or choose another.";
 
     private void DrawThemeRow()
     {

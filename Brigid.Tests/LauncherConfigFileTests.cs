@@ -181,14 +181,14 @@ public sealed class LauncherConfigFileTests : IDisposable
 
         LauncherConfig.Load(FilePath);
 
-        Assert.Equal(["qa.hybrasyl.com:2610"], LauncherConfig.Servers.Select(server => server.Key));
+        Assert.Equal(["qa.hybrasyl.com.:2610"], LauncherConfig.Servers.Select(server => server.Key));
     }
 
-    //the rules change the host of a hand edit, and the selection of the old form moved to the first server
+    //the load changes the host of a hand edit (outer spaces), and the selection of the old form moved to the first server
     [Fact]
     public void TheSelectionFollowsAServerThatTheRulesChange()
     {
-        Write("""{ "Servers": [ { "Host": "a.example", "Port": 2610 }, { "Host": "qa.hybrasyl.com.", "Port": 2610 } ], "SelectedServer": "qa.hybrasyl.com.:2610" }""");
+        Write("""{ "Servers": [ { "Host": "a.example", "Port": 2610 }, { "Host": " qa.hybrasyl.com ", "Port": 2610 } ], "SelectedServer": " qa.hybrasyl.com :2610" }""");
 
         LauncherConfig.Load(FilePath);
 
@@ -202,8 +202,8 @@ public sealed class LauncherConfigFileTests : IDisposable
         Write("""{ "Host": " qa.hybrasyl.com. ", "Port": 2610 }""");
         LauncherConfig.Load(FilePath);
 
-        Assert.Equal("qa.hybrasyl.com:2610", LauncherConfig.SelectedServer);
-        Assert.Equal(["qa.hybrasyl.com:2610"], LauncherConfig.Servers.Select(server => server.Key));
+        Assert.Equal("qa.hybrasyl.com.:2610", LauncherConfig.SelectedServer);
+        Assert.Equal(["qa.hybrasyl.com.:2610"], LauncherConfig.Servers.Select(server => server.Key));
 
         Write("""{ "Host": "::1", "Port": 2610 }""");
         LauncherConfig.Load(FilePath);
@@ -285,6 +285,24 @@ public sealed class LauncherConfigFileTests : IDisposable
         Assert.Equal([folder], LauncherConfig.LoadFailedFolders.Select(marked => marked.Folder));
     }
 
+    //the launcher did not name the archive that ended the start
+    [Fact]
+    public void AFailedLoadKeepsTheNameOfTheDamagedArchive()
+    {
+        LauncherConfig.Load(FilePath);
+
+        Assert.Throws<TypeInitializationException>(() => LauncherConfig.LoadDataFolder(
+            "games",
+            () => throw new TypeInitializationException("DatArchives", new ArchiveReadException("khanpal.dat", "cut short"))));
+        Assert.Throws<InvalidDataException>(() => LauncherConfig.LoadDataFolder("other", () => throw new InvalidDataException("empty legend.dat")));
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal("khanpal.dat", LauncherConfig.LoadFailureOf("games")?.Archive);
+        Assert.Null(LauncherConfig.LoadFailureOf("other")?.Archive);
+        Assert.NotNull(LauncherConfig.LoadFailureOf("other"));
+        Assert.Null(LauncherConfig.LoadFailureOf("unmarked"));
+    }
+
     //a second failed load of the same folder kept the first stamp, so the repair before it ended the mark at once
     [Fact]
     public void ASecondFailedLoadTakesTheNewStamp()
@@ -335,6 +353,43 @@ public sealed class LauncherConfigFileTests : IDisposable
 
         Assert.Equal("localhost:21001", LauncherConfig.SelectedServer);
         Assert.Null(LauncherConfig.LoadNotice);
+    }
+
+    //the load took the trailing dot off a saved host, so the login read another profile folder, and a certificate saved
+    //under the dotted host no longer applied
+    [Fact]
+    public void ASavedHostKeepsItsTrailingDot()
+    {
+        Write("""{ "Servers": [ { "Host": "da0.kru.com.", "Port": 2610 } ], "SelectedServer": "da0.kru.com.:2610" }""");
+
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal(["da0.kru.com."], LauncherConfig.Servers.Select(server => server.Host));
+        Assert.Equal("da0.kru.com.:2610", LauncherConfig.SelectedServer);
+        Assert.Null(LauncherConfig.LoadNotice);
+    }
+
+    //the connect parses an address with no trailing dot, so a saved address with one did not connect
+    [Fact]
+    public void ASavedAddressLosesItsTrailingDot()
+    {
+        Write("""{ "Servers": [ { "Host": "127.0.0.1.", "Port": 2610 } ], "SelectedServer": "127.0.0.1.:2610" }""");
+
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal(["127.0.0.1"], LauncherConfig.Servers.Select(server => server.Host));
+        Assert.Equal("127.0.0.1:2610", LauncherConfig.SelectedServer);
+    }
+
+    [Fact]
+    public void ARowWithATrailingDotAndARowWithNoneAreOneServer()
+    {
+        Write("""{ "Servers": [ { "Host": "localhost.", "Port": 21001 }, { "Host": "localhost", "Port": 21001 } ], "SelectedServer": "localhost:21001" }""");
+
+        LauncherConfig.Load(FilePath);
+
+        Assert.Equal(["localhost."], LauncherConfig.Servers.Select(server => server.Host));
+        Assert.Equal("localhost.:21001", LauncherConfig.SelectedServer);
     }
 
     //a selected server that the load drops (an IPv6 address) went to the first server, with no launcher
@@ -435,6 +490,32 @@ public sealed class LauncherConfigFileTests : IDisposable
         Assert.True(LauncherConfig.Save(FilePath));
         Assert.NotNull(new FileInfo(FilePath).LinkTarget);
         Assert.Contains("other", File.ReadAllText(real));
+    }
+
+    //the legacy config is copied only over a config file that is missing or empty (a first save that stopped)
+    [Fact]
+    public void TheMigrationWritesOnlyOverAMissingOrEmptyFile()
+    {
+        Assert.True(LauncherConfig.MayMigrateOver(FilePath));
+
+        File.WriteAllText(FilePath, "");
+        Assert.True(LauncherConfig.MayMigrateOver(FilePath));
+
+        File.WriteAllText(FilePath, """{ "AssetPath": "games" }""");
+        Assert.False(LauncherConfig.MayMigrateOver(FilePath));
+    }
+
+    //the size of a link is 0 on Windows, so a linked config file read as empty, and the legacy config was copied over it
+    [Fact]
+    public void TheMigrationDoesNotWriteOverALinkedFile()
+    {
+        var real = Path.Combine(Folder, "real.json");
+        File.WriteAllText(real, """{ "AssetPath": "games" }""");
+
+        if (!DataDiagnostics.Try(() => File.CreateSymbolicLink(FilePath, real), "create a link"))
+            return;
+
+        Assert.False(LauncherConfig.MayMigrateOver(FilePath));
     }
 
     //the start with its environment variables: a change to which variable the start reads left the suite green
