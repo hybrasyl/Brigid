@@ -486,17 +486,6 @@ public sealed class InputDispatcher : IDisposable
     internal UIElement? Hovered => HoveredElement;
 
     /// <summary>
-    ///     The next click on <paramref name="element" /> is a first click, not the second click of a double click. A control
-    ///     whose content changes under the pointer (a list row that shows another entry) calls it, so that two clicks on two
-    ///     entries are not a double click.
-    /// </summary>
-    public void ForgetClick(UIElement element)
-    {
-        if (LastClickTarget == element)
-            LastClickTarget = null;
-    }
-
-    /// <summary>
     ///     Dispatches the frame's events in their order. A left press that closes a popup outside it goes no further
     ///     (<see cref="DismissPopupsOutside" />). Internal for the tests.
     /// </summary>

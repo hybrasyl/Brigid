@@ -27,11 +27,15 @@ internal sealed class StockBrowser : UIPanel
 {
     private readonly bool Draggable;
     private readonly bool HasIconView;
+    private readonly bool KeepsClickOnCount;
     private readonly string NamePrefix;
     private readonly UILabel CategoryHeader;
     private readonly UILabel ItemsHeader;
     private readonly ScrollModel CategoryScroll = new();
     private readonly ScrollModel ItemScroll = new();
+
+    //true while a change places the items once, at its end (PlaceItemsOnce)
+    private bool ItemsHeld;
     private readonly HudScrollBar CategoryBar;
     private readonly HudScrollBar ItemBar;
     private readonly List<SelectableTab> CategoryRows = [];
@@ -49,11 +53,16 @@ internal sealed class StockBrowser : UIPanel
     /// <param name="namePrefix">The start of the names of the entries' heading, bar and rows ("stock", "items").</param>
     /// <param name="draggable">True when the player can drag an entry out of the browser.</param>
     /// <param name="iconView">True when the entries can show as a grid of item slots.</param>
-    public StockBrowser(string itemsHeader, string namePrefix, bool draggable, bool iconView)
+    /// <param name="keepsClickOnCount">
+    ///     True when a new count of the item under the pointer keeps the first click of a double click: the stored count of a
+    ///     vault, which a withdraw lowers. False for a shop, whose count is the price: a click on a new price is a first click.
+    /// </param>
+    public StockBrowser(string itemsHeader, string namePrefix, bool draggable, bool iconView, bool keepsClickOnCount)
     {
         Name = "browser";
         Draggable = draggable;
         HasIconView = iconView;
+        KeepsClickOnCount = keepsClickOnCount;
         NamePrefix = namePrefix;
 
         CategoryHeader = AddLabel("category_header", "Category");
@@ -147,30 +156,34 @@ internal sealed class StockBrowser : UIPanel
         if (IconView == iconView)
             return;
 
-        IconView = iconView;
-        ApplyItemMetrics();
-        ItemScroll.ScrollToStart();
-        PlaceItems();
+        PlaceItemsOnce(
+            () =>
+            {
+                IconView = iconView;
+                ApplyItemMetrics();
+                ItemScroll.ScrollToStart();
+            });
     }
 
     /// <summary>Selects a category; its entries show from the first line.</summary>
     public void SelectCategory(int index)
-    {
-        CategoryIndex = Categories.Count == 0 ? 0 : Math.Clamp(index, 0, Categories.Count - 1);
-        Shown.Clear();
+        => PlaceItemsOnce(
+            () =>
+            {
+                CategoryIndex = Categories.Count == 0 ? 0 : Math.Clamp(index, 0, Categories.Count - 1);
+                Shown.Clear();
 
-        for (var i = 0; i < Entries.Count; i++)
-            if (Matches(Entries[i])
-                && ((Categories.Count == 0)
-                    || MerchantStock.CategoryOf(Entries[i]).EqualsI(Categories[CategoryIndex])))
-                Shown.Add(i);
+                for (var i = 0; i < Entries.Count; i++)
+                    if (Matches(Entries[i])
+                        && ((Categories.Count == 0)
+                            || MerchantStock.CategoryOf(Entries[i]).EqualsI(Categories[CategoryIndex])))
+                        Shown.Add(i);
 
-        CategoryScroll.SetMetrics(Categories.Count, RowsShown);
-        ApplyItemMetrics();
-        ItemScroll.ScrollToStart();
-        PlaceCategories();
-        PlaceItems();
-    }
+                CategoryScroll.SetMetrics(Categories.Count, RowsShown);
+                ApplyItemMetrics();
+                ItemScroll.ScrollToStart();
+                PlaceCategories();
+            });
 
     /// <summary>The pointer is no longer on an entry: the window closed under it.</summary>
     public void ClearHover() => SetHover(null);
@@ -220,7 +233,7 @@ internal sealed class StockBrowser : UIPanel
 
         while (ItemRows.Count < parts.RowsShown)
         {
-            var row = new StockRow(Draggable) { Name = $"{NamePrefix}_{ItemRows.Count}" };
+            var row = new StockRow(Draggable, KeepsClickOnCount) { Name = $"{NamePrefix}_{ItemRows.Count}" };
             row.Picked += entry => Picked?.Invoke(entry);
             row.PointerChanged += OnEntryPointer;
             ItemRows.Add(row);
@@ -230,7 +243,7 @@ internal sealed class StockBrowser : UIPanel
         if (HasIconView)
             while (IconSlots.Count < parts.IconColumns * parts.IconRowsShown)
             {
-                var slot = new StockIconSlot(Draggable) { Name = $"icon_{IconSlots.Count}" };
+                var slot = new StockIconSlot(Draggable, KeepsClickOnCount) { Name = $"icon_{IconSlots.Count}" };
                 slot.Picked += entry => Picked?.Invoke(entry);
                 slot.PointerChanged += OnEntryPointer;
                 IconSlots.Add(slot);
@@ -248,10 +261,13 @@ internal sealed class StockBrowser : UIPanel
         for (var i = 0; i < IconSlots.Count; i++)
             IconSlots[i].SetBounds(Local(parts.IconSlotAt(i)));
 
-        CategoryScroll.SetMetrics(Categories.Count, parts.RowsShown);
-        ApplyItemMetrics();
-        PlaceCategories();
-        PlaceItems();
+        PlaceItemsOnce(
+            () =>
+            {
+                CategoryScroll.SetMetrics(Categories.Count, parts.RowsShown);
+                ApplyItemMetrics();
+                PlaceCategories();
+            });
     }
 
     private int RowsShown => Parts?.RowsShown ?? 0;
@@ -263,45 +279,60 @@ internal sealed class StockBrowser : UIPanel
     //the categories of the entries that match the filter; the category that showed stays when it still has entries
     private void Rebuild(bool keepPlace)
     {
-        var before = ItemNamesShown();
         var category = keepPlace ? SelectedCategory : null;
         var categoryRow = CategoryScroll.Offset;
         var itemRow = ItemScroll.Offset;
 
-        Categories.Clear();
-        Categories.AddRange(MerchantStock.Categories(Entries.Where(Matches)));
+        PlaceItemsOnce(
+            () =>
+            {
+                Categories.Clear();
+                Categories.AddRange(MerchantStock.Categories(Entries.Where(Matches)));
 
-        var kept = category is null ? -1 : Categories.FindIndex(name => name.EqualsI(category));
+                var kept = category is null ? -1 : Categories.FindIndex(name => name.EqualsI(category));
 
-        SelectCategory(Math.Max(0, kept));
+                SelectCategory(Math.Max(0, kept));
 
-        if (kept >= 0)
-        {
-            CategoryScroll.ScrollTo(categoryRow);
-            ItemScroll.ScrollTo(itemRow);
-        } else
-            CategoryScroll.ScrollToStart();
-
-        ForgetClicksOnChangedItems(before);
+                if (kept >= 0)
+                {
+                    CategoryScroll.ScrollTo(categoryRow);
+                    ItemScroll.ScrollTo(itemRow);
+                } else
+                    CategoryScroll.ScrollToStart();
+            });
     }
 
-    //the item that each row and slot shows, rows first
-    private string?[] ItemNamesShown() => [..ItemRows.Select(row => row.Entry?.Name), ..IconSlots.Select(slot => slot.Entry?.Name)];
-
-    //a row or a slot that shows another item after a new list forgets its last click, so a click on the last item and a
-    //click on this one are not a double click. Only the end of the rebuild counts: the placement at the top on the way
-    //back to the scroll shows other items for a moment, and a new count of the same item keeps the click
-    private void ForgetClicksOnChangedItems(string?[] before)
+    //a change of the category, the metrics or the scroll can move the items more than once, and each move places them. The
+    //items place once, at the end of the change: a row that showed another item for a moment would bind again
+    //(UIElement.MarkRebound), and a click on the same item would then not be the second click of a pair. A change in a
+    //change places with the outer one. A change that throws also places, so no row keeps an entry of the old list
+    private void PlaceItemsOnce(Action change)
     {
-        if (InputDispatcher.Instance is not { } dispatcher)
+        if (ItemsHeld)
+        {
+            change();
+
             return;
+        }
 
-        var after = ItemNamesShown();
+        ItemsHeld = true;
 
-        for (var i = 0; i < after.Length; i++)
-            if ((i >= before.Length) || (before[i] != after[i]))
-                dispatcher.ForgetClick(i < ItemRows.Count ? ItemRows[i] : IconSlots[i - ItemRows.Count]);
+        try
+        {
+            change();
+        } finally
+        {
+            ItemsHeld = false;
+            PlaceItems();
+        }
     }
+
+    /// <summary>
+    ///     True when <paramref name="next" /> is another item than <paramref name="shown" />, so the row or the slot that shows
+    ///     it binds again: another name, or, unless <paramref name="keepsClickOnCount" />, another count.
+    /// </summary>
+    internal static bool ShowsAnother(MerchantStockEntry? shown, MerchantStockEntry? next, bool keepsClickOnCount)
+        => (next?.Name != shown?.Name) || (!keepsClickOnCount && (next?.Count != shown?.Count));
 
     //the rows scroll by one entry; the grid scrolls by one line of slots
     private void ApplyItemMetrics()
@@ -333,6 +364,9 @@ internal sealed class StockBrowser : UIPanel
 
     private void PlaceItems()
     {
+        if (ItemsHeld)
+            return;
+
         for (var i = 0; i < ItemRows.Count; i++)
         {
             var index = ItemScroll.Offset + i;
@@ -406,13 +440,15 @@ internal sealed class StockRow : UIPanel
     private const int COUNT_WIDTH = 46;
 
     private readonly bool Draggable;
+    private readonly bool KeepsClickOnCount;
     private readonly UILabel NameText = HudText.Label("name", ThemeRoles.Text);
     private readonly UILabel CountText = HudText.Label("count", ThemeRoles.Text, HorizontalAlignment.Right);
     private bool Hovered;
 
-    public StockRow(bool draggable)
+    public StockRow(bool draggable, bool keepsClickOnCount)
     {
         Draggable = draggable;
+        KeepsClickOnCount = keepsClickOnCount;
         AddChild(NameText);
         AddChild(CountText);
     }
@@ -430,8 +466,12 @@ internal sealed class StockRow : UIPanel
     /// <summary>The pointer came onto the row (true) or left it.</summary>
     public event Action<MerchantStockEntry?, bool>? PointerChanged;
 
+    //a row that shows another item binds again, so two clicks on two items are no double click (StockBrowser.ShowsAnother)
     public void Show(MerchantStockEntry? entry)
     {
+        if (StockBrowser.ShowsAnother(Entry, entry, KeepsClickOnCount))
+            MarkRebound();
+
         Entry = entry;
         NameText.Text = entry?.Name ?? string.Empty;
         CountText.Text = entry is null ? string.Empty : HudFormat.Number(entry.Count);
@@ -503,8 +543,13 @@ internal sealed class StockRow : UIPanel
 internal sealed class StockIconSlot : HudItemSlotControl
 {
     private readonly bool Draggable;
+    private readonly bool KeepsClickOnCount;
 
-    public StockIconSlot(bool draggable) : base(usable: true, showsCount: true) => Draggable = draggable;
+    public StockIconSlot(bool draggable, bool keepsClickOnCount) : base(usable: true, showsCount: true)
+    {
+        Draggable = draggable;
+        KeepsClickOnCount = keepsClickOnCount;
+    }
 
     /// <summary>The entry of the slot, or null for an empty slot.</summary>
     public MerchantStockEntry? Entry { get; private set; }
@@ -517,8 +562,12 @@ internal sealed class StockIconSlot : HudItemSlotControl
     /// <summary>The pointer came onto the slot (true) or left it.</summary>
     public event Action<MerchantStockEntry?, bool>? PointerChanged;
 
+    //as a row: another item binds the slot again
     public void Show(MerchantStockEntry? entry)
     {
+        if (StockBrowser.ShowsAnother(Entry, entry, KeepsClickOnCount))
+            MarkRebound();
+
         Entry = entry;
         SetIcon(entry?.Icon);
         ShowCount(entry?.Count ?? 0);

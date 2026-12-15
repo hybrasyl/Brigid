@@ -25,7 +25,7 @@ internal sealed class MerchantWindowControl : HudWindowContent
 {
     private readonly Func<MerchantListKind, bool> CanShow;
     private readonly TabStrip Tabs;
-    private readonly StockBrowser Browser = new("Stock", "stock", draggable: false, iconView: false);
+    private readonly StockBrowser Browser = new("Stock", "stock", draggable: false, iconView: false, keepsClickOnCount: false);
     private readonly UILabel SoldHeader;
     private readonly UILabel SellHint;
 

@@ -217,18 +217,4 @@ public class DoubleClickTests : IDisposable
 
         Assert.Empty(root.DoubleClicks);
     }
-
-    //a control whose content changed under the pointer forgets the last click on it
-    [Fact]
-    public void AForgottenClickIsNoFirstClick()
-    {
-        var (dispatcher, root) = NewRoot();
-
-        Click(dispatcher, root, MouseButton.Left, 0);
-        dispatcher.ForgetClick(root);
-        Click(dispatcher, root, MouseButton.Left, 100);
-        Click(dispatcher, root, MouseButton.Left, 200);
-
-        Assert.Equal([MouseButton.Left], root.DoubleClicks);
-    }
 }

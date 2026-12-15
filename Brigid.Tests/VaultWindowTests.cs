@@ -235,47 +235,8 @@ public class VaultWindowTests : IDisposable
         Assert.Equal("Item 06", window.Items.Slots[0].Entry?.Name);
     }
 
-    //the list comes again between the two clicks of a double click (the refresh after the last withdraw): the same item
-    //with a new count keeps the first click, also in a scrolled list; another item under the pointer does not
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 0)]
-    public void AListAgainBetweenTheClicksKeepsTheClickOnTheSameItem(bool otherItem, int doubleClicks)
-    {
-        using var dispatcher = new InputDispatcher();
-        var root = new UIPanel { Width = 640, Height = 480 };
-        var window = NewWindow();
-        root.AddChild(window);
-        var entries = Enumerable.Range(1, 40).Select(i => Entry($"Item {i:D2}", (uint)i + 1, "Tools")).ToArray();
-        var withdrawn = new List<string>();
-        window.WithdrawRequested += withdrawn.Add;
-        window.ShowItems(entries);
-        window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 200 });
-        SetClipRects(root);
-        var row = window.Items.Rows[2];
-        var name = row.Entry!.Name;
-        var (x, y) = (row.ScreenX + 20, row.ScreenY + 5);
-
-        dispatcher.DispatchMouseButton(root, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
-        dispatcher.DispatchMouseButton(root, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
-
-        var again = entries.Select(entry => entry with { Count = entry.Count - 1 }).ToList();
-
-        if (otherItem)
-            again.RemoveAt(0);
-
-        window.ShowItems(again, keepPlace: true);
-        dispatcher.DispatchMouseButton(root, x, y, 100, KeyModifiers.None, MouseButton.Left, isPress: true);
-        dispatcher.DispatchMouseButton(root, x, y, 100, KeyModifiers.None, MouseButton.Left, isPress: false);
-
-        Assert.Equal(doubleClicks, withdrawn.Count);
-
-        if (doubleClicks > 0)
-            Assert.Equal([name], withdrawn);
-    }
-
     //a hit test reads the clip rectangle, which a draw sets: set it on the whole tree
-    private static void SetClipRects(UIElement element)
+    internal static void SetClipRects(UIElement element)
     {
         typeof(UIElement).GetMethod("UpdateClipRect", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(element, null);
 
