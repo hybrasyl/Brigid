@@ -670,7 +670,11 @@ public sealed partial class WorldScreen
     }
 
     //a toast that the new HUD does not show goes to the System chat tab
-    private static void ToastToChat(Toast toast) => WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
+    internal static void ToastToChat(Toast toast)
+    {
+        if (!toast.InChat)
+            WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
+    }
 
     /// <summary>The new HUD's own controls; its legacy panels are the classic HUD's, which WireHudPanels wired.</summary>
     private void WireMainHud()

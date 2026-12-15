@@ -1,10 +1,12 @@
 #region
 using System.Reflection;
+using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Screens;
 using Brigid.Systems;
 using Brigid.ViewModel;
 using Xunit;
@@ -571,5 +573,29 @@ internal static class ToastPress
     {
         toast.OnMouseDown(new MouseDownEvent { Button = button });
         toast.OnClick(new ClickEvent { Button = button });
+    }
+}
+
+/// <summary>
+///     A toast shows two lines, so a save notice gives its full text to the System chat tab, and its toast carries
+///     <c>InChat</c>. A toast that goes to that tab in place of a toast (a classic HUD, a HUD change, a toast that toasts
+///     no longer admit) then adds no second line.
+/// </summary>
+[Collection("WorldState")]
+public sealed class ToastToChatTests : IDisposable
+{
+    public ToastToChatTests() => WorldState.Chat.Clear();
+
+    public void Dispose() => WorldState.Chat.Clear();
+
+    [Fact]
+    public void AToastGoesToTheSystemTabOnce()
+    {
+        WorldScreen.ToastToChat(new Toast("one"));
+        WorldScreen.ToastToChat(new Toast("two", InChat: true));
+
+        var entry = Assert.Single(WorldState.Chat.Entries);
+        Assert.Equal("one", entry.Text);
+        Assert.Equal(ChatChannel.System, entry.Channel);
     }
 }

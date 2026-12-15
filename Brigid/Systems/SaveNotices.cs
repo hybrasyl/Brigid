@@ -8,7 +8,7 @@ namespace Brigid.Systems;
 /// <summary>
 ///     The saves that did not go through (<see cref="GuardedFile.NotSaved" />) and wait to show to the player. The event
 ///     can be raised on any thread, so it waits here; <c>ChaosGame</c> gives each one to the active screen on the game
-///     loop (<see cref="ShowOn" />): a toast in the world (a System chat line on the classic HUDs), a main-menu alert in
+///     loop (<see cref="ShowOn" />): a System chat line in the world, with a toast on the new HUD, a main-menu alert in
 ///     the lobby, and a line below the panel in the launcher. <see cref="GuardedFile" /> raises one event for each file
 ///     in a session. The texts are in <c>MenuAlerts</c>.
 /// </summary>

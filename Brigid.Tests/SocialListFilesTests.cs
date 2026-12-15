@@ -180,6 +180,23 @@ public sealed class SocialListFilesTests : IDisposable
         Assert.Empty(Notices);
     }
 
+    //a Familylist.cfg that could not be read at the first load refused the saves of the missing Family.cfg, and the next
+    //load read that missing file as a failed read, so the legacy family did not load until the client started again
+    [Fact]
+    public void ALegacyFamilyThatWasLockedLoadsAtTheNextLoad()
+    {
+        File.WriteAllLines(Settings.FamilyListPath, ["Mae", "Dai"]);
+
+        using (new FileStream(Settings.FamilyListPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            Files.Load();
+
+        Assert.False(File.Exists(Settings.FamilyPath));
+
+        Files.Load();
+
+        Assert.Equal(["Parent|Mae", "Parent|Dai"], File.ReadAllLines(Settings.FamilyPath));
+    }
+
     [Fact]
     public void AFamilyFromTheLegacyFileIsSavedAtOnce()
     {

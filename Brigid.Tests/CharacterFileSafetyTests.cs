@@ -124,8 +124,10 @@ public sealed class CharacterFileSafetyTests : IDisposable
         Assert.Equal(SaveResult.Unreadable, Settings.SaveFamily([]));
         Assert.False(File.Exists(Settings.FamilyPath));
 
-        //a read of the family that finds no file keeps the refusal
-        Settings.LoadFamily(out _);
+        //a read of the family that finds no file keeps the refusal, and the file is still missing, so the caller reads the
+        //legacy file again
+        Assert.Empty(Settings.LoadFamily(out var stillMissing)!);
+        Assert.True(stillMissing);
         Assert.Equal(SaveResult.Unreadable, Settings.SaveFamily([]));
 
         Assert.Equal("Mother", Settings.LoadFamilyList()!.Mother);

@@ -470,6 +470,10 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>Saves the lines of the hotbar to Hotbar.cfg (BRIG-146). The hotbar saves at each change, also at each wheel notch.</summary>
     public SaveResult SaveHotbar(IEnumerable<string> lines) => SaveLines(CharacterFile.Hotbar, lines);
 
+    //the saves of Family.cfg wait for a read of Familylist.cfg (LoadFamilyList), not for the legacy import
+    private bool RefusedForFamilyList(GuardedFile family)
+        => family.IsUnreadable && (family.UnreadableFileName == Files[CharacterFile.FamilyList].FileName);
+
     /// <summary>
     ///     Loads the family list from the legacy Familylist.cfg: ten lines, the mother, the father, two sons and six brothers.
     ///     A missing file is an empty family; null is a read that failed. While Family.cfg is missing, a read that fails
@@ -482,13 +486,14 @@ public sealed class LocalPlayerSettingsRepository
 
         if (ReadLines(CharacterFile.FamilyList) is not { } lines)
         {
-            if (family.WasMissing)
+            if (family.WasMissing && !RefusedForFamilyList(family))
                 family.RefuseSavesUntilRead(Files[CharacterFile.FamilyList].FileName);
 
             return null;
         }
 
-        family.EndRefusal();
+        if (RefusedForFamilyList(family))
+            family.EndRefusal();
 
         string At(int index) => index < lines.Length ? lines[index] : string.Empty;
 
@@ -536,7 +541,15 @@ public sealed class LocalPlayerSettingsRepository
     public List<FamilyMember>? LoadFamily(out bool missing)
     {
         var lines = ReadLines(CharacterFile.Family);
-        missing = (lines is not null) && Files[CharacterFile.Family].WasMissing;
+        var family = Files[CharacterFile.Family];
+
+        //a missing file is missing also while a Familylist.cfg that could not be read refuses its saves, so the caller
+        //reads that file again. A refusal of the legacy import (a Family.cfg that it could not copy) keeps the family
+        //blocked until the next login copies the file
+        missing = family.WasMissing && (!family.IsUnreadable || RefusedForFamilyList(family));
+
+        if (missing)
+            return [];
 
         return lines is null ? null : ParseFamily(lines);
     }

@@ -345,7 +345,11 @@ public class GameClientTransportTests
         Assert.True(client.HoldsEveryPart);
     }
 
-    /// <summary>A Disconnect returns after the receive loop ended, so the loop's buffer is not given back while it reads.</summary>
+    /// <summary>
+    ///     A Disconnect returns after the receive loop ended, so the loop's buffer is not given back while it reads. The
+    ///     loop is running before the Disconnect: a Disconnect before the loop's task starts cancels the task, and the loop
+    ///     and its end hook do not run.
+    /// </summary>
     [Fact(Timeout = TEST_TIMEOUT_MS)]
     public async Task Disconnect_WaitsForTheReceiveLoopToEnd()
     {
@@ -355,7 +359,10 @@ public class GameClientTransportTests
 
         client.ResetCrypto();
         await client.ConnectAsync("127.0.0.1", listener.Port);
-        _ = await listener.AcceptAsync();
+        var accepted = await listener.AcceptAsync();
+        await accepted.WriteAsync(Codec.EncodeServer(new AcceptConnectionPacket(), new CryptoState()));
+        await accepted.FlushAsync();
+        Assert.IsType<AcceptConnectionPacket>(await DrainOneAsync(client));
 
         client.ReceiveLoopEndingForTests = () =>
         {
