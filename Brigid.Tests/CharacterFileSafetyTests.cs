@@ -253,6 +253,22 @@ public sealed class CharacterFileSafetyTests : IDisposable
 
     //File.Exists is false when the check fails, and the portrait loaded as no portrait, so the caller cleared it. A folder
     //in the place of the file is a path that a check cannot see and a read cannot open
+    // A world transfer opened the files again for the new server, and the open forgot every read: the chants, which the
+    // screen does not read again at a transfer, then refused each save with no notice.
+    [Fact]
+    public void AFileWhosePathDoesNotChangeKeepsItsReadAtANewServer()
+    {
+        WriteGood(CharacterFile.SpellChants);
+        WriteGood(CharacterFile.Hotbar);
+        Assert.NotNull(Settings.LoadSpellChants());
+        Assert.NotNull(Settings.LoadHotbar());
+
+        Settings.UseFolderForTests(Folder, "other.example Other");
+
+        Assert.Equal(SaveResult.Saved, Settings.SaveSpellChants([]));
+        Assert.Equal(SaveResult.Unreadable, Settings.SaveHotbar([]));
+    }
+
     [Fact]
     public void APortraitThatACheckCannotSeeIsAFailedRead()
     {

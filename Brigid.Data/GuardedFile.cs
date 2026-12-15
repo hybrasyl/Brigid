@@ -55,7 +55,7 @@ public sealed class GuardedFile
     ///     sets its description, and the file stays in memory for the session.
     /// </summary>
     public static GuardedFile ForSession(string path, string description)
-        => SessionFiles.GetOrAdd(path, p => new GuardedFile(p, description, readAgainAtLogin: false));
+        => SessionFiles.GetOrAdd(path, static (p, d) => new GuardedFile(p, d, readAgainAtLogin: false), description);
 
     /// <summary>The full path of the file.</summary>
     public string Path { get; }
@@ -132,11 +132,7 @@ public sealed class GuardedFile
 
         //a read that finds no file does not end a legacy refusal: the legacy file is still not taken into this one
         if (!(ok && missing && (UnreadableSource is not null)))
-        {
-            UnreadableFlag = !ok;
-            UnreadableSource = null;
-            RefusalLogged = false;
-        }
+            ClearRefusal(!ok);
 
         WasMissing = ok && missing;
 
@@ -212,10 +208,13 @@ public sealed class GuardedFile
     /// </summary>
     public void EndRefusal()
     {
-        if (UnreadableSource is null)
-            return;
+        if (UnreadableSource is not null)
+            ClearRefusal(false);
+    }
 
-        UnreadableFlag = false;
+    private void ClearRefusal(bool unreadable)
+    {
+        UnreadableFlag = unreadable;
         UnreadableSource = null;
         RefusalLogged = false;
     }
@@ -243,7 +242,7 @@ public sealed class GuardedFile
     ///     whose write fails logs and raises <see cref="NotSaved" />. <paramref name="write" /> writes to the path that it is
     ///     given, a file beside the target that then replaces the target, so a write that fails part way keeps the old file.
     /// </summary>
-    public SaveResult Save(Action<string> write) => Save(write, static (temp, target) => File.Move(temp, target, overwrite: true));
+    public SaveResult Save(Action<string> write) => Save(write, ThroughTemp.Replace);
 
     /// <param name="write">Writes the file to the path that it is given.</param>
     /// <param name="move">Moves the written file over the target; the tests give a move that fails for a moment.</param>
@@ -272,6 +271,16 @@ public sealed class GuardedFile
         RaiseNotSaved(SaveResult.Failed);
 
         return SaveResult.Failed;
+    }
+
+    /// <summary>
+    ///     Lets the next save of this file that does not go through raise <see cref="NotSaved" /> again: a file of one
+    ///     character, at the end of its session, because the player logs in again to try it.
+    /// </summary>
+    public void ForgetNotice()
+    {
+        using (NoticeGate.EnterScope())
+            Noticed.Remove(Path);
     }
 
     private void RaiseNotSaved(SaveResult result)

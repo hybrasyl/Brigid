@@ -705,8 +705,13 @@ public sealed partial class WorldScreen
 
         var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
         var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
+        var folder = DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.CharacterFolder : null;
         DataContext.LocalPlayerSettings.Initialize(name, serverKey, server, importLegacy);
         LocalFilesKey = filesKey;
+
+        //the chants of another character are read again from its files
+        if (DataContext.LocalPlayerSettings.CharacterFolder != folder)
+            WorldState.InvalidateChantCache();
         LoadPlayerMacros();
         LoadPlayerExperience();
         LoadPersonalViewPins();

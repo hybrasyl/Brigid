@@ -156,7 +156,7 @@ public sealed class ServerFileSaveTests : IDisposable
         Assert.Equal(SaveResult.Unreadable, Settings.SaveMacros(["nod"]));
 
         Assert.NotNull(Settings.LoadMacros());
-        Settings.UseFolderForTests(Folder);
+        Settings.UseFolderForTests(Path.Combine(Folder, "other"));
         Assert.Equal(SaveResult.Unreadable, Settings.SaveMacros(["nod"]));
     }
 

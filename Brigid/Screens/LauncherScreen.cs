@@ -167,12 +167,14 @@ public sealed class LauncherScreen : IScreen, ISaveNoticeHost
     }
 
     /// <summary>
-    ///     Shows a save that did not go through below the panel (<see cref="SaveNotices.ShowOn" />). A refused save of the
-    ///     config file adds no line while <see cref="CONFIG_UNREADABLE_NOTICE" /> shows, which says the same.
+    ///     Shows a save that did not go through below the panel (<see cref="SaveNotices.ShowOn" />). A save of the config
+    ///     file that its own failed read refused adds no line while <see cref="CONFIG_UNREADABLE_NOTICE" /> shows, which
+    ///     says the same; a refusal for the legacy config names the legacy file.
     /// </summary>
     public void ShowSaveNotice(GuardedFile file, SaveResult result)
     {
-        if ((result == SaveResult.Unreadable) && (file.Path == LauncherConfig.FilePath) && LauncherConfig.IsUnreadable)
+        if ((result == SaveResult.Unreadable) && (file.Path == LauncherConfig.FilePath) && LauncherConfig.IsUnreadable
+            && (file.UnreadableFileName == file.FileName))
             return;
 
         SaveNoticeLines.Add(MenuAlerts.NotSavedLine(file, result));

@@ -219,14 +219,14 @@ public static class CertificateTrustStore
     /// <summary>Writes the pins to the file at <paramref name="path" />. Internal for the tests.</summary>
     internal static SaveResult Save(string path)
     {
-        Model model;
+        //the copy and its write go under one lock, so an older copy cannot write over a newer one
+        using var scope = Gate.EnterScope();
 
-        using (Gate.EnterScope())
-            model = new Model
-            {
-                Version = STORE_VERSION,
-                Servers = new Dictionary<string, TrustEntry>(Entries, StringComparer.OrdinalIgnoreCase)
-            };
+        var model = new Model
+        {
+            Version = STORE_VERSION,
+            Servers = new Dictionary<string, TrustEntry>(Entries, StringComparer.OrdinalIgnoreCase)
+        };
 
         return GuardedFile.ForSession(path, FILE_DESCRIPTION).SaveJson(model, SerializerOptions);
     }

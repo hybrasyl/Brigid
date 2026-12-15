@@ -215,17 +215,13 @@ public sealed class DiaryStore
     /// <summary>
     ///     Saves a note: its title (on one line, cut to <see cref="MAX_TITLE_LENGTH" />), its author and its body (cut to
     ///     <see cref="MAX_NOTE_LENGTH" />), through <see cref="GuardedFile" />, so a save that fails reaches the save notices.
-    ///     Makes the notes folder when it is absent. Returns false on a failure, and for a
-    ///     note whose last read in this session failed.
+    ///     The save makes the notes folder when it is absent. Returns false on a failure, and for a note whose last read in
+    ///     this session failed.
     /// </summary>
     public bool SaveNote(string note, NoteText text)
-    {
-        if (!CanSave(note) || PathIn(NotesFolder, note) is not { } path)
-            return false;
-
-        return DataDiagnostics.Try(() => Directory.CreateDirectory(NotesFolder), "create notes folder")
-               && (new GuardedFile(path, "Diary note").SaveText(Format(text)) == SaveResult.Saved);
-    }
+        => CanSave(note)
+           && PathIn(NotesFolder, note) is { } path
+           && (new GuardedFile(path, "Diary note").SaveText(Format(text)) == SaveResult.Saved);
 
     /// <summary>Deletes a note. Returns false on a failure.</summary>
     public bool DeleteNote(string note)

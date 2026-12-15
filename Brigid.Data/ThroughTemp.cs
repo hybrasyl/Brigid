@@ -30,7 +30,7 @@ public static class ThroughTemp
     public static bool WriteText(string path, string text, string what) => Write(path, temp => File.WriteAllText(temp, text, FileText), what);
 
     /// <summary>Writes <paramref name="lines" /> to <paramref name="path" />. Returns false on a failure.</summary>
-    public static bool WriteLines(string path, IEnumerable<string> lines, string what)
+    internal static bool WriteLines(string path, IEnumerable<string> lines, string what)
         => Write(path, temp => File.WriteAllLines(temp, lines, FileText), what);
 
     /// <summary>
@@ -39,7 +39,7 @@ public static class ThroughTemp
     /// </summary>
     public static bool Write(string path, Action<string> write, string what) => Write(path, write, Replace, what);
 
-    private static void Replace(string temp, string target) => File.Move(temp, target, overwrite: true);
+    internal static void Replace(string temp, string target) => File.Move(temp, target, overwrite: true);
 
     /// <param name="path">The file to write.</param>
     /// <param name="write">Writes the temporary file that it gets.</param>

@@ -890,14 +890,15 @@ public sealed partial class WorldScreen
     private void HandleEditableProfileRequest() => Game.Connection.SendEditableProfile(WorldState.SelfProfile.Portrait, WorldState.SelfProfile.ProfileText);
 
     //the player's own portrait and profile text from the character folder, at world entry. SelfProfile holds them, and
-    //the status book shows a copy until BRIG-156 removes it. A portrait file that cannot be read keeps the portrait that
-    //the screen has; an unchanged portrait is not decoded again
+    //the status book shows a copy until BRIG-156 removes it. A portrait or a profile text that cannot be read keeps the one
+    //that the screen has; an unchanged portrait is not decoded again
     private void LoadOwnProfile(string name)
     {
         if (DataContext.LocalPlayerSettings.TryLoadPortrait(name, out var portrait) && WorldState.SelfProfile.SetPortrait(portrait))
             StatusBook.SetPortrait(portrait);
 
-        SetOwnProfileText(DataContext.LocalPlayerSettings.LoadProfileText());
+        if (DataContext.LocalPlayerSettings.LoadProfileText() is { } text)
+            SetOwnProfileText(text);
     }
 
     //the one writer of the profile text: SelfProfile, and the copy in the status book

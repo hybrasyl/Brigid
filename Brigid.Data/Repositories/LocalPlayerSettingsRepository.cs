@@ -126,19 +126,25 @@ public sealed class LocalPlayerSettingsRepository
             ImportLegacyCharacterFiles(legacyDir);
     }
 
-    //a new character or session reads every file again, so a file that could not be read gets another try. The files
-    //that belong to one server go in a folder of the character folder named after the server (the host and its name)
+    //a new character or server reads each file of a new path again, so a file that could not be read gets another try;
+    //a file whose path does not change (the character files at a world transfer) keeps its read. A new session reads
+    //every file again (CloseCharacter). The files that belong to one server go in a folder of the character folder
+    //named after the server (the host and its name)
     private void Open(string directory, string server)
     {
         PlayerDirectory = directory;
         ServerDirectory = Path.Combine(directory, FileNames.ToSafeName(server));
-        Files.Clear();
-        ReadFiles.Clear();
 
         foreach (var file in Enum.GetValues<CharacterFile>())
         {
             var (name, description, perServer) = SpecOf(file);
-            Files[file] = new GuardedFile(Path.Combine(perServer ? ServerDirectory : directory, name), description);
+            var path = Path.Combine(perServer ? ServerDirectory : directory, name);
+
+            if (Files.TryGetValue(file, out var open) && (open.Path == path))
+                continue;
+
+            Files[file] = new GuardedFile(path, description);
+            ReadFiles.Remove(file);
         }
 
         DataDiagnostics.Try(() => Directory.CreateDirectory(ServerDirectory), "create profile dir");
@@ -146,9 +152,16 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     The end of a session: each save is refused until the next login reads its file again. Until then the folder is
-    ///     still the last character's, and the empty boxes of the new session must not save over its files.
+    ///     still the last character's, and the empty boxes of the new session must not save over its files. A save that
+    ///     does not go through in the next session gives a notice again.
     /// </summary>
-    public void CloseCharacter() => ReadFiles.Clear();
+    public void CloseCharacter()
+    {
+        ReadFiles.Clear();
+
+        foreach (var file in Files.Values)
+            file.ForgetNotice();
+    }
 
     //the file name, what the file holds in the words of the player, and whether it goes in the server folder
     private static (string Name, string Description, bool PerServer) SpecOf(CharacterFile file)
@@ -360,13 +373,15 @@ public sealed class LocalPlayerSettingsRepository
         return guarded.IsUnreadable ? null : value;
     }
 
-    //a save of a file that this open has not read is refused: the client holds only defaults
+    //a save of a file that this open has not read, or a save with no character open, is refused: the client holds only
+    //defaults
     private bool MaySave(CharacterFile file)
     {
         if (ReadFiles.Contains(file))
             return true;
 
-        DataDiagnostics.Log?.Invoke($"[data] did not save {Files[file].FileName}: it was not read for this character yet");
+        var name = Files.TryGetValue(file, out var guarded) ? guarded.FileName : file.ToString();
+        DataDiagnostics.Log?.Invoke($"[data] did not save {name}: it was not read for this character yet");
 
         return false;
     }
@@ -783,7 +798,7 @@ public sealed class LocalPlayerSettingsRepository
     public string? LoadProfileText() => IsInitialized ? ReadFile<string>(CharacterFile.ProfileText, File.ReadAllText, string.Empty) : null;
 
     /// <summary>Saves the player's own profile text to profile.txt.</summary>
-    public SaveResult SaveProfileText(string text) => IsInitialized ? SaveText(CharacterFile.ProfileText, writer => writer.Write(text)) : SaveResult.Unreadable;
+    public SaveResult SaveProfileText(string text) => SaveText(CharacterFile.ProfileText, writer => writer.Write(text));
 
     /// <summary>
     ///     Loads the player's own portrait, <c>{name}.jpg</c> or a file named <c>{name}</c>, from the character folder, as
