@@ -80,7 +80,6 @@ public sealed partial class WorldScreen
             Root!.AddChild(modal);
         }
 
-        SocialFiles.Notice += text => ShowToast(new Toast(text));
         WorldState.Social.Changed += OnSocialChanged;
     }
 

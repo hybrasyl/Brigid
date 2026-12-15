@@ -45,17 +45,10 @@ public sealed partial class WorldScreen
             WorldState.SelfProfile.SetName(args.Name);
             UpdateHuds(HudOps.SetPlayerName, args.Name);
             UpdateHuds(HudOps.SetServerName, Game.Connection.ServerName);
-            var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
-            var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
-            DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
-            SocialFiles.Load();
-            LoadPlayerMacros();
             MainHud.ConvertsExperiencePastCap = OnHybrasyl;
-            LoadPlayerExperience();
-            LoadPersonalViewPins();
-            LoadHotbar();
+            LoadLocalFilesOnEntry(args.Name);
+            SocialFiles.Load();
             LoadChants();
-            LoadOwnProfile(args.Name);
             Recorder.StopIfNotIn(DataContext.LocalPlayerSettings.CharacterFolder);
             DiaryWindow.UseDiary(DataContext.LocalPlayerSettings.CharacterFolder, args.Name);
 
@@ -810,8 +803,8 @@ public sealed partial class WorldScreen
                 var sourceName = prompt.SourceName;
 
                 //RecruitAsk: request-to-join. Retail behavior: the leader's client silently
-                //auto-forwards as TryInvite with no UI prompt. Ref: docs/research/group-ui-original-re.md
-                //§5.1 / §7.1 (verified round-2). The orange-bar notice is a QoL addition retail omits.
+                //auto-forwards as TryInvite with no UI prompt. The orange-bar notice is a QoL addition
+                //retail omits.
                 if (prompt.ResponseType == GroupResponseType.RecruitAsk)
                 {
                     WorldState.Chat.Add(ChatChannel.System, $"{sourceName} wants to join your group.", TextColors.System);
@@ -896,17 +889,16 @@ public sealed partial class WorldScreen
 
     private void HandleEditableProfileRequest() => Game.Connection.SendEditableProfile(WorldState.SelfProfile.Portrait, WorldState.SelfProfile.ProfileText);
 
-    //the player's own portrait and profile text from the character folder. SelfProfile holds them, and the status book
-    //shows a copy until BRIG-156 removes it. This runs on each map change, so a changed portrait file shows after the next
-    //one; an unchanged portrait is not decoded again
+    //the player's own portrait and profile text from the character folder, at world entry. SelfProfile holds them, and
+    //the status book shows a copy until BRIG-156 removes it. A portrait or a profile text that cannot be read keeps the one
+    //that the screen has; an unchanged portrait is not decoded again
     private void LoadOwnProfile(string name)
     {
-        var portrait = LoadPortraitFile(name);
-
-        if (WorldState.SelfProfile.SetPortrait(portrait))
+        if (DataContext.LocalPlayerSettings.TryLoadPortrait(name, out var portrait) && WorldState.SelfProfile.SetPortrait(portrait))
             StatusBook.SetPortrait(portrait);
 
-        SetOwnProfileText(LoadProfileText());
+        if (DataContext.LocalPlayerSettings.LoadProfileText() is { } text)
+            SetOwnProfileText(text);
     }
 
     //the one writer of the profile text: SelfProfile, and the copy in the status book
@@ -914,35 +906,6 @@ public sealed partial class WorldScreen
     {
         WorldState.SelfProfile.SetProfileText(text);
         StatusBook.SetProfileText(text);
-    }
-
-    //the name comes from the server, and the portrait goes back to it in the editable profile, so TryGetFilePath must
-    //refuse a name that leaves the character folder
-    private static byte[] LoadPortraitFile(string name)
-    {
-        if (string.IsNullOrEmpty(name))
-            return [];
-
-        if (DataContext.LocalPlayerSettings.TryGetFilePath($"{name}.jpg", out var jpgPath) && File.Exists(jpgPath))
-            return File.ReadAllBytes(jpgPath);
-
-        if (DataContext.LocalPlayerSettings.TryGetFilePath(name, out var noExtPath) && File.Exists(noExtPath))
-            return File.ReadAllBytes(noExtPath);
-
-        return [];
-    }
-
-    private static string LoadProfileText()
-        => DataContext.LocalPlayerSettings.TryGetFilePath("profile.txt", out var profilePath) && File.Exists(profilePath)
-            ? File.ReadAllText(profilePath)
-            : string.Empty;
-
-    private static void SaveProfileText(string text)
-    {
-        if (!DataContext.LocalPlayerSettings.TryGetFilePath("profile.txt", out var profilePath))
-            return;
-
-        DataDiagnostics.Try(() => File.WriteAllText(profilePath, text), "SaveProfileText");
     }
 
     /// <summary>The class name of a master in the self profile.</summary>

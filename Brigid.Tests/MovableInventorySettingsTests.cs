@@ -6,7 +6,7 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>BRIG-186: the movable inventory window opens as the player left it, from <c>brigid.cfg</c>.</summary>
-[Collection("ClientSettings")]
+[Collection("SettingsFiles")]
 public sealed class MovableInventorySettingsTests : IDisposable
 {
     private readonly string Root = Path.Combine(Path.GetTempPath(), "brigid-inventory-cfg-" + Guid.NewGuid().ToString("N"));
@@ -37,7 +37,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
         ClientSettings.Save(path);
         ClientSettings.VaultIconView = !iconView;
 
-        ClientSettings.Read(path);
+        ClientSettings.Load(path);
 
         Assert.Equal(iconView, ClientSettings.VaultIconView);
     }
@@ -53,7 +53,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
         ClientSettings.Save(path);
         ClientSettings.GroupFramesFolded = !folded;
 
-        ClientSettings.Read(path);
+        ClientSettings.Load(path);
 
         Assert.Equal(folded, ClientSettings.GroupFramesFolded);
     }
@@ -68,7 +68,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
         ClientSettings.MovableInventoryOpen = false;
         ClientSettings.MovableInventoryPlace = null;
 
-        ClientSettings.Read(path);
+        ClientSettings.Load(path);
 
         Assert.True(ClientSettings.MovableInventoryOpen);
         Assert.Equal((120, 64), ClientSettings.MovableInventoryPlace);
@@ -109,7 +109,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
         ClientSettings.MovableInventoryPlace = (5, 6);
         ClientSettings.MovableInventoryOpen = false;
 
-        ClientSettings.Read(path);
+        ClientSettings.Load(path);
 
         Assert.Equal((5, 6), ClientSettings.MovableInventoryPlace);
         Assert.True(ClientSettings.MovableInventoryOpen);

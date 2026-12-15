@@ -343,12 +343,12 @@ public sealed class DiaryStoreTests : IDisposable
         Directory.CreateDirectory(player);
         File.WriteAllText(Path.Combine(legacy, "Angelique12090830.txt"), "lines");
 
-        LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+        new LocalPlayerSettingsRepository().OpenWithImportForTests(player, legacy);
         Assert.True(File.Exists(Path.Combine(player, "Angelique12090830.txt")));
         Assert.True(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
 
         File.Delete(Path.Combine(player, "Angelique12090830.txt"));
-        LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+        new LocalPlayerSettingsRepository().OpenWithImportForTests(player, legacy);
 
         Assert.False(File.Exists(Path.Combine(player, "Angelique12090830.txt")));
     }
@@ -365,11 +365,11 @@ public sealed class DiaryStoreTests : IDisposable
         File.WriteAllText(source, "Macro1: \"bow\"");
 
         using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+            new LocalPlayerSettingsRepository().OpenWithImportForTests(player, legacy);
 
         Assert.False(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
 
-        LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+        new LocalPlayerSettingsRepository().OpenWithImportForTests(player, legacy);
         Assert.Equal("Macro1: \"bow\"", File.ReadAllText(Path.Combine(player, "Macro.cfg")));
         Assert.True(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
     }

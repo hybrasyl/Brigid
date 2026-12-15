@@ -23,7 +23,7 @@ using Microsoft.Xna.Framework.Input;
 
 namespace Brigid.Screens;
 
-public sealed class LobbyLoginScreen : IScreen
+public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
 {
     private const string CONNECTION_LOST = "The connection to the server was lost.";
     private const string NOT_CONNECTED = "The client is not connected to the server.";
@@ -41,9 +41,12 @@ public sealed class LobbyLoginScreen : IScreen
     private static bool NoSoundAlertDismissed;
     private static bool AssetsAlertDismissed;
 
-    //the not-saved alert shows until the player dismisses it, or a save succeeds; each lobby adds it again until then. The
-    //number is the failure that the player dismissed (SaveFailure.Id), so a later failure shows again
-    private static int ConfigAlertDismissedId;
+    //the alerts of the saves that did not go through (SaveNotices), until the player dismisses each one: each lobby adds
+    //them again, as it adds the other alerts
+    private static readonly List<MenuAlert> NotSavedAlerts = [];
+
+    //the legacy scan could not read a folder in this process, so the lobby does not scan again until the next start
+    private static bool LegacyScanNotKnown;
 
     private readonly LobbyStart Start;
     private bool AwaitingCharFinalize;
@@ -279,6 +282,7 @@ public sealed class LobbyLoginScreen : IScreen
         MaybeAddLegacyImportAlert();
         MaybeAddNoSoundAlert();
         MaybeAddAssetsAlert();
+        NotSavedAlerts.ForEach(Menu.Alerts.Add);
 
         //a logout redirect leaves the client connected to the login server. A server that closes the connection at
         //logout leaves no connection, and a login or a create would then wait for a reply that never comes, so start
@@ -326,7 +330,6 @@ public sealed class LobbyLoginScreen : IScreen
     /// <inheritdoc />
     public void Update(GameTime gameTime)
     {
-        SyncConfigAlert();
         RefreshWindowSizeLimit(gameTime);
 
         if (PendingWorldSwitch)
@@ -386,11 +389,15 @@ public sealed class LobbyLoginScreen : IScreen
         MaybeShowTrustPrompt();
         MaybeShowInsecurePrompt();
 
-        if (ConnectionLost)
+        if (ConnectionLost && !DecidesLaterForQueuedPackets(FollowingRedirect, Game.Connection.Client.HasQueuedPackets))
         {
             ConnectionLost = false;
-            StopWaitsOnConnectionLoss();
-            ShowOffline();
+
+            if (IsLostConnection(FollowingRedirect, Game.Connection.State))
+            {
+                StopWaitsOnConnectionLoss();
+                ShowOffline();
+            }
         }
 
         StopWaitsThatTimedOut();
@@ -738,6 +745,18 @@ public sealed class LobbyLoginScreen : IScreen
 
     private void OnLobbyLoginPopupMessageOk() => LobbyLoginPopupMessage.Hide();
 
+    /// <summary>
+    ///     Shows a save that did not go through as a main-menu alert (<see cref="SaveNotices" />), at this lobby and at each
+    ///     later one until the player dismisses it.
+    /// </summary>
+    public void ShowSaveNotice(GuardedFile file, SaveResult result)
+    {
+        var alert = MenuAlerts.NotSaved(file, result);
+        NotSavedAlerts.RemoveAll(shown => shown.Id == alert.Id);
+        NotSavedAlerts.Add(alert);
+        Menu.Alerts.Add(alert);
+    }
+
     //── alert that the audio libraries are missing, until the player dismisses it ──
     private void MaybeAddNoSoundAlert()
     {
@@ -745,23 +764,6 @@ public sealed class LobbyLoginScreen : IScreen
             return;
 
         Menu.Alerts.Add(MenuAlerts.NoSound(OperatingSystem.IsLinux()));
-    }
-
-    //── alert that the launcher settings were not saved, until the player dismisses it or a save succeeds; a save can fail,
-    //or succeed, while the lobby shows ──
-    private void SyncConfigAlert()
-    {
-        if (LauncherConfig.NotSaved is not { } failure)
-        {
-            Menu.Alerts.Remove(MenuAlerts.CONFIG_NOT_SAVED_ID);
-
-            return;
-        }
-
-        if ((failure.Id == ConfigAlertDismissedId) || Menu.Alerts.Contains(MenuAlerts.CONFIG_NOT_SAVED_ID))
-            return;
-
-        Menu.Alerts.Add(MenuAlerts.ConfigNotSaved(failure.Text));
     }
 
     //── alert that the assets folder could not be listed, until the player dismisses it ──
@@ -779,8 +781,8 @@ public sealed class LobbyLoginScreen : IScreen
             NoSoundAlertDismissed = true;
         else if (id == MenuAlerts.ASSETS_UNLISTABLE_ID)
             AssetsAlertDismissed = true;
-        else if (id == MenuAlerts.CONFIG_NOT_SAVED_ID)
-            ConfigAlertDismissedId = LauncherConfig.NotSaved?.Id ?? ConfigAlertDismissedId;
+        else
+            NotSavedAlerts.RemoveAll(alert => alert.Id == id);
     }
 
     //── legacy character-data import offer, until the player decides ──
@@ -791,20 +793,56 @@ public sealed class LobbyLoginScreen : IScreen
         if (ClientSettings.LegacyCharacterImport != ClientSettings.MigrationUndecided)
             return;
 
-        if (!DataContext.LocalPlayerSettings.HasLegacyCharacterData())
-        {
-            //nothing to import — record the decision, so that the next start does not look or ask again
-            SetMigrationDecision(ClientSettings.MigrationSkip);
-
+        //a scan that could not read a folder is not done again in this session: a folder that is always denied (a
+        //lost+found) would scan and log at each lobby
+        if (LegacyScanNotKnown)
             return;
-        }
 
-        //the alert removes itself when the player picks an action; with no answer it shows again at the next start
-        Menu.Alerts.Add(
-            MenuAlerts.LegacyImport(
-                static () => SetMigrationDecision(ClientSettings.MigrationImport),
-                static () => SetMigrationDecision(ClientSettings.MigrationSkip)));
+        switch (LegacyImportStepFor(DataContext.LocalPlayerSettings.HasLegacyCharacterData()))
+        {
+            case LegacyImportStep.Wait:
+                LegacyScanNotKnown = true;
+
+                break;
+
+            case LegacyImportStep.Skip:
+                //nothing to import — record the decision, so that the next start does not look or ask again
+                SetMigrationDecision(ClientSettings.MigrationSkip);
+
+                break;
+
+            case LegacyImportStep.Ask:
+                //the alert removes itself when the player picks an action; with no answer it shows again at the next start
+                Menu.Alerts.Add(
+                    MenuAlerts.LegacyImport(
+                        static () => SetMigrationDecision(ClientSettings.MigrationImport),
+                        static () => SetMigrationDecision(ClientSettings.MigrationSkip)));
+
+                break;
+        }
     }
+
+    /// <summary>What the lobby does with the legacy import offer for a result of the legacy scan.</summary>
+    public enum LegacyImportStep
+    {
+        /// <summary>No legacy data: record the decision, so that the next start does not look again.</summary>
+        Skip,
+
+        /// <summary>Legacy data to import: show the offer.</summary>
+        Ask,
+
+        /// <summary>A folder could not be read, so it is not known: record no decision, and look again at the next start.</summary>
+        Wait
+    }
+
+    /// <summary>The step for a result of <c>HasLegacyCharacterData</c>. Internal for the tests.</summary>
+    internal static LegacyImportStep LegacyImportStepFor(bool? hasLegacyData)
+        => hasLegacyData switch
+        {
+            true  => LegacyImportStep.Ask,
+            false => LegacyImportStep.Skip,
+            null  => LegacyImportStep.Wait
+        };
 
     private static void SetMigrationDecision(int decision)
     {
@@ -1001,6 +1039,22 @@ public sealed class LobbyLoginScreen : IScreen
                 break;
         }
     }
+
+    /// <summary>
+    ///     Whether a close that the network thread reported is a lost connection, decided on the game loop. A server can
+    ///     send a Redirect and close in one read: the close then comes before the game loop handles the Redirect, and the
+    ///     redirect goes on to the next server, so a form that waits keeps waiting (BRIG-180). A redirect that cannot
+    ///     connect goes to Disconnected, which is a lost connection.
+    /// </summary>
+    internal static bool IsLostConnection(bool followingRedirect, ConnectionState state)
+        => !followingRedirect || (state == ConnectionState.Disconnected);
+
+    /// <summary>
+    ///     Whether a close waits for the next drain before <see cref="IsLostConnection" /> decides. A server close keeps
+    ///     the packets that came before it, and a Redirect and a close can come between the drain and this update. While
+    ///     no redirect is under way and packets wait, the screen decides after the game loop handles them.
+    /// </summary>
+    internal static bool DecidesLaterForQueuedPackets(bool followingRedirect, bool packetsWait) => packetsWait && !followingRedirect;
 
     private void OnConnectionError(string error)
     {

@@ -103,7 +103,7 @@ public sealed class SavedServer
 ///     directory. Unlike <see cref="ClientSettings" /> (retail <c>Darkages.cfg</c>, stored inside the asset path), this
 ///     is serialized as JSON to the per-user application-data directory — it must live <em>outside</em> the asset path
 ///     because it is what tells the client where the asset path is. Read at each start, for the start rule and the launcher
-///     screen.
+///     screen. The file is a <see cref="GuardedFile" />, so a save that does not go through reaches <c>SaveNotices</c>.
 /// </summary>
 public static class LauncherConfig
 {
@@ -116,6 +116,7 @@ public static class LauncherConfig
     //frozen: the config filename in the pre-Erisco home, used only to locate the file to migrate FROM. The live
     //config name is owned by AppPaths.ConfigFile and may diverge from this without affecting migration.
     private const string LEGACY_FILE_NAME = "config.json";
+    private const string FILE_DESCRIPTION = "launcher settings (servers, data folder and window size)";
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -167,26 +168,16 @@ public static class LauncherConfig
     /// <summary>True when <paramref name="folder" /> is one of <paramref name="failed" />, as <c>GlobalSettings.IsSameFolder</c> compares them.</summary>
     public static bool IsLoadFailed(IEnumerable<string> failed, string? folder) => failed.Any(marked => GlobalSettings.IsSameFolder(marked, folder));
 
-    /// <summary>
-    ///     True when the last <see cref="Load()" /> could not read the file (another program held it, or it was denied). The
-    ///     client then runs on the defaults, and each save is refused, so that the defaults never replace the player's
-    ///     servers and data folder. A file that is missing or does not parse is not unreadable.
-    /// </summary>
-    public static bool IsUnreadable { get; private set; }
+    //the file of the last load
+    private static GuardedFile? Loaded;
 
     /// <summary>
-    ///     The save that did not go through, or null. A save that is refused or fails sets it, and a save that succeeds clears
-    ///     it. The lobby shows its text as an alert; the world and the launcher show <see cref="NOT_SAVED_LINE" />. Each
-    ///     failure after a save that succeeded has a new <see cref="SaveFailure.Id" />, so a host that showed or dismissed one
-    ///     failure shows the next one.
+    ///     True when the last <see cref="Load()" /> could not read the file (another program held it, or it was denied), or
+    ///     could not take the legacy file into it. The client then runs on the defaults, and each save is refused, so that the
+    ///     defaults never replace the player's servers and data folder. A file that is missing or does not parse is not
+    ///     unreadable.
     /// </summary>
-    public static SaveFailure? NotSaved { get; private set; }
-
-    //the id of the last failure
-    private static int LastFailureId;
-
-    /// <summary>The one line that the world and the launcher show while <see cref="NotSaved" /> is set.</summary>
-    public const string NOT_SAVED_LINE = "Your launcher settings were not saved (config.json).";
+    public static bool IsUnreadable => Loaded?.IsUnreadable ?? false;
 
     /// <summary>
     ///     Why the last <see cref="Load()" /> lost the player's choice, or null: the file did not parse, or the selected
@@ -214,6 +205,9 @@ public static class LauncherConfig
     private static string LegacyFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Brigid", LEGACY_FILE_NAME);
 
+    //the one GuardedFile of a config path for the session
+    private static GuardedFile FileAt(string path) => GuardedFile.ForSession(path, FILE_DESCRIPTION);
+
     /// <summary>
     ///     Loads the config file into the static state. A missing, unreadable or corrupt file, or an empty list, gives
     ///     <see cref="DefaultServers" />. A file that cannot be read sets <see cref="IsUnreadable" />. A corrupt file is copied
@@ -221,13 +215,24 @@ public static class LauncherConfig
     ///     port that is not valid is dropped; when it was the selection, <see cref="LoadNotice" /> says so. The legacy single
     ///     host/port shape (from the first version of this file) becomes a list entry.
     /// </summary>
-    public static void Load()
+    public static void Load() => Load(FilePath, LegacyFilePath);
+
+    /// <summary>
+    ///     Copies the legacy config at <paramref name="legacyPath" /> when <paramref name="path" /> is missing or empty,
+    ///     then loads <paramref name="path" />. A legacy file that cannot be copied refuses the saves for the session: a
+    ///     save of the defaults would make the file, and the legacy servers would never be copied. Internal for the tests.
+    /// </summary>
+    internal static void Load(string path, string legacyPath)
     {
-        TryMigrateLegacyConfig();
-        Load(FilePath);
+        var legacyUnread = TakesLegacyConfig(path) && !CopyLegacyConfig(legacyPath, path);
+        Load(path);
+
+        //the full path in the notice, because the two files have one name
+        if (legacyUnread)
+            FileAt(path).RefuseSavesUntilRead(legacyPath);
     }
 
-    /// <summary>Loads the config file at <paramref name="path" />, for <see cref="Load()" /> and the tests.</summary>
+    /// <summary>Loads the config file at <paramref name="path" />, with no legacy migration, for <see cref="Load()" /> and the tests.</summary>
     /// <param name="path">The file.</param>
     /// <param name="read">Reads the file; the tests give a read that fails.</param>
     internal static void Load(string path, Func<string, string>? read = null)
@@ -309,29 +314,13 @@ public static class LauncherConfig
     //the saved server whose key is the selection, with no fall back to the first
     private static SavedServer? FindSelected() => Servers.FirstOrDefault(s => s.Key == SelectedServer);
 
-    //the read opens the file, and only a file that it does not find is missing: File.Exists is also false when the check
-    //fails, and a file that a check could not see then loaded as missing, and the next save wrote the defaults over it
+    //the read goes through the GuardedFile of the path: a file that cannot be read refuses the saves, and a file that does
+    //not parse is copied to <name>.bad. When the copy fails, the file is the one copy, so it is not saved
     private static Model? ReadModel(string path, Func<string, string> read)
     {
-        var name = Path.GetFileName(path);
-        string? text = null;
+        var file = Loaded = FileAt(path);
 
-        IsUnreadable = !DataDiagnostics.Try(
-            () =>
-            {
-                try
-                {
-                    text = read(path);
-                } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-                {
-                    //a missing file gives the defaults, and the first save makes it
-                }
-            }, $"read {name}");
-
-        if (IsUnreadable)
-            NoticeDebugLog.Write($"[config] {name} is not saved this session: it could not be read");
-
-        if (text is null)
+        if (file.Read(read, (string?)null) is not { } text)
             return null;
 
         try
@@ -339,82 +328,64 @@ public static class LauncherConfig
             return JsonSerializer.Deserialize<Model>(text, SerializerOptions);
         } catch (JsonException ex)
         {
-            KeepCorruptCopy(path, ex.Message);
+            file.MarkCorrupt(ex.Message);
+
+            if (!file.IsUnreadable)
+                LoadNotice = $"Brigid could not parse {file.FileName}, so the default servers load. {file.FileName}.bad holds the old file.";
 
             return null;
         }
     }
 
-    //the player's contents go to <name>.bad, so the next save can write the defaults. When the copy fails, the file is
-    //the one copy, so it is not saved
-    private static void KeepCorruptCopy(string path, string reason)
+    /// <summary>
+    ///     Copies the pre-Erisco config at <paramref name="legacyPath" /> to <paramref name="path" />. False when the legacy
+    ///     file cannot be read or the copy cannot be written: the caller refuses the saves of <paramref name="path" /> for
+    ///     the session, as a save of the defaults would make the file, and the legacy servers would never be copied. A
+    ///     missing legacy file copies nothing. Internal for the tests.
+    /// </summary>
+    internal static bool CopyLegacyConfig(string legacyPath, string path)
     {
-        var name = Path.GetFileName(path);
+        var legacy = FileAt(legacyPath);
+        var bytes = legacy.Read(File.ReadAllBytes, (byte[]?)null);
 
-        if (DataDiagnostics.Try(() => File.Copy(path, path + ".bad", true), $"copy {name} to {name}.bad"))
-        {
-            NoticeDebugLog.Write($"[config] {name} could not be parsed ({reason}); the defaults load, and {name}.bad holds the file");
-            LoadNotice = $"Brigid could not parse {name}, so the default servers load. {name}.bad holds the old file.";
-        }
-        else
-        {
-            IsUnreadable = true;
-            NoticeDebugLog.Write($"[config] {name} could not be parsed ({reason}), and no copy could be made, so it is not saved this session");
-        }
+        if (legacy.IsUnreadable)
+            return false;
+
+        return bytes is null || FileAt(path).Save(temp => File.WriteAllBytes(temp, bytes)) == SaveResult.Saved;
     }
 
     /// <summary>
-    ///     One-time, best-effort copy of the pre-Erisco config into the new <see cref="AppPaths.AppRoot" /> home. No-op
-    ///     once the new file exists or when there is nothing to migrate. Never throws — a failed migration just falls
-    ///     through to default config on first launch.
+    ///     True when the config at <paramref name="path" /> is not found, or is empty (a crash during the first save of an
+    ///     older client). A file that cannot be read is not replaced: <see cref="File.Exists" /> is also false when the check
+    ///     fails, so the legacy config was copied over a file that a check could not see. The read opens the file behind a
+    ///     link, so a linked config file has the size of its file: the size of a link is 0 on Windows, and the copy wrote over
+    ///     it. Internal for the tests.
     /// </summary>
-    private static void TryMigrateLegacyConfig()
+    internal static bool TakesLegacyConfig(string path)
     {
         try
         {
-            if (!File.Exists(LegacyFilePath))
-                return;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
-            //migrate when the new config is absent OR a 0-byte artifact of a crashed first Save (File.WriteAllText
-            //truncates before writing, so a mid-write crash leaves an empty file). A present, non-empty file is
-            //authoritative and left untouched — the overwrite below only ever replaces the empty placeholder.
-            if (!MayMigrateOver(FilePath))
-                return;
-
-            Directory.CreateDirectory(ConfigDirectory);
-            File.Copy(LegacyFilePath, FilePath, true);
-        } catch
+            return stream.Length == 0;
+        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            //best effort — a missing/locked legacy file just means a fresh default config
+            return true;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
     /// <summary>
-    ///     True when the legacy config may be copied over the config file at <paramref name="path" />: it is not there, or it
-    ///     is empty. The size is the size of the file behind a link (<see cref="FileLinks.Behind" />): the size of a link is 0
-    ///     on Windows, so a linked config file read as empty, and the copy wrote over it. Internal for the tests.
+    ///     Saves the config file. Returns false when the save is refused (<see cref="IsUnreadable" />) or the write fails;
+    ///     the <see cref="GuardedFile" /> of the file then tells the player once in the session.
     /// </summary>
-    internal static bool MayMigrateOver(string path) => !File.Exists(path) || (new FileInfo(FileLinks.Behind(path)).Length == 0);
-
-    /// <summary>
-    ///     Saves the config file through <see cref="ThroughTemp" />. Returns false when the save is refused
-    ///     (<see cref="IsUnreadable" />) or the write fails, and sets <see cref="NotSaved" />; a save that succeeds clears it.
-    /// </summary>
-    public static bool Save() => Save(FilePath);
+    public static bool Save() => Save(FilePath) == SaveResult.Saved;
 
     /// <summary>Saves the config file at <paramref name="path" />, for <see cref="Save()" /> and the tests.</summary>
-    internal static bool Save(string path)
+    internal static SaveResult Save(string path)
     {
-        var name = Path.GetFileName(path);
-
-        if (IsUnreadable)
-        {
-            NoticeDebugLog.Write($"[config] did not save {name}: it could not be read at the start");
-            NoteNotSaved($"Brigid could not read `{name}` at the start, so it does not save your servers, data folder or window size this session. Close any program that uses the file, then start Brigid again.");
-
-            return false;
-        }
-
         var model = new Model
         {
             Servers = Servers,
@@ -425,20 +396,8 @@ public static class LauncherConfig
             LoadFailedFolders = LoadFailedFolders.Count > 0 ? LoadFailedFolders : null
         };
 
-        if (ThroughTemp.WriteText(path, JsonSerializer.Serialize(model, SerializerOptions), $"save {name}"))
-        {
-            NotSaved = null;
-
-            return true;
-        }
-
-        NoteNotSaved($"Brigid could not save `{name}`, so a change to your servers, data folder or window size is lost at the next start. Check that your user account can write to `{Path.GetDirectoryName(path)}` and that the disk has space.");
-
-        return false;
+        return FileAt(path).SaveJson(model, SerializerOptions);
     }
-
-    //a failure after a save that succeeded is a new failure, which a host that dismissed the last one shows
-    private static void NoteNotSaved(string notice) => NotSaved ??= new SaveFailure(++LastFailureId, notice);
 
     /// <summary>
     ///     Runs <paramref name="load" />, the load of the data folder <paramref name="folder" />. When it throws, the folder is
@@ -471,9 +430,6 @@ public static class LauncherConfig
         if (LoadFailedFolders.RemoveAll(marked => GlobalSettings.IsSameFolder(marked.Folder, folder)) > 0)
             Save();
     }
-
-    /// <summary>Clears <see cref="NotSaved" />, for the tests.</summary>
-    internal static void ClearNotSavedForTest() => NotSaved = null;
 
     /// <summary>
     ///     The servers of a new list: Hybrasyl first, so that it is the selection, then the legacy Dark Ages server. A list
@@ -552,6 +508,3 @@ public sealed class FailedFolder
     public string? Stamp { get; set; }
     public string? Archive { get; set; }
 }
-
-/// <summary>A save of the launcher config that did not go through: its number in the session, and the text for the player.</summary>
-public readonly record struct SaveFailure(int Id, string Text);

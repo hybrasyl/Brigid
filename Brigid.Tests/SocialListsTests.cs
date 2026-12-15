@@ -1,3 +1,4 @@
+using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Data.Repositories;
 using Brigid.Screens;
@@ -249,14 +250,11 @@ public sealed class SocialListsTests
             SocialEntry[] entries = [new("Bran", "Spams | the market", Day), new("Cara")];
             FamilyMember[] members = [new(FamilyRelation.Parent, "Mae"), new(FamilyRelation.Cousin, "Ruairi")];
 
-            Assert.True(LocalPlayerSettingsRepository.WriteLinesThroughTemp(notes, LocalPlayerSettingsRepository.FormatEntries(entries), "test"));
-            Assert.True(LocalPlayerSettingsRepository.WriteLinesThroughTemp(family, LocalPlayerSettingsRepository.FormatFamily(members), "test"));
+            Assert.True(ThroughTemp.WriteLines(notes, LocalPlayerSettingsRepository.FormatEntries(entries), "test"));
+            Assert.True(ThroughTemp.WriteLines(family, LocalPlayerSettingsRepository.FormatFamily(members), "test"));
 
-            Assert.Equal(entries, LocalPlayerSettingsRepository.ParseEntries(LocalPlayerSettingsRepository.ReadLinesOrNull(notes, "test")!));
-            Assert.Equal(members, LocalPlayerSettingsRepository.ParseFamily(LocalPlayerSettingsRepository.ReadLinesOrNull(family, "test")!));
-
-            //a missing file is empty, which is not a failed read (null): the family of a new file comes from the legacy fields
-            Assert.Equal([], LocalPlayerSettingsRepository.ReadLinesOrNull(Path.Combine(folder.FullName, "None.cfg"), "test")!);
+            Assert.Equal(entries, LocalPlayerSettingsRepository.ParseEntries(File.ReadAllLines(notes)));
+            Assert.Equal(members, LocalPlayerSettingsRepository.ParseFamily(File.ReadAllLines(family)));
         } finally
         {
             folder.Delete(true);

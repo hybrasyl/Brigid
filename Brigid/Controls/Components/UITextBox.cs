@@ -874,6 +874,21 @@ public class UITextBox : UIElement
         return position + 1;
     }
 
+    //how many chars of text fit in place of the selection, under MaxLength; a cut never keeps the first half of an emoji
+    private int FitInPlaceOfSelection(string text)
+    {
+        var fits = Math.Min(text.Length, MaxLength - Text.Length + (SelectionEnd - SelectionStart));
+
+        if ((fits > 0) && (fits < text.Length) && char.IsHighSurrogate(text[fits - 1]))
+            fits--;
+
+        return Math.Max(fits, 0);
+    }
+
+    //a position between the two halves of a surrogate pair (an emoji) moves past the pair, so no edit keeps half of it
+    private int SnapPastSurrogatePair(int position)
+        => (position > 0) && (position < Text.Length) && char.IsSurrogatePair(Text[position - 1], Text[position]) ? position + 1 : position;
+
     private int GetLineForPosition(int position)
     {
         for (var i = LineStarts.Count - 1; i >= 0; i--)
@@ -967,10 +982,10 @@ public class UITextBox : UIElement
 
     private int HitTestFromScreenPos(int screenX, int screenY)
     {
-        if (IsMultiLine)
-            return HitTestMultiLine(screenX, screenY);
+        var position = IsMultiLine ? HitTestMultiLine(screenX, screenY) : HitTestCursorPosition(screenX - ScreenX - PaddingLeft);
 
-        return HitTestCursorPosition(screenX - ScreenX - PaddingLeft);
+        //a masked box measures one '*' for each char, so a click can land between the two halves of an emoji
+        return SnapPastSurrogatePair(position);
     }
 
     private static bool IsEffectivelyVisible(UIElement element)
@@ -1027,10 +1042,6 @@ public class UITextBox : UIElement
 
         //re-check after stripping — a newline-only clipboard becomes empty and must not record a no-op undo
         if (clipText.Length == 0)
-            return;
-
-        //nothing to do if the box is full and there is no selection to replace
-        if (!HasSelection && ((MaxLength - Text.Length) <= 0))
             return;
 
         //capture pre-edit state once; commit it to undo only if the edit sticks (a rejected overflow never touches undo)
@@ -1196,11 +1207,13 @@ public class UITextBox : UIElement
         LastEditKind = EditKind.Other;
         ResetCursor();
 
-        if (!IsFocused)
-        {
-            IsFocused = true;
+        //always set: on a box that is already focused, the setter links it to the dispatcher again, so a click recovers a
+        //box whose explicit focus a popup took
+        var wasFocused = IsFocused;
+        IsFocused = true;
+
+        if (!wasFocused)
             OnFocused?.Invoke(this);
-        }
 
         e.Handled = true;
     }
@@ -1583,8 +1596,14 @@ public class UITextBox : UIElement
         if (char.IsControl(c) || (DigitsOnly && !char.IsAsciiDigit(c)))
             return;
 
-        //nothing to insert if the box is full and there is no selection to replace
-        if (!HasSelection && (Text.Length >= MaxLength))
+        //one Unicode scalar: one char, or both halves of an emoji. Half an emoji alone is never typed
+        var typed = e.Text.Length > 0 ? e.Text : c.ToString();
+
+        if ((typed.Length == 1) && char.IsSurrogate(c))
+            return;
+
+        //nothing to insert when the scalar does not fit, also in place of the selection: the selection stays
+        if (FitInPlaceOfSelection(typed) < typed.Length)
             return;
 
         //capture pre-edit state once; commit it to undo only if the edit sticks (a rejected overflow never touches undo)
@@ -1595,10 +1614,7 @@ public class UITextBox : UIElement
         if (HasSelection)
             DeleteSelection();
 
-        //the first half of a pair (an emoji) needs room for the second; a second half with no first half is not typed
-        if ((Text.Length >= MaxLength)
-            || (char.IsHighSurrogate(c) && (Text.Length + 2 > MaxLength))
-            || (char.IsLowSurrogate(c) && ((CursorPosition == 0) || !char.IsHighSurrogate(Text[CursorPosition - 1]))))
+        if ((Text.Length + typed.Length) > MaxLength)
         {
             //a char that is not typed also keeps the selection
             RestoreSnapshot(preEdit);
@@ -1608,8 +1624,8 @@ public class UITextBox : UIElement
 
         //capture position before mutation to avoid setter interactions
         var insertPos = CursorPosition;
-        Text = Text.Insert(insertPos, c.ToString());
-        CursorPosition = insertPos + 1;
+        Text = Text.Insert(insertPos, typed);
+        CursorPosition = insertPos + typed.Length;
         SelectionAnchor = CursorPosition;
         ResetCursor();
 

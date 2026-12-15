@@ -55,7 +55,7 @@ public sealed class FocusMoveTextTests
     }
 
     private static BufferedInputEvent[] Typing(Keys key, char character)
-        => [BufferedInputEvent.ForKeyDown(key, KeyModifiers.None), BufferedInputEvent.ForTextInput(character)];
+        => [BufferedInputEvent.ForKeyDown(key, KeyModifiers.None), BufferedInputEvent.ForTextInput(character.ToString())];
 
     [Fact]
     public void AKeyThatMovesTheFocusToAnotherFieldDoesNotTypeIntoIt()

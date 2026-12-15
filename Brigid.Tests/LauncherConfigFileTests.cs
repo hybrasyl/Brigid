@@ -30,7 +30,6 @@ public sealed class LauncherConfigFileTests : IDisposable
     {
         LauncherConfig.FilePathForTests = null;
         LauncherConfig.Load(Snapshot);
-        LauncherConfig.ClearNotSavedForTest();
         Directory.Delete(Folder, recursive: true);
     }
 
@@ -125,9 +124,8 @@ public sealed class LauncherConfigFileTests : IDisposable
 
         Assert.True(LauncherConfig.IsUnreadable);
         AssertDefaults();
-        Assert.False(LauncherConfig.Save(FilePath));
+        Assert.Equal(SaveResult.Unreadable, LauncherConfig.Save(FilePath));
         Assert.Equal(PLAYER_FILE, File.ReadAllText(FilePath));
-        Assert.NotNull(LauncherConfig.NotSaved);
     }
 
     [Fact]
@@ -137,8 +135,7 @@ public sealed class LauncherConfigFileTests : IDisposable
         LauncherConfig.Load(FilePath);
 
         Assert.False(LauncherConfig.IsUnreadable);
-        Assert.True(LauncherConfig.Save(FilePath));
-        Assert.Null(LauncherConfig.NotSaved);
+        Assert.Equal(SaveResult.Saved, LauncherConfig.Save(FilePath));
     }
 
     //a corrupt file has no settings to keep, so the saves go on, and a copy keeps what the player had
@@ -151,7 +148,7 @@ public sealed class LauncherConfigFileTests : IDisposable
 
         Assert.False(LauncherConfig.IsUnreadable);
         Assert.Equal("{ not json", File.ReadAllText(FilePath + ".bad"));
-        Assert.True(LauncherConfig.Save(FilePath));
+        Assert.Equal(SaveResult.Saved, LauncherConfig.Save(FilePath));
     }
 
     //a write that failed part way (a full disk) cut the file to JSON that does not parse, and a failed save was silent
@@ -164,9 +161,8 @@ public sealed class LauncherConfigFileTests : IDisposable
 
         LauncherConfig.AssetPath = "other";
 
-        Assert.False(LauncherConfig.Save(FilePath));
+        Assert.Equal(SaveResult.Failed, LauncherConfig.Save(FilePath));
         Assert.Equal("""{ "AssetPath": "games" }""", File.ReadAllText(FilePath));
-        Assert.NotNull(LauncherConfig.NotSaved);
     }
 
     //the Servers window ended the client on a saved server with no host, which only a hand edit makes
@@ -450,29 +446,6 @@ public sealed class LauncherConfigFileTests : IDisposable
         Assert.True(ResolveWith().Decision.ShowLauncher);
     }
 
-    //a good save did not clear "Not Saved", so the world told of a loss that did not happen, and a later failure in the
-    //lobby showed nothing
-    [Fact]
-    public void AGoodSaveClearsTheNoticeAndALaterFailureIsANewOne()
-    {
-        LauncherConfig.Load(FilePath);
-        var blocker = ThroughTemp.TempPathOf(FilePath);
-
-        Directory.CreateDirectory(blocker);
-        Assert.False(LauncherConfig.Save(FilePath));
-        var first = Assert.NotNull(LauncherConfig.NotSaved).Id;
-        Assert.False(LauncherConfig.Save(FilePath));
-        Assert.Equal(first, LauncherConfig.NotSaved?.Id);
-
-        Directory.Delete(blocker);
-        Assert.True(LauncherConfig.Save(FilePath));
-        Assert.Null(LauncherConfig.NotSaved);
-
-        Directory.CreateDirectory(blocker);
-        Assert.False(LauncherConfig.Save(FilePath));
-        Assert.NotEqual(first, LauncherConfig.NotSaved?.Id);
-    }
-
     //a save replaced a config.json that is a link with a plain file
     [Fact]
     public void ASaveWritesThroughALink()
@@ -487,7 +460,7 @@ public sealed class LauncherConfigFileTests : IDisposable
         LauncherConfig.Load(FilePath);
         LauncherConfig.AssetPath = "other";
 
-        Assert.True(LauncherConfig.Save(FilePath));
+        Assert.Equal(SaveResult.Saved, LauncherConfig.Save(FilePath));
         Assert.NotNull(new FileInfo(FilePath).LinkTarget);
         Assert.Contains("other", File.ReadAllText(real));
     }
@@ -496,13 +469,13 @@ public sealed class LauncherConfigFileTests : IDisposable
     [Fact]
     public void TheMigrationWritesOnlyOverAMissingOrEmptyFile()
     {
-        Assert.True(LauncherConfig.MayMigrateOver(FilePath));
+        Assert.True(LauncherConfig.TakesLegacyConfig(FilePath));
 
         File.WriteAllText(FilePath, "");
-        Assert.True(LauncherConfig.MayMigrateOver(FilePath));
+        Assert.True(LauncherConfig.TakesLegacyConfig(FilePath));
 
         File.WriteAllText(FilePath, """{ "AssetPath": "games" }""");
-        Assert.False(LauncherConfig.MayMigrateOver(FilePath));
+        Assert.False(LauncherConfig.TakesLegacyConfig(FilePath));
     }
 
     //the size of a link is 0 on Windows, so a linked config file read as empty, and the legacy config was copied over it
@@ -515,7 +488,7 @@ public sealed class LauncherConfigFileTests : IDisposable
         if (!DataDiagnostics.Try(() => File.CreateSymbolicLink(FilePath, real), "create a link"))
             return;
 
-        Assert.False(LauncherConfig.MayMigrateOver(FilePath));
+        Assert.False(LauncherConfig.TakesLegacyConfig(FilePath));
     }
 
     //the start with its environment variables: a change to which variable the start reads left the suite green

@@ -1,3 +1,4 @@
+using Brigid.Data;
 using Brigid.Data.Repositories;
 using Brigid.Systems;
 using Brigid.ViewModel;
@@ -7,7 +8,9 @@ namespace Brigid.Tests;
 
 // BRIG-154: the files of the friends, the ignored Aislings and the family. A file that could not be read at login kept
 // its list empty for the session, and each change was dropped with no message. A blocked list is now read again at the
-// next load, and the player is told that a change is not saved. A failed read logs through DataDiagnostics.
+// next load, and the GuardedFile of its file refuses the save and tells the player once (GuardedFile.NotSaved). A failed
+// read logs through DataDiagnostics. The collection runs alone, so the NotSaved listener of a test hears only its own
+// files.
 [Collection("DataDiagnostics")]
 public sealed class SocialListFilesTests : IDisposable
 {
@@ -15,17 +18,28 @@ public sealed class SocialListFilesTests : IDisposable
     private readonly LocalPlayerSettingsRepository Settings = new();
     private readonly SocialLists Lists = new(() => new DateOnly(2026, 12, 14));
     private readonly SocialListFiles Files;
+    //the names of the files whose save did not go through, in the order of the notices
     private readonly List<string> Notices = [];
 
     public SocialListFilesTests()
     {
         Settings.UseFolderForTests(Folder);
         Files = new SocialListFiles(Lists, Settings);
-        Files.Notice += Notices.Add;
         Lists.Changed += Files.Save;
+        GuardedFile.NotSaved += OnNotSaved;
     }
 
-    public void Dispose() => Directory.Delete(Folder, true);
+    public void Dispose()
+    {
+        GuardedFile.NotSaved -= OnNotSaved;
+        Directory.Delete(Folder, true);
+    }
+
+    private void OnNotSaved(GuardedFile file, SaveResult result)
+    {
+        if (file.Path.StartsWith(Folder, StringComparison.Ordinal))
+            Notices.Add(file.FileName);
+    }
 
     private string[] FriendFile() => File.ReadAllLines(Settings.FriendListPath);
 
@@ -40,9 +54,7 @@ public sealed class SocialListFilesTests : IDisposable
         Lists.AddFriend("Ana");
         Lists.AddFriend("Bran");
 
-        Assert.Equal(
-            ["Your friends list could not be read, so this change is not saved. When the client can read the file, the list shows what the file holds."],
-            Notices);
+        Assert.Equal(["Friendlist.cfg"], Notices);
         Assert.True(Directory.Exists(Settings.FriendListPath));
         Assert.False(File.Exists(Settings.FriendNotesPath));
     }
@@ -103,9 +115,7 @@ public sealed class SocialListFilesTests : IDisposable
         Files.Load();
         Lists.AddIgnored("Dai");
 
-        Assert.Equal(
-            ["Your ignore list could not be read, so this change is not saved yet. When the client can read the file, it adds the Aislings that you ignored to it."],
-            Notices);
+        Assert.Equal(["Ignore.cfg"], Notices);
 
         Lists.AddIgnored("Eve");
 
@@ -153,7 +163,7 @@ public sealed class SocialListFilesTests : IDisposable
         Lists.AddFriend("Ana");
         Lists.AddFriend("Bran");
 
-        Assert.Equal(["Your friends list could not be saved. The client tries again when you log out."], Notices);
+        Assert.Equal(["Friendlist.cfg"], Notices);
 
         Directory.Delete(Settings.FriendListPath);
         Files.EndSession();

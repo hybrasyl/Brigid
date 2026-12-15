@@ -1,11 +1,29 @@
 #region
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Text;
 using Brigid.Data.Models;
 #endregion
 
 namespace Brigid.Data.Repositories;
+
+/// <summary>The per-character files that the client reads and saves.</summary>
+public enum CharacterFile
+{
+    FamilyList,
+    Family,
+    FriendList,
+    FriendNotes,
+    Ignore,
+    Macros,
+    SkillChants,
+    SpellChants,
+    ProfileText,
+
+    //the files of one server, in the server folder of the character
+    Hotbar,
+    PersonalView,
+    Experience
+}
 
 /// <summary>
 ///     Manages per-character config files (macros, chants, friends, family) stored per-server, per-character under
@@ -13,18 +31,18 @@ namespace Brigid.Data.Repositories;
 ///     same character name on different servers no longer shares one folder. Legacy config from the old in-game-folder
 ///     location is imported once on init.
 /// </summary>
+/// <remarks>
+///     Each file is a <see cref="GuardedFile" />, made again at each open: a file that another program holds, or that is
+///     denied, loads as null, and its save is refused until a read of it succeeds, so that empty data never replaces
+///     good data (BRIG-177). A save before the first read of its file after an open is refused too, with no notice: the
+///     client then holds only defaults. The client does not support a hand edit of these files while it runs.
+/// </remarks>
 public sealed class LocalPlayerSettingsRepository
 {
     private const string EXPERIENCE_FILE = "Experience.cfg";
     private const string LEVEL_KEY = "Level";
     private const string ABILITY_KEY = "Ability";
     private const string FAMILY_LIST_FILE = "Familylist.cfg";
-
-    /// <summary>
-    ///     The file in the character folder that says the legacy import is done: a later import copies nothing, so a file
-    ///     that the player deleted (a journal) does not come back.
-    /// </summary>
-    internal const string LEGACY_IMPORT_DONE_FILE = "legacy-import.done";
     private const string FAMILY_FILE = "Family.cfg";
     private const string FRIEND_LIST_FILE = "Friendlist.cfg";
     private const string FRIEND_NOTES_FILE = "FriendNotes.cfg";
@@ -35,24 +53,41 @@ public sealed class LocalPlayerSettingsRepository
     private const string PERSONAL_VIEW_FILE = "PersonalView.cfg";
     private const string SKILL_BOOK_FILE = "SkillBook.cfg";
     private const string SPELL_BOOK_FILE = "SpellBook.cfg";
+    private const string PROFILE_TEXT_FILE = "profile.txt";
+
+    /// <summary>
+    ///     The file in the character folder that says the legacy import is done: a later import copies nothing, so a file
+    ///     that the player deleted (a journal) does not come back.
+    /// </summary>
+    internal const string LEGACY_IMPORT_DONE_FILE = "legacy-import.done";
+
     private string PlayerDirectory { get; set; } = null!;
+
+    //the files of this character, made again at each open, so that a new character or session reads each file again
+    private readonly Dictionary<CharacterFile, GuardedFile> Files = [];
+
+    //the files of this open that a load read. A save of a file that was not read would write the client's defaults over
+    //the player's file: before the first display of a new character, the folder is still the last character's
+    private readonly HashSet<CharacterFile> ReadFiles = [];
 
     //the folder of this character's files that belong to one server: the hotbar, the level starts and the pins. The
     //character folder has one key for every Hybrasyl host (ServerProfileKey), so QA and production share it
     private string ServerDirectory { get; set; } = null!;
 
-    public string ExperiencePath => Path.Combine(ServerDirectory, EXPERIENCE_FILE);
-    public string FamilyListPath => Path.Combine(PlayerDirectory, FAMILY_LIST_FILE);
-    public string FriendListPath => Path.Combine(PlayerDirectory, FRIEND_LIST_FILE);
-    public string FriendNotesPath => Path.Combine(PlayerDirectory, FRIEND_NOTES_FILE);
-    public string IgnorePath => Path.Combine(PlayerDirectory, IGNORE_FILE);
-    public string FamilyPath => Path.Combine(PlayerDirectory, FAMILY_FILE);
-    public string HotbarPath => Path.Combine(ServerDirectory, HOTBAR_FILE);
+    public string ExperiencePath => Files[CharacterFile.Experience].Path;
+    public string FamilyListPath => Files[CharacterFile.FamilyList].Path;
+    public string FamilyPath => Files[CharacterFile.Family].Path;
+    public string FriendListPath => Files[CharacterFile.FriendList].Path;
+    public string FriendNotesPath => Files[CharacterFile.FriendNotes].Path;
+    public string HotbarPath => Files[CharacterFile.Hotbar].Path;
+    public string IgnorePath => Files[CharacterFile.Ignore].Path;
+    public string MacroPath => Files[CharacterFile.Macros].Path;
+    public string SkillBookPath => Files[CharacterFile.SkillChants].Path;
+    public string SpellBookPath => Files[CharacterFile.SpellChants].Path;
 
     // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
     public bool IsInitialized => PlayerDirectory is not null;
-    public string MacroPath => Path.Combine(PlayerDirectory, MACRO_FILE);
-    public string PersonalViewPath => Path.Combine(ServerDirectory, PERSONAL_VIEW_FILE);
+    public string PersonalViewPath => Files[CharacterFile.PersonalView].Path;
 
     /// <summary>The character folder: it holds the journals and the notes of the Diary (BRIG-155, <see cref="DiaryStore" />).</summary>
     public string CharacterFolder => PlayerDirectory;
@@ -71,162 +106,298 @@ public sealed class LocalPlayerSettingsRepository
 
     internal static string? CombineBareName(string directory, string fileName)
         => FileNames.IsSafeName(fileName) ? Path.Combine(directory, fileName) : null;
-    public string SkillBookPath => Path.Combine(PlayerDirectory, SKILL_BOOK_FILE);
-    public string SpellBookPath => Path.Combine(PlayerDirectory, SPELL_BOOK_FILE);
 
     /// <summary>
     ///     Initializes the repository for a specific character on a specific server. Character config lives under
     ///     <c>{AppPaths.ProfilesDir}/{serverKey}/{characterName}</c> (writable per-user location, keyed by server so the
-    ///     same name on different servers doesn't collide). Creates the directory, imports any legacy config from the old
-    ///     in-game-folder location on first use, and ensures the default files exist. The files that belong to one server
-    ///     go in a folder of the character folder named after <paramref name="server" /> (the host and the server name).
+    ///     same name on different servers doesn't collide). Creates the directory and imports any legacy config from the old
+    ///     in-game-folder location on first use. No empty default file is made (a missing file reads as empty), so a legacy
+    ///     file that did not copy is tried again at the next import. The files that belong to one server go in a folder of
+    ///     the character folder named after <paramref name="server" /> (the host and the server name).
     /// </summary>
     public void Initialize(string characterName, string serverKey, string server, bool importLegacy)
     {
         //the character name is server-supplied — sanitize it before it becomes a path segment so a hostile/odd name
         //can't escape the profiles root. The legacy import still reads the raw-named legacy folder as its source.
-        PlayerDirectory = AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName));
-        MacrosRead = false;
-        ServerDirectory = Path.Combine(PlayerDirectory, FileNames.ToSafeName(server));
-        DataDiagnostics.Try(() => Directory.CreateDirectory(ServerDirectory), "create profile dir");
+        Open(AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName)), server);
 
-        //only pull in the old in-game-folder config if the user opted into the one-time import. No empty default file is
-        //made (a missing file reads as empty), so a legacy file that did not copy is tried again at the next import
-        if (importLegacy)
-            ImportLegacyCharacterFiles(characterName);
+        //only pull in the old in-game-folder config if the user opted into the one-time import
+        if (importLegacy && LegacyFolderFor(DataContext.DataPath, characterName) is { } legacyDir)
+            ImportLegacyCharacterFiles(legacyDir);
+    }
+
+    //a new character or server reads each file of a new path again, so a file that could not be read gets another try;
+    //a file whose path does not change (the character files at a world transfer) keeps its read. A new session reads
+    //every file again (CloseCharacter). The files that belong to one server go in a folder of the character folder
+    //named after the server (the host and its name)
+    private void Open(string directory, string server)
+    {
+        PlayerDirectory = directory;
+        ServerDirectory = Path.Combine(directory, FileNames.ToSafeName(server));
+
+        foreach (var file in Enum.GetValues<CharacterFile>())
+        {
+            var (name, description, perServer) = SpecOf(file);
+            var path = Path.Combine(perServer ? ServerDirectory : directory, name);
+
+            if (Files.TryGetValue(file, out var open) && (open.Path == path))
+                continue;
+
+            Files[file] = new GuardedFile(path, description);
+            ReadFiles.Remove(file);
+        }
+
+        DataDiagnostics.Try(() => Directory.CreateDirectory(ServerDirectory), "create profile dir");
     }
 
     /// <summary>
-    ///     Uses <paramref name="folder" /> as the character folder and its folder for <paramref name="server" />, with no
-    ///     import and no default files.
+    ///     The end of a session: each save is refused until the next login reads its file again. Until then the folder is
+    ///     still the last character's, and the empty boxes of the new session must not save over its files. A save that
+    ///     does not go through in the next session gives a notice again.
     /// </summary>
-    internal void UseFolderForTests(string folder, string server = "test.example Test")
+    public void CloseCharacter()
     {
-        PlayerDirectory = folder;
-        MacrosRead = false;
-        ServerDirectory = Path.Combine(folder, FileNames.ToSafeName(server));
-        Directory.CreateDirectory(ServerDirectory);
+        ReadFiles.Clear();
+
+        foreach (var file in Files.Values)
+            file.ForgetNotice();
+    }
+
+    //the file name, what the file holds in the words of the player, and whether it goes in the server folder
+    private static (string Name, string Description, bool PerServer) SpecOf(CharacterFile file)
+        => file switch
+        {
+            CharacterFile.FamilyList   => (FAMILY_LIST_FILE, "legacy family list", false),
+            CharacterFile.Family       => (FAMILY_FILE, "family", false),
+            CharacterFile.FriendList   => (FRIEND_LIST_FILE, "friend list", false),
+            CharacterFile.FriendNotes  => (FRIEND_NOTES_FILE, "friend notes", false),
+            CharacterFile.Ignore       => (IGNORE_FILE, "ignore list", false),
+            CharacterFile.Macros       => (MACRO_FILE, "macros", false),
+            CharacterFile.SkillChants  => (SKILL_BOOK_FILE, "skill chants", false),
+            CharacterFile.SpellChants  => (SPELL_BOOK_FILE, "spell chants", false),
+            CharacterFile.ProfileText  => (PROFILE_TEXT_FILE, "profile text", false),
+            CharacterFile.Hotbar       => (HOTBAR_FILE, "hotbar", true),
+            CharacterFile.PersonalView => (PERSONAL_VIEW_FILE, "pinned stats", true),
+            CharacterFile.Experience   => (EXPERIENCE_FILE, "level starts", true),
+            _                          => throw new ArgumentOutOfRangeException(nameof(file), file, null)
+        };
+
+    /// <summary>Uses <paramref name="folder" /> as the character folder and its folder for <paramref name="server" />, with no import.</summary>
+    internal void UseFolderForTests(string folder, string server = "test.example Test") => Open(folder, server);
+
+    /// <summary>Opens <paramref name="folder" /> as <see cref="Initialize" /> does, with the import from <paramref name="legacyDir" />.</summary>
+    internal void OpenWithImportForTests(string folder, string legacyDir)
+    {
+        Open(folder, "test.example Test");
+        ImportLegacyCharacterFiles(legacyDir);
     }
 
     /// <summary>
     ///     True when the old in-game-folder location holds per-character config worth importing — a subdirectory of
-    ///     <c>DataPath</c> containing at least one recognizable config file. Drives the one-time import offer.
+    ///     <c>DataPath</c> containing at least one recognizable config file. Drives the one-time import offer. Null when
+    ///     the scan found none but could not read a folder (a denied <c>lost+found</c>), so the answer is not known.
     /// </summary>
-    public bool HasLegacyCharacterData()
+    public bool? HasLegacyCharacterData() => HasLegacyCharacterData(DataContext.DataPath);
+
+    /// <summary>As <see cref="HasLegacyCharacterData()" />, in <paramref name="dataPath" />. Internal for the tests.</summary>
+    /// <param name="dataPath">The game folder.</param>
+    /// <param name="listFolders">Lists the folders of the game folder; the tests give them in a fixed order.</param>
+    /// <param name="listFiles">Lists the files of a folder; the tests give one that is denied.</param>
+    internal static bool? HasLegacyCharacterData(string? dataPath, Func<string, string[]>? listFolders = null, Func<string, string[]>? listFiles = null)
     {
-        if (string.IsNullOrEmpty(DataContext.DataPath) || !Directory.Exists(DataContext.DataPath))
+        if (string.IsNullOrEmpty(dataPath))
             return false;
 
-        string[] probe = [FAMILY_LIST_FILE, FRIEND_LIST_FILE, MACRO_FILE, SKILL_BOOK_FILE, SPELL_BOOK_FILE];
-        var found = false;
+        listFolders ??= Directory.GetDirectories;
+        listFiles ??= Directory.GetFiles;
+        var folders = Array.Empty<string>();
+        var missing = false;
 
-        DataDiagnostics.Try(
-            () =>
-            {
-                foreach (var dir in Directory.EnumerateDirectories(DataContext.DataPath))
-                    if (probe.Any(f => File.Exists(Path.Combine(dir, f))))
+        //Directory.Exists is also false when the check fails, so only a listing that does not find the folder makes it
+        //missing; a listing that fails otherwise is not known
+        if (!DataDiagnostics.Try(
+                () =>
+                {
+                    try
                     {
-                        found = true;
-
-                        break;
+                        folders = listFolders(dataPath);
+                    } catch (DirectoryNotFoundException)
+                    {
+                        missing = true;
                     }
-            }, "scan legacy character data");
+                }, "list the data folder for legacy character data"))
+            return null;
 
-        return found;
+        if (missing)
+            return false;
+
+        //each folder on its own: one folder that cannot be read does not end the scan of the others
+        var unknown = false;
+
+        foreach (var folder in folders)
+        {
+            var names = Array.Empty<string?>();
+
+            if (!DataDiagnostics.Try(() => names = listFiles(folder).Select(Path.GetFileName).ToArray(), $"scan {Path.GetFileName(folder)} for legacy character data"))
+            {
+                unknown = true;
+
+                continue;
+            }
+
+            if (names.Any(name => name is not null && LegacyProbeFiles.Contains(name)))
+                return true;
+        }
+
+        return unknown ? null : false;
     }
+
+    //the character files whose presence in a folder of the game folder makes it legacy character data, in any case
+    private static readonly HashSet<string> LegacyProbeFiles = new(
+        [FAMILY_LIST_FILE, FRIEND_LIST_FILE, MACRO_FILE, SKILL_BOOK_FILE, SPELL_BOOK_FILE],
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     The legacy character folder, <c>{dataPath}/{characterName}</c>, or null when there is no data folder or the name
+    ///     is not a bare file name. The name comes from the server, and the legacy folder is always a direct child of the
+    ///     data folder, so a name that Path.Combine would follow out of the game folder does not import.
+    /// </summary>
+    internal static string? LegacyFolderFor(string? dataPath, string characterName)
+        => !string.IsNullOrEmpty(dataPath) && FileNames.IsSafeName(characterName) ? Path.Combine(dataPath, characterName) : null;
 
     /// <summary>
     ///     One-time best-effort import of a character's legacy config from the old <c>{DataPath}/{characterName}</c>
     ///     location (where retail Dark Ages and older Brigid builds wrote it) into the new per-user profile directory.
-    ///     Copies only files that don't already exist in the target. When each file is in the target, the import writes
+    ///     Copies only files that don't already exist in the target. When each copy went through, the import writes
     ///     <see cref="LEGACY_IMPORT_DONE_FILE" />, and a later init imports nothing; an import with a failed copy runs again
     ///     at the next init. The legacy files are left in place (the source may be read-only).
     /// </summary>
-    private void ImportLegacyCharacterFiles(string characterName)
+    private void ImportLegacyCharacterFiles(string legacyDir)
     {
-        if (string.IsNullOrEmpty(DataContext.DataPath))
-            return;
+        var done = Path.Combine(PlayerDirectory, LEGACY_IMPORT_DONE_FILE);
 
-        //characterName is server-supplied. The legacy folder is always a single direct child of DataPath, so a name
-        //that is not a bare file name does not import: Path.Combine would follow it out of the game folder
-        if (!FileNames.IsSafeName(characterName))
-            return;
-
-        ImportLegacyFiles(Path.Combine(DataContext.DataPath, characterName), PlayerDirectory);
-    }
-
-    /// <summary>
-    ///     Copies each file of <paramref name="legacyDir" /> that <paramref name="playerDir" /> does not have, then writes
-    ///     <see cref="LEGACY_IMPORT_DONE_FILE" /> when each copy went through. With that file, it copies nothing.
-    /// </summary>
-    internal static void ImportLegacyFiles(string legacyDir, string playerDir)
-    {
-        var done = Path.Combine(playerDir, LEGACY_IMPORT_DONE_FILE);
-
-        if (File.Exists(done) || !Directory.Exists(legacyDir) || string.Equals(legacyDir, playerDir, StringComparison.OrdinalIgnoreCase))
+        if (File.Exists(done) || !Directory.Exists(legacyDir) || string.Equals(legacyDir, PlayerDirectory, StringComparison.OrdinalIgnoreCase))
             return;
 
         //materialize the listing under a guard — enumeration itself can throw (denied listing) on the legacy dir
-        var sources = Array.Empty<string>();
-        var complete = DataDiagnostics.Try(() => sources = Directory.GetFiles(legacyDir), "list legacy character files");
+        var names = Array.Empty<string>();
 
-        foreach (var source in sources)
+        if (!DataDiagnostics.Try(() => names = Directory.GetFiles(legacyDir).Select(Path.GetFileName).ToArray()!, "list legacy character files"))
         {
-            var target = Path.Combine(playerDir, Path.GetFileName(source));
+            //the folder is there, but its files are not known: a character file that the folder can hold is not saved,
+            //or a save would make it, and the import would never copy it. The next login lists the folder again
+            foreach (var file in Enum.GetValues<CharacterFile>())
+                if (!SpecOf(file).PerServer && !File.Exists(Files[file].Path))
+                    Files[file].RefuseSavesUntilRead(legacyDir);
 
-            if (!File.Exists(target))
-                complete &= DataDiagnostics.Try(() => File.Copy(source, target), $"import {Path.GetFileName(source)}");
+            return;
         }
 
+        var complete = true;
+        var characterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        //a character file takes its legacy file in any case (an unpacker can write another case), under its own name
+        foreach (var file in Enum.GetValues<CharacterFile>())
+        {
+            var (name, _, perServer) = SpecOf(file);
+
+            if (perServer)
+                continue;
+
+            characterNames.Add(name);
+
+            if (DirectoryEntries.FirstMatch(names, name, StringComparison.OrdinalIgnoreCase) is not { } legacyName)
+                continue;
+
+            //the copy failed (another program holds the legacy file): refuse the saves of the file, or a save of the
+            //defaults makes it, and the import never copies the player's file. The next login tries the copy again
+            if (Import(Path.Combine(legacyDir, legacyName), Files[file].Path))
+                continue;
+
+            Files[file].RefuseSavesUntilRead(Path.Combine(legacyDir, legacyName));
+            complete = false;
+        }
+
+        //each other file under its own name; a second case of a character file is not copied, and a temporary file is
+        //not copied, because the copy of the file beside it writes through that name
+        foreach (var name in names.Where(name => !characterNames.Contains(name) && !name.EndsWith(ThroughTemp.TEMP_EXTENSION, StringComparison.OrdinalIgnoreCase)))
+            complete &= Import(Path.Combine(legacyDir, name), Path.Combine(PlayerDirectory, name));
+
         if (complete)
-            DataDiagnostics.Try(() => File.WriteAllText(done, string.Empty), "mark legacy import done");
+            ThroughTemp.WriteText(done, string.Empty, "mark legacy import done");
     }
 
     /// <summary>
-    ///     The skill chant entries of the lines of SkillBook.cfg: a header, then pairs of (skill name, "Skill:" + chant).
+    ///     Copies a legacy file that the character folder does not have; false when the copy failed. The copy goes through
+    ///     <see cref="ThroughTemp" />, so a copy that stops part way (a full disk) leaves no cut file that the next login
+    ///     takes as imported. The move does not replace a file. A legacy file can be read-only (a copy from a disc), and a
+    ///     copy keeps the attribute, so the copy clears it: a read-only temporary file that a failed move left cannot be
+    ///     deleted or copied over, and a read-only character file refuses each save. Internal for the tests, which give a
+    ///     copy that fails.
     /// </summary>
-    private static List<SkillChantEntry> ParseSkillChants(string[] lines)
+    internal static bool Import(string source, string target, Action<string, string>? copy = null)
     {
-        var entries = new List<SkillChantEntry>();
+        if (File.Exists(target))
+            return true;
 
-        //skip first line (header), then read pairs
-        for (var i = 1; i < (lines.Length - 1); i += 2)
+        copy ??= static (from, to) =>
         {
-            var name = lines[i]
-                .TrimEnd('\r');
+            ClearReadOnly(to);
+            File.Copy(from, to, overwrite: true);
+            ClearReadOnly(to);
+        };
 
-            var chantLine = lines[i + 1]
-                .TrimEnd('\r');
-
-            //strip "skill:" prefix
-            if (chantLine.StartsWith("Skill:", StringComparison.Ordinal))
-                chantLine = chantLine[6..];
-
-            //trim leading space after colon if present
-            if (chantLine.StartsWith(' '))
-                chantLine = chantLine[1..];
-
-            entries.Add(
-                new SkillChantEntry
-                {
-                    Name = name,
-                    Chant = chantLine
-                });
-        }
-
-        return entries;
+        return ThroughTemp.Write(target, temp => copy(source, temp), static (temp, to) => File.Move(temp, to), $"import {Path.GetFileName(source)}");
     }
+
+    //clears the read-only attribute of a file that is there
+    private static void ClearReadOnly(string path)
+    {
+        var file = new FileInfo(path);
+
+        if (file.Exists && file.IsReadOnly)
+            file.IsReadOnly = false;
+    }
+
+    //the lines of a file: none when it is missing, and null when it cannot be read
+    private string[]? ReadLines(CharacterFile file) => ReadFile<string[]>(file, File.ReadAllLines, []);
+
+    //reads a file through its GuardedFile: null when it cannot be read, and its saves are then refused until a read
+    //succeeds. The read lets the saves of the file go
+    private T? ReadFile<T>(CharacterFile file, Func<string, T> read, T empty) where T : class
+    {
+        var guarded = Files[file];
+        var value = guarded.Read(read, empty);
+        ReadFiles.Add(file);
+
+        return guarded.IsUnreadable ? null : value;
+    }
+
+    //a save of a file that this open has not read, or a save with no character open, is refused: the client holds only
+    //defaults
+    private bool MaySave(CharacterFile file)
+    {
+        if (ReadFiles.Contains(file))
+            return true;
+
+        var name = Files.TryGetValue(file, out var guarded) ? guarded.FileName : file.ToString();
+        DataDiagnostics.Log?.Invoke($"[data] did not save {name}: it was not read for this character yet");
+
+        return false;
+    }
+
+    private SaveResult SaveLines(CharacterFile file, IEnumerable<string> lines) => MaySave(file) ? Files[file].SaveLines(lines) : SaveResult.Unreadable;
+
+    private SaveResult SaveText(CharacterFile file, Action<TextWriter> write) => MaySave(file) ? Files[file].SaveText(write) : SaveResult.Unreadable;
 
     /// <summary>
     ///     Loads the level starts from Experience.cfg (BRIG-148), in the folder of this server. A file that is absent gives no
-    ///     starts. A file that cannot be read gives null, and the failure is logged: the caller must not write over it.
+    ///     starts. A file that cannot be read gives null, and its save is refused until a read succeeds.
     /// </summary>
-    public SavedExperience? LoadExperience()
-        => ReadLinesOrNull(ExperiencePath, "LoadExperience") is { } lines ? ParseExperience(lines) : null;
+    public SavedExperience? LoadExperience() => ReadLines(CharacterFile.Experience) is { } lines ? ParseExperience(lines) : null;
 
     /// <summary>Saves the level starts to Experience.cfg (BRIG-148), in the folder of this server.</summary>
-    public void SaveExperience(SavedExperience experience)
-        => WriteLinesThroughTemp(ExperiencePath, FormatExperience(experience), "SaveExperience");
+    public SaveResult SaveExperience(SavedExperience experience) => SaveLines(CharacterFile.Experience, FormatExperience(experience));
 
     /// <summary>
     ///     Reads Experience.cfg lines: <c>Level: {level} {start}</c> and <c>Ability: {level} {start}</c>. A line that does not
@@ -283,64 +454,41 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     Loads the pinned stats of Personal View from PersonalView.cfg (BRIG-151), one name for each line. A file that is
-    ///     absent gives no pins. A file that cannot be read gives null, and the failure is logged: the caller must not
-    ///     write over it.
+    ///     absent gives no pins. A file that cannot be read gives null, and its save is refused until a read succeeds.
     /// </summary>
-    public string[]? LoadPersonalViewPins() => ReadLinesOrNull(PersonalViewPath, "LoadPersonalViewPins");
+    public string[]? LoadPersonalViewPins() => ReadLines(CharacterFile.PersonalView);
 
-    /// <summary>Saves the pinned stats of Personal View to PersonalView.cfg (BRIG-151). Returns false on a failure.</summary>
-    public bool SavePersonalViewPins(IEnumerable<string> names)
-        => WriteLinesThroughTemp(PersonalViewPath, names, "SavePersonalViewPins");
+    /// <summary>Saves the pinned stats of Personal View to PersonalView.cfg (BRIG-151).</summary>
+    public SaveResult SavePersonalViewPins(IEnumerable<string> names) => SaveLines(CharacterFile.PersonalView, names);
 
     /// <summary>
     ///     Loads the lines of the hotbar from Hotbar.cfg (BRIG-146). A file that is absent gives no lines. A file that cannot
-    ///     be read gives null, and the failure is logged: the caller must not write over it.
+    ///     be read gives null, and its save is refused until a read succeeds.
     /// </summary>
-    public string[]? LoadHotbar() => ReadLinesOrNull(HotbarPath, "LoadHotbar");
+    public string[]? LoadHotbar() => ReadLines(CharacterFile.Hotbar);
 
-    /// <summary>Saves the lines of the hotbar to Hotbar.cfg (BRIG-146). Returns false on a failure.</summary>
-    public bool SaveHotbar(IEnumerable<string> lines) => WriteLinesThroughTemp(HotbarPath, lines, "SaveHotbar");
-
-    //the lines of a file: none when the file is absent, and null when it cannot be read (the failure is logged).
-    //File.Exists is also false when the check fails, so the read decides what is absent
-    internal static string[]? ReadLinesOrNull(string path, string what) => ReadLinesOrNull(path, what, out _);
-
-    //as above; missing is true only when the read found no file
-    private static string[]? ReadLinesOrNull(string path, string what, out bool missing)
-    {
-        missing = false;
-
-        try
-        {
-            return File.ReadAllLines(path);
-        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            missing = true;
-
-            return [];
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            DataDiagnostics.Log?.Invoke($"[data] IO failed ({what}): {ex.GetType().Name}: {ex.Message}");
-
-            return null;
-        }
-    }
-
-    //the hotbar saves at each change, also at each wheel notch, so its lines go through ThroughTemp, which keeps the old file
-    //when a write fails part way. Returns false on a failure
-    internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what) => ThroughTemp.WriteLines(path, lines, what);
-
-    //as above, for a text that is one file (a Diary note, BRIG-155)
-    internal static bool WriteTextThroughTemp(string path, string text, string what) => ThroughTemp.WriteText(path, text, what);
+    /// <summary>Saves the lines of the hotbar to Hotbar.cfg (BRIG-146). The hotbar saves at each change, also at each wheel notch.</summary>
+    public SaveResult SaveHotbar(IEnumerable<string> lines) => SaveLines(CharacterFile.Hotbar, lines);
 
     /// <summary>
     ///     Loads the family list from the legacy Familylist.cfg: ten lines, the mother, the father, two sons and six brothers.
-    ///     A missing file is an empty family; null is a read that failed, so the caller does not write over the family.
+    ///     A missing file is an empty family; null is a read that failed. While Family.cfg is missing, a read that fails
+    ///     refuses the saves of Family.cfg until a read of the legacy file succeeds, so an empty Family.cfg does not take its
+    ///     place for good, and the notice names the legacy file.
     /// </summary>
     public FamilyList? LoadFamilyList()
     {
-        if (ReadLinesOrNull(FamilyListPath, "LoadFamilyList") is not { } lines)
+        var family = Files[CharacterFile.Family];
+
+        if (ReadLines(CharacterFile.FamilyList) is not { } lines)
+        {
+            if (family.WasMissing)
+                family.RefuseSavesUntilRead(Files[CharacterFile.FamilyList].FileName);
+
             return null;
+        }
+
+        family.EndRefusal();
 
         string At(int index) => index < lines.Length ? lines[index] : string.Empty;
 
@@ -364,20 +512,20 @@ public sealed class LocalPlayerSettingsRepository
     ///     names, which the Options tab of the classic HUDs also reads. A missing file has no notes; null is a read that
     ///     failed, so the caller does not write over the file.
     /// </summary>
-    public List<SocialEntry>? LoadFriendNotes() => ReadLinesOrNull(FriendNotesPath, "LoadFriendNotes") is { } lines ? ParseEntries(lines) : null;
+    public List<SocialEntry>? LoadFriendNotes() => ReadLines(CharacterFile.FriendNotes) is { } lines ? ParseEntries(lines) : null;
 
     /// <summary>Saves the notes of the friends that have one to FriendNotes.cfg.</summary>
-    public bool SaveFriendNotes(IEnumerable<SocialEntry> friends)
-        => WriteLinesThroughTemp(FriendNotesPath, FormatEntries(friends.Where(friend => friend.Note.Length > 0)), "SaveFriendNotes");
+    public SaveResult SaveFriendNotes(IEnumerable<SocialEntry> friends)
+        => SaveLines(CharacterFile.FriendNotes, FormatEntries(friends.Where(friend => friend.Note.Length > 0)));
 
     /// <summary>
     ///     Loads the ignored Aislings from Ignore.cfg (BRIG-154): <c>name|date|note</c> lines. A missing file has none; null
     ///     is a read that failed, so the caller does not write over the file.
     /// </summary>
-    public List<SocialEntry>? LoadIgnored() => ReadLinesOrNull(IgnorePath, "LoadIgnored") is { } lines ? ParseEntries(lines) : null;
+    public List<SocialEntry>? LoadIgnored() => ReadLines(CharacterFile.Ignore) is { } lines ? ParseEntries(lines) : null;
 
     /// <summary>Saves the ignored Aislings to Ignore.cfg.</summary>
-    public bool SaveIgnored(IEnumerable<SocialEntry> ignored) => WriteLinesThroughTemp(IgnorePath, FormatEntries(ignored), "SaveIgnored");
+    public SaveResult SaveIgnored(IEnumerable<SocialEntry> ignored) => SaveLines(CharacterFile.Ignore, FormatEntries(ignored));
 
     /// <summary>
     ///     Loads the family from Family.cfg (BRIG-154): <c>relation|name</c> lines. Null is a read that failed, so the caller
@@ -386,10 +534,15 @@ public sealed class LocalPlayerSettingsRepository
     ///     missing file, so a file that could not be read is never replaced by the legacy family.
     /// </summary>
     public List<FamilyMember>? LoadFamily(out bool missing)
-        => ReadLinesOrNull(FamilyPath, "LoadFamily", out missing) is { } lines ? ParseFamily(lines) : null;
+    {
+        var lines = ReadLines(CharacterFile.Family);
+        missing = (lines is not null) && Files[CharacterFile.Family].WasMissing;
+
+        return lines is null ? null : ParseFamily(lines);
+    }
 
     /// <summary>Saves the family to Family.cfg: the parents and the added members; the spouse comes from the server.</summary>
-    public bool SaveFamily(IEnumerable<FamilyMember> members) => WriteLinesThroughTemp(FamilyPath, FormatFamily(members), "SaveFamily");
+    public SaveResult SaveFamily(IEnumerable<FamilyMember> members) => SaveLines(CharacterFile.Family, FormatFamily(members));
 
     /// <summary>
     ///     Reads <c>name|date|note</c> lines. The date is <c>yyyy-MM-dd</c> or empty; the note is the rest of the line, so it
@@ -407,7 +560,7 @@ public sealed class LocalPlayerSettingsRepository
             if (name.Length == 0)
                 continue;
 
-            DateOnly? date = (parts.Length > 1) && DateOnly.TryParseExact(parts[1], SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)
+            DateOnly? date = (parts.Length > 1) && DateOnly.TryParseExact(parts[1], SocialEntry.DATE_FORMAT, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
                 ? parsed
                 : null;
 
@@ -419,7 +572,7 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>Formats entries as <c>name|date|note</c> lines; <see cref="ParseEntries" /> reads them back.</summary>
     internal static string[] FormatEntries(IEnumerable<SocialEntry> entries)
-        => entries.Select(entry => $"{entry.Name}{FIELD}{entry.NoteDate?.ToString(SocialEntry.DATE_FORMAT, System.Globalization.CultureInfo.InvariantCulture)}{FIELD}{entry.Note.ReplaceLineEndings(" ")}").ToArray();
+        => entries.Select(entry => $"{entry.Name}{FIELD}{entry.NoteDate?.ToString(SocialEntry.DATE_FORMAT, CultureInfo.InvariantCulture)}{FIELD}{entry.Note.ReplaceLineEndings(" ")}").ToArray();
 
     /// <summary>
     ///     Reads <c>relation|name</c> lines; a line with a relation that is not known, or no name, is skipped. A parent line
@@ -458,8 +611,7 @@ public sealed class LocalPlayerSettingsRepository
     ///     Loads friend names from Friendlist.cfg: the first 20 lines that have a name, each trimmed, so that a name matches
     ///     its note. A missing file has no friends; null is a read that failed, so the caller does not write over the file.
     /// </summary>
-    public List<string>? LoadFriendList()
-        => ReadLinesOrNull(FriendListPath, "LoadFriendList") is { } lines ? ParseFriendList(lines) : null;
+    public List<string>? LoadFriendList() => ReadLines(CharacterFile.FriendList) is { } lines ? ParseFriendList(lines) : null;
 
     /// <summary>The first 20 names of Friendlist.cfg lines, each trimmed; a line with no name is skipped.</summary>
     internal static List<string> ParseFriendList(IEnumerable<string> lines)
@@ -468,27 +620,14 @@ public sealed class LocalPlayerSettingsRepository
                 .Take(20)
                 .ToList();
 
+    /// <summary>Saves the first 20 friend names to Friendlist.cfg.</summary>
+    public SaveResult SaveFriendList(IEnumerable<string> names) => SaveLines(CharacterFile.FriendList, names.Take(20));
+
     /// <summary>
     ///     Loads macro text from Macro.cfg: the 10 macro slots. A missing file has empty macros; null is a read that failed,
     ///     and <see cref="SaveMacros" /> then refuses to write over the file.
     /// </summary>
-    public string[]? LoadMacros()
-    {
-        var macros = ReadLinesOrNull(MacroPath, "LoadMacros") is { } lines ? ParseMacros(lines) : null;
-        MacrosRead = macros is not null;
-
-        return macros;
-    }
-
-    //true once the last read of Macro.cfg for this character succeeded: before the load, or after a read that failed, the
-    //macro boxes are empty, and a save would write empty macros over the player's file
-    private bool MacrosRead;
-
-    /// <summary>
-    ///     The end of a session: the next login reads its files again before a save. Until then the folder is still the last
-    ///     character's, and the empty macro boxes of the new session must not save over its Macro.cfg.
-    /// </summary>
-    public void CloseCharacter() => MacrosRead = false;
+    public string[]? LoadMacros() => ReadLines(CharacterFile.Macros) is { } lines ? ParseMacros(lines) : null;
 
     /// <summary>
     ///     Parses Macro.cfg lines into the 10 macro slots. A slot with no line is empty, never null: a new character has no
@@ -520,16 +659,68 @@ public sealed class LocalPlayerSettingsRepository
         return macros;
     }
 
+    /// <summary>Saves macro text to Macro.cfg. A save before a read of the file is refused.</summary>
+    public SaveResult SaveMacros(string[] macros) => SaveLines(CharacterFile.Macros, FormatMacros(macros));
+
+    /// <summary>Formats the 10 macro slots as Macro.cfg lines; <see cref="ParseMacros" /> reads them back.</summary>
+    internal static string[] FormatMacros(string[] macros)
+    {
+        var lines = new string[10];
+
+        for (var i = 0; i < 10; i++)
+        {
+            var label = i < 9 ? $"Macro{i + 1}" : "Macro0";
+            var value = i < macros.Length ? macros[i] : string.Empty;
+            lines[i] = $"{label}: \"{value}\"";
+        }
+
+        return lines;
+    }
+
     /// <summary>
-    ///     The skill chants of SkillBook.cfg: none when the file is absent, and null when it cannot be read (the failure is
-    ///     logged). A caller does not save over a file that it could not read (BRIG-187).
+    ///     The skill chants of SkillBook.cfg: none when the file is absent, and null when it cannot be read or its saves are
+    ///     refused (a legacy file that the import could not copy). A caller does not save over a file that it could not read
+    ///     (BRIG-187).
     /// </summary>
-    public List<SkillChantEntry>? LoadSkillChants()
-        => ReadLinesOrNull(SkillBookPath, "LoadSkillChants") is { } lines ? ParseSkillChants(lines) : null;
+    public List<SkillChantEntry>? LoadSkillChants() => ReadLines(CharacterFile.SkillChants) is { } lines ? ParseSkillChants(lines) : null;
 
     /// <summary>The spell chants of SpellBook.cfg, as <see cref="LoadSkillChants" />.</summary>
-    public List<SpellChantEntry>? LoadSpellChants()
-        => ReadLinesOrNull(SpellBookPath, "LoadSpellChants") is { } lines ? ParseSpellChants(lines) : null;
+    public List<SpellChantEntry>? LoadSpellChants() => ReadLines(CharacterFile.SpellChants) is { } lines ? ParseSpellChants(lines) : null;
+
+    /// <summary>
+    ///     The skill chant entries of the lines of SkillBook.cfg: a header, then pairs of (skill name, "Skill:" + chant).
+    /// </summary>
+    private static List<SkillChantEntry> ParseSkillChants(string[] lines)
+    {
+        var entries = new List<SkillChantEntry>();
+
+        //skip first line (header), then read pairs
+        for (var i = 1; i < (lines.Length - 1); i += 2)
+        {
+            var name = lines[i]
+                .TrimEnd('\r');
+
+            var chantLine = lines[i + 1]
+                .TrimEnd('\r');
+
+            //strip "skill:" prefix
+            if (chantLine.StartsWith("Skill:", StringComparison.Ordinal))
+                chantLine = chantLine[6..];
+
+            //trim leading space after colon if present
+            if (chantLine.StartsWith(' '))
+                chantLine = chantLine[1..];
+
+            entries.Add(
+                new SkillChantEntry
+                {
+                    Name = name,
+                    Chant = chantLine
+                });
+        }
+
+        return entries;
+    }
 
     /// <summary>
     ///     The spell chant entries of the lines of SpellBook.cfg: a header, then groups of (spell name, 10 "SpellN:" chant
@@ -579,77 +770,69 @@ public sealed class LocalPlayerSettingsRepository
         return entries;
     }
 
-    //a chant file: its header, then its lines, LF-delimited. It goes through a temporary file, so a write that fails part
-    //way keeps the old file. Returns false on a failure
-    private static bool SaveChantFile(string path, string header, IEnumerable<string> lines, string what)
-        => ThroughTemp.Write(
-            path,
-            temp =>
+    //a chant file: its header, then its lines, LF-delimited
+    private SaveResult SaveChantFile(CharacterFile file, string header, IEnumerable<string> lines)
+        => SaveText(
+            file,
+            writer =>
             {
-                using var writer = new StreamWriter(temp, false, Encoding.UTF8);
                 writer.NewLine = "\n";
                 writer.WriteLine(header);
 
                 foreach (var line in lines)
                     writer.WriteLine(line);
-            },
-            what);
+            });
+
+    /// <summary>Saves the skill chant entries to SkillBook.cfg.</summary>
+    public SaveResult SaveSkillChants(List<SkillChantEntry> entries)
+        => SaveChantFile(CharacterFile.SkillChants, "SkillbookUsed", entries.SelectMany(entry => new[] { entry.Name, $"Skill:{entry.Chant}" }));
+
+    /// <summary>Saves the spell chant entries to SpellBook.cfg.</summary>
+    public SaveResult SaveSpellChants(List<SpellChantEntry> entries)
+        => SaveChantFile(
+            CharacterFile.SpellChants,
+            "SpellbookUsed",
+            entries.SelectMany(entry => (string[])[entry.Name, .. Enumerable.Range(0, 10).Select(i => $"Spell{i}:{entry.Chants[i]}")]));
+
+    /// <summary>Loads the player's own profile text from profile.txt: an empty text when it is missing, and null when it cannot be read.</summary>
+    public string? LoadProfileText() => IsInitialized ? ReadFile<string>(CharacterFile.ProfileText, File.ReadAllText, string.Empty) : null;
+
+    /// <summary>Saves the player's own profile text to profile.txt.</summary>
+    public SaveResult SaveProfileText(string text) => SaveText(CharacterFile.ProfileText, writer => writer.Write(text));
 
     /// <summary>
-    ///     Saves the family list to Familylist.cfg.
+    ///     Loads the player's own portrait, <c>{name}.jpg</c> or a file named <c>{name}</c>, from the character folder, as
+    ///     retail does (BRIG-106). Gives no bytes when there is no portrait. Returns false when a portrait file exists but
+    ///     cannot be read, so that the caller keeps the portrait it has. The name comes from the server, so
+    ///     <see cref="TryGetFilePath" /> refuses a name that leaves the character folder.
     /// </summary>
-    public void SaveFamilyList(FamilyList family)
+    public bool TryLoadPortrait(string name, out byte[] portrait)
     {
-        var lines = new[]
+        portrait = [];
+
+        if (string.IsNullOrEmpty(name))
+            return true;
+
+        foreach (var fileName in new[] { $"{name}.jpg", name })
         {
-            family.Mother,
-            family.Father,
-            family.Son1,
-            family.Son2,
-            family.Brother1,
-            family.Brother2,
-            family.Brother3,
-            family.Brother4,
-            family.Brother5,
-            family.Brother6
-        };
+            if (!TryGetFilePath(fileName, out var path))
+                continue;
 
-        WriteLinesThroughTemp(FamilyListPath, lines, "SaveFamilyList");
-    }
+            //the read opens the file: File.Exists is also false when the check fails, and the portrait was then cleared
+            var file = new GuardedFile(path, "portrait");
+            var bytes = file.Read(File.ReadAllBytes, (byte[]?)null);
 
-    /// <summary>Saves the first 20 friend names to Friendlist.cfg. Returns false on a failure; the old file then stays.</summary>
-    public bool SaveFriendList(IEnumerable<string> names) => WriteLinesThroughTemp(FriendListPath, names.Take(20), "SaveFriendList");
+            if (file.IsUnreadable)
+                return false;
 
-    /// <summary>
-    ///     Saves macro text to Macro.cfg. Returns false on a failure, and before a read of the file succeeded; the old file
-    ///     then stays.
-    /// </summary>
-    public bool SaveMacros(string[] macros) => MacrosRead && WriteLinesThroughTemp(MacroPath, FormatMacros(macros), "SaveMacros");
+            if (bytes is not null)
+            {
+                portrait = bytes;
 
-    /// <summary>Formats the 10 macro slots as Macro.cfg lines; <see cref="ParseMacros" /> reads them back.</summary>
-    internal static string[] FormatMacros(string[] macros)
-    {
-        var lines = new string[10];
-
-        for (var i = 0; i < 10; i++)
-        {
-            var label = i < 9 ? $"Macro{i + 1}" : "Macro0";
-            var value = i < macros.Length ? macros[i] : string.Empty;
-            lines[i] = $"{label}: \"{value}\"";
+                return true;
+            }
         }
 
-        return lines;
+        return true;
     }
-
-    /// <summary>Saves the skill chant entries to SkillBook.cfg. Returns false when the save did not go through.</summary>
-    public bool SaveSkillChants(List<SkillChantEntry> entries)
-        => SaveChantFile(SkillBookPath, "SkillbookUsed", entries.SelectMany(entry => new[] { entry.Name, $"Skill:{entry.Chant}" }), "SaveSkillChants");
-
-    /// <summary>Saves the spell chant entries to SpellBook.cfg. Returns false when the save did not go through.</summary>
-    public bool SaveSpellChants(List<SpellChantEntry> entries)
-        => SaveChantFile(
-            SpellBookPath,
-            "SpellbookUsed",
-            entries.SelectMany(entry => (string[])[entry.Name, .. Enumerable.Range(0, 10).Select(i => $"Spell{i}:{entry.Chants[i]}")]),
-            "SaveSpellChants");
 }
