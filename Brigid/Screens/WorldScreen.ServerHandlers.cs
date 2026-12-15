@@ -1,6 +1,8 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Brigid.Data.Repositories;
@@ -438,9 +440,15 @@ public sealed partial class WorldScreen
     {
         var dialog = WorldState.NpcInteraction.CurrentDialog;
 
+        //a dialogue ends a request of the merchant windows that waited for a list; a close after a withdraw or a deposit
+        //of the Vault asks for its items again
+        var refresh = NpcWindows.OnDialogue(closed: dialog is not { DialogType: not NpcDialogType.Close });
+        TakeWithdrawnRow();
+
         if (dialog is null || (dialog.DialogType == NpcDialogType.Close))
         {
             NpcSession.HideAll();
+            SendNpcMenuStep(refresh);
 
             return;
         }
@@ -449,6 +457,10 @@ public sealed partial class WorldScreen
         RenderNpcSessionPortrait();
     }
 
+    //the options of an options menu, for the menu state of the NPC
+    private static List<MerchantMenuOption> MerchantOptionsOf(NpcMenuPacket menu)
+        => NpcSessionControl.MenuOptions(menu.Menu)?.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList() ?? [];
+
     private void HandleMenuChanged()
     {
         var menu = WorldState.NpcInteraction.CurrentMenu;
@@ -456,6 +468,54 @@ public sealed partial class WorldScreen
         if (menu is null)
             return;
 
+        //the menu state of the NPC (BRIG-198): a pick of the merchant windows that waited for this list goes once the
+        //list is known; on the new hud a shop's buy or sell list shows in the Merchant window, a bank's list in the Vault,
+        //and every other list in the NPC list window
+        var menuType = (MenuType)(byte)menu.MenuType;
+        NpcMenuSourceType = menu.EntityType;
+        NpcMenuSourceId = menu.SourceId;
+
+        var waitedPick = NpcWindows.OnMenu(
+            menu.SourceId,
+            menuType,
+            menu.Menu is { } body ? NpcSessionControl.MenuPursuitId(body) : (ushort)0,
+            MerchantOptionsOf(menu),
+            menu.Menu is OptionsWithArgumentMenu withArgs ? withArgs.Argument : null,
+            menu.Menu is PlayerItemListMenu playerItems ? playerItems.Slots : null);
+
+        switch (NpcWindows.WindowFor(WorldHud == MainHud))
+        {
+            //a list of an NPC window that the player closed does not show
+            case NpcMenuWindow.None:
+                return;
+
+            //the Vault keeps the retail main menu that answered its withdraw or deposit, and asks for its list again
+            case NpcMenuWindow.Kept:
+                NpcSession.HideAll();
+                TakeWithdrawnRow();
+                SendNpcMenuStep(waitedPick);
+
+                return;
+            case NpcMenuWindow.Merchant:
+                ShowMerchant(menu);
+                SendNpcMenuStep(waitedPick);
+
+                return;
+            case NpcMenuWindow.Vault:
+                var opened = ShowVault(menu);
+                SendNpcMenuStep(NpcWindows.VaultStep(opened, waitedPick));
+
+                return;
+            case NpcMenuWindow.NpcList:
+                ShowNpcList(menu);
+                SendNpcMenuStep(waitedPick);
+
+                return;
+        }
+
+        SendNpcMenuStep(waitedPick);
+
+        //(classic hud only: on the new hud every list shows in an NPC window, which says when it is empty)
         //an empty ShowItems list (e.g. withdrawing from an empty bank) shows a blank BankShopPanel and reads as a
         //dead no-op (retail behaviour). Surface it as a popup instead of showing the empty pane. A missing/non-
         //ItemListMenu body counts as empty too, covering the malformed case BankShopPanel would otherwise skip.
@@ -606,7 +666,7 @@ public sealed partial class WorldScreen
 
     private void HandleExchangeAmountRequested(byte fromSlot)
     {
-        ItemAmount.SetViewportBounds(Exchange.Bounds);
+        ItemAmount.SetViewportBounds(ExchangeBounds);
         ItemAmount.ShowForSlot(fromSlot);
 
         //surface the slot's hover description (e.g. "Apple[ 10 ]") in the HUD bar while the popup

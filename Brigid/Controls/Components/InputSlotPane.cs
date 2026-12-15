@@ -1,7 +1,9 @@
 #region
+using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Controls.Components;
@@ -20,6 +22,26 @@ namespace Brigid.Controls.Components;
 public sealed class InputSlotPane : UIPanel
 {
     private static readonly Color SlotFill = DialogPalette.SlotFill;
+
+    /// <summary>
+    ///     True for a pane whose field ends the typing on Enter or Escape (the filter of the Vault window, BRIG-198): the
+    ///     focused field loses the focus and keeps its text, and the key goes no further. A focused field lets these keys
+    ///     through to its pane only.
+    /// </summary>
+    public bool EndsTypingOnEnterOrEscape { get; init; }
+
+    public override void OnKeyDown(KeyDownEvent e)
+    {
+        if (EndsTypingOnEnterOrEscape && (e.Key is Keys.Enter or Keys.Escape) && Children.OfType<UITextBox>().FirstOrDefault(box => box.IsFocused) is { } focused)
+        {
+            focused.IsFocused = false;
+            e.Handled = true;
+
+            return;
+        }
+
+        base.OnKeyDown(e);
+    }
 
     public override void Draw(SpriteBatch spriteBatch)
     {

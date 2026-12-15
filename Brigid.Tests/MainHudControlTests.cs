@@ -141,6 +141,30 @@ public class MainHudControlTests : IDisposable
 
     //the four surfaces each draw a theme part, so a theme can draw one frame around the world
     [Fact]
+    public void AFloatingWindowIsAboveThePanelsAndUnderTheTooltipAndTakesTheMouse()
+    {
+        var (hud, _) = NewHud();
+        var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
+
+        hud.AddFloatingWindow(window);
+        window.MoveTo(new Microsoft.Xna.Framework.Point(200, 100));
+
+        Assert.Same(hud, window.Parent);
+        Assert.False(hud.IsOverPanel(window.ScreenX + 10, window.ScreenY + 10));
+
+        window.Visible = true;
+
+        Assert.True(hud.IsOverPanel(window.ScreenX + 10, window.ScreenY + 10));
+
+        hud.EnsureChildOrder();
+        var order = hud.Children.ToList();
+        var lastPanel = order.FindLastIndex(child => child is HudPanel);
+
+        Assert.True(order.IndexOf(window) > lastPanel, "a panel draws over the floating window");
+        Assert.True(order.FindIndex(child => child is HudTooltip) > order.IndexOf(window), "the floating window draws over the tooltip");
+    }
+
+    [Fact]
     public void TheSurfacesAroundTheWorldAreThemeParts()
     {
         var (hud, _) = NewHud();
@@ -154,7 +178,7 @@ public class MainHudControlTests : IDisposable
         Assert.Equal(
             [
                 ThemeRoles.HudTopBar, ThemeRoles.HudBottomBar, ThemeRoles.HudSideEdge, ThemeRoles.HudBox, ThemeRoles.HudChatBox,
-                ThemeRoles.HudChatScrollTrack, ThemeRoles.HudChatScrollThumb
+                ThemeRoles.HudChatScrollTrack, ThemeRoles.HudChatScrollThumb, ThemeRoles.HudWindowScrollTrack, ThemeRoles.HudWindowScrollThumb
             ],
             ThemeRoles.HudSurfaces);
     }

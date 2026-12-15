@@ -1,0 +1,140 @@
+#region
+using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
+using Brigid.Rendering;
+using Xunit;
+#endregion
+
+namespace Brigid.Tests;
+
+/// <summary>
+///     BRIG-186: a window can add buttons to the title row of its panel. A button goes at the left of the buttons already
+///     at the right end (X, the swap button of a compact panel, then the buttons added before it), and the title stays
+///     centred on the panel and clear of every button.
+/// </summary>
+[Collection("FontEngine")]
+public class HudPanelTests : IDisposable
+{
+    private readonly List<IDisposable> Owned = [];
+
+    public HudPanelTests() => FontEngine.Initialize(0);
+
+    public void Dispose()
+    {
+        foreach (var owned in Owned)
+            owned.Dispose();
+    }
+
+    private HudPanel NewPanel(HudWindow window)
+    {
+        var panel = new HudPanel(window);
+        Owned.Add(panel);
+
+        return panel;
+    }
+
+    private static UIElement Child(HudPanel panel, string name) => panel.Children.Single(child => child.Name == name);
+
+    private static void AssertTitleCentredAndClear(HudPanel panel)
+    {
+        var title = Child(panel, "title");
+        var rightButtons = panel.Children.Where(child => child is IconButton or TextButton && child.X > panel.Width / 2).ToList();
+
+        Assert.Equal(panel.Width - title.X - title.Width, title.X);
+        Assert.All(rightButtons, button => Assert.True(title.X + title.Width <= button.X, $"the title reaches {button.Name}"));
+    }
+
+    [Fact]
+    public void AButtonGoesAtTheLeftOfTheSwapButtonOfACompactPanel()
+    {
+        var panel = NewPanel(HudWindows.Inventory);
+
+        var added = panel.AddTitleButton("float", ThemeRoles.IconPanelFloat);
+        var swap = Child(panel, "swap_sides");
+        var close = Child(panel, "close");
+
+        Assert.Equal("float", added.Name);
+        Assert.Equal(ThemeRoles.IconPanelFloat, added.Role);
+        Assert.True(added.X + added.Width < swap.X);
+        Assert.True(swap.X + swap.Width < close.X);
+        Assert.Equal(swap.X - added.X, close.X - swap.X);
+        Assert.Equal(swap.Y, added.Y);
+    }
+
+    //a disabled title button (the float button until its window exists) must not look like the enabled swap button
+    [Fact]
+    public void ADisabledTitleButtonDimsItsIcon()
+    {
+        var panel = NewPanel(HudWindows.Inventory);
+        var added = panel.AddTitleButton("float", ThemeRoles.IconPanelFloat);
+
+        Assert.Null(added.IconTint);
+
+        added.Enabled = false;
+
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextDisabled), added.IconTint);
+    }
+
+    [Fact]
+    public void EachNewButtonGoesAtTheLeftOfTheLastOne()
+    {
+        var panel = NewPanel(HudWindows.Inventory);
+
+        var first = panel.AddTitleButton("first", ThemeRoles.IconPanelFloat);
+        var second = panel.AddTitleButton("second", ThemeRoles.IconPanelFloat);
+
+        Assert.True(second.X + second.Width < first.X);
+        Assert.Equal(first.X - second.X, Child(panel, "swap_sides").X - first.X);
+    }
+
+    [Fact]
+    public void ALargePanelPutsTheButtonAtTheLeftOfTheX()
+    {
+        var panel = NewPanel(HudWindows.Mastery);
+
+        var added = panel.AddTitleButton("extra", ThemeRoles.IconPanelFloat);
+
+        Assert.True(added.X + added.Width < Child(panel, "close").X);
+        AssertTitleCentredAndClear(panel);
+    }
+
+    [Fact]
+    public void TheTitleStaysCentredAndClearOfTheButtons()
+    {
+        var panel = NewPanel(HudWindows.Inventory);
+        var before = Child(panel, "title");
+        var widthBefore = before.Width;
+
+        AssertTitleCentredAndClear(panel);
+
+        panel.AddTitleButton("float", ThemeRoles.IconPanelFloat);
+        AssertTitleCentredAndClear(panel);
+        Assert.True(Child(panel, "title").Width < widthBefore);
+
+        panel.AddTitleButton("second", ThemeRoles.IconPanelFloat);
+        AssertTitleCentredAndClear(panel);
+    }
+
+    //the title of a panel with no added button keeps the place it had: two buttons clear at each end
+    [Theory]
+    [MemberData(nameof(PanelWindows))]
+    public void APanelWithNoAddedButtonKeepsItsTitle(string id)
+    {
+        var panel = NewPanel(HudWindows.All.Single(window => window.Id == id));
+        var title = Child(panel, "title");
+
+        Assert.Equal(HudPanel.PADDING + 30, title.X);
+        Assert.Equal(panel.Width - 2 * (HudPanel.PADDING + 30), title.Width);
+    }
+
+    public static TheoryData<string> PanelWindows()
+    {
+        var data = new TheoryData<string>();
+
+        foreach (var window in HudWindows.All.Where(window => window.Panel is not null))
+            data.Add(window.Id);
+
+        return data;
+    }
+}

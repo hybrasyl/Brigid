@@ -1,13 +1,15 @@
 #region
 using Brigid.Controls.Components;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 #endregion
 
 namespace Brigid.Controls.Generic;
 
 /// <summary>
 ///     A primitive button that shows an icon role (<see cref="RoleIcon" />) on the button parts of the theme, else on the
-///     flat button look of <see cref="TextButton" />. A selected button (its window is open) shows the pressed part. It
+///     flat button look of <see cref="TextButton" />. A selected button (its window is open) shows the pressed part, and a
+///     disabled button dims its icon. It
 ///     raises a left click, a right click and the mouse coming over it and going away, so its host can show a tooltip. It
 ///     takes every press and every click, so none goes on to the world under it.
 /// </summary>
@@ -59,6 +61,16 @@ public sealed class IconButton : ButtonBase
 
     //the flat border is part of the look: the outline, or the divider colour while disabled
     protected internal override Color? DrawnBorderColor => Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
+
+    //a disabled button dims its icon, as a disabled text button greys its text: the art alone is white in both states
+    public override void Draw(SpriteBatch spriteBatch)
+    {
+        Icon.Tint = IconTint;
+        base.Draw(spriteBatch);
+    }
+
+    /// <summary>The tint of the icon: none while enabled, the disabled text colour while disabled.</summary>
+    internal Color? IconTint => Enabled ? null : ThemeColor(ThemeRoles.TextDisabled);
 
     public override void OnMouseEnter()
     {

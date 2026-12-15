@@ -102,6 +102,26 @@ public sealed partial class WorldScreen : IScreen
     private AbilityMetadataDetailsControl AbilityMetadataDetails = null!;
     private InventoryListModal InventoryLists = null!;
     private InventoryWindowControl InventoryWindow = null!;
+    private InventoryWindowControl MovableInventoryContent = null!;
+    private HudFloatingWindow MovableInventory = null!;
+    private MovableInventorySwitch InventorySwitch = null!;
+
+    //the Trade window of the new hud (BRIG-199), fixed at the top of the world, its inside, and its rules
+    private TradeWindowControl TradeContent = null!;
+    private HudFloatingWindow TradeWindow = null!;
+    private TradeWindowSwitch TradeWindows = null!;
+
+    //the Merchant, Vault and NPC list windows of the new hud (BRIG-198), their rules and the menu state of the NPC that their
+    //requests go to, the NPC of the last menu, and the tooltip of their items and of the Trade window's items, a popup so
+    //that the Inventory panel beside them does not cover it
+    private MerchantWindowControl MerchantWindow = null!;
+    private VaultWindowControl VaultWindow = null!;
+    private NpcListWindowControl NpcListWindow = null!;
+    private NpcWindowSwitch NpcWindows = null!;
+    private readonly MerchantFlow NpcMenus = new();
+    private readonly TooltipFrame StockTooltip = new(178) { Name = "stock_tooltip", ZIndex = 5, Visible = false };
+    private byte NpcMenuSourceType;
+    private uint NpcMenuSourceId;
     private EquipmentWindowControl EquipmentWindow = null!;
     private AislingContextMenu AislingContext = null!;
     private DoorContextMenu DoorContext = null!;
@@ -450,7 +470,8 @@ public sealed partial class WorldScreen : IScreen
         };
         WorldList.SetViewportBounds(WorldHud.ViewportBounds);
 
-        Exchange = new ExchangeControl(WorldHud.ViewportBounds);
+        //on the new hud the Trade window shows an exchange; on the classic huds TradeWindowSwitch shows this window
+        Exchange = new ExchangeControl(WorldHud.ViewportBounds, showsOnStart: false);
 
         GoldDrop = new GoldAmountControl
         {
@@ -465,7 +486,7 @@ public sealed partial class WorldScreen : IScreen
             if (GoldDrop.ForExchange)
             {
                 if (WorldState.Exchange.TakesOffers)
-                    Game.Connection.SendExchangeInteraction(ExchangeRequestType.SetGold, Exchange.OtherUserId, goldAmount: amount);
+                    Game.Connection.SendExchangeInteraction(ExchangeRequestType.SetGold, WorldState.Exchange.OtherUserId, goldAmount: amount);
             } else if (GoldDrop.TargetEntityId.HasValue)
                 Game.Connection.DropGoldOnCreature(amount, GoldDrop.TargetEntityId.Value);
             else
@@ -488,9 +509,9 @@ public sealed partial class WorldScreen : IScreen
 
             Game.Connection.SendExchangeInteraction(
                 ExchangeRequestType.AddStackableItem,
-                Exchange.OtherUserId,
+                WorldState.Exchange.OtherUserId,
                 ItemAmount.ItemSlot,
-                (byte)Math.Min(amount, byte.MaxValue));
+                (byte)amount);
         };
 
         ItemAmount.OnClose += () => WorldHud.SetDescription(null);
@@ -844,6 +865,7 @@ public sealed partial class WorldScreen : IScreen
         WorldState.NpcInteraction.MenuChanged -= HandleMenuChanged;
         Game.Connection.OnRefreshResponse -= HandleRefreshResponse;
         WorldState.Exchange.AmountRequested -= HandleExchangeAmountRequested;
+        TradeWindows.Dispose();
         WorldState.Exchange.Closed -= HandleExchangeClosed;
         WorldState.Attributes.SpanLearned -= SavePlayerExperience;
         WorldState.Board.PostListChanged -= HandleBoardPostListChanged;

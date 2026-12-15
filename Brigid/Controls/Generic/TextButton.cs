@@ -105,6 +105,9 @@ public sealed class TextButton : ButtonBase
 
     public void SetText(string text) => Label.Text = text;
 
+    /// <summary>The text of the button.</summary>
+    public string Text => Label.Text;
+
     /// <summary>Tints the label (null restores the default white / disabled-grey behavior).</summary>
     public void SetTextColor(Color? color)
     {

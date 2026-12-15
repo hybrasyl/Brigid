@@ -172,6 +172,7 @@ public sealed class PrimitiveGalleryTests : IDisposable
                     .Except(ThemeRoles.PanelIcons)
                     .Except(ThemeRoles.EquipmentIcons)
                     .Except(ThemeRoles.DetailsIcons)
+                    .Except(ThemeRoles.TradeIcons)
                     .Except(ThemeRoles.HudHotbar)
                     .Except(ThemeRoles.HotbarIcons);
 
