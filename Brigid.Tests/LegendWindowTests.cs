@@ -231,6 +231,8 @@ public class LegendWindowTests : IDisposable
         Assert.Contains("Legend", tooltip.WrappedText);
         Assert.True(tooltip.Y >= book.ScreenY + book.Height);
 
+        //the press of a click comes first, and hides the tooltip of a button: the click acts
+        book.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
         book.OnClick(new ClickEvent { Button = MouseButton.Left });
 
         //a large panel closes the compact panels, and the book under the cursor goes with Details, so its tooltip goes too
@@ -259,5 +261,20 @@ public class LegendWindowTests : IDisposable
         Owned.Add(hud);
 
         Assert.Equal(["details_panel"], hud.Windows.Panels.Where(panel => panel.LinkButton is not null).Select(panel => panel.Name));
+    }
+
+    //a new size changes the list in place: the same list, with the rows that fit the new height
+    [Fact]
+    public void TheListFollowsANewSize()
+    {
+        var (window, _, _) = NewWindow(Warrior);
+        var list = window.ListView!;
+        var rows = list.VisibleRows;
+
+        window.SetBounds(new Rectangle(0, 0, CONTENT_WIDTH, CONTENT_HEIGHT + 100));
+
+        Assert.Same(list, window.ListView);
+        Assert.Equal(CONTENT_HEIGHT + 100, list.Height);
+        Assert.True(list.VisibleRows > rows);
     }
 }

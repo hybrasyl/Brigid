@@ -3,7 +3,6 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
-using Brigid.Data;
 using Brigid.Definitions;
 using Brigid.Networking;
 using Brigid.Rendering;
@@ -63,7 +62,7 @@ public sealed class BankShopPanel : FramePanel
     private static readonly Color RowSelectedFill = DialogPalette.RowSelectedFill;
 
     private readonly List<string> Categories = [];
-    private readonly List<MerchantEntry> Entries = [];
+    private readonly List<MerchantStockEntry> Entries = [];
     private readonly List<int> FilteredIndices = [];
 
     private readonly ItemRow[] Rows;
@@ -95,7 +94,6 @@ public sealed class BankShopPanel : FramePanel
     private readonly TooltipFrame ItemTooltip = new(TOOLTIP_TEXT_W) { Name = "itemtooltip" };
     private readonly TooltipFrame CategoryTooltip = new(CATEGORY_TOOLTIP_TEXT_W) { Name = "categorytooltip" };
     private int TooltipCachedIndex = -1;
-    private string? CategoryTooltipText;
 
     //category-tab hover: HoveredCategory is the full name to show (set only when the tab label was truncated)
     private int HoveredTabSlot = -1;
@@ -314,18 +312,7 @@ public sealed class BankShopPanel : FramePanel
         if ((hoveredIndex >= 0) && (hoveredIndex < Entries.Count))
             DrawTooltip(spriteBatch, hoveredIndex);
         else if (HoveredCategory is { } category)
-            DrawLineTooltip(spriteBatch, category);
-    }
-
-    private void DrawLineTooltip(SpriteBatch spriteBatch, string text)
-    {
-        if (text != CategoryTooltipText)
-        {
-            CategoryTooltip.SetLines([TooltipLine.Themed(text, ThemeRoles.Text)]);
-            CategoryTooltipText = text;
-        }
-
-        DrawAtCursor(spriteBatch, CategoryTooltip);
+            CategoryTooltip.DrawLineAtCursor(spriteBatch, category, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
     private void DrawTooltip(SpriteBatch spriteBatch, int index)
@@ -333,42 +320,15 @@ public sealed class BankShopPanel : FramePanel
         if (index != TooltipCachedIndex)
             BuildTooltip(Entries[index], index);
 
-        DrawAtCursor(spriteBatch, ItemTooltip);
-    }
-
-    //a tooltip has no parent, so its position is in screen coordinates and nothing clips it
-    private static void DrawAtCursor(SpriteBatch spriteBatch, TooltipFrame tooltip)
-    {
-        tooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        tooltip.Visible = true;
-        tooltip.Draw(spriteBatch);
+        //a tooltip has no parent, so its position is in screen coordinates and nothing clips it
+        ItemTooltip.DrawAtCursor(spriteBatch, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
     //sets the tooltip lines for one entry, once, when the hovered item changes; the tooltip wraps them. The name and
     //"Description:" are headings in the title colour
-    private void BuildTooltip(MerchantEntry entry, int index)
+    private void BuildTooltip(MerchantStockEntry entry, int index)
     {
-        var lines = new List<TooltipLine> { TooltipLine.Themed(entry.Name, ThemeRoles.TextTitle) };
-
-        if (entry.Class is { } cls)
-        {
-            var name = (BaseClass)cls == BaseClass.Peasant ? "all class" : ((BaseClass)cls).ToString();
-            lines.Add(TooltipLine.Themed($"Class: {name}", ThemeRoles.Text));
-        }
-
-        if (entry.Level is { } lvl)
-            lines.Add(TooltipLine.Themed($"Level: {(lvl == 0 ? "no limit" : lvl.ToString())}", ThemeRoles.Text));
-
-        if (entry.Weight is { } weight)
-            lines.Add(TooltipLine.Themed($"Weight: {weight}", ThemeRoles.Text));
-
-        if (!string.IsNullOrWhiteSpace(entry.Description))
-        {
-            lines.Add(TooltipLine.Themed("Description:", ThemeRoles.TextTitle));
-            lines.Add(TooltipLine.Themed(entry.Description, ThemeRoles.Text));
-        }
-
-        ItemTooltip.SetLines(lines);
+        ItemTooltip.SetLines(MerchantStock.TooltipLines(entry));
         TooltipCachedIndex = index;
     }
 
@@ -406,61 +366,13 @@ public sealed class BankShopPanel : FramePanel
             return;
         }
 
-        var items = menu.Items;
-        var names = new string[items.Count];
-
-        for (var i = 0; i < items.Count; i++)
-            names[i] = items[i].Name;
-
-        var metadata = DataContext.MetaFiles.GetItemMetadata(names);
-
-        foreach (var item in items)
-        {
-            var icon = UiRenderer.Instance!.GetItemIcon(item.Sprite, (DisplayColor)item.Color);
-            metadata.TryGetValue(item.Name, out var meta);
-
-            //the wire carries this numeric field as NpcMenuItem.Cost; a bank repurposes it as the stored stack
-            //quantity, which is what the right-hand column shows (see the "count" column in the mock).
-            Entries.Add(
-                new MerchantEntry(
-                    item.Name,
-                    icon,
-                    (int)item.Cost,
-                    meta?.Category ?? string.Empty,
-                    meta?.Description ?? string.Empty,
-                    meta?.Level,
-                    meta?.Class,
-                    meta?.Weight));
-        }
+        Entries.AddRange(MerchantStock.Build(menu));
     }
 
     private void BuildCategories()
     {
         Categories.Clear();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var entry in Entries)
-        {
-            var category = entry.Category.Length > 0 ? entry.Category : "Other";
-
-            if (seen.Add(category))
-                Categories.Add(category);
-        }
-
-        //sort alphabetically, "Other" last
-        Categories.Sort((a, b) =>
-        {
-            var aOther = a.EqualsI("Other");
-            var bOther = b.EqualsI("Other");
-
-            if (aOther && !bOther)
-                return 1;
-
-            if (!aOther && bOther)
-                return -1;
-
-            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
-        });
+        Categories.AddRange(MerchantStock.Categories(Entries));
 
         TabScroll.SetMetrics(Categories.Count, MAX_VISIBLE_TABS);
     }
@@ -475,17 +387,10 @@ public sealed class BankShopPanel : FramePanel
         else
         {
             var selected = Categories[SelectedCategoryIndex];
-            var isOther = selected.EqualsI("Other");
 
             for (var i = 0; i < Entries.Count; i++)
-            {
-                var cat = Entries[i].Category;
-
-                if (isOther && (cat.Length == 0))
+                if (MerchantStock.CategoryOf(Entries[i]).EqualsI(selected))
                     FilteredIndices.Add(i);
-                else if (cat.EqualsI(selected))
-                    FilteredIndices.Add(i);
-            }
         }
 
         ItemScroll.SetMetrics(FilteredIndices.Count, VISIBLE_ROWS);
@@ -688,16 +593,6 @@ public sealed class BankShopPanel : FramePanel
         NpcMemory[CurrentNpcName] = (Categories[SelectedCategoryIndex], ItemScroll.Offset);
     }
 
-    private sealed record MerchantEntry(
-        string Name,
-        IconTexture? Icon,
-        int Count,
-        string Category = "",
-        string Description = "",
-        int? Level = null,
-        byte? Class = null,
-        int? Weight = null);
-
     /// <summary>A single item row: icon + truncated name + right-aligned count, with hover/selection fills.</summary>
     private sealed class ItemRow : UIPanel
     {
@@ -767,7 +662,7 @@ public sealed class BankShopPanel : FramePanel
             AddChild(CountLabel);
         }
 
-        public void SetEntry(IconTexture? icon, string name, int count)
+        public void SetEntry(IconTexture? icon, string name, uint count)
         {
             IconImage.Texture = icon?.Texture;
             IconImage.TextureOffset = icon?.Offset ?? Vector2.Zero;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Brigid.Data;
 using Brigid.ViewModel;
 
@@ -35,6 +36,27 @@ public static class ClientSettings
 
     //the custom tabs of the chat box, in the order of the row: one ChatTab line each. Not a legacy key.
     public static IReadOnlyList<ChatTab> ChatTabs { get; set; } = [];
+
+    //the toasts of the new HUD (BRIG-162): all of them, and the sources that the player turned off. Not legacy keys.
+    public static bool ShowToasts { get; set; } = true;
+    public static IReadOnlySet<string> ToastSourcesOff { get; set; } = new HashSet<string>();
+
+    //the movable inventory window of the new HUD (BRIG-186): whether it is open, and its place in virtual px, or null for
+    //the centre of the world. Not legacy keys.
+    public static bool MovableInventoryOpen { get; set; }
+    public static (int X, int Y)? MovableInventoryPlace { get; set; }
+
+    //the view of the Vault window of the new HUD (BRIG-198): true for the grid of item slots, false for the rows. Not a
+    //legacy key.
+    public static bool VaultIconView { get; set; }
+
+    //the group unit frames of the new HUD (BRIG-200): true when the player folded them to their buttons. Not a legacy key.
+    public static bool GroupFramesFolded { get; set; }
+
+    //the chat of the new HUD (BRIG-216): true for focused chat, and the place of the windowed chat box in virtual px, or
+    //null for its default place. Not legacy keys.
+    public static bool ChatFocused { get; set; }
+    public static (int X, int Y)? ChatBoxPlace { get; set; }
     public static bool GroupOpen { get; set; }
     public static int MusicVolume { get; set; } = 5;
     public static int AmbienceVolume { get; set; } = 5;
@@ -49,6 +71,12 @@ public static class ClientSettings
     private const string FILE_DESCRIPTION = "settings";
 
     private static string FilePath => AppPaths.SettingsFile;
+
+    /// <summary>
+    ///     True when a toast of <paramref name="source" /> shows: toasts are on, and the source is not off. A toast with no
+    ///     source has only the switch of all toasts.
+    /// </summary>
+    public static bool ShowsToast(string? source) => ShowToasts && ((source is null) || !ToastSourcesOff.Contains(source));
 
     //legacy in-game-folder location, read once on first run when the new file doesn't exist yet
     private static string? LegacyFilePath =>
@@ -107,6 +135,22 @@ public static class ClientSettings
         return true;
     }
 
+    /// <summary>A place written as "x,y" in whole numbers; false for anything else. Internal for the tests.</summary>
+    internal static bool TryParsePlace(string value, out (int X, int Y) place)
+    {
+        place = default;
+        var parts = value.Split(',');
+
+        if ((parts.Length != 2)
+            || !int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var x)
+            || !int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var y))
+            return false;
+
+        place = (x, y);
+
+        return true;
+    }
+
     /// <summary>
     ///     Loads settings into static properties. Reads the per-user <c>brigid.cfg</c>; on first run (before it exists)
     ///     falls back to the legacy <c>Darkages.cfg</c> and migrates it to the new location. Uses defaults if neither
@@ -155,6 +199,8 @@ public static class ClientSettings
 
         var chatTabs = new List<ChatTab>();
         ChatTabs = chatTabs;
+        var toastSourcesOff = new HashSet<string>();
+        ToastSourcesOff = toastSourcesOff;
 
         foreach (var line in lines)
         {
@@ -264,6 +310,53 @@ public static class ClientSettings
                         DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the chat tab line \"{value}\"");
 
                     break;
+
+                case "ShowToasts":
+                    ShowToasts = value == "1";
+
+                    break;
+
+                case "ToastSourceOff":
+                    if (value.Length > 0)
+                        toastSourcesOff.Add(value);
+
+                    break;
+
+                case "MovableInventoryOpen":
+                    MovableInventoryOpen = value == "1";
+
+                    break;
+
+                case "VaultIconView":
+                    VaultIconView = value == "1";
+
+                    break;
+
+                case "GroupFramesFolded":
+                    GroupFramesFolded = value == "1";
+
+                    break;
+
+                case "ChatFocused":
+                    ChatFocused = value == "1";
+
+                    break;
+
+                case "ChatBoxPlace":
+                    if (TryParsePlace(value, out var chatPlace))
+                        ChatBoxPlace = chatPlace;
+                    else
+                        DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the chat box place \"{value}\"");
+
+                    break;
+
+                case "MovableInventoryPlace":
+                    if (TryParsePlace(value, out var place))
+                        MovableInventoryPlace = place;
+                    else
+                        DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the movable inventory place \"{value}\"");
+
+                    break;
             }
         }
 
@@ -294,6 +387,23 @@ public static class ClientSettings
 
             foreach (var tab in ChatTabs)
                 writer.WriteLine($"ChatTab: {tab.ToSetting()}");
+
+            writer.WriteLine($"ShowToasts: {(ShowToasts ? 1 : 0)}");
+
+            foreach (var source in ToastSourcesOff.Order(StringComparer.Ordinal))
+                writer.WriteLine($"ToastSourceOff: {source}");
+
+            writer.WriteLine($"MovableInventoryOpen: {(MovableInventoryOpen ? 1 : 0)}");
+            writer.WriteLine($"VaultIconView: {(VaultIconView ? 1 : 0)}");
+            writer.WriteLine($"GroupFramesFolded: {(GroupFramesFolded ? 1 : 0)}");
+            writer.WriteLine($"ChatFocused: {(ChatFocused ? 1 : 0)}");
+
+            if (ChatBoxPlace is { } chatPlace)
+                writer.WriteLine($"ChatBoxPlace: {chatPlace.X},{chatPlace.Y}");
+
+            if (MovableInventoryPlace is { } place)
+                writer.WriteLine($"MovableInventoryPlace: {place.X},{place.Y}");
+
             writer.WriteLine("Tel1: \"Nexus\",\"1\"");
             writer.WriteLine("Tel2: \"Nexus\",\"2\"");
             writer.WriteLine("Tel3: \"Nexus\",\"3\"");

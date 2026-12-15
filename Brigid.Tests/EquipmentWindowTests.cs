@@ -376,7 +376,6 @@ public class EquipmentWindowTests : IDisposable
         SlotOf(window, "helm").OnMouseEnter();
         SlotOf(window, "weapon").OnMouseLeave();
         SlotOf(window, "helm").OnMouseLeave();
-        window.ClearHover();
 
         Assert.Equal(["weapon", "weapon", "helm", null], hovers);
     }

@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
+using Brigid.Data.Utilities;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -23,8 +24,10 @@ internal sealed class PostComposePane : UIPanel
     private const int FIELD_GAP = 6;
     private const int LABEL_W = 64;
     private const int RECIPIENT_MAX_LENGTH = 24;
-    private const int SUBJECT_MAX_LENGTH = 60;
-    private const int BODY_MAX_LENGTH = 10000;
+    private const int SUBJECT_MAX_LENGTH = BoardText.SUBJECT_MAX_LENGTH;
+    internal const int BODY_MAX_LENGTH = 10000;
+    private const int SUBJECT_Y = FIELD_H + FIELD_GAP;
+    private const int BODY_TOP = SUBJECT_Y + FIELD_H + FIELD_GAP;
 
     //hosts every text field, so the slot chrome is painted behind each of them.
     private readonly InputSlotPane Fields;
@@ -32,8 +35,7 @@ internal sealed class PostComposePane : UIPanel
     private readonly UILabel PartyLabel;
     private readonly UITextBox PartyBox;
     private readonly UITextBox SubjectBox;
-    private readonly UITextBox BodyBox;
-    private readonly ScrollBarControl BodyScrollBar;
+    private readonly ScrollingTextField BodyField;
 
     /// <summary>True when composing mail (the party row is an editable recipient) rather than a board post.</summary>
     public bool IsMail { get; private set; }
@@ -41,72 +43,44 @@ internal sealed class PostComposePane : UIPanel
     /// <summary>The mail recipient. Empty for a board post, whose party row is the read-only author display.</summary>
     public string Recipient => IsMail ? PartyBox.Text : string.Empty;
     public string Subject => SubjectBox.Text;
-    public string Body => BodyBox.Text;
+    public string Body => BodyField.Box.Text;
 
-    public PostComposePane(Rectangle pane)
+    /// <summary>True while the body has the focus (a reply starts the typing there).</summary>
+    internal bool BodyHasFocus => BodyField.Box.IsFocused;
+
+    /// <param name="pane">The bounds of the pane.</param>
+    /// <param name="hudWindow">
+    ///     True in a window of the new HUD, which is not on the control stack: a press outside a field and Escape end the
+    ///     typing, and Enter in a one-line field moves to the next field.
+    /// </param>
+    public PostComposePane(Rectangle pane, bool hudWindow = false)
     {
-        X = pane.X;
-        Y = pane.Y;
-        Width = pane.Width;
-        Height = pane.Height;
-
-        Fields = new InputSlotPane
-        {
-            X = 0,
-            Y = 0,
-            Width = pane.Width,
-            Height = pane.Height
-        };
+        Fields = hudWindow
+            ? new InputSlotPane { EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true, EnterPressed = HandleEnter }
+            : new InputSlotPane();
         AddChild(Fields);
 
         PartyLabel = AddFieldLabel("To", 0);
+        PartyBox = AddField("Party", 0, RECIPIENT_MAX_LENGTH);
+        AddFieldLabel("Subject", SUBJECT_Y);
+        SubjectBox = AddField("Subject", SUBJECT_Y, SUBJECT_MAX_LENGTH);
 
-        PartyBox = AddField(
-            "Party",
-            LABEL_W,
-            0,
-            pane.Width - LABEL_W,
-            RECIPIENT_MAX_LENGTH);
+        BodyField = new ScrollingTextField("Body", "BodyScrollBar", BODY_MAX_LENGTH);
+        Fields.AddChild(BodyField.Box);
+        AddChild(BodyField.Bar);
 
-        var subjectY = FIELD_H + FIELD_GAP;
-        AddFieldLabel("Subject", subjectY);
+        SetBounds(pane);
+    }
 
-        SubjectBox = AddField(
-            "Subject",
-            LABEL_W,
-            subjectY,
-            pane.Width - LABEL_W,
-            SUBJECT_MAX_LENGTH);
+    /// <summary>Places the pane; the fields take the width, and the body the height under the subject.</summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        Fields.SetBounds(new Rectangle(0, 0, bounds.Width, bounds.Height));
+        PartyBox.Width = Math.Max(0, bounds.Width - LABEL_W);
+        SubjectBox.Width = PartyBox.Width;
 
-        var bodyTop = subjectY + FIELD_H + FIELD_GAP;
-        var bodyWidth = pane.Width - ScrollBarControl.DEFAULT_WIDTH;
-
-        BodyBox = new UITextBox
-        {
-            Name = "Body",
-            X = 0,
-            Y = bodyTop,
-            Width = bodyWidth,
-            Height = pane.Height - bodyTop,
-            IsMultiLine = true,
-            IsSelectable = true,
-            MaxLength = BODY_MAX_LENGTH,
-            IsTabStop = true
-        };
-        BodyBox.SetForegroundRole(ThemeRoles.InputText);
-
-        Fields.AddChild(BodyBox);
-
-        BodyScrollBar = new ScrollBarControl
-        {
-            Name = "BodyScrollBar",
-            X = bodyWidth,
-            Y = bodyTop,
-            Height = pane.Height - bodyTop
-        };
-
-        TextBoxScrollSync.Wire(BodyBox, BodyScrollBar);
-        AddChild(BodyScrollBar);
+        BodyField.Place(new Rectangle(0, BODY_TOP, bounds.Width, Math.Max(0, bounds.Height - BODY_TOP)));
     }
 
     private UILabel AddFieldLabel(string text, int y)
@@ -130,19 +104,13 @@ internal sealed class PostComposePane : UIPanel
         return label;
     }
 
-    private UITextBox AddField(
-        string name,
-        int x,
-        int y,
-        int width,
-        int maxLength)
+    private UITextBox AddField(string name, int y, int maxLength)
     {
         var box = new UITextBox
         {
             Name = name,
-            X = x,
+            X = LABEL_W,
             Y = y,
-            Width = width,
             Height = FIELD_H,
             MaxLength = maxLength,
             FocusedBackgroundColor = DialogPalette.InputFocus,
@@ -164,23 +132,27 @@ internal sealed class PostComposePane : UIPanel
         base.Update(gameTime);
 
         if (Visible)
-            TextBoxScrollSync.Sync(BodyBox, BodyScrollBar);
+            BodyField.Sync();
     }
 
     /// <summary>
     ///     Resets the pane for a fresh compose. The first row is the mail recipient — editable for a new mail,
     ///     locked when <paramref name="party" /> pre-fills a reply — or, for a board post, the read-only author
-    ///     display the legacy compose panel showed.
+    ///     display the legacy compose panel showed. With <paramref name="newMail" />, the recipient stays editable also when
+    ///     <paramref name="party" /> fills it (a new mail that the close kept). A <paramref name="body" /> (a Diary note or
+    ///     journal sent by mail) is cut to the most characters of a body.
     /// </summary>
-    public void Reset(bool isMail, string? party)
+    public void Reset(bool isMail, string? party, string subject = "", string body = "", bool newMail = false)
     {
         IsMail = isMail;
+        BodyWasCut = body.Length > BODY_MAX_LENGTH;
 
         //editable only for a new mail: a reply's recipient is fixed, and a board post's row is the author.
-        var editable = isMail && string.IsNullOrEmpty(party);
+        var editable = isMail && (newMail || string.IsNullOrEmpty(party));
 
         PartyLabel.Text = isMail ? "To" : "By";
-        PartyBox.Text = party ?? string.Empty;
+        //this pane is a reused singleton: each box drops the last message's selection and undo
+        PartyBox.ResetText(party ?? string.Empty);
         PartyBox.IsReadOnly = !editable;
         //a fixed recipient or author is in the less prominent text colour, so that it does not read as a field
         if (editable)
@@ -189,24 +161,22 @@ internal sealed class PostComposePane : UIPanel
             PartyBox.SetForegroundRole(ThemeRoles.TextDisabled);
         PartyBox.IsTabStop = editable;
 
-        SubjectBox.Text = string.Empty;
-
-        BodyBox.Text = string.Empty;
-        BodyBox.ScrollOffset = 0;
-        BodyBox.CursorPosition = 0;
-
-        //this pane is a reused singleton — drop undo so Ctrl+Z can't resurrect a prior message's contents
-        PartyBox.ResetUndoHistory();
-        SubjectBox.ResetUndoHistory();
-        BodyBox.ResetUndoHistory();
+        SubjectBox.ResetText(subject);
+        BodyField.Box.ResetText(TextCut.To(body, BODY_MAX_LENGTH));
 
         ClearFocus();
 
+        //a reply has its subject, so the typing starts in the body
         if (editable)
             PartyBox.IsFocused = true;
+        else if (subject.Length > 0)
+            BodyField.Box.IsFocused = true;
         else
             SubjectBox.IsFocused = true;
     }
+
+    /// <summary>True when the last <see cref="Reset" /> cut its body to <see cref="BODY_MAX_LENGTH" />.</summary>
+    public bool BodyWasCut { get; private set; }
 
     /// <summary>Whether the post can be sent — mail needs a recipient, a board post needs nothing.</summary>
     public bool CanSend => !IsMail || !string.IsNullOrWhiteSpace(PartyBox.Text);
@@ -216,7 +186,7 @@ internal sealed class PostComposePane : UIPanel
     {
         PartyBox.IsFocused = false;
         SubjectBox.IsFocused = false;
-        BodyBox.IsFocused = false;
+        BodyField.Box.IsFocused = false;
     }
 
     /// <summary>
@@ -236,7 +206,7 @@ internal sealed class PostComposePane : UIPanel
         if (SubjectBox.IsFocused)
         {
             SubjectBox.IsFocused = false;
-            BodyBox.IsFocused = true;
+            BodyField.Box.IsFocused = true;
 
             return true;
         }

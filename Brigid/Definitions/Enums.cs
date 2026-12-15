@@ -47,10 +47,16 @@ public enum LobbyStart
     ReturningFromWorld,
 
     /// <summary>
-    ///     A return from Config with the same server, while the lobby was ready (BRIG-105). The screen keeps the
-    ///     connection, and the menu is ready at once; with no connection it connects to the lobby.
+    ///     A lobby that is made again while it was ready, on the same server: after a theme change (BRIG-218). The screen
+    ///     keeps the connection, and the menu is ready at once; with no connection it connects to the lobby.
     /// </summary>
-    ReturningFromConfig
+    KeepConnection,
+
+    /// <summary>
+    ///     A lobby that is made again with no connection: after a theme change while the lobby is offline (BRIG-218). The
+    ///     screen shows the offline alert and does not connect, so a player who left the lobby offline stays offline.
+    /// </summary>
+    Offline
 }
 
 /// <summary>

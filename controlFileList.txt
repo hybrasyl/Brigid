@@ -75,8 +75,8 @@ _nlogin.txt
     _nbtn.epf/.spf      — OK/Cancel button frames
 
 _nsvr.txt
-  Class:    ServerSelectControl : PrefabPanel
-  File:     Controls/LobbyLogin/ServerSelectControl.cs
+  Class:    (retired) — replaced by ServerSelectControl, a themed CenteredModalPanel (BRIG-217)
+  File:     Controls/LobbyLogin/ServerSelectControl.cs (primitive, no prefab)
   Purpose:  Server selection list — server name/description rows
   Images referenced by controls:
     _nsvr.epf/.spf      — Anchor background
@@ -516,29 +516,27 @@ _nusers.txt
 # ── Loading Screens ────────────────────────────────────────────────────────────
 
 _nload.txt
-  Class:    LoadingBar : PrefabPanel (dead code: nothing constructs it)
-  File:     Controls/World/ViewPort/LoadingBar.cs
+  Class:    (retired) — the LoadingBar class was never constructed and is removed; MapLoadingBar is the one loading window (BRIG-217)
+  File:     (none)
   Purpose:  Generic loading screen with progress bar
   Controls: Noname (anchor bg), Head (start-cap slot), Body (fill slot),
             Tail (end-cap slot) — the Head/Body/Tail rects position the bar
             pieces in the art's recessed groove (panel 310x87; bar row y=44).
   Images referenced by controls:
     _nload.epf/.spf      — Anchor background
-  Also manually loads:
-    _nloadb0.spf         — Loading bar start cap (GetSpfTexture)
+    _nloadb0.spf         — Loading bar start cap
     _nloadb1.spf         — Loading bar fill segment (tiled)
     _nloadb2.spf         — Loading bar end cap
 
 _nloadm.txt
-  Class:    MapLoadingBar : PrefabPanel
-  File:     Controls/World/ViewPort/MapLoadingBar.cs
-  Purpose:  Map-specific loading screen
+  Class:    (retired) — replaced by MapLoadingBar, a FramePanel with a ProgressBarControl at the same 310x87 size (BRIG-217)
+  File:     Controls/World/ViewPort/MapLoadingBar.cs (primitive, no prefab)
+  Purpose:  Map-specific loading screen ("LOADING MAP..." in the art)
   Controls: Noname (anchor bg), Head (start-cap slot), Body (fill slot),
             Tail (end-cap slot) — the Head/Body/Tail rects position the bar
             pieces in the art's recessed groove (panel 310x87; bar row y=44).
   Images referenced by controls:
     _nloadm.epf/.spf     — Anchor background
-  Also manually loads:
     _nloadb0.spf         — Loading bar start cap
     _nloadb1.spf         — Loading bar fill segment
     _nloadb2.spf         — Loading bar end cap
@@ -555,17 +553,17 @@ _nloadm.txt
 # ── EPF Files (from Setoa) ─────────────────────────────────────────────────────
 
 mouse.epf
-  Loaded by:  ChaosGame.cs  (GetEpfTexture, frames 0 and 1)
+  Loaded by:  (none — the cursor is the cursor.* theme parts, else Brigid's own cursor, drawn by CursorArt, BRIG-217)
   Purpose:    Custom cursor frames
   Palette:    gui 3
 
 scroll.epf
-  Loaded by:  ScrollBarControl.cs  (GetEpfTexture, drawn over the primitive scaffold)
-  Purpose:    Scrollbar frames — left, right, up and down arrows, thumb
+  Loaded by:  (none — the ScrollBarControl arrows are the scrollbar.* theme parts, else a flat triangle, BRIG-217)
+  Purpose:    Scrollbar frames — up arrow, down arrow, thumb
   Palette:    gui 0
 
 dlgframe.epf
-  Loaded by:  DialogFrame.cs  (GetEpfImages); composited by DialogFrame.Composite for MarkdownView (the item tooltip is a TooltipFrame since BRIG-125)
+  Loaded by:  (none — MarkdownView is a FramePanel with the flat frame or the frame.panel theme part, BRIG-217; the item tooltip is a TooltipFrame since BRIG-125)
   Purpose:    Dialog frame 9-patch borders (corners + edges for scalable dialogs)
   Palette:    gui 0
 
@@ -705,17 +703,17 @@ _nusersb.spf
   Palette:    Embedded
 
 _nloadb0.spf
-  Loaded by:  MapLoadingBar.cs, LoadingBar.cs (dead code)  (GetSpfTexture)
+  Loaded by:  (none — the loading window is MapLoadingBar, a primitive, BRIG-217)
   Purpose:    Loading bar start cap
   Palette:    Embedded
 
 _nloadb1.spf
-  Loaded by:  MapLoadingBar.cs, LoadingBar.cs (dead code)  (GetSpfTexture)
+  Loaded by:  (none — the loading window is MapLoadingBar, a primitive, BRIG-217)
   Purpose:    Loading bar fill segment (tiled horizontally)
   Palette:    Embedded
 
 _nloadb2.spf
-  Loaded by:  MapLoadingBar.cs, LoadingBar.cs (dead code)  (GetSpfTexture)
+  Loaded by:  (none — the loading window is MapLoadingBar, a primitive, BRIG-217)
   Purpose:    Loading bar end cap
   Palette:    Embedded
 
@@ -808,22 +806,20 @@ msg.tbl
 # SECTION 5: SUMMARY — QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Control .txt files:        50 catalogued: 21 loaded, 27 retired, lback not loaded, _nload dead code
-#   Login flow:              _nsvr
+# Control .txt files:        50 catalogued: 19 loaded, 30 retired, lback not loaded
 #   Main HUD:                _nbk_s, _nbk_l, _nstatus, _nstatur
 #   Self-profile tabs:       _nui, _nui_eq, _nui_eqa, _nui_sk, _nui_ski, _nui_dr, _nui_ev, _nui_al, _nui_fm
 #   Popups/dialogs:          lnpcd, lnpcd2, lnpcd4, _nhotkem, _nhotkey, lemot
-#   Loading:                 _nloadm (and _nload, dead code)
 #   Retired (primitive now): _nmoney, litemex, _nui_ske, _nui_eve, _nbdlist, _narlist, _narti, _nartin, _nmaill, _nmailr, _nmails, lssbook,
 #                            _noptdlg, _nmacro, _nsett, _nfriend, _nstart, _nlogin, _ncreate, _nagree, _npw, _nexch,
-#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nusers
+#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nusers, _nload, _nloadm, _nsvr
 #   Not loaded:              lback
 #
-# Standalone EPF files:      10 loaded (mouse, scroll, dlgframe, spelled, emot000, legends, leicon, levelup, skill001, spell001) and tmuser from national.dat;
-#                            butt001, popupbox, woodbk and skill003 are catalogued but no longer loaded
-# Standalone SPF files:      Setoa: _nchatbk, _ninv5, _ninvn, _ni_gr0, _ni_gr0b, _nping, _nui_tb1, _nui_nat, _nemots, _nloadb0/1/2, DlgBack2,
+# Standalone EPF files:      7 loaded (spelled, emot000, legends, leicon, levelup, skill001, spell001) and tmuser from national.dat;
+#                            butt001, popupbox, woodbk, skill003, mouse, scroll and dlgframe are catalogued but no longer loaded
+# Standalone SPF files:      Setoa: _nchatbk, _ninv5, _ninvn, _ni_gr0, _ni_gr0b, _nping, _nui_tb1, _nui_nat, _nemots, DlgBack2,
 #                            nd_f01-08 + nd_f08_1, nd_n00-02 (+on), nd_arw; national.dat: _nhke00-13, _t_back, _t_icon, _t{mapId}, _t{mapId}n;
-#                            retired: _nsettb, _nusersb; control files only: _ninvs3, _nhk_bk, _nhk_m
+#                            retired: _nsettb, _nusersb, _nloadb0/1/2; control files only: _ninvs3, _nhk_bk, _nhk_m
 # Palette files:             2  (gui multi-palette, gui06)
 # Data files:                1  (msg.tbl, national.dat)
 # Field image pairs:         Dynamic (field###.epf + field###.pal, server-driven)

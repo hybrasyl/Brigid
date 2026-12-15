@@ -37,6 +37,24 @@ public sealed class ChatLogWindowTests
 
     private static string[] Text(ChatLogWindow window) => window.VisibleLines().Select(line => line.Text).ToArray();
 
+    //BRIG-216: a wider box wraps the bottom entry into fewer lines than were hidden; the next turn forward moves the lines
+    //that show, and no turn is lost
+    [Fact]
+    public void AWiderWrapLosesNoTurnForward()
+    {
+        var wide = false;
+        var window = new ChatLogWindow(Log, 1, (_, entry) => wide ? ["1 2", "3 4"] : entry.Text.Split('|')) { Tab = new ChatTab("test", SayOnly) };
+        Say("a", "1|2|3|4");
+        window.ScrollBack(3);
+        Assert.Equal(["1"], Text(window));
+
+        wide = true;
+        Assert.Equal(["1 2"], Text(window));
+
+        window.ScrollForward(1);
+        Assert.Equal(["3 4"], Text(window));
+    }
+
     [Fact]
     public void TheWindowShowsTheNewestLinesAtTheBottom()
     {

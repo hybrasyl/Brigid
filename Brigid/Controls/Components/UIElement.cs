@@ -56,6 +56,15 @@ public abstract class UIElement : IDisposable
     public UIPanel? Parent { get; internal set; }
 
     /// <summary>
+    ///     Goes up each time the element shows another entry, as a pooled list row does when it binds again. A double
+    ///     click needs the same value at both clicks, so two clicks on a row that showed two entries are no double click.
+    /// </summary>
+    public int BindVersion { get; private set; }
+
+    /// <summary>Records that the element shows another entry now. See <see cref="BindVersion" />.</summary>
+    public void MarkRebound() => BindVersion++;
+
+    /// <summary>
     ///     Whether this element draws the art and colours of the installed <c>ui_theme</c> pack. Null (the default) takes
     ///     the value from the parent, so one switch on a panel themes everything in it; true or false here overrides the
     ///     parent. With no theme pack, or for a role the pack does not supply, a themed element keeps its flat look.
@@ -428,6 +437,27 @@ public abstract class UIElement : IDisposable
     }
 
     /// <summary>
+    ///     Gets the area of <paramref name="bounds" /> inside the four logical insets of the border art of a sliced theme
+    ///     part, when the element is themed and the theme slices that part. A control that fills the inside of the art
+    ///     uses it.
+    /// </summary>
+    protected bool TryGetThemeInside(string role, Rectangle bounds, out Rectangle inside)
+    {
+        inside = bounds;
+
+        if (!IsThemed || !ThemeArt.TryGetSliceInsets(role, out var insets))
+            return false;
+
+        inside = new Rectangle(
+            bounds.X + insets.Left,
+            bounds.Y + insets.Top,
+            bounds.Width - insets.Left - insets.Right,
+            bounds.Height - insets.Top - insets.Bottom);
+
+        return true;
+    }
+
+    /// <summary>
     ///     The theme colour for <paramref name="role" /> when the element is themed and the theme has it; otherwise
     ///     <paramref name="fallback" />.
     ///     Use the one-argument form, which draws the flat value of the role, unless the flat look needs another colour.
@@ -481,6 +511,20 @@ public abstract class UIElement : IDisposable
         Outside,
         Inside,
         Partial
+    }
+
+    /// <summary>
+    ///     Draws the flat arrow (<see cref="ArrowGlyph" />) centred in a box, clipped to this element's ClipRect.
+    ///     <paramref name="width" /> is the length of the base, an odd number of pixels.
+    /// </summary>
+    protected void DrawArrowClipped(SpriteBatch spriteBatch, Rectangle box, ArrowDirection direction, int width, Color color)
+    {
+        Span<Rectangle> bars = stackalloc Rectangle[ArrowGlyph.Depth(width)];
+
+        ArrowGlyph.Write(box, direction, width, bars);
+
+        foreach (var bar in bars)
+            DrawRectClipped(spriteBatch, bar, color);
     }
 
     /// <summary>
@@ -570,6 +614,41 @@ public abstract class UIElement : IDisposable
     ///     state that a drop clears.
     /// </summary>
     public virtual void OnDragCancel() { }
+
+    /// <summary>
+    ///     A drag left this element: the pointer moved to an element that is not in this element, or the drag ended. Clear
+    ///     a drop look that <see cref="OnDragMove" /> set.
+    /// </summary>
+    public virtual void OnDragLeave() { }
+
+    /// <summary>The dispatcher ended a drag that this element started, after the drop or the cancel.</summary>
+    public virtual void OnDragEnd(DragEndEvent e) { }
+
+    /// <summary>
+    ///     The pointer came on this element: the dispatcher gave it the hover. A host that shows a tooltip for an element that
+    ///     is not a button (a text line, a list row) listens here, so the element needs no override; a button has
+    ///     <see cref="Brigid.Controls.Generic.ButtonBase.TooltipLines" />.
+    /// </summary>
+    public event Action<UIElement>? PointerEntered;
+
+    /// <summary>
+    ///     The pointer left this element: it moved away, or the element hid, moved or was covered under it, or a drag started.
+    /// </summary>
+    public event Action<UIElement>? PointerLeft;
+
+    //the dispatcher's hover change: the override first, then the listeners
+    internal void SetPointerOn(bool on)
+    {
+        if (on)
+        {
+            OnMouseEnter();
+            PointerEntered?.Invoke(this);
+        } else
+        {
+            OnMouseLeave();
+            PointerLeft?.Invoke(this);
+        }
+    }
 
     public event VisibilityChangedHandler? VisibilityChanged;
 }

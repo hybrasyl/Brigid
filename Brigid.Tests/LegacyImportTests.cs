@@ -40,28 +40,28 @@ public sealed class LegacyImportTests : IDisposable
         {
             Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder);
 
-            Assert.Equal(string.Empty, Settings.LoadMacros()[0]);
+            Assert.Null(Settings.LoadMacros());
             Assert.Equal(SaveResult.Unreadable, Settings.SaveMacros(["typed"]));
             Assert.False(File.Exists(Path.Combine(CharacterFolder, "Macro.cfg")));
         }
 
         Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder);
 
-        Assert.Equal("hello", Settings.LoadMacros()[0]);
+        Assert.Equal("hello", Settings.LoadMacros()![0]);
     }
 
     //a chant file whose copy failed is missing: it has no chants, and the load says so, so that the book does not read the
     //file again at each skill or spell of the login
     [Fact]
-    public void AChantFileWhoseCopyFailedLoadsAsEmpty()
+    public void AChantFileWhoseCopyFailedLoadsAsNull()
     {
         File.WriteAllText(Path.Combine(LegacyFolder, "SkillBook.cfg"), "SkillbookUsed\nAssail\nSkill:Hya!\n");
 
         using (new FileStream(Path.Combine(LegacyFolder, "SkillBook.cfg"), FileMode.Open, FileAccess.Read, FileShare.None))
             Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder);
 
-        Assert.True(Settings.TryLoadSkillChants(out var entries));
-        Assert.Empty(entries);
+        //a refused file loads as null, so the client does not cache an empty chant file
+        Assert.Null(Settings.LoadSkillChants());
         Assert.Equal(SaveResult.Unreadable, Settings.SaveSkillChants([]));
     }
 
@@ -139,7 +139,7 @@ public sealed class LegacyImportTests : IDisposable
         }));
 
         Assert.False(File.Exists(target));
-        Assert.False(File.Exists(target + ".tmp"));
+        Assert.False(File.Exists(ThroughTemp.TempPathOf(target)));
 
         Assert.True(LocalPlayerSettingsRepository.Import(source, target));
         Assert.Equal(File.ReadAllText(source), File.ReadAllText(target));
@@ -156,8 +156,8 @@ public sealed class LegacyImportTests : IDisposable
 
         try
         {
-            File.WriteAllText(target + GuardedFile.TEMP_SUFFIX, "left by a move that failed");
-            File.SetAttributes(target + GuardedFile.TEMP_SUFFIX, FileAttributes.ReadOnly);
+            File.WriteAllText(ThroughTemp.TempPathOf(target), "left by a move that failed");
+            File.SetAttributes(ThroughTemp.TempPathOf(target), FileAttributes.ReadOnly);
 
             Assert.True(LocalPlayerSettingsRepository.Import(source, target));
 
@@ -183,11 +183,12 @@ public sealed class LegacyImportTests : IDisposable
     }
 
     [Fact]
-    public void AFileThatTheImportDidNotNeedIsMadeEmptyAndSaves()
+    public void AFileThatTheImportDidNotNeedIsNotMadeAndSavesAfterItsRead()
     {
         Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder);
 
-        Assert.True(File.Exists(Path.Combine(CharacterFolder, "Friendlist.cfg")));
+        Assert.False(File.Exists(Path.Combine(CharacterFolder, "Friendlist.cfg")));
+        Assert.Empty(Settings.LoadFriendList()!);
         Assert.Equal(SaveResult.Saved, Settings.SaveFriendList(["Kedian"]));
     }
 
@@ -201,6 +202,6 @@ public sealed class LegacyImportTests : IDisposable
         Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder);
 
         Assert.Contains("Macro.cfg", Directory.GetFiles(CharacterFolder).Select(Path.GetFileName));
-        Assert.Equal("hello", Settings.LoadMacros()[0]);
+        Assert.Equal("hello", Settings.LoadMacros()![0]);
     }
 }

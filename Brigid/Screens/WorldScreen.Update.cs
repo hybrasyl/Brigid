@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Models;
 using Brigid.Networking.Definitions;
 using Brigid.Systems;
+using Brigid.ViewModel;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Pathfinder = Brigid.Systems.Pathfinder;
@@ -79,16 +80,27 @@ public sealed partial class WorldScreen
         }
 
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
+        var inWorld = Game.Connection.State == ConnectionState.World;
+
+        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
+        //close that waited for it goes; out of the world the closes that wait do not go. A retail bank answers a withdraw
+        //from an empty bank with nothing, so that timeout gets the notice of the classic session, which shows its own
+        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.WaitIsWithdraw && DialogueWindow.Visible)
+            ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server) and an open exchange (a cancel that waits would wait forever)
-        if (Game.Connection.State != ConnectionState.World)
+        //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable
+        //paper (its slot names an item of the old server, so its save would write to another item)
+        if (!inWorld)
         {
             if (ExitFlow.IsConfirming)
                 CancelExit();
 
             if (WorldState.Exchange.IsActive)
                 WorldState.Exchange.Close();
+
+            if (Notepad.IsEditable)
+                Notepad.Discard();
         }
 
         //the confirmation confirms by itself when its time ends. After the confirm, a logout goes through
@@ -116,6 +128,11 @@ public sealed partial class WorldScreen
         //the confirmation shows the whole seconds left; its text changes when they change
         if (ExitFlow.IsConfirming && (ExitFlow.ConfirmSecondsLeft != ShownExitSeconds))
             ShowExitConfirmation();
+
+        //the time limits of the Vault: a refresh that a silent bank does not answer lets the next send go, here and not at
+        //the next click, so the sends keep their order
+        if (inWorld)
+            SendNpcMenuStep(NpcWindows.Tick());
 
         //ease the transfer loading bar while it's up across the reconnect gap (cosmetic; see MapLoadingBar)
         MapLoading.Tick(elapsedMs);
@@ -332,12 +349,7 @@ public sealed partial class WorldScreen
         if (ItemTooltip.Visible)
             ItemTooltip.UpdatePosition(InputBuffer.MouseX, InputBuffer.MouseY);
 
-        //── tooltip dismissal — hide the item tooltip when blocking panels are visible ──
-        if (InventoryTooltipShown && ItemTooltipBlocked)
-        {
-            InventoryTooltipShown = false;
-            ItemTooltip.Hide();
-        }
+        HideBlockedItemTooltips();
 
         //── track which entity the mouse is hovering over ──
         var hoverEntity = GetEntityAtScreen(InputBuffer.MouseX, InputBuffer.MouseY);
@@ -361,57 +373,12 @@ public sealed partial class WorldScreen
         //initial press and os key-repeat keydowns through the event pipeline, so dialogs
         //that consume spacebar (via e.Handled = true) naturally block it.
 
-        //a press outside a context menu or a details popup closes it. A right press still goes on, so it walks to the tile,
-        //as on retail (BRIG-141); the door menu is Brigid's own, and takes the same rule. A left press is swallowed, and
-        //only that press, so a key or another press in the same frame still dispatches. Each press sees the popups as the
-        //presses before it left them, as it would in a frame of its own
-        var events = InputBuffer.Events;
-
-        for (var i = 0; i < events.Length; i++)
-        {
-            var evt = events[i];
-
-            if (evt is not { Kind: BufferedInputKind.MouseButton, IsPress: true })
-                continue;
-
-            if (evt.Button == MouseButton.Right)
-            {
-                HidePopupsOnPressOutside(evt.X, evt.Y, all: true);
-
-                continue;
-            }
-
-            if ((evt.Button == MouseButton.Left) && HidePopupsOnPressOutside(evt.X, evt.Y, all: false))
-                Game.Dispatcher.SwallowPress(i);
-        }
-
         Game.Dispatcher.ProcessInput(Root!, gameTime);
 
         //all movement has been processed at this point — sort once and publish the frame state.
         PopulateFrameState(newHoveredId);
 
         Root!.Update(gameTime);
-    }
-
-    //hides the visible popups that a press at (x, y) is outside, in order, and returns true when it hid one. With all false
-    //it stops at the first popup that it hides, as the left press did
-    private bool HidePopupsOnPressOutside(int x, int y, bool all)
-    {
-        var hidden = false;
-
-        foreach (var (popup, hide) in PressOutsidePopups)
-        {
-            if (!popup.Visible || popup.ContainsPoint(x, y))
-                continue;
-
-            hide();
-            hidden = true;
-
-            if (!all)
-                break;
-        }
-
-        return hidden;
     }
 
     /// <summary>

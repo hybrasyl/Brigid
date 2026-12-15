@@ -63,7 +63,7 @@ public sealed class GuardedFileTests : IDisposable
 
         Assert.Equal(SaveResult.Failed, result);
         Assert.Equal("good", File.ReadAllText(file.Path));
-        Assert.False(File.Exists(file.Path + GuardedFile.TEMP_SUFFIX));
+        Assert.False(File.Exists(ThroughTemp.TempPathOf(file.Path)));
     }
 
     //the trust store saves on the game loop and on the connect task; two saves shared the temporary file, and one could
@@ -89,7 +89,7 @@ public sealed class GuardedFileTests : IDisposable
 
         Assert.All(results, result => Assert.Equal(SaveResult.Saved, result));
         Assert.Contains(File.ReadAllText(file.Path), new[] { "a", "b" });
-        Assert.False(File.Exists(file.Path + GuardedFile.TEMP_SUFFIX));
+        Assert.False(File.Exists(ThroughTemp.TempPathOf(file.Path)));
     }
 
     //a virus scanner or the search indexer can open the new file for a moment just after the write
@@ -120,14 +120,14 @@ public sealed class GuardedFileTests : IDisposable
             path => File.WriteAllText(path, "new"),
             (temp, target) =>
             {
-                if (++moves < GuardedFile.MOVE_TRIES)
+                if (++moves < ThroughTemp.MOVE_TRIES)
                     throw new IOException("The process cannot access the file because it is being used by another process.");
 
                 File.Move(temp, target, true);
             });
 
         Assert.Equal(SaveResult.Saved, result);
-        Assert.Equal(GuardedFile.MOVE_TRIES, moves);
+        Assert.Equal(ThroughTemp.MOVE_TRIES, moves);
         Assert.Equal("new", File.ReadAllText(file.Path));
     }
 
@@ -141,9 +141,9 @@ public sealed class GuardedFileTests : IDisposable
         var result = file.Save(path => File.WriteAllText(path, "new"), (_, _) => throw new IOException($"held ({++moves})"));
 
         Assert.Equal(SaveResult.Failed, result);
-        Assert.Equal(GuardedFile.MOVE_TRIES, moves);
+        Assert.Equal(ThroughTemp.MOVE_TRIES, moves);
         Assert.Equal("old", File.ReadAllText(file.Path));
-        Assert.False(File.Exists(file.Path + GuardedFile.TEMP_SUFFIX));
+        Assert.False(File.Exists(ThroughTemp.TempPathOf(file.Path)));
     }
 
     //File.Exists is false when the check fails (a denied folder), and the read went on with the defaults: the next save
@@ -245,7 +245,7 @@ public sealed class GuardedFileTests : IDisposable
 
         Assert.Equal(SaveResult.Saved, SaveText(file, "new"));
         Assert.Equal("new", File.ReadAllText(file.Path));
-        Assert.False(File.Exists(file.Path + GuardedFile.TEMP_SUFFIX));
+        Assert.False(File.Exists(ThroughTemp.TempPathOf(file.Path)));
     }
 
     [Fact]

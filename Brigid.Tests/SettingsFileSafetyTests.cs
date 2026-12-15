@@ -141,7 +141,7 @@ public sealed class SettingsFileSafetyTests : IDisposable
         {
             "keybinds.json" => (Keybinds.Load, Keybinds.Save),
             "brigid.cfg"    => (p => Assert.False(ClientSettings.Load(p)), ClientSettings.Save),
-            "launcher.json" => (LauncherConfig.Load, LauncherConfig.Save),
+            "launcher.json" => (p => LauncherConfig.Load(p), LauncherConfig.Save),
             _               => (CertificateTrustStore.Load, CertificateTrustStore.Save)
         };
 

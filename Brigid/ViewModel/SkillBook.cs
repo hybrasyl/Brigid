@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Models;
 using Chaos.Extensions.Common;
 #endregion
 
@@ -163,6 +164,20 @@ public sealed class SkillBook
             return;
 
         Slots[index] = new SkillSlotData(sprite, name, chant);
+        SlotChanged?.Invoke(slot);
+    }
+
+    /// <summary>
+    ///     Sets the chant of the skill in a 1-based slot; an empty slot does not change. Fires <see cref="SlotChanged" />.
+    /// </summary>
+    public void SetChant(byte slot, string chant)
+    {
+        var index = slot - 1;
+
+        if ((index is < 0 or >= MAX_SLOTS) || !Slots[index].IsOccupied)
+            return;
+
+        Slots[index] = Slots[index] with { Chant = chant };
         SlotChanged?.Invoke(slot);
     }
 

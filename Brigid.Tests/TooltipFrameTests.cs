@@ -59,6 +59,22 @@ public sealed class TooltipFrameTests : IDisposable
         Assert.True(tooltip.Y + tooltip.Height <= 480);
     }
 
+    //BRIG-218: a host can put the tooltip over its element, as the new HUD does for a button in the lower half
+    [Fact]
+    public void TheTooltipSitsAboveItsAnchor_InTheViewport()
+    {
+        var tooltip = new TooltipFrame(MAX_TEXT_W);
+        tooltip.SetLines([TooltipLine.Themed("Dirk", ThemeRoles.Text)]);
+
+        tooltip.PlaceAbove(new Microsoft.Xna.Framework.Rectangle(300, 400, 24, 24), 3);
+        Assert.Equal(400 - 3, tooltip.Y + tooltip.Height);
+        Assert.Equal(300, tooltip.X);
+
+        tooltip.PlaceAbove(new Microsoft.Xna.Framework.Rectangle(630, 2, 10, 10), 3);
+        Assert.Equal(0, tooltip.Y);
+        Assert.True(tooltip.X + tooltip.Width <= 640);
+    }
+
     [Fact]
     public void AThemedLineFallsBackToTheFlatValueOfItsRole_AndALiteralLineKeepsItsColour()
     {

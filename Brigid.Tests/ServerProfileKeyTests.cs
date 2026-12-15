@@ -13,6 +13,7 @@ public class ServerProfileKeyTests
     [InlineData("da1.kru.com", true)]
     [InlineData("login.KRU.COM", true)]     //case-insensitive
     [InlineData("kru.com", true)]
+    [InlineData("da0.kru.com.", true)]       //a full DNS name, which a saved server keeps
     [InlineData("notkru.com", false)]        //must not false-match the dotted suffix
     [InlineData("qa.hybrasyl.com", false)]
     [InlineData("", false)]

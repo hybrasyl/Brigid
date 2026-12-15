@@ -17,10 +17,6 @@ namespace Brigid.Controls.Generic;
 /// </summary>
 public sealed class TextButton : ButtonBase
 {
-    private static readonly Color IdleFill = DialogPalette.ButtonIdleFill;
-    private static readonly Color HoverFill = DialogPalette.ButtonHoverFill;
-    private static readonly Color PressFill = DialogPalette.ButtonPressFill;
-
     private readonly UILabel Label;
 
     //when non-Regular (e.g. FontStyle.Icon for the ↺ reset glyph), the label is drawn by this control through the
@@ -29,8 +25,6 @@ public sealed class TextButton : ButtonBase
 
     //optional accent for the label (e.g. a conflict warning); null = the default white/disabled behavior.
     private Color? TextColorOverride;
-
-    public event ClickedHandler? Clicked;
 
     /// <summary>
     ///     A right click, for a host that gives the button a second action. With no handler, a right click does nothing. A
@@ -47,10 +41,6 @@ public sealed class TextButton : ButtonBase
 
         Label = new UILabel
         {
-            X = 0,
-            Y = 0,
-            Width = width,
-            Height = height,
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -61,6 +51,7 @@ public sealed class TextButton : ButtonBase
             Visible = labelStyle == FontStyle.Regular
         };
 
+        PlaceLabel();
         AddChild(Label);
         RefreshVisual();
     }
@@ -87,9 +78,39 @@ public sealed class TextButton : ButtonBase
         var color = Label.DrawnForegroundColor;
         var textWidth = TextRenderer.MeasureWidth(text, LabelStyle);
         var x = ScreenX + (Width - textWidth) / 2;
-        var y = ScreenY + (Height - TextRenderer.CHAR_HEIGHT) / 2;
+        var y = ScreenY + TextDrop + (Height - TextRenderer.CHAR_HEIGHT) / 2;
 
         FontEngine.Instance.DrawLine(spriteBatch, text, new Vector2(x, y), color, ClipRect, style: LabelStyle);
+    }
+
+    /// <summary>Places the button; the text keeps the whole button, so a wider button shows a longer text.</summary>
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        PlaceLabel();
+    }
+
+    /// <summary>
+    ///     Pixels that the text draws lower than the centre of the button. A small button whose text is one glyph uses it: the
+    ///     text cell centres the ink of letters with descenders, so a glyph that is high in its face (a caret) touches the top
+    ///     border.
+    /// </summary>
+    public int TextDrop
+    {
+        get;
+        set
+        {
+            field = value;
+            PlaceLabel();
+        }
+    }
+
+    //the label has the button's size, moved down by the drop; the button's clip trims the part under its bottom
+    private void PlaceLabel()
+    {
+        Label.Y = TextDrop;
+        Label.Width = Width;
+        Label.Height = Height;
     }
 
     //the flat border is part of the look: the outline, or the divider colour while disabled
@@ -97,13 +118,29 @@ public sealed class TextButton : ButtonBase
         => BorderColor is null ? null : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
 
     //Enabled has no change hook on UIElement, so callers flip state through here to refresh the visual
-    public void SetEnabled(bool value)
+    public override void SetEnabled(bool value)
     {
         Enabled = value;
         RefreshVisual();
     }
 
     public void SetText(string text) => Label.Text = text;
+
+    /// <summary>The text of the button.</summary>
+    public string Text => Label.Text;
+
+    /// <summary>
+    ///     Shows the text in the disabled text colour while the button stays enabled: a disabled button gets no hover, so
+    ///     it shows no tooltip, and a dimmed button keeps its tooltip to say why a click does nothing.
+    /// </summary>
+    public void SetDimmed(bool dimmed)
+    {
+        Dimmed = dimmed;
+        RefreshVisual();
+    }
+
+    /// <summary>True while the text shows in the disabled text colour (<see cref="SetDimmed" />).</summary>
+    public bool Dimmed { get; private set; }
 
     /// <summary>Tints the label (null restores the default white / disabled-grey behavior).</summary>
     public void SetTextColor(Color? color)
@@ -114,8 +151,8 @@ public sealed class TextButton : ButtonBase
 
     private void RefreshVisual()
     {
-        BackgroundColor = Enabled ? Pressed ? PressFill : Hovered ? HoverFill : IdleFill : IdleFill;
-        if (!Enabled)
+        BackgroundColor = DialogPalette.ButtonFill(Enabled && Pressed, Enabled && Hovered);
+        if (!Enabled || Dimmed)
             Label.SetForegroundRole(ThemeRoles.TextDisabled);
         else if (TextColorOverride is { } overrideColor)
             Label.ForegroundColor = overrideColor;
@@ -145,12 +182,5 @@ public sealed class TextButton : ButtonBase
 
         PerformClick();
         e.Handled = true;
-    }
-
-    /// <summary>Raises <see cref="Clicked" /> as a left click does. A disabled button does nothing.</summary>
-    public void PerformClick()
-    {
-        if (Enabled)
-            Clicked?.Invoke();
     }
 }

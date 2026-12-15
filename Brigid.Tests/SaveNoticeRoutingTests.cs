@@ -86,18 +86,9 @@ public sealed class SaveNoticeRoutingTests : IDisposable
 
         SaveNotices.ShowOn(launcher);
 
-        Assert.Single(launcher.NoticesForTests);
-        Assert.Contains(file.FileName, launcher.NoticesForTests[0]);
+        //the start notices read the static LauncherConfig, which the SettingsFiles tests change beside this class
+        Assert.Single(launcher.NoticesForTests, line => line.Contains(file.FileName, StringComparison.Ordinal));
     }
-
-    //one character is one unit wide
-    [Theory]
-    [InlineData("one two three", 7, new[] { "one two", "three" })]
-    [InlineData("one two three", 100, new[] { "one two three" })]
-    [InlineData("averylongword ab", 4, new[] { "averylongword", "ab" })]
-    [InlineData("", 10, new string[0])]
-    public void TheLauncherBreaksANoticeAtSpaces(string text, float width, string[] expected)
-        => Assert.Equal(expected, SystemTextPainter.WrapWords(text, width, line => line.Length));
 }
 
 // The chat box registers with the dispatcher, which lives for the run (the UITextBoxFocus collection holds the

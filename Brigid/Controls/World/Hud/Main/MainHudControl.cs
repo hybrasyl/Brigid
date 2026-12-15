@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.ViewPort;
+using Brigid.Systems;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
@@ -23,13 +24,19 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     nothing is wired twice. Each card replaces its member, and BRIG-156 removes the rest. The chat input is this HUD's
 ///     own, in its chat box (BRIG-145). The legacy buttons are absent.
 /// </remarks>
-public sealed class MainHudControl : UIPanel, IWorldHud
+public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 {
     private readonly PlayerAttributes Attributes;
     private readonly IWorldHud Classic;
     private readonly PersistentMessageControl PersistentMessage;
     private readonly HudTopBar TopBar;
-    private readonly HudTooltip Tooltip;
+    private readonly HudBarPanel BottomBar;
+    private readonly HudBarPanel LeftEdge;
+    private readonly HudBarPanel RightEdge;
+    private readonly DividerLine Divider;
+    private readonly DividerLine EffectDivider;
+    /// <summary>The one tooltip of the HUD.</summary>
+    internal HudTooltip Tooltip { get; }
 
     /// <summary>
     ///     The layer of the HUD among the children of the world root: under the popups, also the pause menu and the Aisling
@@ -59,17 +66,17 @@ public sealed class MainHudControl : UIPanel, IWorldHud
         TopBar.ServerClicked += () => ServerBoxClicked?.Invoke();
         TopBar.MailClicked += () => MailClicked?.Invoke();
         AddChild(TopBar);
-        AddChild(new HudBarPanel(ThemeRoles.HudBottomBar, MainHudLayout.BottomArea) { Name = "bottom_bar" });
-        AddChild(new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.LeftEdge) { Name = "left_edge" });
-        AddChild(new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.RightEdge) { Name = "right_edge" });
-        AddChild(new DividerLine(MainHudLayout.Divider) { Name = "divider" });
-        AddChild(new DividerLine(MainHudLayout.EffectDivider) { Name = "effect_divider" });
+        BottomBar = new HudBarPanel(ThemeRoles.HudBottomBar, MainHudLayout.BottomArea) { Name = "bottom_bar" };
+        AddChild(BottomBar);
+        LeftEdge = new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.LeftEdge) { Name = "left_edge" };
+        AddChild(LeftEdge);
+        RightEdge = new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.RightEdge) { Name = "right_edge" };
+        AddChild(RightEdge);
+        Divider = new DividerLine(MainHudLayout.Divider) { Name = "divider" };
+        AddChild(Divider);
+        EffectDivider = new DividerLine(MainHudLayout.EffectDivider) { Name = "effect_divider" };
+        AddChild(EffectDivider);
 
-        ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
-        AddChild(ChatBox);
-
-        //the place of the part that a later card adds (BRIG-162)
-        AddChild(Place("toast", MainHudLayout.Toast));
         EffectBar = new HudEffectBar();
         AddChild(EffectBar);
 
@@ -108,14 +115,30 @@ public sealed class MainHudControl : UIPanel, IWorldHud
         Plate = new HudPlayerPlate();
         Plate.Clicked += () => PlateClicked?.Invoke();
         AddChild(Plate);
-        Windows = new HudWindowHost(Tooltip);
+        Windows = new HudWindowHost();
         AddChild(Windows.Row);
+
+        //the chat box (BRIG-145); its max button shows focused chat, and its Windowed button the windowed box (BRIG-216).
+        //The player can move it over the bottom area, so it is over the parts of the bottom area and under the panels
+        ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
+        ChatBox.FocusRequested += () => SetChatFocused(true);
+        ChatBox.WindowedRequested += () => SetChatFocused(false);
+        AddChild(ChatBox);
 
         PersistentMessage = new PersistentMessageControl(ViewportBounds) { Name = "persistent_message" };
         AddChild(PersistentMessage);
+
+        //the unit frames (BRIG-200) are over the world and under the panels
+        GroupFrames = new GroupFramesControl(WorldState.Group, Tooltip, ClientSettings.GroupFramesFolded);
+        AddChild(GroupFrames);
         foreach (var panel in Windows.Panels)
             AddChild(panel);
 
+        //the toasts (BRIG-162) are over the panels and the floating windows of the HUD, and the tooltip of the HUD is over
+        //the toasts
+        Toasts = new ToastStack { ZIndex = 1 };
+        AddChild(Toasts);
+        Tooltip.ZIndex = 2;
         AddChild(Tooltip);
 
         //a hidden HUD shows no tooltip, also when it shows again with the mouse still on the box
@@ -142,6 +165,36 @@ public sealed class MainHudControl : UIPanel, IWorldHud
     /// <summary>A click on the player plate: the world screen opens and closes the Details window (D34, BRIG-151).</summary>
     public event Action? PlateClicked;
 
+    /// <summary>
+    ///     True while the HUD shows focused chat (BRIG-216): the chat box takes the bottom area, the world ends above its
+    ///     input, and the bars, the hotbar, the effect bar, the player plate and the experience bar hide. Their keys still
+    ///     work. The panels keep their places and draw over the chat.
+    /// </summary>
+    public bool IsChatFocused => ChatBox.IsFocused;
+
+    /// <summary>Focused chat started or ended: the world screen saves it and places the camera and its popups again.</summary>
+    public event Action<bool>? ChatFocusChanged;
+
+    /// <summary>Shows focused chat, or the windowed chat box over the world (BRIG-216).</summary>
+    public void SetChatFocused(bool focused)
+    {
+        var changed = IsChatFocused != focused;
+        ChatBox.SetFocused(focused);
+
+        foreach (var part in (UIElement[])[EffectBar, HotbarStrip, HealthBar, ManaBar, ExperienceBar, Plate, Divider, EffectDivider])
+            part.Visible = !focused;
+
+        BottomBar.SetBounds(focused ? MainHudLayout.FocusedChat : MainHudLayout.BottomArea);
+        LeftEdge.SetBounds(focused ? MainHudLayout.FocusedLeftEdge : MainHudLayout.LeftEdge);
+        RightEdge.SetBounds(focused ? MainHudLayout.FocusedRightEdge : MainHudLayout.RightEdge);
+        Windows.SetFocusedRow(focused);
+        Toasts.SetBounds(focused ? MainHudLayout.FocusedToastStack : MainHudLayout.ToastStack);
+        Tooltip.Hide();
+
+        if (changed)
+            ChatFocusChanged?.Invoke(focused);
+    }
+
     /// <summary>The player plate of the bottom area (BRIG-148).</summary>
     internal HudPlayerPlate Plate { get; }
 
@@ -160,6 +213,12 @@ public sealed class MainHudControl : UIPanel, IWorldHud
 
     /// <summary>The chat box over the bottom left of the world (BRIG-145).</summary>
     public ChatBoxControl ChatBox { get; }
+
+    /// <summary>The group unit frames at the top left of the world (BRIG-200).</summary>
+    internal GroupFramesControl GroupFrames { get; }
+
+    /// <summary>The toasts (BRIG-162).</summary>
+    internal ToastStack Toasts { get; }
 
     /// <summary>The effect bar at the top of the bottom area (BRIG-147).</summary>
     internal HudEffectBar EffectBar { get; }
@@ -194,15 +253,32 @@ public sealed class MainHudControl : UIPanel, IWorldHud
     }
 
 
+    private readonly List<HudFloatingWindow> FloatingWindows = [];
+
+    /// <summary>
+    ///     Puts a floating window in the HUD (BRIG-186): above the panels, under the HUD tooltip and under every popup of the
+    ///     world screen, which are above the HUD's layer. It hides with the HUD, and the mouse over it does not reach the world.
+    /// </summary>
+    internal void AddFloatingWindow(HudFloatingWindow window)
+    {
+        FloatingWindows.Add(window);
+        AddChild(window);
+    }
+
     /// <summary>Closes the open panels. Returns true when a panel was open, so that Escape closes the panels first.</summary>
     public bool ClosePanels() => Windows.CloseAll();
 
-    /// <summary>
-    ///     True when an open panel or the chat box takes the mouse at the screen point, so that a click or a drop there does
-    ///     not reach the world.
-    /// </summary>
-    public bool IsOverPanel(int screenX, int screenY)
-        => Windows.IsOverPanel(screenX, screenY) || ChatBox.TakesMouseAt(screenX, screenY);
+    //a button's tooltip, in the HUD's one tooltip: under a button in the upper half of the screen (a title row), over a
+    //button in the lower half (the window buttons, the bottom area, the chat box)
+    public void ShowTooltip(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines)
+    {
+        if (anchor.ScreenY < MainHudLayout.SCREEN_MIDDLE)
+            Tooltip.ShowBelow(anchor, lines);
+        else
+            Tooltip.ShowAbove(anchor, lines);
+    }
+
+    public void HideTooltip(UIElement anchor) => Tooltip.HideFor(anchor);
 
     public override void Update(GameTime gameTime)
     {
@@ -221,7 +297,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud
     ///     The children that the HUD draws after the others, in order: while the chat input draws on top, the input and then
     ///     the tooltip, so that the input draws once and the tooltip stays over it.
     /// </summary>
-    internal IReadOnlyList<UIElement> LateDraws => DrawsChatInputOnTop ? LateDrawOrder : [];
+    protected internal override IReadOnlyList<UIElement> HitTestFirst => DrawsChatInputOnTop ? LateDrawOrder : [];
 
     //the order of the late draws, made once, so a draw makes no array
     private UIElement[] LateDrawOrder => field ??= [ChatBox.Input, Tooltip];
@@ -262,13 +338,14 @@ public sealed class MainHudControl : UIPanel, IWorldHud
 
     /// <summary>
     ///     Shows the weight, the gold and the mail state of <paramref name="attrs" /> on the top bar, and its health and mana
-    ///     in their meters.
+    ///     in their meters. The Mail button shows the unread mail.
     /// </summary>
     internal void ShowAttributes(PlayerAttributes attrs)
     {
         TopBar.SetWeight(attrs.CurrentWeight, attrs.MaxWeight);
         TopBar.SetGold(attrs.Gold);
         TopBar.SetMail(attrs.HasMail, attrs.HasParcel);
+        Windows.ButtonOf(HudWindows.Mail).IsMarked = attrs.HasUnreadMail;
         ShowMeter(HealthBar, attrs.CurrentHp, attrs.MaxHp);
         ShowMeter(ManaBar, attrs.CurrentMp, attrs.MaxMp);
 
@@ -294,26 +371,12 @@ public sealed class MainHudControl : UIPanel, IWorldHud
         meter.Value = HudFormat.Meter(current, max);
     }
 
-    public Rectangle ViewportBounds => MainHudLayout.World;
+    public Rectangle ViewportBounds => IsChatFocused ? MainHudLayout.FocusedWorld : MainHudLayout.World;
 
     /// <summary>The masks of the cooldown swipe at the size of an ability icon: the hotbar and the Abilities window share them.</summary>
     internal ClockWedgeCache AbilityWedges { get; } = new(MainHudLayout.ABILITY_ICON);
 
     public string PlayerName => Plate.PlayerName;
-
-    //an empty place that the debug overlay names; it does not take the mouse, so the world under it still does
-    private static UIPanel Place(string name, Rectangle bounds)
-    {
-        var place = new UIPanel
-        {
-            Name = name,
-            IsHitTestVisible = false
-        };
-
-        place.SetBounds(bounds);
-
-        return place;
-    }
 
     #region The shell
     public ChatInputControl ChatInput => ChatBox.Input;
@@ -375,7 +438,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud
             if (shift)
                 ChatBox.ShowSystem();
             else
-                ChatBox.SetCollapsed(!ChatBox.IsCollapsed);
+                ChatBox.ToggleHidden();
 
             return;
         }
@@ -433,18 +496,4 @@ public sealed class MainHudControl : UIPanel, IWorldHud
     public UIButton? TownMapButton => null;
     public UIButton? UsersButton => null;
     #endregion
-
-    //a line of the bottom area in the theme's divider colour: under the effect bar, and between the hotbar row and the
-    //button row
-    private sealed class DividerLine : UIPanel
-    {
-        public DividerLine(Rectangle bounds)
-        {
-            SetBounds(bounds);
-            BackgroundColor = DialogPalette.Divider;
-            IsHitTestVisible = false;
-        }
-
-        protected internal override Color? DrawnBackgroundColor => ThemeColor(ThemeRoles.Divider);
-    }
 }

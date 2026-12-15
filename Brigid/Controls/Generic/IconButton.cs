@@ -1,14 +1,16 @@
 #region
 using Brigid.Controls.Components;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 #endregion
 
 namespace Brigid.Controls.Generic;
 
 /// <summary>
 ///     A primitive button that shows an icon role (<see cref="RoleIcon" />) on the button parts of the theme, else on the
-///     flat button look of <see cref="TextButton" />. A selected button (its window is open) shows the pressed part. It
-///     raises a left click, a right click and the mouse coming over it and going away, so its host can show a tooltip. It
+///     flat button look of <see cref="TextButton" />. A selected button (its window is open) shows the pressed part, and a
+///     disabled button dims its icon. It
+///     raises a left click and a right click, and shows its <see cref="ButtonBase.TooltipLines" /> through its host. It
 ///     takes every press and every click, so none goes on to the world under it.
 /// </summary>
 public sealed class IconButton : ButtonBase
@@ -44,33 +46,43 @@ public sealed class IconButton : ButtonBase
     /// <summary>True while the window of the button is open: the button shows the pressed look.</summary>
     public bool IsSelected { get; set; }
 
-    public event Action? Clicked;
+    /// <summary>
+    ///     True while the window of the button has news (unread mail on the Mail button, BRIG-155): the border shows in yellow,
+    ///     the colour of an unread post. The colour carries meaning, so it stays literal.
+    /// </summary>
+    public bool IsMarked { get; set; }
+
     public event Action? RightClicked;
-    public event Action<IconButton>? Entered;
-    public event Action? Left;
 
     protected override bool ShowsPressed => Enabled && (IsSelected || Pressed);
 
     protected override bool TakesEveryPress => true;
 
     protected internal override Color? DrawnBackgroundColor
-        => ShowsPressed ? DialogPalette.ButtonPressFill
-            : Enabled && Hovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
+        => DialogPalette.ButtonFill(ShowsPressed, Enabled && Hovered);
 
     //the flat border is part of the look: the outline, or the divider colour while disabled
-    protected internal override Color? DrawnBorderColor => Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
+    protected internal override Color? DrawnBorderColor
+        => IsMarked ? DialogPalette.Unread : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
 
-    public override void OnMouseEnter()
+    //the mark carries meaning, so it shows on the theme's button art too: the yellow border over the part
+    protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        base.OnMouseEnter();
-        Entered?.Invoke(this);
+        base.DrawChrome(spriteBatch, bounds);
+
+        if (IsMarked && IsThemed)
+            DrawBorderClipped(spriteBatch, bounds, DialogPalette.Unread);
     }
 
-    public override void OnMouseLeave()
+    //a disabled button dims its icon, as a disabled text button greys its text: the art alone is white in both states
+    public override void Draw(SpriteBatch spriteBatch)
     {
-        base.OnMouseLeave();
-        Left?.Invoke();
+        Icon.Tint = IconTint;
+        base.Draw(spriteBatch);
     }
+
+    /// <summary>The tint of the icon: none while enabled, the disabled text colour while disabled.</summary>
+    internal Color? IconTint => Enabled ? null : ThemeColor(ThemeRoles.TextDisabled);
 
     public override void OnClick(ClickEvent e)
     {
@@ -80,7 +92,7 @@ public sealed class IconButton : ButtonBase
             return;
 
         if (e.Button == MouseButton.Left)
-            Clicked?.Invoke();
+            PerformClick();
         else if (e.Button == MouseButton.Right)
             RightClicked?.Invoke();
     }

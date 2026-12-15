@@ -1,5 +1,6 @@
 #region
 using Brigid.Collections;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Data;
 using Brigid.Networking;
 using Brigid.Systems;
@@ -51,6 +52,8 @@ public sealed partial class WorldScreen
             }
 
             UpdateHuds(HudOps.SetZoneName, args.Name);
+            CurrentMapName = args.Name;
+            MapWindow.SetMapName(args.Name);
 
             return;
         }
@@ -99,6 +102,8 @@ public sealed partial class WorldScreen
 
         UpdateHuds(HudOps.SetZoneName, args.Name);
         UpdateHuds(HudOps.ShowPersistentMessage, string.Empty);
+        CurrentMapName = args.Name;
+        RefreshMapWindow();
     }
 
     //a rain map gets the rain bed; any other weather nibble stops it. StartAmbient does nothing for the id that
@@ -117,8 +122,15 @@ public sealed partial class WorldScreen
         Game.AislingRenderer.ClearCompositeCache();
         Overlays.Clear();
         DebugRenderer.Clear();
-        NpcSession.HideAll();
+        HideNpcDialogue();
+        Dialogue.End();
+
+        //the NPC windows belong to the NPC of the last map: they close, and its menu state ends with them
+        NpcWindows.CloseAll();
         Pathfinding.Clear();
+        WorldState.Group.ClearHealth();
+        GroupRefreshPending = false;
+        OwnGroupBoxAsked = false;
         GroupHighlightedIds.Clear();
         Game.AislingRenderer.ClearGroupTintCache();
         Game.CreatureRenderer.ClearTintCaches();

@@ -10,6 +10,7 @@ using Brigid.Data.AssetPacks;
 using Brigid.Extensions;
 using Brigid.Networking;
 using Brigid.Networking.Definitions;
+using Brigid.Rendering;
 using Brigid.Systems;
 using Brigid.Utilities;
 using Chaos.DarkAges.Definitions;
@@ -18,8 +19,6 @@ using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-//disambiguates from Brigid.Systems.ServerEntry (the launcher's server-list model)
-using ServerEntry = DALib.Networking.Packets.Server.ServerEntry;
 #endregion
 
 namespace Brigid.Screens;
@@ -31,13 +30,20 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     private const string NO_ANSWER = "The server did not answer.";
     private const string CHOOSE_SERVER = "Close this form, then choose a server.";
 
+    //the page that Homepage opens when the server sent none
+    internal const string DEFAULT_HOMEPAGE = "https://www.hybrasyl.com/";
+
     //the longest time that a form waits for the server
     private const double WAIT_TIMEOUT_MS = 20_000;
 
-    //the screen and its menu are made again on every return from the world and after Config; the alert shows once per
-    //process
-    private static bool NoSoundAlertAdded;
-    private static bool AssetsAlertAdded;
+    //the screen and its menu are made again on every return from the world, after a server change and after a theme change; an
+    //alert shows on each menu until the player dismisses it, once per process
+    private static bool NoSoundAlertDismissed;
+    private static bool AssetsAlertDismissed;
+
+    //the alerts of the saves that did not go through (SaveNotices), until the player dismisses each one: each lobby adds
+    //them again, as it adds the other alerts
+    private static readonly List<MenuAlert> NotSavedAlerts = [];
 
     //the legacy scan could not read a folder in this process, so the lobby does not scan again until the next start
     private static bool LegacyScanNotKnown;
@@ -45,9 +51,8 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     private readonly LobbyStart Start;
     private bool AwaitingCharFinalize;
 
-    //the checksum of the greeting that the player accepted, and of the greeting that shows now. A reconnect skips only a
-    //greeting that the player accepted
-    private uint? CachedNoticeCheckSum;
+    //the checksum of the greeting that shows now. A reconnect skips only a greeting that the player accepted
+    //(ChaosGame.AcceptedGreetingCheckSum)
     private uint? ShownNoticeCheckSum;
 
     //flow state. Connecting is true while the lobby connection starts; a form that waits for the server is busy
@@ -63,21 +68,33 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     private bool LobbyReady;
 
     private ChaosGame Game = null!;
-    private string? HomepageUrl;
     private bool PendingWorldSwitch;
-    private bool PendingConfigSwitch;
+
+    //a theme choice that the next frame saves and applies (BRIG-218); the rebuild switches the screen, which must not
+    //happen inside the input dispatch
+    private bool PendingThemeChange;
     private OkPopupMessageControl LobbyLoginPopupMessage = null!;
     private CertificateTrustPromptControl TrustPrompt = null!;
     private InsecureConnectionPromptControl InsecurePrompt = null!;
 
     private IList<ServerEntry> ServerList = [];
-    private ServerSelectControl ServerSelectControl = null!;
+    private WorldSelectControl WorldList = null!;
+
+    //the Servers window of the Servers icon, with its Add form and its remove prompt (BRIG-218)
+    private SavedServersFlow SavedServers = null!;
+
+    //a greeting that arrived while another panel was on the control stack (the Servers window, its form or its prompt,
+    //the About text or the Story); it shows when they close, so that it is not under them and does not take their keys
+    private string? PendingGreeting;
+
+    //a saved server that the player picked; the next frame makes it the lobby server and connects to it
+    private SavedServer? PendingServerChange;
 
     //a server table that arrived while a form was open; the server list shows when the form closes
     private bool ServerListPending;
 
-    //the menu button that Enter clicks again
-    private TextButton? LastClickedButton;
+    //the menu button that Enter clicks again: a text button or an icon (BRIG-218)
+    private ButtonBase? LastClickedButton;
 
     //ui panels
     private MainMenuControl Menu = null!;
@@ -89,7 +106,21 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     /// <inheritdoc />
     public UIPanel? Root { get; private set; }
 
-    public LobbyLoginScreen(LobbyStart start = LobbyStart.Fresh) => Start = start;
+    //the Config panel opens at the start: the lobby is made again after a theme change from the panel
+    private readonly bool OpenConfig;
+
+    //the greeting of the kept connection could not be read, and its alert was still shown; the new lobby shows it again
+    private readonly bool GreetingUnreadable;
+
+    /// <param name="start">Why the lobby starts.</param>
+    /// <param name="openConfig">Opens the Config panel at the start, as after a theme change from the panel (BRIG-218).</param>
+    /// <param name="greetingUnreadable">The greeting of the kept connection could not be read, so the alert shows again.</param>
+    public LobbyLoginScreen(LobbyStart start = LobbyStart.Fresh, bool openConfig = false, bool greetingUnreadable = false)
+    {
+        Start = start;
+        OpenConfig = openConfig;
+        GreetingUnreadable = greetingUnreadable && (start == LobbyStart.KeepConnection);
+    }
 
     private bool ReturningFromWorld => Start == LobbyStart.ReturningFromWorld;
 
@@ -129,7 +160,14 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     /// <inheritdoc />
     public void LoadContent(GraphicsDevice graphicsDevice)
     {
-        ServerSelectControl = new ServerSelectControl();
+        //each lobby applies the saved theme before it builds its controls, so a choice in the world's Options shows at
+        //the lobby, and a choice in the lobby shows after its rebuild (BRIG-218)
+        UiThemeChoices.Apply(ClientSettings.UiTheme);
+
+        //the display face of the theme too, before the first draw of the new controls
+        ThemeArt.EnsureThemeFonts();
+
+        WorldList = new WorldSelectControl();
 
         Menu = new MainMenuControl();
         Menu.ContinueButton.Clicked += OnContinueClicked;
@@ -137,30 +175,31 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         Menu.CreateButton.Clicked += OnCreateClicked;
         Menu.PasswordButton.Clicked += OnPasswordClicked;
         Menu.HomepageButton.Clicked += OnHomepageClicked;
-        Menu.ConfigButton.Clicked += OnConfigClicked;
+        WireConfig();
 
-        //Enter clicks the last of these again; Config switches the screen, so it is not one of them
-        foreach (var button in (TextButton[]) [
+        //Enter clicks the last of these again; Config opens and closes a panel, so it is not one of them
+        foreach (var button in (ButtonBase[]) [
                      Menu.CreateButton,
                      Menu.ContinueButton,
                      Menu.PasswordButton,
-                     Menu.AboutButton,
-                     Menu.HomepageButton,
                      Menu.StoryButton,
-                     Menu.ExitButton
+                     Menu.ExitButton,
+                     Menu.ServersButton,
+                     Menu.HomepageButton,
+                     Menu.AboutButton
                  ])
             button.Clicked += () => LastClickedButton = button;
 
         Greeting = new ServerGreetingControl();
         Greeting.Accepted += OnLoginAccepted;
-        Greeting.Declined += OnLoginCancelled;
+        Greeting.Declined += OnGreetingDeclined;
 
         //the greeting covers the menu buttons and the alerts until the player answers it. Each lobby connection waits for
         //it with them hidden (BeginLobbyConnect); a return from the world in the Login state gets no greeting
         Greeting.VisibilityChanged += visible => Menu.SetCovered(visible);
 
         //the server list covers the menu too. When it closes before the greeting, the menu waits for the greeting again
-        ServerSelectControl.VisibilityChanged += visible =>
+        WorldList.VisibilityChanged += visible =>
         {
             if (visible)
                 Menu.SetCovered(true);
@@ -182,7 +221,14 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         PasswordForm.OnOk += OnPasswordChangeOkClicked;
         PasswordForm.OnCancel += OnPasswordChangeCancelClicked;
 
-        ServerSelectControl.OnServerSelected += OnServerSelected;
+        WorldList.OnWorldSelected += OnWorldSelected;
+
+        SavedServers = new SavedServersFlow(server => GlobalSettings.IsLobbyServer(server.Host, server.Port), () => LauncherConfig.Save());
+        SavedServers.ServerChosen += server => PendingServerChange = server;
+        Menu.ServersButton.Clicked += () => SavedServers.Show();
+
+        //with no server the lobby cannot go on, so a cancel closes the connection, and the offline alert offers Reconnect
+        WorldList.Cancelled += () => Game.Connection.Disconnect();
 
         LobbyLoginPopupMessage = new OkPopupMessageControl("Notification")
         {
@@ -210,7 +256,8 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         Root.AddChild(Menu);
         Root.AddChild(Greeting);
         Root.AddChild(LoginForm);
-        Root.AddChild(ServerSelectControl);
+        Root.AddChild(WorldList);
+        SavedServers.AddTo(Root);
         Root.AddChild(Creator);
         Root.AddChild(PasswordForm);
         Root.AddChild(LobbyLoginPopupMessage);
@@ -225,9 +272,17 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         //a lobby modal (a form, the greeting, a prompt) takes the mouse; ScreenManager.Switch resets this for the world
         Game.Dispatcher.EnforceModals = true;
 
+        //the saved volumes apply in the lobby too, not only from the world
+        ClientChoices.ApplySavedVolumes(Game.SoundSystem);
+
+        if (OpenConfig)
+            Menu.Config.Open();
+
+        Menu.Alerts.Dismissed += OnAlertDismissed;
         MaybeAddLegacyImportAlert();
         MaybeAddNoSoundAlert();
         MaybeAddAssetsAlert();
+        NotSavedAlerts.ForEach(Menu.Alerts.Add);
 
         //a logout redirect leaves the client connected to the login server. A server that closes the connection at
         //logout leaves no connection, and a login or a create would then wait for a reply that never comes, so start
@@ -241,15 +296,22 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
 
             //the answer to the homepage request of the logout hop came while the world screen was shown
             Game.Connection.RequestHomepage();
-        } else if ((Start == LobbyStart.ReturningFromConfig) && (Game.Connection.State == ConnectionState.Login))
+        } else if ((Start == LobbyStart.KeepConnection) && (Game.Connection.State == ConnectionState.Login))
         {
-            //back from Config with the same server (BRIG-105): the connection stays, so the menu is ready at once. The
-            //homepage URL came to the screen before Config, so ask for it again
+            //a lobby made again on the same server after a theme change: the connection stays,
+            //so the menu is ready at once. The homepage URL came to the screen before, so ask for it again
             LobbyReady = true;
             Game.Connection.RequestHomepage();
-        } else
 
-            //fresh start, a new server from Config, or the server closed the connection — connect to lobby
+            if (GreetingUnreadable)
+                Menu.Alerts.Add(MenuAlerts.GreetingUnreadable());
+        } else if ((Start == LobbyStart.Offline) && (Game.Connection.State == ConnectionState.Disconnected))
+
+            //a lobby made again with no connection stays offline: the player connects with Reconnect
+            ShowOffline();
+        else
+
+            //fresh start, a new server, or the server closed the connection — connect to lobby
             BeginLobbyConnect();
     }
 
@@ -268,6 +330,8 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     /// <inheritdoc />
     public void Update(GameTime gameTime)
     {
+        RefreshWindowSizeLimit(gameTime);
+
         if (PendingWorldSwitch)
         {
             PendingWorldSwitch = false;
@@ -285,17 +349,41 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
             return;
         }
 
-        //deferred so the switch happens at the top of a frame, not inside ProcessInput below: OnConfigClicked fires
-        //from within input dispatch, and switching there would dispose this screen's control tree mid-walk (the same
-        //reason PendingWorldSwitch exists). Reuses the loaded assets — no FinishAssetInitialization.
-        if (PendingConfigSwitch)
+        //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
+        //for the theme when they are made. The change waits while the lobby waits for its greeting or a panel is on the
+        //control stack (a form, a message, the Servers window), so that the rebuild does not drop them
+        if (PendingThemeChange
+            && !ThemeChangeWaits(
+                LobbyReady,
+                Game.Connection.State,
+                Game.Dispatcher.TopControl is { Visible: true },
+                Menu.IsWaitingForGreeting))
         {
-            PendingConfigSwitch = false;
-            //the lobby connection stays only when the lobby is ready now (BRIG-105)
-            var lobbyReady = LobbyReady && (Game.Connection.State == ConnectionState.Login);
-            Game.Screens.Switch(new LauncherScreen(openedFromMainMenu: true, lobbyReady));
+            PendingThemeChange = false;
 
-            return;
+            if (!UiThemeChoices.IsActive(ClientSettings.UiTheme))
+            {
+                Game.Screens.Switch(
+                    new LobbyLoginScreen(
+                        RebuildStart(LobbyReady, Game.Connection.State),
+                        Menu.IsConfigOpen,
+                        Menu.Alerts.Contains(MenuAlerts.GREETING_UNREADABLE_ID)));
+
+                return;
+            }
+        }
+
+        //a saved server from the Servers window becomes the lobby server, and a new lobby connects to it
+        if (PendingServerChange is { } chosen)
+        {
+            PendingServerChange = null;
+
+            if (SwitchToServer(chosen, Game.UseLobbyServer))
+            {
+                Game.Screens.Switch(new LobbyLoginScreen(LobbyStart.Fresh));
+
+                return;
+            }
         }
 
         MaybeShowTrustPrompt();
@@ -314,10 +402,20 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
 
         StopWaitsThatTimedOut();
 
-        if (ServerListPending && !AnyFormOpen)
+        //a cover or a modal (the greeting, a form, a prompt, the Servers window) over the middle of the menu holds the
+        //Config panel: it hides, and opens again when the menu is clear
+        Menu.HoldConfig(Menu.IsCovered || (Game.Dispatcher.TopModal is not null));
+
+        if ((PendingGreeting is { } greeting) && !MustWaitFor(Greeting))
+        {
+            PendingGreeting = null;
+            Greeting.Show(greeting);
+        }
+
+        if (ServerListPending && !ListMustWait)
         {
             ServerListPending = false;
-            ServerSelectControl.Visible = true;
+            WorldList.Show();
         }
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
@@ -401,6 +499,20 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     #region Button Handlers
     private bool AnyFormOpen => LoginForm.Visible || PasswordForm.Visible || Creator.Visible;
 
+    //a panel that goes on the control stack (the world list, the greeting) waits for every other visible panel on it: a
+    //form (a form that timed out stays open while the lobby connects again), a prompt, a message, the Servers window, the
+    //About text (which is not modal) or the Story. Over such a panel it would take the keys and the clicks that the panel
+    //waits for. The insecure connection prompt opens at the connection, before the server table comes
+    private bool MustWaitFor(UIPanel panel) => MustWait(Game.Dispatcher.TopControl, panel);
+
+    private bool ListMustWait => MustWaitFor(WorldList);
+
+    /// <summary>True when <paramref name="top" />, the top of the control stack, is another panel that shows. Internal for the tests.</summary>
+    internal static bool MustWait(UIPanel? top, UIPanel panel) => top is { Visible: true } && (top != panel);
+
+    /// <summary>True for Ctrl+L while the debug overlay is up: the test world list. Internal for the tests.</summary>
+    internal static bool OpensTestWorldList(KeyDownEvent e, bool debugOverlay) => debugOverlay && e is { Key: Keys.L, Ctrl: true };
+
     //a form that timed out stays open while the lobby connects again; with several servers, the list waits for it to close
     private string NotConnectedMessage => ServerListPending ? CHOOSE_SERVER : NOT_CONNECTED;
 
@@ -414,10 +526,62 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
 
     private void OnExitClicked() => Game.Exit();
 
-    //open the launcher/config screen over the loaded session. Deferred (PendingConfigSwitch) rather than switched here:
-    //this runs inside input dispatch, and switching mid-walk would dispose this screen's tree while it's being handled.
-    //The summoned launcher surfaces its Return-to-Main-Menu close and locks the data-folder selector.
-    private void OnConfigClicked() => PendingConfigSwitch = true;
+    //the Config panel changes each setting through ClientChoices, as the world's Options and pause menu do (BRIG-218)
+    private void WireConfig()
+    {
+        var config = Menu.Config;
+
+        config.ThemeChosen += ChangeTheme;
+        config.FontRequested += () => config.SetFont(ClientChoices.CycleFont());
+        config.ShowToastsChanged += ClientChoices.SetShowToasts;
+        config.SoundVolumeChanged += volume => ClientChoices.SetSoundVolume(Game.SoundSystem, volume);
+        config.MusicVolumeChanged += volume => ClientChoices.SetMusicVolume(Game.SoundSystem, volume);
+        config.AmbienceVolumeChanged += volume => ClientChoices.SetAmbienceVolume(Game.SoundSystem, volume);
+        config.WindowSizeStepped += step => ShowWindowSize(ClientChoices.StepWindowSize(Game, step));
+        config.ShowLauncherAtStartChanged += ClientChoices.SetShowLauncherAtStart;
+
+        //the settings can change while the panel is closed (Alt+Enter), so the panel reads them at each open
+        config.VisibilityChanged += visible =>
+        {
+            if (!visible)
+                return;
+
+            config.SetTheme(ClientSettings.UiTheme);
+            config.SetFont(FontEngine.Instance.ActiveFontName);
+            config.SetShowToasts(ClientSettings.ShowToasts);
+            config.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);
+            ShowWindowSize(Game.CurrentWindowMultiplier);
+            config.SetShowLauncherAtStart(LauncherConfig.ShowLauncherAtStart);
+        };
+    }
+
+    private void ShowWindowSize(int multiplier)
+    {
+        ShownWindowLimit = Game.MaxWindowMultiplierForDisplay();
+        Menu.Config.SetWindowSize(multiplier, ShownWindowLimit);
+    }
+
+    //the largest window size that the Config panel shows. A move of the window to another display changes the limit, and
+    //no event tells of the move, so the open panel checks it two times a second
+    private int ShownWindowLimit;
+    private double WindowLimitCheckMs;
+    private const double WINDOW_LIMIT_CHECK_MS = 500;
+
+    private void RefreshWindowSizeLimit(GameTime gameTime)
+    {
+        if (!Menu.Config.Visible)
+            return;
+
+        WindowLimitCheckMs += gameTime.ElapsedGameTime.TotalMilliseconds;
+
+        if (WindowLimitCheckMs < WINDOW_LIMIT_CHECK_MS)
+            return;
+
+        WindowLimitCheckMs = 0;
+
+        if (Game.MaxWindowMultiplierForDisplay() != ShownWindowLimit)
+            ShowWindowSize(Game.CurrentWindowMultiplier);
+    }
 
     private void OnCreateClicked()
     {
@@ -504,15 +668,13 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
 
     private void OnPasswordChangeCancelClicked() => CloseForm(PasswordForm);
 
-    private void OnHomepageClicked()
-    {
-        if (string.IsNullOrWhiteSpace(HomepageUrl))
+    private void OnHomepageClicked() => Browser.Open(HomepageFor(Game.LobbyHomepage?.Url));
 
-            //homepage url not yet received
-            return;
-
-        Browser.Open(HomepageUrl);
-    }
+    /// <summary>
+    ///     The page that Homepage opens: the URL that the server sent for its homepage request (0x68), else the Hybrasyl
+    ///     homepage, so the button works offline and on a server that does not answer the request (BRIG-218).
+    /// </summary>
+    internal static string HomepageFor(string? serverUrl) => Browser.TryGetWebUri(serverUrl, out var uri) ? uri.AbsoluteUri : DEFAULT_HOMEPAGE;
 
     private void OnLoginOkClicked()
     {
@@ -583,27 +745,44 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
 
     private void OnLobbyLoginPopupMessageOk() => LobbyLoginPopupMessage.Hide();
 
-    /// <summary>Shows a save that did not go through as a main-menu alert (<see cref="SaveNotices" />).</summary>
-    public void ShowSaveNotice(GuardedFile file, SaveResult result) => Menu.Alerts.Add(MenuAlerts.NotSaved(file, result));
+    /// <summary>
+    ///     Shows a save that did not go through as a main-menu alert (<see cref="SaveNotices" />), at this lobby and at each
+    ///     later one until the player dismisses it.
+    /// </summary>
+    public void ShowSaveNotice(GuardedFile file, SaveResult result)
+    {
+        var alert = MenuAlerts.NotSaved(file, result);
+        NotSavedAlerts.RemoveAll(shown => shown.Id == alert.Id);
+        NotSavedAlerts.Add(alert);
+        Menu.Alerts.Add(alert);
+    }
 
-    //── once-per-process alert that the audio libraries are missing ──
+    //── alert that the audio libraries are missing, until the player dismisses it ──
     private void MaybeAddNoSoundAlert()
     {
-        if (NoSoundAlertAdded || !Game.SoundSystem.MixerLibraryMissing)
+        if (NoSoundAlertDismissed || !Game.SoundSystem.MixerLibraryMissing)
             return;
 
-        NoSoundAlertAdded = true;
         Menu.Alerts.Add(MenuAlerts.NoSound(OperatingSystem.IsLinux()));
     }
 
-    //── once-per-process alert that the assets folder could not be listed ──
+    //── alert that the assets folder could not be listed, until the player dismisses it ──
     private void MaybeAddAssetsAlert()
     {
-        if (AssetsAlertAdded || AssetPackRegistry.UnlistableFolder is not { } folder)
+        if (AssetsAlertDismissed || AssetPackRegistry.UnlistableFolder is not { } folder)
             return;
 
-        AssetsAlertAdded = true;
         Menu.Alerts.Add(MenuAlerts.AssetsUnlistable(folder));
+    }
+
+    private static void OnAlertDismissed(string id)
+    {
+        if (id == MenuAlerts.NO_SOUND_ID)
+            NoSoundAlertDismissed = true;
+        else if (id == MenuAlerts.ASSETS_UNLISTABLE_ID)
+            AssetsAlertDismissed = true;
+        else
+            NotSavedAlerts.RemoveAll(alert => alert.Id == id);
     }
 
     //── legacy character-data import offer, until the player decides ──
@@ -671,18 +850,134 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         ClientSettings.Save();
     }
 
-    private void OnServerSelected(byte serverId)
+    /// <summary>
+    ///     Saves <paramref name="theme" /> as the player's theme at once and applies it in the lobby (BRIG-218): at the
+    ///     start of a frame, the lobby is made again under the new theme, and the lobby connection stays when it is ready.
+    ///     The save comes first, so a lobby that a server change makes before the rebuild also applies the theme. A theme
+    ///     that is already active is only saved.
+    /// </summary>
+    internal void ChangeTheme(string? theme)
     {
-        ServerSelectControl.Visible = false;
-
-        var server = ServerList.FirstOrDefault(s => s.Id == serverId);
-
-        if (server is not null)
-            //assigning ServerName raises ServerNameChanged → the window title refreshes itself (see ChaosGame ctor)
-            Game.Connection.ServerName = server.SplitNameDescription().Name;
-
-        Game.Connection.SelectServer(serverId);
+        UiThemeChoices.Save(theme);
+        PendingThemeChange = true;
     }
+
+    /// <summary>
+    ///     How a lobby that is made again starts (after a theme change): the connection stays when the lobby is ready and on
+    ///     the login server; a lobby with no connection stays offline; else the new lobby connects again. Internal for the
+    ///     tests.
+    /// </summary>
+    internal static LobbyStart RebuildStart(bool lobbyReady, ConnectionState state)
+        => state switch
+        {
+            ConnectionState.Login when lobbyReady => LobbyStart.KeepConnection,
+            ConnectionState.Disconnected => LobbyStart.Offline,
+            _ => LobbyStart.Fresh
+        };
+
+    /// <summary>
+    ///     Saves <paramref name="chosen" /> as the selected server and makes it the lobby server through
+    ///     <paramref name="useLobbyServer" /> (<c>ChaosGame.UseLobbyServer</c>). True when the lobby server changed, so a
+    ///     new lobby connects to it. Internal for the tests.
+    /// </summary>
+    internal static bool SwitchToServer(SavedServer chosen, Func<string, int, bool> useLobbyServer)
+    {
+        LauncherConfig.SelectedServer = chosen.Key;
+        LauncherConfig.Save();
+
+        return useLobbyServer(chosen.Host, chosen.Port);
+    }
+
+    /// <summary>
+    ///     True when Enter presses the last button that the player clicked again: no panel is on the control stack, the
+    ///     menu does not wait for the greeting, and the Config panel is closed. A held Enter presses it once, not at each
+    ///     key repeat. Internal for the tests.
+    /// </summary>
+    internal static bool RepeatsLastButton(KeyDownEvent e, int controlStackCount, bool waitingForGreeting, bool configOpen)
+        => (e.Key == Keys.Enter) && !e.IsRepeat && (controlStackCount == 0) && !waitingForGreeting && !configOpen;
+
+    /// <summary>
+    ///     True while a theme change must wait: a panel is on the control stack (<paramref name="busy" />), or the lobby is
+    ///     connecting, is not ready and still waits for the greeting, so that a rebuild would drop the connection and show
+    ///     the greeting again. When the greeting wait ends with no greeting, the change does not wait: the new lobby connects
+    ///     again. Internal for the tests.
+    /// </summary>
+    internal static bool ThemeChangeWaits(bool lobbyReady, ConnectionState state, bool busy, bool waitingForGreeting)
+        => busy
+           || (!lobbyReady
+               && waitingForGreeting
+               && state is ConnectionState.Connecting or ConnectionState.Lobby or ConnectionState.Login);
+
+    //Ctrl+T while the debug overlay is up: the next installed theme, then the flat look, so that a test steps through the
+    //themes with no panel open
+    private void ChangeToNextTheme() => ChangeTheme(UiThemeChoices.NextAfter(UiThemeChoices.Installed(), ClientSettings.UiTheme));
+
+    //the name of the test world list, which is not the list of the lobby
+    private const string TEST_WORLD_LIST = "worldselect_test";
+
+    //the title of the test world list, so that it is not taken for the server's list
+    private const string TEST_WORLD_LIST_TITLE = "Worlds (test)";
+
+    /// <summary>
+    ///     Ctrl+L while the debug overlay is up: the world list with sample worlds (BRIG-217). No server sends more than one
+    ///     world now, so the list has no other way to show. A pick or a cancel writes a log line, and sends nothing.
+    /// </summary>
+    private void ShowTestWorldList()
+    {
+        if (Root!.FindChild<WorldSelectControl>(TEST_WORLD_LIST) is not { } list)
+        {
+            list = NewTestWorldList();
+            Root.AddChild(list);
+        }
+
+        list.SetWorlds(TestWorlds());
+        list.Show();
+    }
+
+    /// <summary>The test world list: its own name and title, and a log line in place of a send. Internal for the tests.</summary>
+    internal static WorldSelectControl NewTestWorldList()
+    {
+        var list = new WorldSelectControl(TEST_WORLD_LIST_TITLE) { Name = TEST_WORLD_LIST, ZIndex = 2 };
+        list.OnWorldSelected += id => NoticeDebugLog.Write($"[test world list] picked world {id}; nothing is sent");
+        list.Cancelled += () => NoticeDebugLog.Write("[test world list] cancelled; the connection stays");
+
+        return list;
+    }
+
+    //three named worlds, then enough more that the list scrolls
+    internal static IList<ServerEntry> TestWorlds()
+    {
+        string[] named = ["Temuair;The main world", "Medenia;A second world", "Test;A world for tests"];
+
+        return Enumerable.Range(1, ServerListModal.MAX_ROWS + 4)
+                         .Select(i => new ServerEntry
+                         {
+                             Id = (byte)i,
+                             Name = i <= named.Length ? named[i - 1] : $"Sample {i};A sample world",
+                             IpAddress = System.Net.IPAddress.Loopback,
+                             Port = 2610
+                         })
+                         .ToList();
+    }
+
+    private void OnWorldSelected(byte serverId) => SelectWorld(serverId, ServerList.FirstOrDefault(s => s.Id == serverId)?.SplitNameDescription().Name);
+
+    //the kept homepage belongs to the world that sent it, so a pick of another world forgets it: Homepage does not open the
+    //page of the last world while the new one has not answered. Assigning ServerName raises ServerNameChanged, and the window
+    //title refreshes itself (see the ChaosGame constructor)
+    private void SelectWorld(byte id, string? name)
+    {
+        if (!KeepsHomepage(Game.LobbyHomepage?.World, name))
+            Game.LobbyHomepage = null;
+
+        if (name is not null)
+            Game.Connection.ServerName = name;
+
+        Game.Connection.SelectServer(id);
+    }
+
+    /// <summary>True when the homepage of <paramref name="homepageWorld" /> stays at a pick of <paramref name="pickedWorld" />: the same world. Internal for the tests.</summary>
+    internal static bool KeepsHomepage(string? homepageWorld, string? pickedWorld) => pickedWorld is not null && string.Equals(homepageWorld, pickedWorld, StringComparison.Ordinal);
     #endregion
 
     #region Connection Flow
@@ -776,9 +1071,10 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
             return;
 
         LobbyReady = false;
+        PendingGreeting = null;
         Greeting.Hide();
         ServerListPending = false;
-        ServerSelectControl.Visible = false;
+        WorldList.Hide();
         Menu.SetCovered(false);
         Menu.Alerts.Add(MenuAlerts.Offline(BeginLobbyConnect));
     }
@@ -804,19 +1100,16 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         //whenever more than one server is advertised, else auto-select the only one
         if (servers.Count > 1)
         {
-            ServerSelectControl.SetServers(servers);
+            WorldList.SetWorlds(servers);
 
-            //the list does not show over a form, for example a form that timed out and connects again
-            if (AnyFormOpen)
+            //the list does not show over a form or a prompt (ListMustWait)
+            if (ListMustWait)
                 ServerListPending = true;
             else
-                ServerSelectControl.Visible = true;
+                WorldList.Show();
         } else if (servers.Count > 0)
-        {
-            //auto-select the first (or only) server — the ServerName assignment refreshes the window title via its event
-            Game.Connection.ServerName = servers[0].SplitNameDescription().Name;
-            Game.Connection.SelectServer(servers[0].Id);
-        }
+            //auto-select the first (or only) server
+            SelectWorld(servers[0].Id, servers[0].SplitNameDescription().Name);
     }
 
     //raised before the old connection closes, so the Disconnected that the close causes sees the flag
@@ -941,7 +1234,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         if (!isFullResponse)
         {
             //checksum-only probe — request full notice if we don't have a cached match
-            if (CachedNoticeCheckSum.HasValue && (CachedNoticeCheckSum.Value == checkSum))
+            if (Game.AcceptedGreetingCheckSum == checkSum)
             {
                 //already accepted this notice, skip display and enable buttons
                 NoticeDebugLog.Write("  checksum cache hit, enabling buttons");
@@ -982,6 +1275,14 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
             return;
         }
 
+        if (MustWaitFor(Greeting))
+        {
+            NoticeDebugLog.Write("  a panel is open, so the greeting waits for it to close");
+            PendingGreeting = noticeText;
+
+            return;
+        }
+
         NoticeDebugLog.Write($"  showing the greeting, prior Visible={Greeting.Visible}");
         Greeting.Show(noticeText);
         NoticeDebugLog.Write($"  after Show, Visible={Greeting.Visible}");
@@ -990,11 +1291,17 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     //the greeting hides itself before it raises Accepted
     private void OnLoginAccepted()
     {
-        CachedNoticeCheckSum = ShownNoticeCheckSum;
+        Game.AcceptedGreetingCheckSum = ShownNoticeCheckSum;
         LobbyReady = true;
     }
 
-    private void OnLoginCancelled() => Game.Exit();
+    //a decline closes the connection and leaves the offline menu, not the client, so a new player can still add a private
+    //server from Servers; Exit closes the client
+    private void OnGreetingDeclined()
+    {
+        Game.Connection.Disconnect();
+        ConnectionLost = true;
+    }
 
     private string DecompressNotice(byte[] compressedData)
     {
@@ -1051,13 +1358,13 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     {
         //subtype 3 (SetUrlForm) carries the homepage / account URL.
         if (pkt.Form is SetUrlForm setUrl)
-            HomepageUrl = setUrl.Url;
+            Game.LobbyHomepage = new LobbyHomepage(Game.Connection.ServerName, setUrl.Url);
     }
     #endregion
 
     /// <summary>
-    ///     Root panel for LobbyLoginScreen. Handles Enter-to-repeat and ServerSelect Escape dismiss
-    ///     at the root level when no focused sub-panel claims keyboard input. A key that a panel on the control stack
+    ///     Root panel for LobbyLoginScreen. Handles Alt+Enter and Enter-to-repeat at the root level when no focused
+    ///     sub-panel claims keyboard input. A key that a panel on the control stack
     ///     does not handle bubbles up to here, so Enter repeats only while the stack is empty: no form, greeting,
     ///     prompt, About or Story is open.
     /// </summary>
@@ -1073,31 +1380,49 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
             //alt+enter — cycle window size
             if ((e.Key == Keys.Enter) && e.Modifiers.HasFlag(KeyModifiers.Alt))
             {
-                Screen.Game.CycleWindowSize();
+                Screen.ShowWindowSize(ClientChoices.CycleWindowSize(Screen.Game));
+                e.Handled = true;
+
+                return;
+            }
+
+            //escape closes the Config panel, which is not on the control stack: a key reaches the root only when no panel
+            //on the stack handles it
+            if ((e.Key == Keys.Escape) && Screen.Menu.Config.Visible)
+            {
+                Screen.Menu.Config.Close();
+                e.Handled = true;
+
+                return;
+            }
+
+            //ctrl+l while the debug overlay is up — the world list with sample worlds (BRIG-217)
+            if (OpensTestWorldList(e, DebugOverlay.IsActive))
+            {
+                Screen.ShowTestWorldList();
+                e.Handled = true;
+
+                return;
+            }
+
+            //ctrl+t while the debug overlay is up — the next theme, applied at once (BRIG-218)
+            if (DebugOverlay.IsActive && e is { Key: Keys.T, Ctrl: true })
+            {
+                Screen.ChangeToNextTheme();
                 e.Handled = true;
 
                 return;
             }
 
             //enter — repeat last-clicked button when no sub-control is open
-            if ((e.Key == Keys.Enter)
-                && Screen.LastClickedButton is { } button
-                && (Screen.Game.Dispatcher.ControlStackCount == 0)
-                && !Screen.ServerSelectControl.Visible
-                && !Screen.Menu.IsWaitingForGreeting)
+            if (Screen.LastClickedButton is { } button
+                && RepeatsLastButton(
+                    e,
+                    Screen.Game.Dispatcher.ControlStackCount,
+                    Screen.Menu.IsWaitingForGreeting,
+                    Screen.Menu.IsConfigOpen))
             {
                 button.PerformClick();
-                e.Handled = true;
-
-                return;
-            }
-
-            //escape — close the server list when it is visible and nothing else claims focus. With no server the lobby
-            //cannot go on, so the connection closes, and the offline alert offers Reconnect
-            if ((e.Key == Keys.Escape) && Screen.ServerSelectControl.Visible)
-            {
-                Screen.ServerSelectControl.Visible = false;
-                Screen.Game.Connection.Disconnect();
                 e.Handled = true;
             }
         }

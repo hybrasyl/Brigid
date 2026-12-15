@@ -1,5 +1,6 @@
 #region
 using Brigid.Data;
+using Brigid.Data.Repositories;
 using Brigid.Data.AssetPacks;
 using Brigid.Data.Models;
 using Brigid.Data.Utilities;
@@ -29,13 +30,15 @@ public static class WorldState
     private static int SortVersion;
     private static int LastSortedVersion = -1;
 
-    //cached chant data — loaded once per login, invalidated on save
-    private static List<SkillChantEntry>? CachedSkillChants;
-    private static List<SpellChantEntry>? CachedSpellChants;
+    /// <summary>
+    ///     The skill chants of this character to save: the entries of SkillBook.cfg with the edits of the session; null until
+    ///     the file was read. Before the read an ability has no chant, so the chants of the character before a logout do not
+    ///     show, and an edit is not taken, so a save does not write the other chants as blank (BRIG-187).
+    /// </summary>
+    public static List<SkillChantEntry>? SkillChantFile { get; private set; }
 
-    //true after ReloadChants opened the chants of this character. At a relog to another character the add packets come
-    //before the world screen opens the new character's folder, and a read then took the last character's chants
-    private static bool ChantsReady;
+    /// <summary>The spell chants of this character to save, from SpellBook.cfg, as <see cref="SkillChantFile" />.</summary>
+    public static List<SpellChantEntry>? SpellChantFile { get; private set; }
 
     /// <summary>
     ///     The player's entity ID, assigned by the server.
@@ -51,6 +54,15 @@ public static class WorldState
     ///     Whether the player has attained master class status. Set from the SelfProfile packet's EnableMasterQuestMetaData flag.
     /// </summary>
     public static bool IsMaster { get; set; }
+
+    /// <summary>
+    ///     The player's social status, which the player picks (the classic picker, the Community window) and the server does
+    ///     not send back; both pickers and the status book show it.
+    /// </summary>
+    public static Chaos.DarkAges.Definitions.SocialStatus SocialStatus { get; set; }
+
+    /// <summary>The player's friends, ignored Aislings and family (BRIG-154), from the character's files.</summary>
+    public static SocialLists Social { get; } = new();
 
     /// <summary>
     ///     Active spell/effect animations currently playing in the world.
@@ -72,6 +84,9 @@ public static class WorldState
 
     /// <summary>The activity log of the session, which the Details window shows (BRIG-151). It reads its own sources.</summary>
     public static ActivityLog Activity { get; } = new(Attributes, SelfProfile);
+
+    /// <summary>The <c>SEvent</c> entries of the Events window and the facts that decide their states (BRIG-211).</summary>
+    public static EventList Events { get; } = new(Attributes);
 
     /// <summary>
     ///     Authoritative bulletin board / mail state.
@@ -335,17 +350,22 @@ public static class WorldState
     {
         Clear();
         InvalidateChantCache();
-        ChantsReady = false;
         PlayerEntityId = 0;
         PlayerName = string.Empty;
+        IsMaster = false;
         Inventory.Clear();
         SkillBook.Clear();
         SpellBook.Clear();
         Hotbar.Reset();
+        Social.Clear();
+
+        //the status is the player's: the next character starts at the default status, as the server has it
+        SocialStatus = default;
         Equipment.Clear();
         Attributes.Clear();
         SelfProfile.Clear();
         Activity.Clear();
+        Events.Clear();
         Chat.Clear();
         Board.CloseSession();
         Group.ResetAll();
@@ -542,108 +562,81 @@ public static class WorldState
     /// </summary>
     public static bool HasGroundItemAt(int tileX, int tileY) => GetGroundItemAt(tileX, tileY) is not null;
 
-    /// <summary>
-    ///     Invalidates the cached chant data, forcing a reload on the next spell/skill addition. Call after chant editing is
-    ///     saved.
-    /// </summary>
+    /// <summary>Forgets the chants of the character: the next character's files are read again (<see cref="LoadChants()" />).</summary>
     public static void InvalidateChantCache()
     {
-        CachedSkillChants = null;
-        CachedSpellChants = null;
-    }
-
-    /// <summary>
-    ///     After a save of the skill chants: the cache takes the saved chants, also from a write that failed, and each skill
-    ///     slot gets its chant from it, so every HUD casts with the typed chant, a slot that the server fills again keeps
-    ///     it, and the next save writes it. After a refused save (the file could not be read) the file wins at its next
-    ///     read. The spell chants do not change: a read of both files lost the typed chants of a spell save that had failed.
-    /// </summary>
-    public static void SkillChantsSaved(List<SkillChantEntry> entries, SaveResult result)
-    {
-        if (!ChantsReady || result is not (SaveResult.Saved or SaveResult.Failed))
-            return;
-
-        CachedSkillChants = entries;
-        ApplySkillChants();
-    }
-
-    /// <summary>After a save of the spell chants, as <see cref="SkillChantsSaved" /> does; the skill chants do not change.</summary>
-    public static void SpellChantsSaved(List<SpellChantEntry> entries, SaveResult result)
-    {
-        if (!ChantsReady || result is not (SaveResult.Saved or SaveResult.Failed))
-            return;
-
-        CachedSpellChants = entries;
-        ApplySpellChants();
+        SkillChantFile = null;
+        SpellChantFile = null;
     }
 
     private static bool IsBlockingEntity(WorldEntity entity)
         => (entity.Type == ClientEntityType.Aisling)
            || ((entity.Type == ClientEntityType.Creature) && (entity.CreatureType != CreatureType.WalkThrough));
 
-    //the chant of a skill by its name with no level (SkillSlotData.AbilityName)
-    private static string? LookupSkillChant(string? name)
+    /// <summary>
+    ///     An edit of the chant of skill <paramref name="name" /> (with no level): the chant cache takes it, and so does each
+    ///     book slot that holds the skill. The cache keeps it, so a slot that the server fills again (after a use, or a
+    ///     swap) keeps the edit, also when the save did not go through. An ability that went away while its editor was open
+    ///     keeps the edit in the cache, and a slot that another ability took does not get it. Returns the entries to save,
+    ///     or null before SkillBook.cfg was read: then nothing changes.
+    /// </summary>
+    public static List<SkillChantEntry>? EditSkillChant(string name, string chant)
     {
-        if (string.IsNullOrEmpty(name) || !ChantsReady)
+        if (SkillChantFile is null)
             return null;
 
-        if (SkillChants() is not { } chants)
-            return null;
+        for (byte slot = 1; slot <= SkillBook.MAX_SLOTS; slot++)
+            if (SkillBook.GetSlot(slot).AbilityName is { } held && held.EqualsI(name))
+                SkillBook.SetChant(slot, chant);
 
-        foreach (var entry in chants)
-            if (entry.Name.EqualsI(name))
-                return entry.Chant;
-
-        return null;
+        return SkillChantFile = WithEntry(SkillChantFile, new SkillChantEntry { Name = name, Chant = chant }, entry => entry.Name);
     }
 
-    //the chants of the file, or null when the file cannot be read. A failed read is not cached, so the next use reads the
-    //file again. Each read that succeeds gives every occupied slot its chants: the slots that the server filled while the
-    //file could not be read have none, and a save must not write the empty chants over the file. The file wins over a
-    //chant that the player typed while it could not be read: the save of that chant was refused, and the player was told
-    private static List<SkillChantEntry>? SkillChants()
+    /// <summary>
+    ///     An edit of the first chant lines of spell <paramref name="name" />, as <see cref="EditSkillChant" />; the lines
+    ///     after <paramref name="lines" /> keep their chants.
+    /// </summary>
+    public static List<SpellChantEntry>? EditSpellChants(string name, string[] lines)
     {
-        if (CachedSkillChants is not null)
-            return CachedSkillChants;
-
-        if (!DataContext.LocalPlayerSettings.TryLoadSkillChants(out var loaded))
+        if (SpellChantFile is null)
             return null;
 
-        CachedSkillChants = loaded;
-        ApplySkillChants();
+        var chants = SpellBook.WithFirstLines(EntryOf(SpellChantFile, name, entry => entry.Name)?.Chants, lines);
 
-        return CachedSkillChants;
+        for (byte slot = 1; slot <= SpellBook.MAX_SLOTS; slot++)
+            if (SpellBook.GetSlot(slot).AbilityName is { } held && held.EqualsI(name))
+                SpellBook.SetChants(slot, chants);
+
+        return SpellChantFile = WithEntry(SpellChantFile, new SpellChantEntry { Name = name, Chants = chants }, entry => entry.Name);
     }
 
-    private static List<SpellChantEntry>? SpellChants()
-    {
-        if (CachedSpellChants is not null)
-            return CachedSpellChants;
+    /// <summary>
+    ///     The entries of a chant file with <paramref name="entry" /> in the place of the entry of the same name. The other
+    ///     entries stay, also of an ability that the book does not hold now (a spell of an item that the player took off).
+    /// </summary>
+    internal static List<T> WithEntry<T>(IReadOnlyList<T> entries, T entry, Func<T, string> nameOf)
+        => [.. entries.Where(held => !nameOf(held).EqualsI(nameOf(entry))), entry];
 
-        if (!DataContext.LocalPlayerSettings.TryLoadSpellChants(out var loaded))
-            return null;
+    //the entry of an ability in a chant file, by its name with no level
+    private static T? EntryOf<T>(IReadOnlyList<T> entries, string? name, Func<T, string> nameOf) where T : class
+        => string.IsNullOrEmpty(name) ? null : entries.FirstOrDefault(entry => nameOf(entry).EqualsI(name));
 
-        CachedSpellChants = loaded;
-        ApplySpellChants();
+    /// <summary>
+    ///     The chant of a skill in the chant file's entries, by the name that the server sends ("Assail (Lev:5/100)"). The
+    ///     file keys a skill by its name with no level (BRIG-187).
+    /// </summary>
+    internal static string? SkillChantOf(IReadOnlyList<SkillChantEntry> entries, string? serverName)
+        => EntryOf(entries, SkillBook.SkillSlotData.ParseAbilityName(serverName), entry => entry.Name)?.Chant;
 
-        return CachedSpellChants;
-    }
+    /// <summary>The chant lines of a spell in the chant file's entries, by the name that the server sends, as <see cref="SkillChantOf" />.</summary>
+    internal static string[]? SpellChantsOf(IReadOnlyList<SpellChantEntry> entries, string? serverName)
+        => EntryOf(entries, SpellBook.SpellSlotData.ParseAbilityName(serverName), entry => entry.Name)?.Chants;
 
-    //the chant lines of a spell by its name with no level (SpellSlotData.AbilityName)
-    private static string[]? LookupSpellChants(string? name)
-    {
-        if (string.IsNullOrEmpty(name) || !ChantsReady)
-            return null;
+    //the chant of a skill that the server sends: none before SkillBook.cfg of this character was read
+    internal static string? LookupSkillChant(string? name) => SkillChantFile is { } entries ? SkillChantOf(entries, name) : null;
 
-        if (SpellChants() is not { } chants)
-            return null;
-
-        foreach (var entry in chants)
-            if (entry.Name.EqualsI(name))
-                return entry.Chants;
-
-        return null;
-    }
+    //the chant lines of a spell that the server sends, as LookupSkillChant
+    internal static string[]? LookupSpellChants(string? name) => SpellChantFile is { } entries ? SpellChantsOf(entries, name) : null;
 
     /// <summary>
     ///     Marks the entity sort buffer as dirty so the next <see cref="GetSortedEntities" /> call re-sorts. Call when entity
@@ -652,63 +645,43 @@ public static class WorldState
     public static void MarkSortDirty() => SortVersion++;
 
     /// <summary>
-    ///     Re-applies chant data to all occupied skill/spell slots. Call after the world screen opens the character folder
-    ///     (first DisplayAisling for the player); until then a slot gets no chant. A chant file that cannot be read changes
-    ///     no slot: a failed read gives no chants, and the slots keep the chants they have.
+    ///     Reads the chant file of each kind that was not read for this character, and gives its chants to the book slots of
+    ///     the kind. Each file is read on its own: a file that cannot be read stays not ready (no chant, no edit, no save), and
+    ///     a later call reads it again. A file that was read is not read again, so an edit whose save did not go through is
+    ///     kept. Returns the kinds whose file was read in this call. Call after the character folder of this character is open
+    ///     (the display of the player).
     /// </summary>
-    public static void ReloadChants()
+    public static (bool Spells, bool Skills) LoadChants()
+        => LoadChants(
+            () => DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.LoadSpellChants() : null,
+            () => DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.LoadSkillChants() : null);
+
+    //as above, with the reads of the two files
+    internal static (bool Spells, bool Skills) LoadChants(Func<List<SpellChantEntry>?> readSpells, Func<List<SkillChantEntry>?> readSkills)
     {
-        InvalidateChantCache();
-        ChantsReady = DataContext.LocalPlayerSettings.IsInitialized;
+        var loaded = (Spells: false, Skills: false);
 
-        if (!ChantsReady)
-            return;
-
-        //a read that succeeds gives every slot its chants
-        SpellChants();
-        SkillChants();
-    }
-
-    //gives each occupied slot its chants from the cached file; call it only while the cache holds the file
-    private static void ApplySpellChants()
-    {
-        for (byte i = 1; i <= SpellBook.MAX_SLOTS; i++)
+        if ((SpellChantFile is null) && (readSpells() is { } spells))
         {
-            var spell = SpellBook.GetSlot(i);
+            SpellChantFile = spells;
+            loaded.Spells = true;
 
-            if (spell.IsOccupied)
-            {
-                var chants = LookupSpellChants(spell.AbilityName);
-
-                SpellBook.SetSlot(
-                    i,
-                    spell.Sprite,
-                    spell.Name,
-                    spell.SpellType,
-                    spell.Prompt,
-                    spell.CastLines,
-                    chants);
-            }
+            for (byte i = 1; i <= SpellBook.MAX_SLOTS; i++)
+                if (SpellBook.GetSlot(i).AbilityName is { } name)
+                    SpellBook.SetChants(i, SpellBook.ChantLinesOf(EntryOf(spells, name, entry => entry.Name)?.Chants));
         }
-    }
 
-    private static void ApplySkillChants()
-    {
-        for (byte i = 1; i <= SkillBook.MAX_SLOTS; i++)
+        if ((SkillChantFile is null) && (readSkills() is { } skills))
         {
-            var skill = SkillBook.GetSlot(i);
+            SkillChantFile = skills;
+            loaded.Skills = true;
 
-            if (skill.IsOccupied)
-            {
-                var chant = LookupSkillChant(skill.AbilityName);
-
-                SkillBook.SetSlot(
-                    i,
-                    skill.Sprite,
-                    skill.Name,
-                    chant);
-            }
+            for (byte i = 1; i <= SkillBook.MAX_SLOTS; i++)
+                if (SkillBook.GetSlot(i).AbilityName is { } name)
+                    SkillBook.SetChant(i, EntryOf(skills, name, entry => entry.Name)?.Chant ?? string.Empty);
         }
+
+        return loaded;
     }
 
     /// <summary>
@@ -765,46 +738,38 @@ public static class WorldState
         }
     }
 
-    /// <summary>Puts a skill from the server in its slot, with its chant from the file. Internal for the tests.</summary>
-    internal static void AddSkill(AddSkillPacket args)
-    {
-        //the server sends the name with the level ("Assail (Lev:5/100)"), and the chant file keys the name with no level
-        var chant = LookupSkillChant(SkillBook.SkillSlotData.ParseAbilityName(args.Name));
-
-        SkillBook.SetSlot(
-            args.Slot,
-            args.Icon,
-            args.Name,
-            chant);
-    }
-
-    /// <summary>Puts a spell from the server in its slot, with its chants from the file. Internal for the tests.</summary>
-    internal static void AddSpell(AddSpellPacket args)
-    {
-        //as AddSkill: a spell update after each cast carries the level, and a lookup by that name cleared the chants
-        var chants = LookupSpellChants(SpellBook.SpellSlotData.ParseAbilityName(args.Name));
-
-        SpellBook.SetSlot(
-            args.Slot,
-            args.Icon,
-            args.Name,
-            (SpellType)(byte)args.UseType,
-            args.Prompt,
-            args.CastLines,
-            chants);
-    }
-
     /// <summary>
     ///     Subscribes to ConnectionManager events and routes them to state mutations.
     ///     Call once at startup after ConnectionManager is constructed.
     /// </summary>
     public static void SubscribeTo(ConnectionManager connection)
     {
-        connection.OnAddSkillToPane += AddSkill;
+        connection.OnAddSkillToPane += args =>
+        {
+            var chant = LookupSkillChant(args.Name);
+
+            SkillBook.SetSlot(
+                args.Slot,
+                args.Icon,
+                args.Name,
+                chant);
+        };
 
         connection.OnRemoveSkillFromPane += args => SkillBook.ClearSlot(args.Slot);
 
-        connection.OnAddSpellToPane += AddSpell;
+        connection.OnAddSpellToPane += args =>
+        {
+            var chants = LookupSpellChants(args.Name);
+
+            SpellBook.SetSlot(
+                args.Slot,
+                args.Icon,
+                args.Name,
+                (SpellType)(byte)args.UseType,
+                args.Prompt,
+                args.CastLines,
+                chants);
+        };
 
         connection.OnRemoveSpellFromPane += args => SpellBook.ClearSlot(args.Slot);
 
@@ -889,7 +854,7 @@ public static class WorldState
                 case BoardPostPacket post:
                     if (post.PostId == 0)
                     {
-                        Board.HandleResponse("No such post.", false);
+                        Board.HandleResponse("No such post.", false, post.ResponseType);
 
                         break;
                     }
@@ -904,12 +869,13 @@ public static class WorldState
                         post.Day,
                         post.Subject,
                         post.Body,
-                        post.RefreshFlag != 0);
+                        post.RefreshFlag != 0,
+                        post.ResponseType == BoardResponseType.PublicPost);
 
                     break;
 
                 case BoardResultPacket result:
-                    Board.HandleResponse(result.Message, result.Success);
+                    Board.HandleResponse(result.Message, result.Success, result.ResponseType);
 
                     break;
             }

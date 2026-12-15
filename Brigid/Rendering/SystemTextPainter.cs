@@ -19,6 +19,7 @@ public sealed class SystemTextPainter : IDisposable
 {
     private readonly Dictionary<string, Texture2D> TextCache = new();
     private readonly Dictionary<string, float> WidthCache = new();
+    private readonly Dictionary<string, List<string>> WrapCache = new();
 
     private SpriteBatch Batch = null!;
     private Texture2D Pixel = null!;
@@ -61,6 +62,7 @@ public sealed class SystemTextPainter : IDisposable
 
         TextCache.Clear();
         WidthCache.Clear();
+        WrapCache.Clear();
     }
 
     public void FillRect(Rectangle rect, Color color) => Batch.Draw(Pixel, rect, color);
@@ -124,34 +126,64 @@ public sealed class SystemTextPainter : IDisposable
         return width;
     }
 
-    public float TextHeight(float size) => SystemFontText.LineHeight(size * ScaleY) / ScaleY;
-
     /// <summary>
-    ///     Breaks <paramref name="text" /> into lines at spaces, so that each line fits <paramref name="width" /> at
-    ///     <paramref name="size" />. The lines depend on the native scale, so a caller that keeps them keys them on it
-    ///     (<see cref="TextHeight" /> changes with it).
+    ///     The lines of <paramref name="text" /> wrapped at word breaks to <paramref name="maxWidth" /> virtual px, as
+    ///     <see cref="Measure" /> measures them. Cached until the scale changes.
     /// </summary>
-    public List<string> Wrap(string text, float width, float size) => WrapWords(text, width, line => Measure(line, size));
-
-    /// <summary>
-    ///     Breaks <paramref name="text" /> into lines at spaces, so that each line fits <paramref name="width" /> by
-    ///     <paramref name="measure" />. A word wider than the width has a line of its own.
-    /// </summary>
-    internal static List<string> WrapWords(string text, float width, Func<string, float> measure)
+    public IReadOnlyList<string> Wrap(string text, float size, float maxWidth)
     {
-        var lines = new List<string>();
+        var key = $"{size:0.#}|{maxWidth:0.#}|{text}";
+
+        if (WrapCache.TryGetValue(key, out var lines))
+            return lines;
+
+        lines = WrapWords(text, maxWidth, part => Measure(part, size));
+        WrapCache[key] = lines;
+
+        return lines;
+    }
+
+    /// <summary>
+    ///     Breaks <paramref name="text" /> at spaces into the fewest lines that fit <paramref name="maxWidth" />, as
+    ///     <paramref name="measure" /> gives widths. A word that is wider than the line breaks at the last character that fits
+    ///     (one character at least, and never in a surrogate pair). Internal for the tests.
+    /// </summary>
+    internal static List<string> WrapWords(string text, float maxWidth, Func<string, float> measure)
+    {
+        List<string> lines = [];
         var line = string.Empty;
 
         foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            var joined = line.Length == 0 ? word : $"{line} {word}";
+            var longer = line.Length == 0 ? word : $"{line} {word}";
 
-            if ((line.Length > 0) && (measure(joined) > width))
+            if (measure(longer) <= maxWidth)
             {
+                line = longer;
+
+                continue;
+            }
+
+            if (line.Length > 0)
                 lines.Add(line);
-                line = word;
-            } else
-                line = joined;
+
+            var rest = word;
+
+            while ((measure(rest) > maxWidth) && (rest.Length > 1))
+            {
+                var cut = rest.Length - 1;
+
+                while ((cut > 1) && (measure(rest[..cut]) > maxWidth))
+                    cut--;
+
+                if (char.IsHighSurrogate(rest[cut - 1]) && (cut < rest.Length))
+                    cut = cut > 1 ? cut - 1 : cut + 1;
+
+                lines.Add(rest[..cut]);
+                rest = rest[cut..];
+            }
+
+            line = rest;
         }
 
         if (line.Length > 0)
@@ -159,6 +191,8 @@ public sealed class SystemTextPainter : IDisposable
 
         return lines;
     }
+
+    public float TextHeight(float size) => SystemFontText.LineHeight(size * ScaleY) / ScaleY;
 
     /// <summary>The top of one line of text, centred vertically in <paramref name="box" />.</summary>
     public float TextTop(Rectangle box, float size) => box.Y + (box.Height - TextHeight(size)) / 2f;

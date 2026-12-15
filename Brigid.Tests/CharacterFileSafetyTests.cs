@@ -21,7 +21,10 @@ public sealed class CharacterFileSafetyTests : IDisposable
     private static readonly Dictionary<CharacterFile, string> FileNames = new()
     {
         [CharacterFile.FamilyList] = "Familylist.cfg",
+        [CharacterFile.Family] = "Family.cfg",
         [CharacterFile.FriendList] = "Friendlist.cfg",
+        [CharacterFile.FriendNotes] = "FriendNotes.cfg",
+        [CharacterFile.Ignore] = "Ignore.cfg",
         [CharacterFile.Macros] = "Macro.cfg",
         [CharacterFile.SkillChants] = "SkillBook.cfg",
         [CharacterFile.SpellChants] = "SpellBook.cfg",
@@ -35,7 +38,10 @@ public sealed class CharacterFileSafetyTests : IDisposable
     private static readonly Dictionary<CharacterFile, string> GoodContents = new()
     {
         [CharacterFile.FamilyList] = "Mother\nFather\n",
+        [CharacterFile.Family] = "Parent|Mother\n",
         [CharacterFile.FriendList] = "Sabrael\nKedian\n",
+        [CharacterFile.FriendNotes] = "Kedian|2026-12-14|met in Mileth\n",
+        [CharacterFile.Ignore] = "Dai||\n",
         [CharacterFile.Macros] = "Macro1: \"hello\"\n",
         [CharacterFile.SkillChants] = "SkillbookUsed\nAssail\nSkill:Hya!\n",
         [CharacterFile.SpellChants] = "SpellbookUsed\nArmachd\nSpell0:Armachd\n",
@@ -67,12 +73,15 @@ public sealed class CharacterFileSafetyTests : IDisposable
     private bool LoadFindsContents(CharacterFile file)
         => file switch
         {
-            CharacterFile.FamilyList  => Settings.LoadFamilyList().Mother == "Mother",
-            CharacterFile.FriendList  => Settings.LoadFriendList().Count > 0,
-            CharacterFile.Macros      => Settings.LoadMacros()[0] == "hello",
-            CharacterFile.SkillChants => Settings.LoadSkillChants().Count > 0,
-            CharacterFile.SpellChants => Settings.LoadSpellChants().Count > 0,
-            CharacterFile.ProfileText => Settings.LoadProfileText().Length > 0,
+            CharacterFile.FamilyList  => Settings.LoadFamilyList()?.Mother == "Mother",
+            CharacterFile.Family      => Settings.LoadFamily(out _)?.Count > 0,
+            CharacterFile.FriendList  => Settings.LoadFriendList()?.Count > 0,
+            CharacterFile.FriendNotes => Settings.LoadFriendNotes()?.Count > 0,
+            CharacterFile.Ignore      => Settings.LoadIgnored()?.Count > 0,
+            CharacterFile.Macros      => Settings.LoadMacros()?[0] == "hello",
+            CharacterFile.SkillChants => Settings.LoadSkillChants()?.Count > 0,
+            CharacterFile.SpellChants => Settings.LoadSpellChants()?.Count > 0,
+            CharacterFile.ProfileText => Settings.LoadProfileText()?.Length > 0,
             CharacterFile.Hotbar => Settings.LoadHotbar() is { Length: > 0 },
             CharacterFile.PersonalView => Settings.LoadPersonalViewPins() is { Length: > 0 },
             CharacterFile.Experience => Settings.LoadExperience()?.Level is not null,
@@ -83,8 +92,10 @@ public sealed class CharacterFileSafetyTests : IDisposable
     private SaveResult SaveEmpty(CharacterFile file)
         => file switch
         {
-            CharacterFile.FamilyList  => Settings.SaveFamilyList(new FamilyList()),
+            CharacterFile.Family      => Settings.SaveFamily([]),
             CharacterFile.FriendList  => Settings.SaveFriendList([]),
+            CharacterFile.FriendNotes => Settings.SaveFriendNotes([]),
+            CharacterFile.Ignore      => Settings.SaveIgnored([]),
             CharacterFile.Macros      => Settings.SaveMacros(new string[10]),
             CharacterFile.SkillChants => Settings.SaveSkillChants([]),
             CharacterFile.SpellChants => Settings.SaveSpellChants([]),
@@ -95,7 +106,31 @@ public sealed class CharacterFileSafetyTests : IDisposable
             _                         => throw new ArgumentOutOfRangeException(nameof(file))
         };
 
-    public static TheoryData<CharacterFile> AllFiles => new(Enum.GetValues<CharacterFile>());
+    //every file that the client saves: the legacy Familylist.cfg is only read, into Family.cfg
+    public static TheoryData<CharacterFile> AllFiles => new(Enum.GetValues<CharacterFile>().Where(file => file != CharacterFile.FamilyList));
+
+    //the legacy Familylist.cfg takes the place of a missing Family.cfg. While it cannot be read, Family.cfg is not saved,
+    //or an empty family would take its place for good; a read of the legacy file ends the refusal
+    [Fact]
+    public void ALockedLegacyFamilyRefusesTheSaveOfAMissingFamilyFile()
+    {
+        var legacy = WriteGood(CharacterFile.FamilyList);
+        Assert.Empty(Settings.LoadFamily(out var missing)!);
+        Assert.True(missing);
+
+        using (new FileStream(legacy, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Null(Settings.LoadFamilyList());
+
+        Assert.Equal(SaveResult.Unreadable, Settings.SaveFamily([]));
+        Assert.False(File.Exists(Settings.FamilyPath));
+
+        //a read of the family that finds no file keeps the refusal
+        Settings.LoadFamily(out _);
+        Assert.Equal(SaveResult.Unreadable, Settings.SaveFamily([]));
+
+        Assert.Equal("Mother", Settings.LoadFamilyList()!.Mother);
+        Assert.Equal(SaveResult.Saved, Settings.SaveFamily([]));
+    }
 
     [Theory]
     [MemberData(nameof(AllFiles))]
@@ -154,6 +189,7 @@ public sealed class CharacterFileSafetyTests : IDisposable
         {
             Settings.UseFolderForTests(otherFolder);
 
+            Assert.False(LoadFindsContents(file));
             Assert.Equal(SaveResult.Saved, SaveEmpty(file));
         } finally
         {
@@ -183,7 +219,7 @@ public sealed class CharacterFileSafetyTests : IDisposable
         Assert.True(File.Exists(PathOf(file)));
     }
 
-    //the world state keeps the chants of its slots when a chant file cannot be read, and does not cache the failed read
+    //the world state does not cache a chant file that could not be read, so the next display of the player reads it again
     [Fact]
     public void AChantFileThatCannotBeReadIsAFailedLoad()
     {
@@ -193,16 +229,12 @@ public sealed class CharacterFileSafetyTests : IDisposable
         using (new FileStream(skills, FileMode.Open, FileAccess.Read, FileShare.None))
         using (new FileStream(spells, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.False(Settings.TryLoadSkillChants(out var noSkills));
-            Assert.False(Settings.TryLoadSpellChants(out var noSpells));
-            Assert.Empty(noSkills);
-            Assert.Empty(noSpells);
+            Assert.Null(Settings.LoadSkillChants());
+            Assert.Null(Settings.LoadSpellChants());
         }
 
-        Assert.True(Settings.TryLoadSkillChants(out var skillChants));
-        Assert.True(Settings.TryLoadSpellChants(out var spellChants));
-        Assert.Equal("Hya!", skillChants.Single().Chant);
-        Assert.Equal("Armachd", spellChants.Single().Chants[0]);
+        Assert.Equal("Hya!", Settings.LoadSkillChants()!.Single().Chant);
+        Assert.Equal("Armachd", Settings.LoadSpellChants()!.Single().Chants[0]);
     }
 
     //the caller keeps the portrait that it has when the file cannot be read

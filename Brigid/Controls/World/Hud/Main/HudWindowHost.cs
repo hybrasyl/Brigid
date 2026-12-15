@@ -1,7 +1,8 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
-using Brigid.Systems.Keybinds;
+using Brigid.Extensions;
+using Microsoft.Xna.Framework;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main;
@@ -21,11 +22,13 @@ namespace Brigid.Controls.World.Hud.Main;
 internal sealed class HudWindowHost
 {
     private readonly HudPanelHost Host = new();
-    private readonly HudTooltip Tooltip;
     private readonly Dictionary<HudWindow, IconButton> Buttons = [];
     private readonly Dictionary<HudWindow, HudPanel> PanelOf = [];
     private readonly Dictionary<HudWindow, WindowBinding> Bindings = [];
     private readonly Dictionary<HudWindow, PanelBinding> PanelBindings = [];
+
+    //the panel windows that a button reaches, when they are not only its own window (ButtonOpens)
+    private readonly Dictionary<HudWindow, HudWindow[]> ButtonWindows = [];
 
     //a window that the world screen owns: its click, how its button knows that it is open, its right click, its tooltip
     private sealed record WindowBinding(Action Toggle, Func<bool>? IsOpen, Action? RightClick, Func<IEnumerable<TooltipLine>>? Lines);
@@ -33,22 +36,19 @@ internal sealed class HudWindowHost
     //what a window card does when its panel opens and closes
     private sealed record PanelBinding(Action? Opened, Action? Closed);
 
-    public HudWindowHost(HudTooltip tooltip)
+    public HudWindowHost()
     {
-        Tooltip = tooltip;
         Row = new UIPanel { Name = "window_buttons", IsPassThrough = true };
         Row.SetBounds(MainHudLayout.WindowButtons);
 
         for (var i = 0; i < HudWindows.All.Length; i++)
         {
             var window = HudWindows.All[i];
-            var bounds = MainHudLayout.WindowButtonAt(i, HudWindows.All.Length);
-            var button = new IconButton(window.IconRole, bounds with { X = bounds.X - Row.X, Y = bounds.Y - Row.Y }) { Name = window.Id };
+            var button = new IconButton(window.IconRole, ButtonBounds(i, focused: false)) { Name = window.Id };
 
             button.Clicked += () => Toggle(window);
             button.RightClicked += () => RightClick(window);
-            button.Entered += hovered => Tooltip.ShowAbove(hovered, () => Lines(window));
-            button.Left += Tooltip.Hide;
+            button.TooltipLines = () => Lines(window);
             Buttons[window] = button;
             Row.AddChild(button);
 
@@ -74,25 +74,41 @@ internal sealed class HudWindowHost
         var panel = new HudPanel(window);
         panel.CloseRequested += closed => Close(closed.Window);
         panel.SwapSidesRequested += SwapSides;
+        panel.MaximizeRequested += maximized => ToggleMaximized(maximized.Window);
         PanelOf[window] = panel;
 
-        //the link opens its window, which can close this panel under a cursor that does not move, so the click hides the
-        //tooltip; the title row is at the top of the world, so the tooltip shows under the button
+        //the link opens its window; its tooltip names that window, as a window button does
         if (panel.LinkButton is { } button)
         {
             var link = window.TitleLink!;
-            button.Clicked += () =>
-            {
-                Tooltip.Hide();
-                Open(link);
-            };
-            button.Entered += hovered => Tooltip.ShowBelow(hovered, () => Lines(link));
-            button.Left += Tooltip.Hide;
+            button.Clicked += () => Open(link);
+            button.TooltipLines = () => Lines(link);
         }
     }
 
     /// <summary>The row of window buttons.</summary>
     public UIPanel Row { get; }
+
+    /// <summary>
+    ///     Puts the row in the bottom row of focused chat, 16 × 16 buttons from the left, or back in the bottom area
+    ///     (BRIG-216).
+    /// </summary>
+    public void SetFocusedRow(bool focused)
+    {
+        Row.SetBounds(focused ? MainHudLayout.FocusedWindowButtons : MainHudLayout.WindowButtons);
+
+        for (var i = 0; i < HudWindows.All.Length; i++)
+            Buttons[HudWindows.All[i]].SetBounds(ButtonBounds(i, focused));
+    }
+
+    //a button in the coordinates of the row
+    private static Rectangle ButtonBounds(int index, bool focused)
+    {
+        var row = focused ? MainHudLayout.FocusedWindowButtons : MainHudLayout.WindowButtons;
+        var bounds = focused ? MainHudLayout.FocusedWindowButtonAt(index) : MainHudLayout.WindowButtonAt(index, HudWindows.All.Length);
+
+        return bounds.RelativeTo(row.Location);
+    }
 
     /// <summary>The panels of the windows that open in the HUD, hidden until they open.</summary>
     public IEnumerable<HudPanel> Panels => PanelOf.Values;
@@ -131,15 +147,84 @@ internal sealed class HudWindowHost
         PanelBindings[window] = new PanelBinding(opened, closed);
     }
 
+    /// <summary>
+    ///     Makes the button of <paramref name="window" /> (and its key) reach the panel windows <paramref name="windows" />:
+    ///     a click opens the first, the button shows selected while one of them is open, a click then closes the open ones,
+    ///     and the tooltip names the first. <see cref="Open" /> and <see cref="Close" /> take the window that they are
+    ///     given. On retail the Quests button reaches Events only (BRIG-211); <see cref="LinkPanels" /> gives a button its
+    ///     own window and the linked one.
+    /// </summary>
+    public void ButtonOpens(HudWindow window, params HudWindow[] windows)
+    {
+        if (!Buttons.ContainsKey(window))
+            throw new ArgumentException($"{window.Id} has no button", nameof(window));
+
+        if (windows.Length == 0)
+            throw new ArgumentException("a button must reach a window", nameof(windows));
+
+        foreach (var reached in windows)
+            Require(reached, panel: true);
+
+        ButtonWindows[window] = windows;
+    }
+
+    //the windows that the button or the key of window reaches; the first is the one that a click opens
+    private IReadOnlyList<HudWindow> WindowsOf(HudWindow window) => ButtonWindows.TryGetValue(window, out var windows) ? windows : [window];
+
+    /// <summary>
+    ///     Links the panel of <paramref name="window" /> (it has a button) and the panel of <paramref name="linked" /> (it has
+    ///     none) in one place: a title button of each, with the name of the other, puts the other in its place, and the
+    ///     button of <paramref name="window" /> reaches both (<see cref="ButtonOpens" />). The title buttons are
+    ///     <see cref="MainHudLayout.TITLE_LINK_WIDTH" /> wide. The Quest Log and Events on a Hybrasyl server (BRIG-211).
+    /// </summary>
+    public void LinkPanels(HudWindow window, HudWindow linked)
+    {
+        Require(window, panel: true);
+        Require(linked, panel: true);
+
+        if (!Buttons.ContainsKey(window) || Buttons.ContainsKey(linked) || (window.Panel != linked.Panel))
+            throw new ArgumentException($"{linked.Id} must be a panel with no button, of the size of {window.Id}", nameof(linked));
+
+        ButtonOpens(window, window, linked);
+        AddSwitchButton(window, linked);
+        AddSwitchButton(linked, window);
+    }
+
+    private void AddSwitchButton(HudWindow from, HudWindow to)
+        => PanelOf[from].AddTitleTextButton(to.Id, to.Name, () => Lines(to), width: MainHudLayout.TITLE_LINK_WIDTH).Clicked += () => Switch(from, to);
+
+    /// <summary>Puts the panel of <paramref name="to" /> in the place of the panel of <paramref name="from" />.</summary>
+    public void Switch(HudWindow from, HudWindow to)
+    {
+        Require(from, panel: true);
+        Require(to, panel: true);
+        Host.Replace(from.Id, to.Id, to.Panel!.Value);
+        PlacePanels();
+    }
+
     /// <summary>A click on the button of <paramref name="window" />, or its key: opens or closes the window.</summary>
     public void Toggle(HudWindow window)
     {
-        if (window.Panel is { } size)
+        var windows = WindowsOf(window);
+        var first = windows[0];
+
+        if (first.Panel is not { } size)
         {
-            Host.Toggle(window.Id, size);
-            PlacePanels();
-        } else if (Bindings.TryGetValue(window, out var binding))
-            binding.Toggle();
+            if (Bindings.TryGetValue(first, out var binding))
+                binding.Toggle();
+
+            return;
+        }
+
+        var open = windows.Where(reached => Host.IsOpen(reached.Id)).ToList();
+
+        if (open.Count == 0)
+            Host.Open(first.Id, size);
+
+        foreach (var reached in open)
+            Host.Close(reached.Id);
+
+        PlacePanels();
     }
 
     /// <summary>Opens the panel of <paramref name="window" />, or keeps it open (for a window that opens on a server reply).</summary>
@@ -164,6 +249,18 @@ internal sealed class HudWindowHost
             PlacePanels();
     }
 
+    /// <summary>The maximize button of a (H) panel: the open panel changes to the full screen, or back (D45).</summary>
+    public void ToggleMaximized(HudWindow window)
+    {
+        Require(window, panel: true);
+
+        if (Host.ToggleMaximized(window.Id))
+            PlacePanels();
+    }
+
+    /// <summary>True while the panel of <paramref name="window" /> fills the screen.</summary>
+    public bool IsMaximized(HudWindow window) => Host.Maximized && (Host.Large == window.Id);
+
     /// <summary>Closes every panel. Returns true when a panel was open, so that Escape closes the panels first.</summary>
     public bool CloseAll()
     {
@@ -175,20 +272,19 @@ internal sealed class HudWindowHost
         return true;
     }
 
-    /// <summary>True when an open panel is at the screen point, so that a click or a drop there does not reach the world.</summary>
-    public bool IsOverPanel(int screenX, int screenY)
-        => PanelOf.Values.Any(panel => panel.Visible && panel.ScreenBounds.Contains(screenX, screenY));
-
     /// <summary>
     ///     Each button shows selected while its window is open: a panel while the host has it open, a bound window while its
     ///     binding says so. The HUD calls it at each update, because a bound window can open or close elsewhere.
     /// </summary>
     public void RefreshSelection()
     {
-        foreach (var (window, button) in Buttons)
-            button.IsSelected = window.Panel is not null
-                ? Host.IsOpen(window.Id)
-                : Bindings.TryGetValue(window, out var binding) && (binding.IsOpen?.Invoke() ?? false);
+        foreach (var (owner, button) in Buttons)
+        {
+            var windows = WindowsOf(owner);
+            button.IsSelected = windows[0].Panel is not null
+                ? windows.Any(reached => Host.IsOpen(reached.Id))
+                : Bindings.TryGetValue(owner, out var binding) && (binding.IsOpen?.Invoke() ?? false);
+        }
     }
 
     private void RightClick(HudWindow window)
@@ -208,6 +304,8 @@ internal sealed class HudWindowHost
             if (place is { } bounds)
                 panel.SetBounds(bounds);
 
+            panel.ShowMaximized(IsMaximized(window));
+
             panel.Visible = place is not null;
 
             if ((panel.Visible != wasOpen) && PanelBindings.TryGetValue(window, out var binding))
@@ -220,15 +318,13 @@ internal sealed class HudWindowHost
     //the name, the lines of the binding, and the key as the keybinds resolve it now
     private IReadOnlyList<TooltipLine> Lines(HudWindow window)
     {
-        List<TooltipLine> lines = [TooltipLine.Themed(window.Name, ThemeRoles.Text)];
+        List<TooltipLine> lines = [TooltipLine.Themed(WindowsOf(window)[0].TooltipName, ThemeRoles.Text)];
 
         if (Bindings.TryGetValue(window, out var binding) && binding.Lines is { } extra)
             lines.AddRange(extra());
 
-        var key = window.Key is { } command ? KeybindCatalog.Format(Keybinds.Effective(command)) : window.FixedKey;
-
-        if (key is not null)
-            lines.Add(TooltipLine.Themed($"Key: {key}", ThemeRoles.TextDisabled));
+        if (HudTooltip.KeyLine(window.Key, window.FixedKey) is { } key)
+            lines.Add(key);
 
         return lines;
     }

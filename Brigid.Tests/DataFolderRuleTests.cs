@@ -14,25 +14,6 @@ public sealed class DataFolderRuleTests : IDisposable
 
     public void Dispose() => Directory.Delete(Folder, true);
 
-    private void Touch(string name) => File.WriteAllBytes(Path.Combine(Folder, name), []);
-
-    [Theory]
-    [InlineData("khanpal.dat", "legend.dat", true)]
-    [InlineData("KhanPal.DAT", "Legend.dat", true)]
-    [InlineData("khanpal.dat", null, false)]
-    [InlineData(null, "legend.dat", false)]
-    [InlineData(null, null, false)]
-    public void ADataFolderNeedsBothArchives(string? first, string? second, bool expected)
-    {
-        if (first is not null)
-            Touch(first);
-
-        if (second is not null)
-            Touch(second);
-
-        Assert.Equal(expected, DataContext.IsValidDataDirectory(Folder));
-    }
-
     [Theory]
     [InlineData(null)]
     [InlineData("")]

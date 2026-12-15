@@ -43,6 +43,8 @@ public static class ThemeRoles
     public const string SliderTrack = "slider.track";
     public const string SliderFill = "slider.fill";
     public const string SliderThumb = "slider.thumb";
+    public const string ProgressTrack = "progress.track";
+    public const string ProgressFill = "progress.fill";
     public const string FrameSign = "frame.sign";
     public const string FramePopup = "frame.popup";
 
@@ -54,6 +56,10 @@ public static class ThemeRoles
     public const string HudChatBox = "hud.chat_box";
     public const string HudChatScrollTrack = "hud.chat_scroll.track";
     public const string HudChatScrollThumb = "hud.chat_scroll.thumb";
+
+    //the slim scroll bar of a window of the new HUD (BRIG-186, the movable inventory first): a track and a thumb
+    public const string HudWindowScrollTrack = "hud.window_scroll.track";
+    public const string HudWindowScrollThumb = "hud.window_scroll.thumb";
 
     //the health, mana and experience meters of the new HUD (BRIG-148): a track and a fill for each meter, and the fill
     //of the experience meter at the level cap
@@ -77,6 +83,11 @@ public static class ThemeRoles
 
     //a slot of the hotbar of the new HUD (BRIG-146, D27); a theme with no part for it draws its inventory slot
     public const string HudHotbarSlot = "hud.hotbar.slot";
+
+    //the cursor (BRIG-217): drawn through CursorArt on every screen; with no part, Brigid's own cursor, never legacy art.
+    //A part can give its hotspot in theme.json
+    public const string CursorPointer = "cursor.pointer";
+    public const string CursorHand = "cursor.hand";
 
     //content roles: icons, drawn on every host through IconArt, not only on a themed host
     //social status icons, one image for each status
@@ -105,15 +116,27 @@ public static class ThemeRoles
     public const string IconChatShow = "icon.chat.show";
     public const string IconChatAdd = "icon.chat.add";
 
+    //focused chat (BRIG-216): the max button of the windowed box, and the Emotes, Start Journal and Windowed buttons of
+    //the focused bottom row
+    public const string IconChatMaximize = "icon.chat.maximize";
+    public const string IconChatEmotes = "icon.chat.emotes";
+    public const string IconChatJournal = "icon.chat.journal";
+    public const string IconChatWindowed = "icon.chat.windowed";
+
     //the icons of the window buttons of the new HUD (BRIG-144)
     public const string IconWindowAbilities = "icon.window.abilities";
     public const string IconWindowInventory = "icon.window.inventory";
+    public const string IconWindowDetails = "icon.window.details";
     public const string IconWindowEquipment = "icon.window.equipment";
+    public const string IconWindowCrafting = "icon.window.crafting";
     public const string IconWindowMastery = "icon.window.mastery";
+    public const string IconWindowAchievements = "icon.window.achievements";
     public const string IconWindowQuests = "icon.window.quests";
+    public const string IconWindowHelp = "icon.window.help";
     public const string IconWindowMenu = "icon.window.menu";
     public const string IconWindowMail = "icon.window.mail";
     public const string IconWindowCommunity = "icon.window.community";
+    public const string IconWindowReputation = "icon.window.reputation";
     public const string IconWindowMap = "icon.window.map";
     public const string IconWindowGroup = "icon.window.group";
     public const string IconWindowScreenshot = "icon.window.screenshot";
@@ -127,9 +150,31 @@ public static class ThemeRoles
     //the button in the title row of a window panel of the new HUD that opens the Legend window (BRIG-151): a book
     public const string IconPanelLegend = "icon.panel.legend";
 
+    //the button in the title row of the Inventory panel of the new HUD that changes it to the movable window (BRIG-186)
+    public const string IconPanelFloat = "icon.panel.float";
+
+    //the button in the title row of the movable inventory window that puts the Inventory panel back (BRIG-186)
+    public const string IconPanelDock = "icon.panel.dock";
+
+    //the buttons in the title row of the Vault window of the new HUD (BRIG-198): the view that a click shows (the grid of
+    //item slots, or the rows), and the gold deposit and withdraw
+    public const string IconPanelViewIcons = "icon.panel.view_icons";
+    public const string IconPanelViewList = "icon.panel.view_list";
+    public const string IconPanelDepositGold = "icon.panel.deposit_gold";
+    public const string IconPanelWithdrawGold = "icon.panel.withdraw_gold";
+
+    //the button in the title row of each NPC window of the new HUD (the Merchant, the Vault and the NPC list) that goes back
+    //to the NPC's main menu: the up chevron of icon.details.raise
+    public const string IconPanelMainMenu = "icon.panel.main_menu";
+
     //the arrows of the stat raise of the Details window of the new HUD (BRIG-151)
     public const string IconDetailsRaise = "icon.details.raise";
     public const string IconDetailsLower = "icon.details.lower";
+
+    //the mark under the other player's column of the Trade window of the new HUD (BRIG-199): the other player accepted
+    //(a check), or did not yet (an X)
+    public const string IconTradeAccepted = "icon.trade.accepted";
+    public const string IconTradeNotAccepted = "icon.trade.not_accepted";
 
     //the page arrows of the hotbar of the new HUD (BRIG-146)
     public const string IconHotbarPageUp = "icon.hotbar.page_up";
@@ -158,6 +203,12 @@ public static class ThemeRoles
     public const string IconEquipmentAccessory2 = "icon.equipment.accessory_2";
     public const string IconEquipmentAccessory3 = "icon.equipment.accessory_3";
 
+    //the icon row of the lobby main menu (BRIG-218)
+    public const string IconMenuServers = "icon.menu.servers";
+    public const string IconMenuConfig = "icon.menu.config";
+    public const string IconMenuHomepage = "icon.menu.homepage";
+    public const string IconMenuAbout = "icon.menu.about";
+
     //colours
     public const string Text = "text";
     public const string TextDisabled = "text.disabled";
@@ -183,10 +234,10 @@ public static class ThemeRoles
 
     /// <summary>
     ///     The surfaces of the new HUD (BRIG-144): its bars, the strips beside the world, the box of the top bar, and the
-    ///     chat box with its scroll bar. The HUD shows them, not the primitive gallery, which has no space for the parts of one screen.
+    ///     chat box with its scroll bar, and the scroll bar of its windows. The HUD shows them, not the primitive gallery, which has no space for the parts of one screen.
     /// </summary>
     public static readonly string[] HudSurfaces =
-        [HudTopBar, HudBottomBar, HudSideEdge, HudBox, HudChatBox, HudChatScrollTrack, HudChatScrollThumb];
+        [HudTopBar, HudBottomBar, HudSideEdge, HudBox, HudChatBox, HudChatScrollTrack, HudChatScrollThumb, HudWindowScrollTrack, HudWindowScrollThumb];
 
     /// <summary>The parts of the meters of the new HUD (BRIG-148), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudMeters =
@@ -210,9 +261,26 @@ public static class ThemeRoles
     /// </summary>
     public static readonly string[] WindowIcons =
     [
-        IconWindowAbilities, IconWindowInventory, IconWindowEquipment, IconWindowMastery, IconWindowQuests, IconWindowMenu,
-        IconWindowMail, IconWindowCommunity, IconWindowMap, IconWindowGroup, IconWindowScreenshot
+        IconWindowAbilities, IconWindowInventory, IconWindowDetails, IconWindowEquipment, IconWindowGroup, IconWindowQuests,
+        IconWindowCrafting, IconWindowMastery, IconWindowAchievements, IconWindowCommunity, IconWindowReputation, IconWindowMail,
+        IconWindowMap, IconWindowScreenshot, IconWindowHelp, IconWindowMenu
     ];
+
+    //the marks of a row of the Reputation window of the new HUD (BRIG-196): the one faction that the player champions, and
+    //a faction or culture that the player knows of and has not met
+    public const string IconReputationChampion = "icon.reputation.champion";
+    public const string IconReputationLocked = "icon.reputation.locked";
+
+    /// <summary>The marks of the Reputation window's rows, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] ReputationIcons = [IconReputationChampion, IconReputationLocked];
+
+    //the state of a row of the Events window of the new HUD (BRIG-211), in place of the frames of leicon.epf
+    public const string IconEventCompleted = "icon.event.completed";
+    public const string IconEventAvailable = "icon.event.available";
+    public const string IconEventUnavailable = "icon.event.unavailable";
+
+    /// <summary>The state icons of the Events window's rows, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] EventIcons = [IconEventCompleted, IconEventAvailable, IconEventUnavailable];
 
     /// <summary>The icons of the top bar of the new HUD, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudIcons =
@@ -222,16 +290,23 @@ public static class ThemeRoles
     ];
 
     /// <summary>The icons of the chat box of the new HUD, which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd];
+    public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd, IconChatMaximize, IconChatEmotes, IconChatJournal, IconChatWindowed];
 
     /// <summary>The icons of the Inventory window of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] InventoryIcons = [IconInventoryGoldBag];
 
     /// <summary>The icons of the window panels of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] PanelIcons = [IconPanelSwapSides, IconPanelLegend];
+    public static readonly string[] PanelIcons =
+    [
+        IconPanelSwapSides, IconPanelLegend, IconPanelFloat, IconPanelDock, IconPanelViewIcons, IconPanelViewList, IconPanelDepositGold,
+        IconPanelWithdrawGold, IconPanelMainMenu
+    ];
 
     /// <summary>The arrows of the stat raise of the Details window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] DetailsIcons = [IconDetailsRaise, IconDetailsLower];
+
+    /// <summary>The accept marks of the Trade window of the new HUD (BRIG-199), which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] TradeIcons = [IconTradeAccepted, IconTradeNotAccepted];
 
     /// <summary>The page arrows of the hotbar of the new HUD (BRIG-146), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HotbarIcons = [IconHotbarPageUp, IconHotbarPageDown];
@@ -246,6 +321,12 @@ public static class ThemeRoles
         IconEquipmentBoots, IconEquipmentCape, IconEquipmentRightRing, IconEquipmentRightGlove, IconEquipmentGreaves, IconEquipmentMount, IconEquipmentWeapon,
         IconEquipmentOffhand, IconEquipmentTrinket, IconEquipmentVanityHelm, IconEquipmentVanityArmor, IconEquipmentAccessory1, IconEquipmentAccessory2, IconEquipmentAccessory3
     ];
+
+    /// <summary>The icons of the main menu's icon row (BRIG-218), in the order of the row, which the menu shows, not the primitive gallery.</summary>
+    public static readonly string[] MenuIcons = [IconMenuServers, IconMenuConfig, IconMenuHomepage, IconMenuAbout];
+
+    /// <summary>The cursor parts (BRIG-217), which every screen shows, not the primitive gallery.</summary>
+    public static readonly string[] Cursors = [CursorPointer, CursorHand];
 
     /// <summary>The social status icon parts, indexed by the wire value of the status (awake is 0).</summary>
     public static readonly string[] StatusIcons =

@@ -112,15 +112,6 @@ public sealed class SpellBookPanel : PanelBase
             var icon = RenderIcon(data.Sprite);
             control.NormalTexture = icon.Texture;
             control.TextureOffset = new Vector2(icon.OffsetX, icon.OffsetY);
-
-            if (control is SpellSlot spellSlot)
-            {
-                spellSlot.SpellType = data.SpellType;
-                spellSlot.Prompt = data.Prompt ?? string.Empty;
-                spellSlot.CastLines = data.CastLines;
-                spellSlot.SetChants(data.Chants);
-            }
-
             SetSlotName(slot, data.Name);
         } else
         {

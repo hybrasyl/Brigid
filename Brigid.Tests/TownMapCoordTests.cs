@@ -1,4 +1,4 @@
-using Brigid.Controls.World.Popups;
+using Brigid.Data;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -9,8 +9,6 @@ namespace Brigid.Tests;
 // lines and image widths below are from the retail national.dat.
 public class TownMapCoordTests
 {
-    private const int FRAME_WIDTH = 568;
-
     [Theory]
     [InlineData("밀레스 500 Mileth -63,78 100 100", 500, 63, 78)]
     [InlineData("수오미 503 Suomi - 74,71 100 100", 503, 74, 71)]
@@ -18,9 +16,9 @@ public class TownMapCoordTests
     [InlineData("북아벨 2013 North Abel 120 101 70 78", 2013, 120, 101)]
     [InlineData("서뤼케시온 2006 West Rucesion 163 125 50 50", 2006, 163, 125)]
     [InlineData("우드랜드대기실 995 (통합) Woodland -102,88 30 30", 995, 102, 88)]
-    public void ParseCoordLine_ReadsTheLeftOffsetWhateverItsSign(string line, int mapId, int imageX, int y)
+    public void TheLeftOffsetIsReadWhateverItsSign(string line, int mapId, int imageX, int y)
     {
-        var entry = TownMapControl.ParseCoordLine(line);
+        var entry = TownMapCoords.ParseLine(line);
 
         Assert.NotNull(entry);
         Assert.Equal(mapId, entry.Value.MapId);
@@ -37,17 +35,17 @@ public class TownMapCoordTests
     [InlineData("북아벨 2013 North Abel 120 101 70 78", 320)]
     [InlineData("서뤼케시온 2006 West Rucesion 163 125 50 50", 216)]
     [InlineData("밀레스 500 Mileth -63,78 100 100", 432)]
-    public void ParseCoordLine_PutsEachTownImageInsideTheFrame(string line, int imageWidth)
+    public void EachTownImageIsInsideTheFrame(string line, int imageWidth)
     {
-        var entry = TownMapControl.ParseCoordLine(line)!.Value;
+        var entry = TownMapCoords.ParseLine(line)!.Value;
 
-        Assert.InRange(entry.ImageX, 0, FRAME_WIDTH - imageWidth);
+        Assert.InRange(entry.ImageX, 0, TownMapCoords.FRAME_WIDTH - imageWidth);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("우드랜드대기실 (통합) Woodland")]
     [InlineData("503 Suomi - 74,71")]
-    public void ParseCoordLine_RefusesALineWithFewerThanFiveNumbers(string line)
-        => Assert.Null(TownMapControl.ParseCoordLine(line));
+    public void ALineWithFewerThanFiveNumbersIsRefused(string line)
+        => Assert.Null(TownMapCoords.ParseLine(line));
 }

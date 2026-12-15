@@ -243,6 +243,29 @@ public static class TextRenderer
     public static bool IsColorCode(string text, int i)
         => ((i + 2) < text.Length) && (text[i] == '{') && (text[i + 1] == '=') && LegendPalette.GetTextColor(text[i + 2]).HasValue;
 
+    /// <summary>The text with no {=x} color codes: the text of a copy to the clipboard, or of a chat line in a journal.</summary>
+    public static string StripColorCodes(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("{=", StringComparison.Ordinal))
+            return text;
+
+        var sb = new System.Text.StringBuilder(text.Length);
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (IsColorCode(text, i))
+            {
+                i += 2;
+
+                continue;
+            }
+
+            sb.Append(text[i]);
+        }
+
+        return sb.ToString();
+    }
+
     /// <summary>
     ///     Measures the pixel width of a text string. Skips {=x} color codes (zero visual width). Adds the same
     ///     <see cref="RunAdvance" /> for each color run that the draw moves the pen by, so a caret placed with this
@@ -377,6 +400,7 @@ public static class TextRenderer
                 WrapParagraph(
                     paragraph,
                     maxWidth,
+                    null,
                     size,
                     extraSpacing,
                     colorCodesEnabled,
@@ -398,6 +422,27 @@ public static class TextRenderer
         int? size = null,
         float extraSpacing = 0f,
         bool colorCodesEnabled = true)
+        => WrapText(text, maxWidth, null, size, extraSpacing, colorCodesEnabled);
+
+    /// <summary>
+    ///     Word-wraps text as <see cref="WrapText(string, int, int?, float, bool)" /> does, but each line takes the width that
+    ///     <paramref name="lineWidth" /> gives for its index from 0, for text that flows around a picture.
+    /// </summary>
+    public static List<string> WrapText(
+        string text,
+        Func<int, int> lineWidth,
+        int? size = null,
+        float extraSpacing = 0f,
+        bool colorCodesEnabled = true)
+        => WrapText(text, 0, lineWidth, size, extraSpacing, colorCodesEnabled);
+
+    private static List<string> WrapText(
+        string text,
+        int maxWidth,
+        Func<int, int>? lineWidth,
+        int? size,
+        float extraSpacing,
+        bool colorCodesEnabled)
     {
         var lines = new List<string>();
 
@@ -424,6 +469,7 @@ public static class TextRenderer
             WrapParagraph(
                 paragraph,
                 maxWidth,
+                lineWidth,
                 size,
                 extraSpacing,
                 colorCodesEnabled,
@@ -439,10 +485,13 @@ public static class TextRenderer
     ///     Word-wraps one paragraph into <paramref name="lines" />. The last {=x} color code continues onto each line after
     ///     it, and onto the next paragraph through <paramref name="activeColorCode" />. When
     ///     <paramref name="trimLeading" /> is true, the spaces after a break are removed from the start of the next line.
+    ///     A line is <paramref name="maxWidth" /> wide, or the width that <paramref name="lineWidth" /> gives for its index in
+    ///     <paramref name="lines" />.
     /// </summary>
     private static void WrapParagraph(
         string paragraph,
         int maxWidth,
+        Func<int, int>? lineWidth,
         int? size,
         float extraSpacing,
         bool colorCodesEnabled,
@@ -454,7 +503,7 @@ public static class TextRenderer
 
         while (remaining.Length > 0)
         {
-            var lineEnd = FindLineBreak(remaining, maxWidth, colorCodesEnabled, size, extraSpacing);
+            var lineEnd = FindLineBreak(remaining, lineWidth?.Invoke(lines.Count) ?? maxWidth, colorCodesEnabled, size, extraSpacing);
             var line = remaining[..lineEnd].TrimEnd();
             lines.Add(line);
 

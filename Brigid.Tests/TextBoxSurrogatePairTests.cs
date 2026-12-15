@@ -159,14 +159,6 @@ public class TextBoxSurrogatePairTests
         Assert.Equal("ab" + EMOJI, box.Text);
     }
 
-    [Theory]
-    [InlineData("host", "hos")]
-    [InlineData("host\U0001F600", "host")]
-    [InlineData("", "")]
-    [InlineData("\U0001F600", "")]
-    public void TheLauncherBackspaceRemovesAWholeEmoji(string text, string expected)
-        => Assert.Equal(expected, Brigid.Screens.LauncherScreen.WithoutLastScalar(text));
-
     [Fact]
     public void APasteCutAtTheMaxLengthDoesNotKeepHalfAnEmoji()
     {

@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -11,7 +12,9 @@ namespace Brigid.Controls.Generic;
 ///     The base of the primitive buttons (<see cref="TextButton" />, <see cref="IconButton" />): the hover and the pressed
 ///     state from the mouse, and the button part of the theme for the state. The order of the states is disabled, then
 ///     pressed, then hover; a state that the theme leaves out uses <see cref="ThemeRoles.ButtonNormal" />, and with no theme
-///     the button keeps its flat look. A subclass handles the click.
+///     the button keeps its flat look. A subclass handles the click. A button with <see cref="TooltipLines" /> shows them
+///     through the first <see cref="ITooltipHost" /> above it while the pointer is on it; a press hides them, because the
+///     click acts.
 /// </summary>
 public abstract class ButtonBase : UIPanel
 {
@@ -32,8 +35,47 @@ public abstract class ButtonBase : UIPanel
             : ShowsPressed ? ThemeRoles.ButtonPressed
             : Hovered ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
 
+    /// <summary>A left click on the button while it is enabled, or a call of <see cref="PerformClick" />.</summary>
+    public event ClickedHandler? Clicked;
+
+    /// <summary>Raises <see cref="Clicked" /> as a left click does. A disabled button does nothing.</summary>
+    public void PerformClick()
+    {
+        if (Enabled)
+            Clicked?.Invoke();
+    }
+
+    /// <summary>Enables or disables the button. A subclass whose look does not follow <see cref="UIElement.Enabled" /> at its draw refreshes it here.</summary>
+    public virtual void SetEnabled(bool value) => Enabled = value;
+
     /// <summary>The hover or the pressed state changed.</summary>
     protected virtual void OnStateChanged() { }
+
+    /// <summary>
+    ///     The tooltip of the button, read while it shows (so a line that names a key follows a rebinding), or null for none.
+    ///     <see cref="ButtonTooltip.Text(string)" /> makes a one-line tooltip. A host shows it; a button with no host above it
+    ///     shows none.
+    /// </summary>
+    public Func<IReadOnlyList<TooltipLine>>? TooltipLines { get; set; }
+
+    //the host that shows the tooltip of this button: the one found at the enter, so a button that leaves the tree while it
+    //is hovered still hides its tooltip
+    private ITooltipHost? ShownBy;
+
+    private void ShowTooltip()
+    {
+        if (TooltipLines is not { } lines)
+            return;
+
+        ShownBy = ITooltipHost.Above(this);
+        ShownBy?.ShowTooltip(this, lines);
+    }
+
+    private void HideTooltip()
+    {
+        ShownBy?.HideTooltip(this);
+        ShownBy = null;
+    }
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
@@ -59,6 +101,8 @@ public abstract class ButtonBase : UIPanel
     {
         Hovered = true;
         OnStateChanged();
+
+        ShowTooltip();
     }
 
     public override void OnMouseLeave()
@@ -66,6 +110,8 @@ public abstract class ButtonBase : UIPanel
         Hovered = false;
         Pressed = false;
         OnStateChanged();
+
+        HideTooltip();
     }
 
     public override void OnMouseDown(MouseDownEvent e)
@@ -81,6 +127,9 @@ public abstract class ButtonBase : UIPanel
         Pressed = true;
         OnStateChanged();
         e.Handled = true;
+
+        //the click acts: it can open a window over the button or close the panel under the pointer
+        HideTooltip();
     }
 
     public override void OnMouseUp(MouseUpEvent e)

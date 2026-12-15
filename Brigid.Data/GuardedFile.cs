@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.Json;
 
 namespace Brigid.Data;
@@ -36,11 +35,6 @@ public sealed class GuardedFile
     private static readonly Lock NoticeGate = new();
     private static readonly HashSet<string> Noticed = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, GuardedFile> SessionFiles = new(StringComparer.Ordinal);
-
-    //the encoding of each text file that a save writes: UTF-8 with no byte order mark. A lone half of a surrogate pair
-    //(half an emoji, in typed text or in a name from the server) is written as U+FFFD. The default encoder of
-    //File.WriteAllText and StreamWriter throws on it, and no caller catches that
-    private static readonly Encoding TextEncoding = new UTF8Encoding(false);
 
     /// <summary>
     ///     A file of one character, which the client reads again at the next login (<see cref="ReadAgainAtLogin" />). Make
@@ -186,16 +180,14 @@ public sealed class GuardedFile
 
     /// <summary>
     ///     Saves the text that <paramref name="write" /> writes (<see cref="Save(Action{string})" />), in UTF-8 with no
-    ///     byte order mark, and makes the folder when it is not there. Half an emoji is written as U+FFFD. Save a text
+    ///     byte order mark (<see cref="ThroughTemp.FileText" />). Half an emoji is written as U+FFFD. Save a text
     ///     file through these methods, not through <see cref="Save(Action{string})" />, whose writer chooses its encoding.
     /// </summary>
     public SaveResult SaveText(Action<TextWriter> write)
         => Save(
             path =>
             {
-                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-
-                using var writer = new StreamWriter(path, false, TextEncoding);
+                using var writer = new StreamWriter(path, false, ThroughTemp.FileText);
                 write(writer);
             });
 
@@ -212,6 +204,20 @@ public sealed class GuardedFile
         UnreadableFlag = true;
         UnreadableSource = source;
         DataDiagnostics.Log?.Invoke($"[data] {FileName} is not saved this session: the legacy {source} was not taken into it, and it is tried again at the next {(ReadAgainAtLogin ? "login" : "start")}");
+    }
+
+    /// <summary>
+    ///     Ends a refusal of <see cref="RefuseSavesUntilRead" />: the legacy file was read now, and its contents go into this
+    ///     file at the next save. A refusal of a failed read of this file stays.
+    /// </summary>
+    public void EndRefusal()
+    {
+        if (UnreadableSource is null)
+            return;
+
+        UnreadableFlag = false;
+        UnreadableSource = null;
+        RefusalLogged = false;
     }
 
     /// <summary>
@@ -232,14 +238,10 @@ public sealed class GuardedFile
         }
     }
 
-    /// <summary>The suffix of the file that a save writes before it replaces the file.</summary>
-    public const string TEMP_SUFFIX = ".tmp";
-
     /// <summary>
-    ///     Writes the file through <see cref="DataDiagnostics.Try" />, unless the last read of it failed. A save that is
-    ///     refused or whose write fails logs and raises <see cref="NotSaved" />. <paramref name="write" /> writes to the
-    ///     path that it is given, a file beside the target that then replaces the target, so a write that fails part way
-    ///     keeps the old file.
+    ///     Writes the file through <see cref="ThroughTemp" />, unless the last read of it failed. A save that is refused or
+    ///     whose write fails logs and raises <see cref="NotSaved" />. <paramref name="write" /> writes to the path that it is
+    ///     given, a file beside the target that then replaces the target, so a write that fails part way keeps the old file.
     /// </summary>
     public SaveResult Save(Action<string> write) => Save(write, static (temp, target) => File.Move(temp, target, overwrite: true));
 
@@ -261,61 +263,15 @@ public sealed class GuardedFile
             return SaveResult.Unreadable;
         }
 
-        //the write goes to a file beside the target, which then replaces the target, so a write that fails part way
-        //leaves the old file as it was. Two threads can save one file (the trust store saves on the game loop and on the
-        //connect task), and they share the temporary file, so one save at a time
+        //two threads can save one file (the trust store saves on the game loop and on the connect task), and they share
+        //the temporary file of this process, so one save at a time
         using (SaveGate.EnterScope())
-            if (WriteThroughTemp(Path, write, move, $"save {FileName}"))
+            if (ThroughTemp.Write(Path, write, move, $"save {FileName}"))
                 return SaveResult.Saved;
 
         RaiseNotSaved(SaveResult.Failed);
 
         return SaveResult.Failed;
-    }
-
-    /// <summary>
-    ///     Writes <paramref name="target" /> through <c>&lt;target&gt;.tmp</c>: <paramref name="write" /> writes the temporary
-    ///     file, which <paramref name="move" /> then moves over the target (tried again while a virus scanner holds it; a
-    ///     move that does not replace a file fails each try when the target is there), so a write that fails part way keeps
-    ///     the old file. A failure is logged, the temporary file is deleted, and the
-    ///     result is false. Raises no <see cref="NotSaved" />: that is for <see cref="Save(Action{string})" />.
-    /// </summary>
-    internal static bool WriteThroughTemp(string target, Action<string> write, Action<string, string> move, string what)
-    {
-        var temp = target + TEMP_SUFFIX;
-
-        if (DataDiagnostics.TryWrite(
-                () =>
-                {
-                    write(temp);
-                    MoveOver(temp, target, move);
-                }, what))
-            return true;
-
-        DataDiagnostics.Try(() => File.Delete(temp), $"delete {System.IO.Path.GetFileName(temp)}");
-
-        return false;
-    }
-
-    /// <summary>The tries of the move over the file, which a virus scanner or a search indexer can hold for a moment.</summary>
-    internal const int MOVE_TRIES = 3;
-
-    private const int MOVE_RETRY_MS = 50;
-
-    //a program that opens the new file just after the write (a virus scanner, the search indexer) makes the move fail
-    //for a moment; the last failure goes on to the caller
-    private static void MoveOver(string temp, string target, Action<string, string> move)
-    {
-        for (var tries = 1; ; tries++)
-            try
-            {
-                move(temp, target);
-
-                return;
-            } catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && (tries < MOVE_TRIES))
-            {
-                Thread.Sleep(MOVE_RETRY_MS);
-            }
     }
 
     private void RaiseNotSaved(SaveResult result)

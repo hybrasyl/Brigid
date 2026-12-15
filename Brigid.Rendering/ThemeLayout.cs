@@ -53,11 +53,23 @@ internal static class ThemeLayout
     ///     So a slice that is wider than its image, or very wide at a low density, cannot push a panel off the screen.
     /// </summary>
     public static int LayoutSliceBorder(SKRectI slice, int imageWidth, int imageHeight, float density)
+        => Widest(LayoutSliceInsets(slice, imageWidth, imageHeight, density));
+
+    /// <summary>The widest of four insets.</summary>
+    public static int Widest(SKRectI insets) => Math.Max(Math.Max(insets.Left, insets.Top), Math.Max(insets.Right, insets.Bottom));
+
+    /// <summary>
+    ///     The four insets of a nine-slice part in logical pixels: after <see cref="ClampInsets" />, divided by the density
+    ///     and rounded up, and each at most <see cref="MAX_SLICE_BORDER" />. A control that fills the inside of the part (a
+    ///     progress bar) uses it, so a thin side is not painted over; <see cref="LayoutSliceBorder" /> is the widest.
+    /// </summary>
+    public static SKRectI LayoutSliceInsets(SKRectI slice, int imageWidth, int imageHeight, float density)
     {
         var insets = ClampInsets(slice, imageWidth, imageHeight);
-        var widest = Math.Max(Math.Max(insets.Left, insets.Top), Math.Max(insets.Right, insets.Bottom));
 
-        return Math.Min(MAX_SLICE_BORDER, (int)Math.Ceiling(widest / density));
+        return new SKRectI(Logical(insets.Left), Logical(insets.Top), Logical(insets.Right), Logical(insets.Bottom));
+
+        int Logical(int inset) => Math.Min(MAX_SLICE_BORDER, (int)Math.Ceiling(inset / density));
     }
 
     /// <summary>

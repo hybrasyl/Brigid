@@ -32,6 +32,11 @@ public sealed class GameClientTimeoutsCollection;
 [CollectionDefinition("InputBuffer", DisableParallelization = true)]
 public sealed class InputBufferCollection;
 
+// Keybinds is static: SetBinding and ResetAll change its overrides. The tests that change them run alone: in this
+// collection, or in another collection that runs alone.
+[CollectionDefinition("Keybinds", DisableParallelization = true)]
+public sealed class KeybindsCollection;
+
 // UITextBox keeps one static FocusedTextBox, and a focused box removes the focus from any other.
 // InputDispatcher.Instance is static too, and an open DropDown writes to it. The tests that focus a text box or use the
 // dispatcher run alone.
@@ -44,8 +49,10 @@ public sealed class UITextBoxFocusCollection;
 public sealed class GameClientTransportCollection;
 
 // The settings files (Keybinds, ClientSettings, LauncherConfig, CertificateTrustStore) keep static state that their Load
-// and Save change. The tests that load or save them run in series with each other. UiThemeIdRoundTripTests saves
-// ClientSettings beside them: it uses its own path, and a locked or corrupt ClientSettings load changes no state.
+// and Save change. The tests that load or save them run in series with each other; a test that also uses FontEngine joins
+// that collection, and a test that changes the keybind overrides joins Keybinds, which both run alone.
+// UiThemeIdRoundTripTests saves ClientSettings beside them: it uses its own path, and a locked or corrupt ClientSettings
+// load changes no state.
 [CollectionDefinition("SettingsFiles")]
 public sealed class SettingsFilesCollection;
 
