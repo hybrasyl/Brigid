@@ -1,5 +1,6 @@
 #region
 using System.Collections.Concurrent;
+using System.Text;
 #endregion
 
 namespace Brigid.Data;
@@ -15,13 +16,24 @@ public static class ThroughTemp
     /// <summary>The temporary file of this process for <paramref name="target" />.</summary>
     public static string TempPathOf(string target) => $"{target}.{Environment.ProcessId}.tmp";
 
+    /// <summary>
+    ///     UTF-8 with no byte order mark. A lone half of a surrogate pair (half an emoji) is written as U+FFFD: the default
+    ///     encoder of <see cref="File.WriteAllText(string, string)" /> throws on it, which no caller catches.
+    /// </summary>
+    public static readonly Encoding FileText = new UTF8Encoding(false);
+
     /// <summary>Writes <paramref name="text" /> to <paramref name="path" />. Returns false on a failure.</summary>
-    public static bool WriteText(string path, string text, string what) => Write(path, temp => File.WriteAllText(temp, text), what);
+    public static bool WriteText(string path, string text, string what) => Write(path, temp => File.WriteAllText(temp, text, FileText), what);
 
     /// <summary>Writes <paramref name="lines" /> to <paramref name="path" />. Returns false on a failure.</summary>
-    public static bool WriteLines(string path, IEnumerable<string> lines, string what) => Write(path, temp => File.WriteAllLines(temp, lines), what);
+    public static bool WriteLines(string path, IEnumerable<string> lines, string what)
+        => Write(path, temp => File.WriteAllLines(temp, lines, FileText), what);
 
-    private static bool Write(string path, Action<string> write, string what)
+    /// <summary>
+    ///     Writes <paramref name="path" /> through <paramref name="write" />, which writes the temporary file that it gets.
+    ///     Returns false on a failure.
+    /// </summary>
+    public static bool Write(string path, Action<string> write, string what)
     {
         string? temp = null;
 

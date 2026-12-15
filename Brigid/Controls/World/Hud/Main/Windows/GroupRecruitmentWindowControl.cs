@@ -235,6 +235,15 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
         SetMode(GroupRecruitMode.OwnerNew);
     }
 
+    /// <summary>True while the window shows a new group box with the values of <see cref="ShowNew" />: the player changed nothing.</summary>
+    public bool ShowsUnchangedNewBox
+        => (Mode == GroupRecruitMode.OwnerNew)
+           && (NameBox.Text.Length == 0)
+           && (NoteBox.Text.Length == 0)
+           && (LowestBox.Text == GroupBoxRules.LOWEST_LEVEL.ToString())
+           && (HighestBox.Text == GroupBoxRules.HIGHEST_LEVEL.ToString())
+           && WantedBoxes.All(box => box.Text == "0");
+
     /// <summary>The player's group box, with the values from the server.</summary>
     public void ShowOwn(GroupRecruitInfo info)
     {
@@ -399,9 +408,10 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
         RemoveButton.Visible = mode == GroupRecruitMode.OwnerEdit;
         StatusText.Text = string.Empty;
 
-        //the counts in the group come only from the server's group box (ShowNew clears it)
+        //the counts by class come only from the server's group box (ShowNew clears it). The size of the player's own group
+        //is the live group, which changes after the server sent the box; another player's is the count in that box
         var current = Info is { } info ? GroupBoxRules.Current(info) : null;
-        CurrentTotal = current?.Sum(count => count);
+        CurrentTotal = viewer ? current?.Sum(count => count) : null;
 
         for (var i = 0; i < Rows; i++)
             CurrentTexts[i].Text = current?[i].ToString() ?? string.Empty;

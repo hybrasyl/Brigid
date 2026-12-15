@@ -181,23 +181,6 @@ public sealed class SkillBook
         SlotChanged?.Invoke(slot);
     }
 
-    /// <summary>The skill chants of the chant file: one entry for each skill, with its chant (BRIG-187).</summary>
-    public List<SkillChantEntry> ChantEntries()
-    {
-        var entries = new List<SkillChantEntry>();
-
-        foreach (var skill in Slots)
-            if (!string.IsNullOrEmpty(skill.AbilityName))
-                entries.Add(
-                    new SkillChantEntry
-                    {
-                        Name = skill.AbilityName,
-                        Chant = skill.Chant ?? string.Empty
-                    });
-
-        return entries;
-    }
-
     /// <summary>
     ///     Fired when a specific slot's data changes (added, updated, or cleared). Argument is the 1-based slot number.
     /// </summary>

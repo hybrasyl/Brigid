@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Scrolling;
+using Brigid.Data.Utilities;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
@@ -20,8 +21,14 @@ namespace Brigid.Controls.Generic;
 ///         </item>
 ///         <item>In the text of a paper, a tab is a line break.</item>
 ///         <item>
-///             An editable paper raises <see cref="OnSave" /> with its slot and its text (at most 3500 characters) when it
-///             closes, and when a new paper takes its place.
+///             An editable paper raises <see cref="OnSave" /> with its slot and its text when it closes, and when a new paper
+///             takes its place, but only when the player changed the text. The field takes at most 3500 characters. A longer
+///             text from the server is not sent when it is not changed, and is cut to 3500 characters when it is. Each paper starts with a new field: no
+///             undo to the text before it, and no selection.
+///         </item>
+///         <item>
+///             <see cref="Discard" /> closes an editable paper with no save, when its world server is gone (a transfer or a
+///             lost connection): the slot names an item of that server.
 ///         </item>
 ///     </list>
 ///     Escape closes the paper. Space and Enter also close a read-only paper; the field of an editable paper takes them.
@@ -37,6 +44,7 @@ public sealed class PaperControl : CenteredModalPanel
 
     private bool Editable;
     private byte NoteSlot;
+    private string OpenedNote = string.Empty;
     private int WidthTiles;
     private int HeightTiles;
 
@@ -94,9 +102,8 @@ public sealed class PaperControl : CenteredModalPanel
     {
         Open(editable: true, width, height);
         NoteSlot = slot;
-        Note.Box.Text = FromWire(text);
-        Note.Box.CursorPosition = 0;
-        Note.Box.ScrollOffset = 0;
+        OpenedNote = FromWire(text);
+        Note.Box.ResetText(OpenedNote);
         ShowOrRaise();
         Note.Box.IsFocused = true;
     }
@@ -140,17 +147,17 @@ public sealed class PaperControl : CenteredModalPanel
 
     protected override void OnViewportChanged() => Fit();
 
+    //a note that the player did not change is not sent; a changed note is cut to the retail limit
     private void Save()
     {
-        var text = Note.Box.Text;
-
-        if (text.Length > MAX_NOTE_LENGTH)
-            text = text[..MAX_NOTE_LENGTH];
-
-        OnSave?.Invoke(NoteSlot, text.Replace('\n', '\t'));
+        if (Note.Box.Text != OpenedNote)
+            OnSave?.Invoke(NoteSlot, TextCut.To(Note.Box.Text, MAX_NOTE_LENGTH).Replace('\n', '\t'));
     }
 
-    public override void Hide()
+    /// <summary>Closes the paper; an editable paper does not save.</summary>
+    public void Discard() => Close(save: false);
+
+    private void Close(bool save)
     {
         if (!Visible)
             return;
@@ -158,11 +165,15 @@ public sealed class PaperControl : CenteredModalPanel
         if (Editable)
         {
             Note.Box.IsFocused = false;
-            Save();
+
+            if (save)
+                Save();
         }
 
         base.Hide();
     }
+
+    public override void Hide() => Close(save: true);
 
     //the focus must not stay on a disposed field
     public override void Dispose()

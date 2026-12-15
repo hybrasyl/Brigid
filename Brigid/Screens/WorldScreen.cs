@@ -75,7 +75,7 @@ public sealed partial class WorldScreen : IScreen
     //legacy data, so without a pack entry the bed is a silent no-op
     private const int RAIN_AMBIENT_ID = 1;
 
-    private readonly CastingSystem CastingSystem = new();
+    private readonly CastingSystem CastingSystem = new(WorldState.SpellBook);
 
     private readonly WorldDebugRenderer DebugRenderer = new();
 
@@ -211,10 +211,13 @@ public sealed partial class WorldScreen : IScreen
 
     //the NPC dialogue or menu that shows, and the replies of each step (BRIG-201); the new hud shows it in its window
     private readonly NpcDialogue Dialogue = new();
+
+    //the steps of the player in the dialogue, which send its replies
+    private NpcDialogueSteps NpcSteps = null!;
     private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
-    private Action? PendingBoardSuccessAction;
-    private Action? PendingDeleteAction;
+    //the board requests that wait for their replies, and the view that each reply goes to (BRIG-155)
+    private BoardSession BoardRequests = null!;
 
     //entity captured on first right-click so a follow-up double-click can still target it even if pathfinding has shifted the camera between clicks
     private uint? PendingDoubleClickEntityId;
@@ -276,16 +279,33 @@ public sealed partial class WorldScreen : IScreen
     private DiaryWindowControl DiaryWindow = null!;
     private JournalRecorder Recorder = null!;
     private OkPopupMessageControl DiaryConfirm = null!;
+    private OkPopupMessageControl DiaryNotice = null!;
     private Action? PendingDiaryAction;
+
+    /// <summary>The message of an exit that a changed Diary note stopped: its save failed.</summary>
+    internal const string NOTE_NOT_SAVED_EXIT
+        = "The changed Diary note was not saved, so the exit stopped. Save the note again, or discard the change with C, then exit.";
+
+    /// <summary>The message of an M of the Diary while the Mail window has a form that is not sent.</summary>
+    internal const string MAIL_FORM_NOT_SENT
+        = "The Mail window has a mail that is not sent. Send it or discard it with D in the Inbox, or wait for the answer to its send. Then send the text by mail.";
 
     //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
     private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
 
-    //the board view that sent the last board request, so its reply does not open the other hud's view
-    private readonly BoardReplyRoute BoardReplies = new();
-
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+
+    //the world server of the connection, which a world transfer changes: the Mail window keeps a post for its board ids.
+    //The server name does not change at a transfer, and the lobby makes a new world screen for each login. A redirect
+    //can come after the server closed the socket, so the last known server stays until the next connection
+    private string WorldServer => KnownWorldServer = WorldServerOf(Game.Connection.Client.RemoteEndPoint, KnownWorldServer);
+
+    private string KnownWorldServer = string.Empty;
+
+    /// <summary>The world server of a connection to <paramref name="endPoint" />, or <paramref name="known" /> with no connection.</summary>
+    internal static string WorldServerOf(System.Net.IPEndPoint? endPoint, string known) => endPoint?.ToString() ?? known;
+
     private InspectWindowControl InspectWindow = null!;
     private LegendWindowControl LegendWindow = null!;
     private GroupRecruitmentWindowControl GroupRecruitment = null!;
@@ -362,6 +382,8 @@ public sealed partial class WorldScreen : IScreen
 
         TileCursorTexture = CreateTileCursorTexture(graphicsDevice, new Color(247, 142, 24));
         TileCursorDragTexture = CreateTileCursorTexture(graphicsDevice, new Color(100, 149, 237));
+
+        NpcSteps = new NpcDialogueSteps(Dialogue, new NpcConnection(Game.Connection), id => NpcWindows.OnEntityClicked(id));
 
         //overlay panels — zindex: -2 sub-panels, -1 slide panels, 0 standard (default), 1 popups, 2 context menu
         NpcSession = new NpcSessionControl();
@@ -494,8 +516,9 @@ public sealed partial class WorldScreen : IScreen
         {
             ZIndex = 2
         };
-        NpcGold.OnConfirm += amount => SubmitNpcText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
         NpcGold.OnCancel += CloseNpcDialogue;
+        NpcGold.PassesKey = e => Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud);
 
         ItemAmount = new ItemAmountControl
         {
@@ -511,7 +534,7 @@ public sealed partial class WorldScreen : IScreen
                 ExchangeRequestType.AddStackableItem,
                 WorldState.Exchange.OtherUserId,
                 ItemAmount.ItemSlot,
-                (byte)Math.Min(amount, byte.MaxValue));
+                (byte)amount);
         };
 
         ItemAmount.OnClose += () => WorldHud.SetDescription(null);
@@ -534,6 +557,12 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 11,
             Name = "DiaryConfirm"
         };
+        DiaryNotice = new OkPopupMessageControl("Diary")
+        {
+            ZIndex = 11,
+            Name = "DiaryNotice"
+        };
+        DiaryNotice.OnOk += () => DiaryNotice.Hide();
         BoardResponsePopup = new OkPopupMessageControl("Boards")
         {
             ZIndex = 11,
@@ -657,7 +686,7 @@ public sealed partial class WorldScreen : IScreen
         {
             ZIndex = 2
         };
-        OtherProfile.OnGroupInviteRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        OtherProfile.OnGroupInviteRequested += AskToGroup;
 
         //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
         //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
@@ -742,6 +771,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
         Root.AddChild(DiaryConfirm);
+        Root.AddChild(DiaryNotice);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);
@@ -933,13 +963,21 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
-        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops
-        DiaryWindow.SaveEdit();
+        SaveUnsavedChants();
+
+        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops. A confirmed
+        //exit saved the note (ConfirmExit), so a failure here comes from a session that ended with no exit: a lost
+        //connection, or the window's X, which does not stop. The log has it
+        if (!DiaryWindow.SaveEdit())
+            NoticeDebugLog.Write("[diary] a changed note was not saved at the end of the session");
+
         Recorder.Stop();
+
+        SocialFiles.EndSession();
+        DataContext.LocalPlayerSettings.CloseCharacter();
 
         WorldState.Hotbar.Changed -= SaveHotbar;
         WorldState.Social.Changed -= OnSocialChanged;
-        SocialLoaded = false;
         WorldState.ResetAll();
 
         MapRenderer.Dispose();

@@ -73,6 +73,12 @@ public sealed class ExitFlow
     public bool IsConfirming => ConfirmSecondsRemaining > 0f;
 
     /// <summary>
+    ///     True when the confirmation does not confirm by itself: the exit would drop text that the player wrote, so only OK
+    ///     confirms it.
+    /// </summary>
+    public bool WaitsForOk { get; private set; }
+
+    /// <summary>
     ///     The whole seconds before the confirmation confirms by itself, rounded up, for the countdown that the
     ///     confirmation shows. 0 when no confirmation is open.
     /// </summary>
@@ -87,16 +93,19 @@ public sealed class ExitFlow
     ///     logout: Exit to Menu after Exit Game goes to the menu.
     /// </summary>
     /// <param name="closeClient">True for Exit Game, false for Exit to Menu.</param>
-    public bool Begin(bool closeClient)
+    /// <param name="waitsForOk">True when the exit would drop text that the player wrote: see <see cref="WaitsForOk" />.</param>
+    public bool Begin(bool closeClient, bool waitsForOk = false)
     {
         if (IsConfirming || IsAwaitingLogout)
         {
             ClosesClient = closeClient;
+            WaitsForOk |= waitsForOk && IsConfirming;
 
             return false;
         }
 
         ClosesClient = closeClient;
+        WaitsForOk = waitsForOk;
         ConfirmSecondsRemaining = CONFIRM_SECONDS;
 
         return true;
@@ -106,6 +115,7 @@ public sealed class ExitFlow
     public void Cancel()
     {
         ConfirmSecondsRemaining = 0f;
+        WaitsForOk = false;
         ClosesClient = false;
     }
 
@@ -113,8 +123,28 @@ public sealed class ExitFlow
     public void Confirm()
     {
         ConfirmSecondsRemaining = 0f;
+        WaitsForOk = false;
         GraceSecondsRemaining = GRACE_SECONDS;
         RedirectWaitRemaining = REDIRECT_WAIT_SECONDS;
+    }
+
+    /// <summary>
+    ///     Saves the player's work, then confirms, and returns true: the screen sends the exit confirm. The save runs at the
+    ///     confirm, not at <see cref="Begin" />, so a cancelled exit changes no file. A save that fails stops the exit and
+    ///     returns false, so the work is not lost.
+    /// </summary>
+    public bool Confirm(Func<bool> saveWork)
+    {
+        if (!saveWork())
+        {
+            Cancel();
+
+            return false;
+        }
+
+        Confirm();
+
+        return true;
     }
 
     /// <summary>
@@ -128,6 +158,7 @@ public sealed class ExitFlow
 
         ConfirmSecondsRemaining = 0f;
         GraceSecondsRemaining = 0f;
+        WaitsForOk = false;
         ClosesClient = false;
 
         return close;
@@ -135,13 +166,17 @@ public sealed class ExitFlow
 
     /// <summary>
     ///     Advances the timers by <paramref name="seconds" /> and returns what the screen must do. When the confirmation
-    ///     time ends, the screen calls <see cref="Confirm" />. While <paramref name="redirecting" />, the grace time does
+    ///     time ends, the screen calls <see cref="Confirm" />; a confirmation that <see cref="WaitsForOk" /> does not end.
+    ///     While <paramref name="redirecting" />, the grace time does
     ///     not run, for up to <see cref="REDIRECT_WAIT_SECONDS" />.
     /// </summary>
     public ExitStep Tick(float seconds, bool redirecting)
     {
         if (ConfirmSecondsRemaining > 0f)
         {
+            if (WaitsForOk)
+                return ExitStep.None;
+
             ConfirmSecondsRemaining -= seconds;
 
             if (ConfirmSecondsRemaining > 0f)

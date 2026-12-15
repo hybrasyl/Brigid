@@ -165,27 +165,31 @@ public sealed class SpellBook
         if ((index is < 0 or >= MAX_SLOTS) || !Slots[index].IsOccupied)
             return;
 
-        var chants = ChantLinesOf(Slots[index].Chants);
-        Array.Copy(lines, chants, Math.Min(lines.Length, chants.Length));
-        Slots[index] = Slots[index] with { Chants = chants };
+        Slots[index] = Slots[index] with { Chants = WithFirstLines(Slots[index].Chants, lines) };
         SlotChanged?.Invoke(slot);
     }
 
-    /// <summary>The spell chants of the chant file: one entry for each spell, with its chant lines (BRIG-187).</summary>
-    public List<SpellChantEntry> ChantEntries()
+    /// <summary>
+    ///     The cast lines of the spell in a 1-based slot, while the slot holds the spell <paramref name="abilityName" />; null
+    ///     for another spell or an empty slot (BRIG-187).
+    /// </summary>
+    public byte? CastLinesOf(byte slot, string abilityName)
     {
-        var entries = new List<SpellChantEntry>();
+        var index = slot - 1;
 
-        foreach (var spell in Slots)
-            if (!string.IsNullOrEmpty(spell.AbilityName))
-                entries.Add(
-                    new SpellChantEntry
-                    {
-                        Name = spell.AbilityName,
-                        Chants = ChantLinesOf(spell.Chants)
-                    });
+        return (index is >= 0 and < MAX_SLOTS) && Slots[index].AbilityName is { } held && held.EqualsI(abilityName) ? Slots[index].CastLines : null;
+    }
 
-        return entries;
+    /// <summary>
+    ///     <see cref="ChantLinesOf" /> of <paramref name="chants" /> with <paramref name="lines" /> in the place of the first
+    ///     lines; the lines after them keep their chants.
+    /// </summary>
+    public static string[] WithFirstLines(string[]? chants, string[] lines)
+    {
+        var result = ChantLinesOf(chants);
+        Array.Copy(lines, result, Math.Min(lines.Length, result.Length));
+
+        return result;
     }
 
     /// <summary>

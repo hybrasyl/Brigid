@@ -40,6 +40,12 @@ public class UIPanel : UIElement
     protected internal virtual void DismissForPressOutside() => Visible = false;
 
     /// <summary>
+    ///     The elements in this panel that draw over its other children, in draw order. The hit test tries them before the
+    ///     children, the last first, so a click goes to what the player sees. By default there are none.
+    /// </summary>
+    protected internal virtual IReadOnlyList<UIElement> HitTestFirst => [];
+
+    /// <summary>
     ///     When true, this panel participates in the InputDispatcher control stack. PrefabPanel.Show/Hide
     ///     automatically push/remove the panel. Non-PrefabPanel subclasses must push/remove manually.
     /// </summary>
