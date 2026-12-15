@@ -51,6 +51,16 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
     public MenuTextEntryPanel MenuTextEntry { get; }
     public DialogOptionPanel DialogOption { get; }
     public DialogProtectedTextEntryPanel DialogProtectedTextEntry { get; }
+
+    /// <summary>
+    ///     The fields of the prompt that shows, in order (the text, or the ID and the password); none while no prompt shows.
+    ///     A HUD switch moves what the player typed in them to the fields of the other window.
+    /// </summary>
+    internal IReadOnlyList<UITextBox> AnswerFields
+        => DialogTextEntry.Visible && DialogTextEntry.Field is { } text ? [text]
+            : MenuTextEntry.Visible ? [MenuTextEntry.Field]
+            : DialogProtectedTextEntry.Visible ? [DialogProtectedTextEntry.IdBox, DialogProtectedTextEntry.PasswordBox]
+            : [];
     private readonly UIButton? ScrollDownButton;
     private readonly Texture2D?[] ScrollDownFrames = new Texture2D?[2];
     private readonly UIButton? ScrollUpButton;
@@ -624,7 +634,7 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         if (PendingBankWithdraw)
         {
             PendingBankWithdraw = false;
-            DialogOption.ShowNotice("If you see this: server lag, or no items in the bank. Try again.");
+            DialogOption.ShowNotice(NpcDialogue.EMPTY_BANK_NOTICE);
 
             if (CloseButton is not null)
                 CloseButton.Enabled = true;

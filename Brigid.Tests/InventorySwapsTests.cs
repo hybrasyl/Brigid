@@ -25,6 +25,21 @@ public class InventorySwapsTests
         Assert.False(swaps.Holds(1));
     }
 
+    //on Hybrasyl a dead player's compact is refused, and no update comes: after the lock ends, a later update of one of
+    //its slots does not lock every slot again
+    [Fact]
+    public void AnUpdateAfterTheLockOfARefusedBatchEndedDoesNotLockAgain()
+    {
+        var swaps = new InventorySwaps(() => Now);
+        swaps.SentBatch([(2, 1), (5, 2)]);
+
+        Now += InventorySwaps.WAIT_MS;
+        swaps.Answered(2);
+
+        Assert.False(swaps.Locked);
+        Assert.False(swaps.Holds(7));
+    }
+
     [Fact]
     public void AnUpdateOfASlotEndsItsHold()
     {
@@ -124,6 +139,37 @@ public class InventorySwapsTests
         Now += 1;
         Assert.False(swaps.Locked);
         Assert.False(swaps.Holds(1));
+    }
+
+    //a slow server can take more than the wait of one swap to answer every swap of a compact: each update keeps the lock
+    [Fact]
+    public void EachUpdateOfTheBatchKeepsTheLock()
+    {
+        var swaps = new InventorySwaps(() => Now);
+        swaps.SentBatch([(2, 1), (4, 3)]);
+
+        Now += InventorySwaps.WAIT_MS - 1;
+        swaps.Answered(1);
+        Now += InventorySwaps.WAIT_MS - 1;
+
+        Assert.True(swaps.Locked);
+
+        Now += 1;
+        Assert.False(swaps.Locked);
+    }
+
+    //a new world entry: the server answers no swap of the last one
+    [Fact]
+    public void AClearEndsTheHoldsAndTheLock()
+    {
+        var swaps = new InventorySwaps(() => Now);
+        swaps.Sent(4, 6);
+        swaps.SentBatch([(2, 1)]);
+
+        swaps.Clear();
+
+        Assert.False(swaps.Locked);
+        Assert.False(swaps.Holds(4));
     }
 
     [Fact]

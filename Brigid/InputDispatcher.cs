@@ -477,6 +477,17 @@ public sealed class InputDispatcher : IDisposable
     internal UIElement? Hovered => HoveredElement;
 
     /// <summary>
+    ///     The next click on <paramref name="element" /> is a first click, not the second click of a double click. A control
+    ///     whose content changes under the pointer (a list row that shows another entry) calls it, so that two clicks on two
+    ///     entries are not a double click.
+    /// </summary>
+    public void ForgetClick(UIElement element)
+    {
+        if (LastClickTarget == element)
+            LastClickTarget = null;
+    }
+
+    /// <summary>
     ///     Dispatches the frame's events in their order. A left press that closes a popup outside it goes no further
     ///     (<see cref="DismissPopupsOutside" />). Internal for the tests.
     /// </summary>
@@ -506,6 +517,9 @@ public sealed class InputDispatcher : IDisposable
 
                 case BufferedInputKind.MouseWheel:
                 {
+                    //a wheel turn can move other content under the pointer: the next click is a first click
+                    LastClickTarget = null;
+
                     //per-event wheel dispatch — hit-test at the captured cursor position
                     //so a scroll that lands in a different panel than the frame-end cursor
                     //is still routed correctly.
@@ -540,8 +554,10 @@ public sealed class InputDispatcher : IDisposable
                     KeyDown.IsRepeat = evt.IsRepeat;
                     DispatchKeyboardEvent(root, KeyDown);
 
-                    if ((focusBefore is null) && (ExplicitFocusElement is not null))
-                        suppressNextTextInput = true;
+                    //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
+                    //the field of the other HUD). The flag covers only the text input of this key: a key with no text
+                    //input (Tab, Enter, Escape) must not drop the character of the next key
+                    suppressNextTextInput = (ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore);
 
                     break;
                 }

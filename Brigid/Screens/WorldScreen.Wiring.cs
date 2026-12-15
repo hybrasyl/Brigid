@@ -176,36 +176,37 @@ public sealed partial class WorldScreen
     private void WireNpcSession()
     {
         NpcSession.OnClose += CloseNpcDialogue;
-        NpcSession.OnTop += () => SendNpcReplyOnce(Dialogue.Top());
-        NpcSession.OnNext += () => SendNpcReplyOnce(Dialogue.Next());
-        NpcSession.OnPrevious += () => SendNpcReplyOnce(Dialogue.Previous());
+        NpcSession.OnTop += () => NpcSteps.SendOnce(Dialogue.Top());
+        NpcSession.OnNext += () => NpcSteps.SendOnce(Dialogue.Next());
+        NpcSession.OnPrevious += () => NpcSteps.SendOnce(Dialogue.Previous());
         NpcSession.OnOptionSelected += PickNpcOption;
-        NpcSession.OnTextSubmit += SubmitNpcText;
-        NpcSession.OnProtectedSubmit += (id, password) => SendNpcReplyOnce(Dialogue.SubmitProtected(id, password));
+        NpcSession.OnTextSubmit += NpcSteps.SubmitText;
+        NpcSession.OnProtectedSubmit += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
 
         NpcSession.OnMerchantItemSelected += selectedIndex =>
         {
             if (NpcSession.GetMerchantEntryName(selectedIndex) is { } name)
-                SendNpcReplyOnce(Dialogue.PickMerchantEntry(name));
+                NpcSteps.SendOnce(Dialogue.PickMerchantEntry(name));
         };
 
-        NpcSession.ListItemBlocked = index => (Dialogue.CurrentMenuType is MenuType.ShowPlayerItems)
-                                              && (NpcSession.GetListEntrySlot(index) is { } held)
-                                              && Game.Connection.HoldsInventorySlot(held);
+        //a pick on a slot that a move or a reply holds does not go, so the session does not wait for it
+        NpcSession.ListItemBlocked = index => (NpcSession.GetListEntrySlot(index) is { } held)
+                                              && (NpcMenuRoute.SlotPanelOf(Dialogue.CurrentMenuType) is { } panel)
+                                              && Game.Connection.HoldsSlot(panel, held);
 
         NpcSession.OnListItemSelected += selectedIndex
-            => SendNpcReplyOnce(Dialogue.PickListEntry(NpcSession.GetListEntrySlot(selectedIndex), NpcSession.GetListEntryName(selectedIndex)));
+            => NpcSteps.SendOnce(Dialogue.PickListEntry(NpcSession.GetListEntrySlot(selectedIndex), NpcSession.GetListEntryName(selectedIndex)));
     }
 
     //the Dialogue window of the new hud (BRIG-201)
     private void WireDialogueWindow()
     {
         DialogueWindow.CloseRequested += CloseNpcDialogue;
-        DialogueWindow.PreviousRequested += () => SendNpcReplyOnce(Dialogue.Previous());
-        DialogueWindow.NextRequested += () => SendNpcReplyOnce(Dialogue.Next());
+        DialogueWindow.PreviousRequested += () => NpcSteps.SendOnce(Dialogue.Previous());
+        DialogueWindow.NextRequested += () => NpcSteps.SendOnce(Dialogue.Next());
         DialogueWindow.OptionPicked += PickNpcOption;
-        DialogueWindow.TextSubmitted += SubmitNpcText;
-        DialogueWindow.ProtectedSubmitted += (id, password) => SendNpcReplyOnce(Dialogue.SubmitProtected(id, password));
+        DialogueWindow.TextSubmitted += NpcSteps.SubmitText;
+        DialogueWindow.ProtectedSubmitted += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
 
         //no server sends a puzzle. The answer of the debug puzzle (Ctrl+P) goes to the debug log
         DialogueWindow.PuzzleAnswered += index => NoticeDebugLog.Write(index is { } picked ? $"[puzzle] option {picked + 1}" : "[puzzle] cancelled");
@@ -214,12 +215,16 @@ public sealed partial class WorldScreen
     //the player closed the dialogue (the classic session or the Dialogue window): the menu state of the NPC ends with
     //it, unless the Merchant or Vault window still shows its list. Only a 0x30 dialogue closes with a packet (the echo of
     //its pursuit and dialog id, 0x3A-dialog-use.md); retail closes a menu (0x2F, the bank and the shop) on the client, and
-    //reads a 0x3A there as a step out of range, which can drop the connection
+    //reads a 0x3A there as a step out of range, which can drop the connection. While a reply waits, the close goes with
+    //its answer (NpcDialogueSteps.CloseByPlayer)
     private void CloseNpcDialogue()
     {
-        NpcWindows.OnSessionClosed();
-        SendNpcReply(Dialogue.Close());
-        Dialogue.End();
+        var vaultStep = NpcWindows.OnSessionClosed();
+        NpcSteps.CloseByPlayer();
+
+        //the sends that wait for the Vault go after it asks for its list again; that request is no step of the player, so
+        //the answer to a reply that waited still closes with no show
+        SendNpcMenuStep(vaultStep, newRequest: false);
     }
 
     //hides the dialogue in both windows and in the Gold modal with no close: the server ended it, or another window shows
@@ -234,69 +239,8 @@ public sealed partial class WorldScreen
     //an option of the dialogue; on a retail server the text of the option names the list that comes next
     private void PickNpcOption(int index)
     {
-        if ((Dialogue.PickOption(index) is not { } reply) || !Dialogue.TryBeginReply())
-            return;
-
-        NpcWindows.OnOptionPicked(Dialogue.Choices[index].Text);
-        SendNpcReply(reply);
-    }
-
-    //a text of the prompt; a Speak dialogue says it in public first
-    private void SubmitNpcText(string text)
-    {
-        var replies = Dialogue.SubmitText(text);
-
-        if ((replies.Count == 0) || !Dialogue.TryBeginReply())
-            return;
-
-        foreach (var reply in replies)
-            SendNpcReply(reply);
-    }
-
-    //a step goes when no reply waits, and then it waits for the answer (NpcDialogue.TryBeginReply)
-    private void SendNpcReplyOnce(NpcReply? reply)
-    {
-        if ((reply is not null) && Dialogue.TryBeginReply())
-            SendNpcReply(reply);
-    }
-
-    //sends one reply of NpcDialogue
-    private void SendNpcReply(NpcReply? reply)
-    {
-        switch (reply)
-        {
-            case DialogReply dialog:
-                Game.Connection.SendDialogResponse(
-                    dialog.ObjectType,
-                    dialog.SourceId,
-                    dialog.PursuitId,
-                    dialog.DialogId,
-                    dialog.ArgsType,
-                    dialog.Option,
-                    dialog.Args?.ToList());
-
-                return;
-            case MenuReply menu:
-                Game.Connection.SendMenuResponse(menu.ObjectType, menu.SourceId, menu.PursuitId, args: menu.Args?.ToArray());
-
-                return;
-            case MenuSlotReply slot:
-                Game.Connection.SendMenuResponse(slot.ObjectType, slot.SourceId, slot.PursuitId, slot.Slot);
-
-                return;
-            case ItemSlotReply item:
-                Game.Connection.SendItemMenuResponse(item.ObjectType, item.SourceId, item.PursuitId, item.Slot);
-
-                return;
-            case ClickReply click:
-                Game.Connection.ClickEntity(click.SourceId);
-
-                return;
-            case SayReply say:
-                Game.Connection.SendPublicMessage(say.Text);
-
-                return;
-        }
+        if (NpcSteps.PickOption(index) is { } text)
+            NpcWindows.OnOptionPicked(text);
     }
 
     //the dialogue shows on the new hud in the Gold modal for a gold entry (BRIG-203), else in the Dialogue window; and in
@@ -336,12 +280,25 @@ public sealed partial class WorldScreen
         RenderNpcSessionPortrait();
     }
 
-    //a hud switch moves an open dialogue to the window of the other hud; a list of the classic session stays there
+    //a hud switch moves an open dialogue to the window of the other hud, with the answer that the player typed and did
+    //not send; a list of the classic session stays there
     private void MoveNpcDialogue()
     {
-        if (NpcMenuRoute.DialogueMoves(WorldHud == MainHud, DialogueWindow.Visible || NpcGold.Visible, NpcSession.Visible, Dialogue))
-            ShowNpcDialogue();
+        if (!NpcMenuRoute.DialogueMoves(WorldHud == MainHud, DialogueWindow.Visible || NpcGold.Visible, NpcSession.Visible, Dialogue))
+            return;
+
+        var typed = NpcAnswerFields().Select(field => field.Text).ToList();
+        ShowNpcDialogue();
+
+        foreach ((var field, var text) in NpcAnswerFields().Zip(typed))
+            field.TakeTypedText(text);
     }
+
+    //the fields of the prompt that shows the dialogue: in the Dialogue window, the Gold modal or the classic session
+    private IReadOnlyList<UITextBox> NpcAnswerFields()
+        => DialogueWindow.Visible ? DialogueWindow.AnswerFields
+            : NpcGold.Visible ? [NpcGold.AmountTextBox]
+            : NpcSession.AnswerFields;
     #endregion
 
     #region Board/Mail Wiring
@@ -796,6 +753,10 @@ public sealed partial class WorldScreen
         MainHud.ChatBox.EmotesRequested += anchor => EmoteMenu.ShowGroups(anchor, PlayEmote);
         WireChatInput(MainHud.ChatInput);
 
+        //a toast that waited for a place shows only when the player did not turn toasts or its source off meanwhile
+        MainHud.Toasts.Queue.Admits = toast => ClientSettings.ShowsToast(toast.Source);
+        MainHud.Toasts.Queue.Refused += ToastToChat;
+
         //the chat box opens as the player left it
         var chatBox = MainHud.ChatBox;
         chatBox.SetCustomTabs(ClientSettings.ChatTabs);
@@ -914,22 +875,25 @@ public sealed partial class WorldScreen
             NpcMenus,
             () => NpcSession.Visible || DialogueWindow.Visible || NpcGold.Visible,
             () => MovableInventory.Visible,
-            slot => WorldState.Inventory.GetSlot(slot).Name);
+            slot => WorldState.Inventory.GetSlot(slot).Name,
+            vaultHas: name => VaultWindow.HasItem(name),
+            notice: text => WorldState.Chat.Add(ChatChannel.System, text, TextColors.System));
 
         //the Merchant window: its tabs, buys and sells
         MerchantWindow = new MerchantWindowControl(NpcMenus.CanShow);
         MerchantWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
-        MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.PickName(MerchantListKind.Buy, name)));
+        MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcWindows.Pick(MerchantRequest.PickName(MerchantListKind.Buy, name)));
         MerchantWindow.SellRequested += slot => OfferInventorySlot(MerchantListKind.Sell, slot);
         MerchantWindow.HoverChanged += entry => ShowStockTooltip(MerchantWindow, entry);
         windows.BindPanel(HudWindows.Merchant, MerchantWindow, closed: () => CloseNpcWindow(HudWindows.Merchant));
 
         //the Vault window: withdraws, deposits and the gold; the view is kept in the settings
-        //D and W wait while the Gold modal asks the amount of the last one
-        VaultWindow = new VaultWindowControl(option => !NpcGold.Visible && NpcMenus.CanRequestOption(option));
-        VaultWindow.WithdrawRequested += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
+        //D and W wait while the Gold modal asks the amount of the last one, and while the Vault waits for the answer of
+        //the last one
+        VaultWindow = new VaultWindowControl(option => !NpcGold.Visible && NpcWindows.CanRequestGold(option));
+        VaultWindow.WithdrawRequested += WithdrawFromVault;
         VaultWindow.DepositRequested += slot => OfferInventorySlot(MerchantListKind.Deposit, slot);
-        VaultWindow.GoldRequested += option => SendNpcMenuStep(NpcMenus.RequestOption(option));
+        VaultWindow.GoldRequested += option => SendNpcMenuStep(NpcWindows.Gold(option));
         VaultWindow.HoverChanged += entry => ShowStockTooltip(VaultWindow, entry);
         VaultWindow.ViewChanged += iconView =>
         {
@@ -1152,7 +1116,7 @@ public sealed partial class WorldScreen
         window.HoverChanged += slot => ShowInventoryWindowTooltip(window, slot);
         window.ListRequested += OpenInventoryList;
         window.UnequipRequested += Game.Connection.Unequip;
-        window.StockDropped += name => SendNpcMenuStep(NpcWindows.Withdraw(name));
+        window.StockDropped += WithdrawFromVault;
     }
 
     //a double click on an item of the inventory uses it, or offers it while the Merchant window shows its Sell tab, the
@@ -1209,32 +1173,50 @@ public sealed partial class WorldScreen
         SendNpcMenuStep(NpcWindows.Offer(kind, slot));
     }
 
-    //a step of the menu state goes to the NPC of the last menu, in the reply form that the step names
-    private void SendNpcMenuStep(MerchantStep? step)
+    //a withdraw of the Vault, now or after the answer that the Vault waits for
+    private void WithdrawFromVault(string name) => SendNpcMenuStep(NpcWindows.Withdraw(name));
+
+    //the answer to a send of the Vault came: a withdraw that went through takes the last item of its row off at once,
+    //before the list that comes after it shows the counts of the server
+    private void TakeWithdrawnRow()
+    {
+        if (NpcWindows.TakeWithdrawn() is { } name)
+            VaultWindow.TakeLast(name);
+    }
+
+    //a step of the menu state goes to the NPC of the last menu (NpcDialogueSteps.SendMenuStep). A pick by slot goes only
+    //while the slot still holds what the player picked, and no move of the slot waits: a swap or a compact can
+    //have put another item or ability there
+    private void SendNpcMenuStep(MerchantStep? step, bool newRequest = true)
     {
         if (step is not { } send)
             return;
 
-        switch (send.Kind)
+        if (!PickStillFits(send))
         {
-            case MerchantStepKind.Option:
-                Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, args: send.Text is { } args ? [args] : null);
+            SendNpcMenuStep(NpcWindows.OnPickDropped(), newRequest);
 
-                break;
-            case MerchantStepKind.Name:
-                Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, args: [send.Text ?? string.Empty]);
-
-                break;
-            case MerchantStepKind.ItemSlot:
-                Game.Connection.SendItemMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, send.SlotNumber);
-
-                break;
-            case MerchantStepKind.Slot:
-                Game.Connection.SendMenuResponse(NpcMenuSourceType, NpcMenuSourceId, send.Pursuit, send.SlotNumber);
-
-                break;
+            return;
         }
+
+        NpcSteps.SendMenuStep(send, NpcMenuSourceType, NpcMenuSourceId, newRequest);
     }
+
+    private bool PickStillFits(MerchantStep step)
+        => step.Kind is not (MerchantStepKind.ItemSlot or MerchantStepKind.Slot)
+           || NpcMenuRoute.PickStillFits(
+               step.Text,
+               NameInSlot(step.Panel, step.SlotNumber),
+               Game.Connection.HoldsSlot(step.Panel, step.SlotNumber));
+
+    private static string? NameInSlot(PanelType panel, byte slot)
+        => panel switch
+        {
+            PanelType.Inventory => WorldState.Inventory.GetSlot(slot).Name,
+            PanelType.SkillBook => WorldState.SkillBook.GetSlot(slot).Name,
+            PanelType.SpellBook => WorldState.SpellBook.GetSlot(slot).Name,
+            _ => null
+        };
 
     //the stock row under the pointer in the Merchant or Vault window shows its tooltip
     private void ShowStockTooltip(UIElement window, MerchantStockEntry? entry)
@@ -1254,7 +1236,7 @@ public sealed partial class WorldScreen
     private void ReturnToNpcMainMenu(HudWindow window)
     {
         MainHud.Windows.Close(window);
-        Game.Connection.ClickEntity(NpcMenuSourceId);
+        NpcSteps.ClickEntity(NpcMenuSourceId);
     }
 
     //an NPC window shows a list in place of the dialogue (D51): the dialogue hides, and the panel takes the NPC's name
@@ -1283,7 +1265,7 @@ public sealed partial class WorldScreen
         if (NpcWindows.ListEnded(request.Kind))
             MainHud.Windows.Close(HudWindows.NpcList);
         else
-            SendNpcMenuStep(NpcMenus.Request(request));
+            SendNpcMenuStep(NpcWindows.Pick(request));
     }
 
     //every other list on the new hud (learn, forget, repair, another item list): the NPC list window shows it in place of
