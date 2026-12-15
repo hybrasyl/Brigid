@@ -933,7 +933,6 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     /// </summary>
     public void ProcessPackets(List<IServerPacket> buffer)
     {
-        ProcessExtensionPackets();
         var world = Volatile.Read(ref WorldEntries);
 
         if (world != SeenWorldEntry)

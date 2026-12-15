@@ -448,7 +448,7 @@ public static class Keybinds
 
     /// <summary>
     ///     Loads overrides-only from <see cref="AppPaths.KeybindsFile" />, after it moves a <c>keybinds.json</c> that an
-    ///     older client wrote in the game data folder (see <see cref="MoveFromDataFolder" />). Missing file → pure
+    ///     older client wrote in the game data folder (see <see cref="Load(string?, string)" />). Missing file → pure
     ///     defaults. A file that cannot be read gives the defaults, and its save is refused, so the defaults do not replace
     ///     the player's keys; a file that does not parse gives the defaults and is kept as <c>keybinds.json.bad</c> (see
     ///     <see cref="GuardedFile" />). Unknown command names (a renamed/removed <see cref="CommandId" /> or a hand-edited
@@ -457,116 +457,82 @@ public static class Keybinds
     public static void Load() => Load(AppPaths.LegacySource(GlobalSettings.DataPath), AppPaths.KeybindsFile);
 
     /// <summary>
-    ///     Loads the overrides, after a move of the old file in <paramref name="dataPath" /> to <paramref name="target" />.
-    ///     An old file that is read in place and cannot be read refuses the saves of <paramref name="target" /> for the
-    ///     session: a save would make it, and the old file would never be read again. Internal for the tests.
+    ///     Loads the overrides from <paramref name="target" />. When it is missing, loads the <c>keybinds.json</c> that
+    ///     clients before BRIG-184 wrote in <paramref name="dataPath" /> (the game data folder), saves it to
+    ///     <paramref name="target" /> through <see cref="GuardedFile" />, and deletes the old file. Keybinds are
+    ///     client-wide, like the other settings in <see cref="AppPaths.AppRoot" />; with two data folders, the file of the
+    ///     first one that the client opens wins. An old file that cannot be read refuses the saves of
+    ///     <paramref name="target" /> for the session: a save would make it, and the old file would never be read again.
+    ///     An old file that does not parse stays where it is, and the defaults load. An old file that cannot be deleted,
+    ///     or whose binds could not be saved to <paramref name="target" />, stays; after a later save makes
+    ///     <paramref name="target" />, it is not read again. <paramref name="dataPath" /> is null when
+    ///     <c>BRIGID_APP_ROOT</c> is set, because a temporary app folder must not take the player's file. Internal for
+    ///     the tests.
     /// </summary>
     internal static void Load(string? dataPath, string target)
     {
-        var path = MoveFromDataFolder(dataPath, target);
-        Load(path);
+        Load(target);
 
-        if ((path != target) && FileAt(path).IsUnreadable)
-            FileAt(target).RefuseSavesUntilRead(path);
-    }
+        if (!FileAt(target).WasMissing || string.IsNullOrWhiteSpace(dataPath))
+            return;
 
-    /// <summary>
-    ///     Moves <c>keybinds.json</c> from <paramref name="dataPath" /> (the game data folder, where clients before
-    ///     BRIG-184 wrote it) to <paramref name="target" />, when the target has no file, and returns the file to read.
-    ///     Keybinds are client-wide, like the other settings in <see cref="AppPaths.AppRoot" />; with two data folders, the
-    ///     file of the first one that the client opens wins. A move that fails (a data folder that the player cannot
-    ///     change) copies the file; a copy that fails returns the old file, so the player keeps the binds, and the next
-    ///     <see cref="Save()" /> writes <paramref name="target" />. Not called when <c>BRIGID_APP_ROOT</c> is set, because a
-    ///     temporary app folder must not take the player's file.
-    /// </summary>
-    internal static string MoveFromDataFolder(string? dataPath, string target)
-    {
-        if (string.IsNullOrWhiteSpace(dataPath))
-            return target;
-
+        //the old file is read with no .bad copy: the data folder can be read-only, and a copy that fails marks the file
+        //unreadable, which would refuse the saves of the new file at each start
         var legacy = Path.Combine(dataPath, FILE_NAME);
+        var old = FileAt(legacy);
+        var text = old.Read(File.ReadAllText, (string?)null);
 
-        switch (StepFor(FileFound(target), FileFound(legacy)))
+        if (old.IsUnreadable)
         {
-            case MoveStep.ReadTarget:
-                return target;
-            case MoveStep.ReadLegacy:
-                return legacy;
+            FileAt(target).RefuseSavesUntilRead(legacy);
+
+            return;
         }
 
-        try
+        FileAt(target).EndRefusal();
+
+        if (text is null)
+            return;
+
+        if (Parse(text) is not { } loaded)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Move(legacy, target);
+            NoticeDebugLog.Write($"[Keybinds] the old {FILE_NAME} in {dataPath} does not parse; it stays there, and the defaults load");
+
+            return;
+        }
+
+        Apply(loaded);
+
+        if ((Save(target) == SaveResult.Saved)
+            && DataDiagnostics.Try(() => File.Delete(legacy), $"delete the old {FILE_NAME} in {dataPath}"))
             NoticeDebugLog.Write($"[Keybinds] moved {FILE_NAME} from {dataPath} to {target}");
-
-            return target;
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            NoticeDebugLog.Write($"[Keybinds] could not move {FILE_NAME} from {dataPath}: {ex.Message}");
-        }
-
-        try
-        {
-            File.Copy(legacy, target);
-            NoticeDebugLog.Write($"[Keybinds] copied {FILE_NAME} from {dataPath} to {target}; the old file stays");
-
-            return target;
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            NoticeDebugLog.Write($"[Keybinds] could not copy {FILE_NAME} from {dataPath}, so it is read in place: {ex.Message}");
-
-            return legacy;
-        }
-    }
-
-    /// <summary>What <see cref="MoveFromDataFolder" /> does for the state of the target and of the old file.</summary>
-    internal enum MoveStep
-    {
-        ReadTarget,
-        ReadLegacy,
-        Move
-    }
-
-    /// <summary>
-    ///     The step for the state of the target and of the old file: true is found, false is missing, null is a check that
-    ///     failed. A target that is there, or that the check could not see, is read: a read that fails blocks the saves, so
-    ///     the old file does not take its place. An old file that the check could not see is read in place for the same
-    ///     reason. Internal for the tests.
-    /// </summary>
-    internal static MoveStep StepFor(bool? targetFound, bool? legacyFound)
-        => targetFound != false ? MoveStep.ReadTarget
-            : legacyFound == false ? MoveStep.ReadTarget
-            : legacyFound is null ? MoveStep.ReadLegacy
-            : MoveStep.Move;
-
-    //true when a file or folder is at the path, false when it is missing, null when the check fails. File.Exists is also
-    //false when the check fails, and the move would then take the old file over the player's file
-    private static bool? FileFound(string path)
-    {
-        try
-        {
-            File.GetAttributes(path);
-
-            return true;
-        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return false;
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
-        {
-            NoticeDebugLog.Write($"[Keybinds] could not check {path}: {ex.Message}");
-
-            return null;
-        }
     }
 
     /// <summary>Loads the overrides from the file at <paramref name="path" />. Internal for the tests.</summary>
     internal static void Load(string path)
     {
         //string keys so an unknown command name can't fault the whole deserialize.
-        if (FileAt(path).ReadJson<Dictionary<string, KeyBinding>>(JsonOptions) is not { } loaded)
-            return;
+        if (FileAt(path).ReadJson<Dictionary<string, KeyBinding>>(JsonOptions) is { } loaded)
+            Apply(loaded);
+    }
 
+    //the overrides of a file, or null when it does not parse
+    private static Dictionary<string, KeyBinding>? Parse(string text)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, KeyBinding>>(text, JsonOptions);
+        } catch (JsonException ex)
+        {
+            NoticeDebugLog.Write($"[Keybinds] {FILE_NAME} does not parse: {ex.Message}");
+
+            return null;
+        }
+    }
+
+    //replaces the overrides with those of a file; a command name that the client does not know is skipped
+    private static void Apply(Dictionary<string, KeyBinding> loaded)
+    {
         var skipped = 0;
 
         using var scope = Gate.EnterScope();

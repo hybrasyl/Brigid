@@ -227,12 +227,19 @@ public static class LauncherConfig
     /// </summary>
     internal static void Load(string path, string? legacyPath)
     {
-        var legacyUnread = (legacyPath is not null) && TakesLegacyConfig(path) && !CopyLegacyConfig(legacyPath, path);
+        if (legacyPath is null)
+        {
+            Load(path);
+
+            return;
+        }
+
+        var legacyUnread = TakesLegacyConfig(path) && !CopyLegacyConfig(legacyPath, path);
         Load(path);
 
         //the full path in the notice, because the two files have one name
         if (legacyUnread)
-            FileAt(path).RefuseSavesUntilRead(legacyPath!);
+            FileAt(path).RefuseSavesUntilRead(legacyPath);
     }
 
     /// <summary>Loads the config file at <paramref name="path" />, with no legacy migration, for <see cref="Load()" /> and the tests.</summary>

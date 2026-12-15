@@ -297,17 +297,17 @@ public static class InputBuffer
             PendingEvents.Clear();
         }
 
-        //read the latest cursor position from SDL's internal state. the pump at the
-        //top of this method guarantees this reflects every OS event up to now, so
-        //MouseX / MouseY always show the true end-state of the cursor this frame.
-        //mapped at each update, so a new window scale (another display) keeps the same virtual point; the test driver's
-        //pointer is in the window
         if (PointerOverride is { } pointer)
         {
+            //mapped at each update, so a new window scale (another display) keeps the same virtual point; the test
+            //driver's pointer is in the window
             (RawMouseX, RawMouseY) = ToWindowPoint(pointer.X, pointer.Y);
             PointerInWindow = true;
         } else
         {
+            //read the latest cursor position from SDL's internal state. the pump at the
+            //top of this method guarantees this reflects every OS event up to now, so
+            //MouseX / MouseY always show the true end-state of the cursor this frame.
             _ = Sdl.SDL_GetMouseState(out RawMouseX, out RawMouseY);
             PointerInWindow = Sdl.SDL_GetMouseFocus() != 0;
         }
