@@ -22,4 +22,10 @@ public static class TitleRowSizes
 
     /// <summary>The space that the title keeps clear at each end of the row.</summary>
     public const int CLEAR = 2 * BUTTON + GAP;
+
+    /// <summary>The text of a maximize button while the window has its usual size.</summary>
+    public const string MAXIMIZE_TEXT = "+";
+
+    /// <summary>The text of a maximize button while the window fills the screen.</summary>
+    public const string RESTORE_TEXT = "-";
 }

@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Data;
 using Brigid.Data.Models;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -186,7 +187,8 @@ public sealed class HotkeyHelpControl : PrefabPanel
 
     public override void OnKeyDown(KeyDownEvent e)
     {
-        if (e.Key is Keys.Escape or Keys.F1 or Keys.Enter)
+        //the help key closes it too: the help is on the control stack, which blocks the world keys
+        if (e.Key is Keys.Escape or Keys.F1 or Keys.Enter || Keybinds.Matches(e, CommandId.World_ToggleHelp))
         {
             Hide();
             OnClose?.Invoke();

@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Scrolling;
+using Brigid.Data.Utilities;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
@@ -39,8 +40,7 @@ public sealed class PaperControl : CenteredModalPanel
     private const int MAX_NOTE_LENGTH = 3500;
 
     private readonly TextView Text;
-    private readonly UITextBox NoteBox;
-    private readonly ScrollBarControl NoteBar;
+    private readonly ScrollingTextField Note;
 
     private bool Editable;
     private byte NoteSlot;
@@ -57,25 +57,13 @@ public sealed class PaperControl : CenteredModalPanel
         Text = new TextView();
         AddChild(Text.Scroll);
 
-        NoteBox = new UITextBox
-        {
-            Name = "note",
-            IsMultiLine = true,
-            MaxLength = MAX_NOTE_LENGTH,
-            IsSelectable = true,
-            FocusedBackgroundColor = DialogPalette.InputFocus,
-            Visible = false
-        };
-        NoteBox.SetForegroundRole(ThemeRoles.InputText);
-        AddChild(NoteBox);
-
-        NoteBar = new ScrollBarControl
-        {
-            Name = "note_scrollbar",
-            Visible = false
-        };
-        AddChild(NoteBar);
-        TextBoxScrollSync.Wire(NoteBox, NoteBar);
+        Note = new ScrollingTextField("note", "note_scrollbar", MAX_NOTE_LENGTH);
+        Note.Box.FocusedBackgroundColor = DialogPalette.InputFocus;
+        Note.Box.IsTabStop = false;
+        Note.Box.Visible = false;
+        Note.Bar.Visible = false;
+        AddChild(Note.Box);
+        AddChild(Note.Bar);
 
         LayoutContent();
     }
@@ -84,10 +72,10 @@ public sealed class PaperControl : CenteredModalPanel
     internal bool IsEditable => Visible && Editable;
 
     /// <summary>The text of the paper. Internal for the tests.</summary>
-    internal string ShownText => Editable ? NoteBox.Text : Text.Label.Text;
+    internal string ShownText => Editable ? Note.Box.Text : Text.Label.Text;
 
     /// <summary>The text field of the editable paper. Internal for the tests.</summary>
-    internal UITextBox NoteField => NoteBox;
+    internal UITextBox NoteField => Note.Box;
 
     /// <summary>
     ///     Raised when an editable paper closes or a new paper takes its place. The parameters are its inventory slot and
@@ -115,9 +103,9 @@ public sealed class PaperControl : CenteredModalPanel
         Open(editable: true, width, height);
         NoteSlot = slot;
         OpenedNote = FromWire(text);
-        NoteBox.ResetText(OpenedNote);
+        Note.Box.ResetText(OpenedNote);
         ShowOrRaise();
-        NoteBox.IsFocused = true;
+        Note.Box.IsFocused = true;
     }
 
     //a tab is a line break in the text of a paper
@@ -134,11 +122,11 @@ public sealed class PaperControl : CenteredModalPanel
         HeightTiles = height;
 
         Text.Scroll.Visible = !editable;
-        NoteBox.Visible = editable;
-        NoteBar.Visible = editable;
+        Note.Box.Visible = editable;
+        Note.Bar.Visible = editable;
 
         if (!editable)
-            NoteBox.IsFocused = false;
+            Note.Box.IsFocused = false;
 
         Fit();
     }
@@ -162,19 +150,8 @@ public sealed class PaperControl : CenteredModalPanel
     //a note that the player did not change is not sent; a changed note is cut to the retail limit
     private void Save()
     {
-        if (NoteBox.Text != OpenedNote)
-            OnSave?.Invoke(NoteSlot, CutToLimit(NoteBox.Text).Replace('\n', '\t'));
-    }
-
-    //the cut does not split a surrogate pair
-    private static string CutToLimit(string text)
-    {
-        if (text.Length <= MAX_NOTE_LENGTH)
-            return text;
-
-        var length = char.IsHighSurrogate(text[MAX_NOTE_LENGTH - 1]) ? MAX_NOTE_LENGTH - 1 : MAX_NOTE_LENGTH;
-
-        return text[..length];
+        if (Note.Box.Text != OpenedNote)
+            OnSave?.Invoke(NoteSlot, TextCut.To(Note.Box.Text, MAX_NOTE_LENGTH).Replace('\n', '\t'));
     }
 
     /// <summary>Closes the paper; an editable paper does not save.</summary>
@@ -187,7 +164,7 @@ public sealed class PaperControl : CenteredModalPanel
 
         if (Editable)
         {
-            NoteBox.IsFocused = false;
+            Note.Box.IsFocused = false;
 
             if (save)
                 Save();
@@ -201,7 +178,7 @@ public sealed class PaperControl : CenteredModalPanel
     //the focus must not stay on a disposed field
     public override void Dispose()
     {
-        NoteBox.IsFocused = false;
+        Note.Box.IsFocused = false;
 
         base.Dispose();
     }
@@ -212,8 +189,7 @@ public sealed class PaperControl : CenteredModalPanel
         var content = ContentBounds;
 
         Text.Layout(content);
-        NoteBox.SetBounds(new Rectangle(content.X, content.Y, content.Width - ScrollBarControl.DEFAULT_WIDTH, content.Height));
-        NoteBar.SetBounds(new Rectangle(content.Right - ScrollBarControl.DEFAULT_WIDTH, content.Y, ScrollBarControl.DEFAULT_WIDTH, content.Height));
+        Note.Place(content);
     }
 
     public override void Update(GameTime gameTime)
@@ -221,7 +197,7 @@ public sealed class PaperControl : CenteredModalPanel
         if (Visible)
         {
             if (Editable)
-                TextBoxScrollSync.Sync(NoteBox, NoteBar);
+                Note.Sync();
             else
                 Text.Rewrap();
         }
@@ -248,7 +224,7 @@ public sealed class PaperControl : CenteredModalPanel
     public override void OnMouseScroll(MouseScrollEvent e)
     {
         if (Editable)
-            NoteBox.OnMouseScroll(e);
+            Note.Box.OnMouseScroll(e);
         else
             Text.Scroll.OnMouseScroll(e);
 

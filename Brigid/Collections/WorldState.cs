@@ -78,6 +78,9 @@ public static class WorldState
     /// <summary>The activity log of the session, which the Details window shows (BRIG-151). It reads its own sources.</summary>
     public static ActivityLog Activity { get; } = new(Attributes, SelfProfile);
 
+    /// <summary>The <c>SEvent</c> entries of the Events window and the facts that decide their states (BRIG-211).</summary>
+    public static EventList Events { get; } = new(Attributes);
+
     /// <summary>
     ///     Authoritative bulletin board / mail state.
     /// </summary>
@@ -342,6 +345,7 @@ public static class WorldState
         InvalidateChantCache();
         PlayerEntityId = 0;
         PlayerName = string.Empty;
+        IsMaster = false;
         Inventory.Clear();
         SkillBook.Clear();
         SpellBook.Clear();
@@ -354,6 +358,7 @@ public static class WorldState
         Attributes.Clear();
         SelfProfile.Clear();
         Activity.Clear();
+        Events.Clear();
         Chat.Clear();
         Board.CloseSession();
         Group.ResetAll();
@@ -812,7 +817,7 @@ public static class WorldState
                 case BoardPostPacket post:
                     if (post.PostId == 0)
                     {
-                        Board.HandleResponse("No such post.", false);
+                        Board.HandleResponse("No such post.", false, post.ResponseType);
 
                         break;
                     }
@@ -827,12 +832,13 @@ public static class WorldState
                         post.Day,
                         post.Subject,
                         post.Body,
-                        post.RefreshFlag != 0);
+                        post.RefreshFlag != 0,
+                        post.ResponseType == BoardResponseType.PublicPost);
 
                     break;
 
                 case BoardResultPacket result:
-                    Board.HandleResponse(result.Message, result.Success);
+                    Board.HandleResponse(result.Message, result.Success, result.ResponseType);
 
                     break;
             }

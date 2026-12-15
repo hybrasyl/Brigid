@@ -354,15 +354,14 @@ public sealed class FocusedChatTests : IDisposable
     }
 
     [Fact]
-    public void StartJournalIsDisabledUntilTheJournals()
+    public void TheFocusedChatButtonsAreEnabled()
     {
         var hud = NewHud();
         hud.SetChatFocused(true);
 
         var buttons = hud.ChatBox.FocusedChatButtons;
         Assert.Equal(["emotes", "start_journal", "windowed"], buttons.Select(button => button.Name));
-        Assert.False(buttons[1].Enabled);
-        Assert.True(buttons[0].Enabled);
+        Assert.All(buttons, button => Assert.True(button.Enabled));
     }
 
     [Fact]

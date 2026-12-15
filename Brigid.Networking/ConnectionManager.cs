@@ -1051,7 +1051,29 @@ public sealed class ConnectionManager : IDisposable
         string? subject = null,
         string? message = null)
     {
-        Cli.BoardRequestPacket? packet = requestType switch
+        var packet = BoardPacketFor(requestType, boardId, postId, startPostId, controls, to, subject, message);
+
+        if (packet is null)
+        {
+            NoticeDebugLog.Write($"SendBoardInteraction: unmapped BoardRequestType {requestType} -- not sent");
+
+            return;
+        }
+
+        SendIfWorld(packet);
+    }
+
+    /// <summary>The packet of a board request, with the texts folded for the wire; null for a type that has no packet.</summary>
+    internal static Cli.BoardRequestPacket? BoardPacketFor(
+        BoardRequestType requestType,
+        ushort boardId = 0,
+        short postId = 0,
+        short startPostId = 0,
+        BoardControls? controls = null,
+        string? to = null,
+        string? subject = null,
+        string? message = null)
+        => requestType switch
         {
             BoardRequestType.BoardList => new Cli.BoardListPacket(),
             BoardRequestType.ViewBoard => new Cli.ViewBoardPacket
@@ -1070,8 +1092,8 @@ public sealed class ConnectionManager : IDisposable
             BoardRequestType.NewPost => new Cli.NewPostPacket
             {
                 BoardId = boardId,
-                Subject = subject ?? string.Empty,
-                Body = message ?? string.Empty
+                Subject = WireText.ToWire(subject, WireText.STRING8_MAX),
+                Body = WireText.ToWire(message) ?? string.Empty
             },
             BoardRequestType.Delete => new Cli.DeletePostPacket
             {
@@ -1082,8 +1104,8 @@ public sealed class ConnectionManager : IDisposable
             {
                 BoardId = boardId,
                 Recipient = to ?? string.Empty,
-                Subject = subject ?? string.Empty,
-                Body = message ?? string.Empty
+                Subject = WireText.ToWire(subject, WireText.STRING8_MAX),
+                Body = WireText.ToWire(message) ?? string.Empty
             },
             BoardRequestType.Highlight => new Cli.HighlightPostPacket
             {
@@ -1093,20 +1115,10 @@ public sealed class ConnectionManager : IDisposable
             _ => null
         };
 
-        if (packet is null)
-        {
-            NoticeDebugLog.Write($"SendBoardInteraction: unmapped BoardRequestType {requestType} -- not sent");
-
-            return;
-        }
-
-        SendIfWorld(packet);
-    }
-
     /// <summary>
     ///     Sends a chant line message.
     /// </summary>
-    public void SendChant(string message) => SendIfWorld(new Cli.CastLinePacket { Line = message });
+    public void SendChant(string message) => SendIfWorld(new Cli.CastLinePacket { Line = WireText.ToWire(message, WireText.STRING8_MAX) });
 
     /// <summary>
     ///     Sends a CreateGroupbox request with recruitment configuration.
@@ -1185,7 +1197,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.SetProfilePacket
             {
                 PortraitData = portraitData,
-                ProfileText = profileMessage
+                ProfileText = WireText.ToWire(profileMessage)!
             });
 
     /// <summary>
@@ -1372,7 +1384,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.TalkPacket
             {
                 ChatType = Cli.ChatType.Say,
-                Message = message
+                Message = WireText.ToWire(message, WireText.STRING8_MAX)
             });
 
     /// <summary>
@@ -1388,7 +1400,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.SetNotepadPacket
             {
                 Slot = slot,
-                Message = message
+                Message = WireText.ToWire(message)!
             });
 
     /// <summary>
@@ -1399,7 +1411,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.TalkPacket
             {
                 ChatType = Cli.ChatType.Shout,
-                Message = message
+                Message = WireText.ToWire(message, WireText.STRING8_MAX)
             });
 
     /// <summary>
@@ -1415,7 +1427,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.WhisperPacket
             {
                 Target = targetName,
-                Message = message
+                Message = WireText.ToWire(message, WireText.STRING8_MAX)
             });
 
     /// <summary>

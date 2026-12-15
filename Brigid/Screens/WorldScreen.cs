@@ -146,6 +146,7 @@ public sealed partial class WorldScreen : IScreen
     private ushort CurrentMapCheckSum;
     private MapFlags CurrentMapFlags;
     private short CurrentMapId;
+    private string CurrentMapName = string.Empty;
 
     private DarknessRenderer DarknessRenderer = null!;
     private WeatherRenderer WeatherRenderer = null!;
@@ -211,8 +212,8 @@ public sealed partial class WorldScreen : IScreen
     private NpcDialogueSteps NpcSteps = null!;
     private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
-    private Action? PendingBoardSuccessAction;
-    private Action? PendingDeleteAction;
+    //the board requests that wait for their replies, and the view that each reply goes to (BRIG-155)
+    private BoardSession BoardRequests = null!;
 
     //entity captured on first right-click so a follow-up double-click can still target it even if pathfinding has shifted the camera between clicks
     private uint? PendingDoubleClickEntityId;
@@ -267,6 +268,40 @@ public sealed partial class WorldScreen : IScreen
     private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
     private CommunityWindowControl CommunityWindow = null!;
+    private EventsWindowControl EventsWindow = null!;
+    private MapWindowControl MapWindow = null!;
+    private HelpWindowControl HelpWindow = null!;
+    private MailWindowControl MailWindow = null!;
+    private DiaryWindowControl DiaryWindow = null!;
+    private JournalRecorder Recorder = null!;
+    private OkPopupMessageControl DiaryConfirm = null!;
+    private OkPopupMessageControl DiaryNotice = null!;
+    private Action? PendingDiaryAction;
+
+    /// <summary>The message of an exit that a changed Diary note stopped: its save failed.</summary>
+    internal const string NOTE_NOT_SAVED_EXIT
+        = "The changed Diary note was not saved, so the exit stopped. Save the note again, or discard the change with C, then exit.";
+
+    /// <summary>The message of an M of the Diary while the Mail window has a form that is not sent.</summary>
+    internal const string MAIL_FORM_NOT_SENT
+        = "The Mail window has a mail that is not sent. Send it or discard it with D in the Inbox, or wait for the answer to its send. Then send the text by mail.";
+
+    //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
+    private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
+
+    //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
+    private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+
+    //the world server of the connection, which a world transfer changes: the Mail window keeps a post for its board ids.
+    //The server name does not change at a transfer, and the lobby makes a new world screen for each login. A redirect
+    //can come after the server closed the socket, so the last known server stays until the next connection
+    private string WorldServer => KnownWorldServer = WorldServerOf(Game.Connection.Client.RemoteEndPoint, KnownWorldServer);
+
+    private string KnownWorldServer = string.Empty;
+
+    /// <summary>The world server of a connection to <paramref name="endPoint" />, or <paramref name="known" /> with no connection.</summary>
+    internal static string WorldServerOf(System.Net.IPEndPoint? endPoint, string known) => endPoint?.ToString() ?? known;
+
     private InspectWindowControl InspectWindow = null!;
     private LegendWindowControl LegendWindow = null!;
     private GroupRecruitmentWindowControl GroupRecruitment = null!;
@@ -513,6 +548,17 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 11,
             Name = "DeleteConfirm"
         };
+        DiaryConfirm = new OkPopupMessageControl("Delete", showCancel: true)
+        {
+            ZIndex = 11,
+            Name = "DiaryConfirm"
+        };
+        DiaryNotice = new OkPopupMessageControl("Diary")
+        {
+            ZIndex = 11,
+            Name = "DiaryNotice"
+        };
+        DiaryNotice.OnOk += () => DiaryNotice.Hide();
         BoardResponsePopup = new OkPopupMessageControl("Boards")
         {
             ZIndex = 11,
@@ -720,6 +766,8 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(ItemAmount);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
+        Root.AddChild(DiaryConfirm);
+        Root.AddChild(DiaryNotice);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);
@@ -781,6 +829,10 @@ public sealed partial class WorldScreen : IScreen
         mutate();
         Keybinds.Save();
         OptionsModal.RefreshKeybinds();
+
+        //an open Help window shows its topic again, so the keys topic shows the new key
+        if (MainHud.Windows.PanelFor(HudWindows.Help).Visible)
+            HelpWindow.ShowAgain();
     }
 
     /// <inheritdoc />
@@ -906,6 +958,14 @@ public sealed partial class WorldScreen : IScreen
 
         if (HotbarUnsaved)
             SaveHotbar();
+
+        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops. A confirmed
+        //exit saved the note (ConfirmExit), so a failure here comes from a session that ended with no exit: a lost
+        //connection, or the window's X, which does not stop. The log has it
+        if (!DiaryWindow.SaveEdit())
+            NoticeDebugLog.Write("[diary] a changed note was not saved at the end of the session");
+
+        Recorder.Stop();
 
         SocialFiles.EndSession();
         DataContext.LocalPlayerSettings.CloseCharacter();

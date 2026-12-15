@@ -52,7 +52,10 @@ public class HudWindowButtonsTests : IDisposable
         var hud = NewHud();
 
         Assert.Equal(
-            ["abilities", "inventory", "equipment", "mastery", "quests", "menu", "mail", "community", "reputation", "map", "group", "screenshot"],
+            [
+                "abilities", "inventory", "details", "equipment", "group", "quests", "crafting", "mastery", "achievements", "community",
+                "reputation", "mail", "map", "screenshot", "help", "menu"
+            ],
             Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         Assert.Equal(HudWindows.All.Select(window => window.Id), Row(hud).Children.OfType<IconButton>().Select(button => button.Name));
         UiAssert.NamedTree(Row(hud));
@@ -170,9 +173,9 @@ public class HudWindowButtonsTests : IDisposable
     {
         var hud = NewHud();
 
-        Click(Button(hud, "map"));
+        Click(Button(hud, "screenshot"));
 
-        Assert.False(Button(hud, "map").IsSelected);
+        Assert.False(Button(hud, "screenshot").IsSelected);
     }
 
     [Fact]
@@ -208,7 +211,7 @@ public class HudWindowButtonsTests : IDisposable
         Assert.Throws<ArgumentException>(() => hud.Windows.BindWindow(new HudWindow("nope", "Nope"), () => { }));
         Assert.Throws<ArgumentException>(() => hud.Windows.BindWindow(HudWindows.Inventory, () => { }));
         Assert.Throws<ArgumentException>(() => hud.Windows.BindPanel(HudWindows.Menu, new UIPanel()));
-        Assert.Throws<ArgumentException>(() => hud.Windows.Open(HudWindows.Map));
+        Assert.Throws<ArgumentException>(() => hud.Windows.Open(HudWindows.Screenshot));
     }
 
     //a window card puts its content in the panel, and runs its requests when the panel opens and closes
@@ -292,6 +295,56 @@ public class HudWindowButtonsTests : IDisposable
         menu.OnMouseLeave();
 
         Assert.False(tooltip.Visible);
+    }
+
+    //the Character button opens the Details window, whose panel keeps its title (D44)
+    [Fact]
+    public void TheCharacterButtonOpensDetailsAndNamesItCharacter()
+    {
+        var hud = NewHud();
+        var tooltip = hud.FindChild<HudTooltip>("hud_tooltip")!;
+        var character = Button(hud, "details");
+
+        character.OnMouseEnter();
+        Assert.Contains("Character", tooltip.WrappedText);
+        Assert.DoesNotContain("Details", tooltip.WrappedText);
+        character.OnMouseLeave();
+
+        Click(character);
+
+        Assert.True(hud.Windows.PanelFor(HudWindows.Details).Visible);
+        Assert.Equal("Details", hud.Windows.PanelFor(HudWindows.Details).FindChild<UILabel>("title")!.Text);
+        Assert.True(character.IsSelected);
+    }
+
+    //Crafting and Achievements are placeholder panels of their sizes (D44, D58)
+    [Theory]
+    [InlineData("crafting", false)]
+    [InlineData("achievements", true)]
+    public void TheNewPlaceholderWindowsOpenTheirPanels(string id, bool large)
+    {
+        var hud = NewHud();
+
+        Click(Button(hud, id));
+
+        var panel = hud.FindChild<HudPanel>($"{id}_panel")!;
+        Assert.True(panel.Visible);
+        Assert.Equal(large ? MainHudLayout.LargePanel : MainHudLayout.CompactRight, panel.Bounds);
+        Assert.NotNull(panel.FindChild<UILabel>("not_built"));
+    }
+
+    //Help is the (H) panel of BRIG-153: its button opens the panel and shows selected while it is open
+    [Fact]
+    public void TheHelpButtonOpensTheHelpPanel()
+    {
+        var hud = NewHud();
+        var help = Button(hud, "help");
+
+        Click(help);
+
+        Assert.True(hud.Windows.PanelFor(HudWindows.Help).Visible);
+        Assert.True(help.IsSelected);
+        Assert.Throws<ArgumentException>(() => hud.Windows.BindWindow(HudWindows.Help, () => { }));
     }
 
     [Fact]

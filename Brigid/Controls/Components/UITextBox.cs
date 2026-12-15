@@ -1,4 +1,5 @@
 #region
+using Brigid.Data.Utilities;
 using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
@@ -443,6 +444,11 @@ public class UITextBox : UIElement
         LastEditKind = EditKind.None;
     }
 
+    //the selection as the clipboard takes it: stars for a masked box, the text with no colour codes for a box that draws
+    //them as colour, and the text as typed for a box that shows them as text (a Diary note)
+    private string ClipboardText()
+        => IsMasked ? new string('*', SelectionLength) : ColorCodesEnabled ? TextRenderer.StripColorCodes(SelectedText) : SelectedText;
+
     /// <summary>
     ///     Gives the box a new <paramref name="text" /> that the player did not type: the cursor at the start (or at the end),
     ///     no selection, no scroll, and no undo to the text before it. A box that a new prompt or paper uses again starts
@@ -470,7 +476,7 @@ public class UITextBox : UIElement
     internal void TakeTypedText(string text)
     {
         text = AllowedCharacters(text);
-        ResetText(text.Length > MaxLength ? text[..MaxLength] : text, cursorAtEnd: true);
+        ResetText(TextCut.To(text, MaxLength), cursorAtEnd: true);
     }
 
     //a digits box takes only the digits of a text that it is given
@@ -843,6 +849,10 @@ public class UITextBox : UIElement
         if (ColorCodesEnabled && (position >= 3) && TextRenderer.IsColorCode(Text, position - 3))
             return position - 3;
 
+        //a surrogate pair (an emoji) is one character: a step never leaves half of it
+        if ((position >= 2) && char.IsSurrogatePair(Text[position - 2], Text[position - 1]))
+            return position - 2;
+
         return position - 1;
     }
 
@@ -858,32 +868,10 @@ public class UITextBox : UIElement
         if (ColorCodesEnabled && TextRenderer.IsColorCode(Text, position))
             return Math.Min(position + 3, Text.Length);
 
+        if ((position + 1 < Text.Length) && char.IsSurrogatePair(Text[position], Text[position + 1]))
+            return position + 2;
+
         return position + 1;
-    }
-
-    /// <summary>
-    ///     Strips {=x} color codes from text for clipboard operations.
-    /// </summary>
-    private static string StripColorCodes(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return text;
-
-        var sb = new System.Text.StringBuilder(text.Length);
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (TextRenderer.IsColorCode(text, i))
-            {
-                i += 2;
-
-                continue;
-            }
-
-            sb.Append(text[i]);
-        }
-
-        return sb.ToString();
     }
 
     private int GetLineForPosition(int position)
@@ -1049,22 +1037,15 @@ public class UITextBox : UIElement
         var preEdit = new UndoSnapshot(Text, CursorPosition, SelectionAnchor);
         var linesBefore = ClampToVisibleArea && IsMultiLine ? RecountLines() : 0;
 
+        //truncate to maxlength with the room of the selection; the cut keeps a surrogate pair whole. A paste that inserts
+        //nothing (an emoji with room for one char) keeps the selection
+        clipText = TextCut.To(clipText, Math.Max(MaxLength - Text.Length + SelectionLength, 0));
+
+        if (clipText.Length == 0)
+            return;
+
         if (HasSelection)
             DeleteSelection();
-
-        //truncate to maxlength
-        var available = MaxLength - Text.Length;
-
-        if (available <= 0)
-        {
-            //the selection deletion above is a real mutation — keep it undoable
-            CommitUndo(EditKind.Paste, preEdit);
-
-            return;
-        }
-
-        if (clipText.Length > available)
-            clipText = clipText[..available];
 
         var insertPos = CursorPosition;
         Text = Text.Insert(insertPos, clipText);
@@ -1524,7 +1505,7 @@ public class UITextBox : UIElement
 
             case CommandId.Editor_Copy when HasSelection:
             {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
+                var clipboardText = ClipboardText();
                 Clipboard.SetText(clipboardText);
                 e.Handled = true;
 
@@ -1533,7 +1514,7 @@ public class UITextBox : UIElement
 
             case CommandId.Editor_Cut when HasSelection && !IsReadOnly:
             {
-                var clipboardText = IsMasked ? new string('*', SelectionLength) : StripColorCodes(SelectedText);
+                var clipboardText = ClipboardText();
                 e.Handled = true;
 
                 //keep the selection when the clipboard refused it, so a cut never loses text
@@ -1614,10 +1595,13 @@ public class UITextBox : UIElement
         if (HasSelection)
             DeleteSelection();
 
-        if (Text.Length >= MaxLength)
+        //the first half of a pair (an emoji) needs room for the second; a second half with no first half is not typed
+        if ((Text.Length >= MaxLength)
+            || (char.IsHighSurrogate(c) && (Text.Length + 2 > MaxLength))
+            || (char.IsLowSurrogate(c) && ((CursorPosition == 0) || !char.IsHighSurrogate(Text[CursorPosition - 1]))))
         {
-            //the selection deletion above is a real mutation — keep it undoable
-            CommitUndo(EditKind.Typing, preEdit);
+            //a char that is not typed also keeps the selection
+            RestoreSnapshot(preEdit);
 
             return;
         }

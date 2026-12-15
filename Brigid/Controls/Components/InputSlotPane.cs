@@ -43,8 +43,22 @@ public sealed class InputSlotPane : UIPanel
     /// </summary>
     public bool EndsTypingOnPressOutside { get; init; }
 
+    /// <summary>
+    ///     Runs on each Enter that a focused field lets through to the pane (a multi-line field keeps its Enter), before
+    ///     <see cref="EndsTypingOnEnterOrEscape" />. It returns true when it used the key: the form of the Mail window moves to
+    ///     the next field.
+    /// </summary>
+    public Func<bool>? EnterPressed { get; init; }
+
     public override void OnKeyDown(KeyDownEvent e)
     {
+        if ((e.Key == Keys.Enter) && EnterPressed is { } enter && enter())
+        {
+            e.Handled = true;
+
+            return;
+        }
+
         if (EndsTypingOnEnterOrEscape && (e.Key is Keys.Enter or Keys.Escape) && Children.OfType<UITextBox>().FirstOrDefault(box => box.IsFocused) is { } focused)
         {
             focused.IsFocused = false;

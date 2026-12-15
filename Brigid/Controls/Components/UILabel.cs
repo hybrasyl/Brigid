@@ -536,31 +536,6 @@ public class UILabel : UIElement
         return position + 1;
     }
 
-    /// <summary>
-    ///     Strips {=x} color codes from text for clipboard operations.
-    /// </summary>
-    private static string StripColorCodes(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return text;
-
-        var sb = new System.Text.StringBuilder(text.Length);
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (TextRenderer.IsColorCode(text, i))
-            {
-                i += 2;
-
-                continue;
-            }
-
-            sb.Append(text[i]);
-        }
-
-        return sb.ToString();
-    }
-
     private int HitTestSingleLine(int mouseX)
     {
         var innerX = ScreenX + PaddingLeft;
@@ -838,8 +813,7 @@ public class UILabel : UIElement
 
                 return true;
 
-            case CommandId.Read_Copy when HasSelection:
-                Clipboard.SetText(StripColorCodes(PlainText[SelectionStart..Math.Min(SelectionEnd, PlainText.Length)]));
+            case CommandId.Read_Copy when CopySelection():
                 e.Handled = true;
 
                 return true;
@@ -847,5 +821,32 @@ public class UILabel : UIElement
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    ///     Copies the selection when <paramref name="e" /> is the copy command and text is selected; the input dispatcher
+    ///     calls it for the text that the last left press went to. Returns true when it copied.
+    /// </summary>
+    internal bool TryCopy(KeyDownEvent e)
+    {
+        if ((Keybinds.Resolve(e, KeybindContext.ReadView) != CommandId.Read_Copy) || !CopySelection())
+            return false;
+
+        e.Handled = true;
+
+        return true;
+    }
+
+    //the selection to the clipboard, with no colour codes; false with no selection
+    private bool CopySelection()
+    {
+        ClampPositions();
+
+        if (!HasSelection)
+            return false;
+
+        Clipboard.SetText(TextRenderer.StripColorCodes(PlainText[SelectionStart..Math.Min(SelectionEnd, PlainText.Length)]));
+
+        return true;
     }
 }

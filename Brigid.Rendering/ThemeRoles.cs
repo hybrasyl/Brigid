@@ -119,9 +119,13 @@ public static class ThemeRoles
     //the icons of the window buttons of the new HUD (BRIG-144)
     public const string IconWindowAbilities = "icon.window.abilities";
     public const string IconWindowInventory = "icon.window.inventory";
+    public const string IconWindowDetails = "icon.window.details";
     public const string IconWindowEquipment = "icon.window.equipment";
+    public const string IconWindowCrafting = "icon.window.crafting";
     public const string IconWindowMastery = "icon.window.mastery";
+    public const string IconWindowAchievements = "icon.window.achievements";
     public const string IconWindowQuests = "icon.window.quests";
+    public const string IconWindowHelp = "icon.window.help";
     public const string IconWindowMenu = "icon.window.menu";
     public const string IconWindowMail = "icon.window.mail";
     public const string IconWindowCommunity = "icon.window.community";
@@ -244,8 +248,9 @@ public static class ThemeRoles
     /// </summary>
     public static readonly string[] WindowIcons =
     [
-        IconWindowAbilities, IconWindowInventory, IconWindowEquipment, IconWindowMastery, IconWindowQuests, IconWindowMenu,
-        IconWindowMail, IconWindowCommunity, IconWindowReputation, IconWindowMap, IconWindowGroup, IconWindowScreenshot
+        IconWindowAbilities, IconWindowInventory, IconWindowDetails, IconWindowEquipment, IconWindowGroup, IconWindowQuests,
+        IconWindowCrafting, IconWindowMastery, IconWindowAchievements, IconWindowCommunity, IconWindowReputation, IconWindowMail,
+        IconWindowMap, IconWindowScreenshot, IconWindowHelp, IconWindowMenu
     ];
 
     //the marks of a row of the Reputation window of the new HUD (BRIG-196): the one faction that the player champions, and
@@ -255,6 +260,14 @@ public static class ThemeRoles
 
     /// <summary>The marks of the Reputation window's rows, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] ReputationIcons = [IconReputationChampion, IconReputationLocked];
+
+    //the state of a row of the Events window of the new HUD (BRIG-211), in place of the frames of leicon.epf
+    public const string IconEventCompleted = "icon.event.completed";
+    public const string IconEventAvailable = "icon.event.available";
+    public const string IconEventUnavailable = "icon.event.unavailable";
+
+    /// <summary>The state icons of the Events window's rows, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] EventIcons = [IconEventCompleted, IconEventAvailable, IconEventUnavailable];
 
     /// <summary>The icons of the top bar of the new HUD, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudIcons =

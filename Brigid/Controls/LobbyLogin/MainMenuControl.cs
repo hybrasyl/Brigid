@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Definitions;
@@ -369,20 +368,5 @@ public sealed class MainMenuControl : UIPanel
     }
 
     /// <summary>Reads a text file that ships in the client under <c>Resources/MainMenu</c>. Empty, and logged, when it is absent.</summary>
-    internal static string ReadText(string fileName)
-    {
-        var name = $"Brigid.MainMenu.{fileName}";
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
-
-        if (stream is null)
-        {
-            NoticeDebugLog.Write($"[menu] embedded text '{name}' is missing");
-
-            return string.Empty;
-        }
-
-        using var reader = new StreamReader(stream);
-
-        return reader.ReadToEnd();
-    }
+    internal static string ReadText(string fileName) => EmbeddedText.Read($"Brigid.MainMenu.{fileName}");
 }

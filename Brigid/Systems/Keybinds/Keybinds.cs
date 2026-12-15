@@ -97,6 +97,9 @@ public static class Keybinds
         [CommandId.World_ToggleMainHud]       = new(new KeyChord(Keys.OemQuestion, ChordMods.Shift), KeybindContext.WorldHud),
         //no default key, so it takes no key from a player's bindings (BRIG-216)
         [CommandId.World_FocusedChat]         = new(new KeyChord(Keys.None), KeybindContext.WorldHud),
+        //no default key: F1 is the help merchant (BRIG-153)
+        [CommandId.World_ToggleHelp]          = new(new KeyChord(Keys.None), KeybindContext.WorldHud),
+        [CommandId.World_ToggleRecording]     = new(new KeyChord(Keys.J, ChordMods.Alt), KeybindContext.WorldHud),
         [CommandId.World_UnequipWeaponShield] = new(new KeyChord(Keys.OemTilde), KeybindContext.WorldHud),
         [CommandId.World_GroupHighlight]      = new(new KeyChord(Keys.J), KeybindContext.WorldHud),
         [CommandId.World_PickupItem]          = new(new KeyChord(Keys.B), KeybindContext.WorldHud, repeats: true),

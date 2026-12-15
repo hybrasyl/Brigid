@@ -792,6 +792,16 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(3, digits.CursorPosition);
     }
 
+    //the cut at the most length kept half of an emoji, which a save writes as U+FFFD
+    [Fact]
+    public void ATypedAnswerIsNotCutInsideAnEmoji()
+    {
+        var box = new UITextBox { MaxLength = 3 };
+        box.TakeTypedText("ab\U0001F600");
+
+        Assert.Equal("ab", box.Text);
+    }
+
     private (InputDispatcher Dispatcher, int X, int Y) PressFirstOption(string[] options)
     {
         Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = options }));

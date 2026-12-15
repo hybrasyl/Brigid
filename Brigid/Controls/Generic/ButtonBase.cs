@@ -53,14 +53,8 @@ public abstract class ButtonBase : UIPanel
         if (TooltipLines is not { } lines)
             return;
 
-        for (var current = Parent; current is not null; current = current.Parent)
-            if (current is ITooltipHost host)
-            {
-                ShownBy = host;
-                host.ShowTooltip(this, lines);
-
-                return;
-            }
+        ShownBy = ITooltipHost.Above(this);
+        ShownBy?.ShowTooltip(this, lines);
     }
 
     private void HideTooltip()

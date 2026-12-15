@@ -177,7 +177,7 @@ behavioral difference.
 | `sound_effects`       | `sfx_{id}.{ext}`                                     | raw server id      | `SfxPacks`                  | `legend.dat` `{id}.mp3`                           |
 | `ambient_sounds`      | `amb_{id}.{ext}`                                     | ambient id, 1–255  | `GetAmbientPackFor`         | none — no pack entry means no bed                 |
 | `world_maps`          | `{fieldName}.png`                                    | named, not numeric | `TryGetFieldImage`          | `{field}.epf` + `{field}.pal` in `setoa.dat`      |
-| `town_maps`           | `town_{mapId:D5}.png`                                | raw map id         | `TryGetTownMapImage`        | `national.dat` `_t*` five-layer composite         |
+| `town_maps`           | `town_{mapId:D5}.png`                                | raw map id         | `TryGetTownMapImage`, `TryGetTownMap` | `national.dat` `_t*` five-layer composite         |
 | `ui_theme`            | `theme.json` + the files it names                    | role, not numeric  | `GetUiThemePack()` (active) | the flat `DialogPalette` look of the primitive    |
 
 All lookups are case-insensitive. Unless a section says otherwise, entries live at the ZIP root and
@@ -562,20 +562,23 @@ return TryGetImage($"town_{mapId:D5}.png", out image);         // TownMapPack.cs
 - Overrides `UiRenderer.GetTownMapImage` (`Brigid.Rendering/UiRenderer.cs:240`), replacing the whole
   legacy `national.dat` five-layer composite (`_t_back.spf` frame + `_t_icon.spf` bar +
   `_t{mapId}.spf` art + `_t{mapId}n.spf` name + `tmuser.epf` marker, positioned via `_tcoord.txt`).
-- Manifest fields read: **none**.
+- Manifest fields read: `covers.town_maps["<mapId>"].projection` (BRIG-202), for the Map window of the new HUD only (see below).
 
 **Unique fallback shape.** `GetTownMapImage` returns `Texture2D?` and yields **null** on absence —
 not `MissingTexture` — precisely so `TownMapControl` can fall through and assemble the legacy
 composite itself.
 
-**Shipped scope (v1): full-panel image, no player marker.** The PNG is blitted as-is; the runtime
-does not add the `_t_back` frame, a name label, or the animated player-position marker. Frame
-chrome + map art + title must all be baked into the one image.
+**The classic town map (`TownMapControl`, the classic HUDs): full-panel image, no player marker.** The PNG is blitted as-is; the runtime does not add the `_t_back` frame, a name label, or the animated player-position marker. Frame chrome + map art + title must all be baked into the one image.
 
-**Author at exactly 568×406** (the town-map panel size). The runtime draws centered at native size —
-a correctly-sized image fills the panel exactly; an off-size image degrades gracefully (centered,
-clipped if larger, gapped if smaller) rather than stretching. Taller POI-panel variants (568×515)
-are **not** supported in v1 and would clip.
+**Author at 568×406** (the town-map panel size), or an integer multiple. The classic town map draws centered at native size — a correctly-sized image fills the panel exactly; an off-size image degrades gracefully (centered, clipped if larger, gapped if smaller) rather than stretching, and a taller POI-panel variant (568×515) clips. The Map window of the new HUD fits any size.
+
+**The Map window of the new HUD (BRIG-202).** On the new HUD, the Map button and T open the Map window in place of `TownMapControl`. It fits the town map into its map area with no crop, centred, scaled once with SkiaSharp at native pixels (`Brigid.Rendering/TownMapImage`): the pack image as it is (any size), else the legacy composite of the same layers. It shows the animated `tmuser.epf` marker on the player's tile on both, through a `TownMapProjection` (`Brigid.Data`): on the legacy composite, the `_tcoord.txt` line with the retail integer arithmetic; on a pack image, the projection that the manifest declares for the map, else the standard inner cutout.
+
+```json
+"covers": { "town_maps": { "505": { "projection": { "origin": [284, 120], "tile": [12, 6] } } } }
+```
+
+`origin` is the pixel of the top corner of tile (0, 0); `tile` is the width and height of one tile diamond. Both are in the image's own pixels, so a 2x image states 2x values. A step along the map's x axis goes half a tile right and down; a step along y goes half a tile left and down. A projection that is not two pairs of numbers, or whose tile is not wider and taller than 0, is ignored. The image and its projection come from the same pack. A map with no declared projection takes `TownMapProjection.Default`: the map's iso render (DALib `RenderMap` with a foreground padding of 64) fitted and centred in the inner cutout of the frame, 460 × 260 at (54, 98) in 568 × 406, scaled by the image width / 568. Taliesin's `town_maps` kind writes the projection (HTOO-711).
 
 ---
 

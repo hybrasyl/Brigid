@@ -2,6 +2,8 @@
 using Brigid.Collections;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Controls.World.Popups.Boards;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
@@ -48,12 +50,14 @@ public sealed partial class WorldScreen
             DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
             SocialFiles.Load();
             LoadPlayerMacros();
-            MainHud.ConvertsExperiencePastCap = ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+            MainHud.ConvertsExperiencePastCap = OnHybrasyl;
             LoadPlayerExperience();
             LoadPersonalViewPins();
             LoadHotbar();
             WorldState.ReloadChants();
             LoadOwnProfile(args.Name);
+            Recorder.StopIfNotIn(DataContext.LocalPlayerSettings.CharacterFolder);
+            DiaryWindow.UseDiary(DataContext.LocalPlayerSettings.CharacterFolder, args.Name);
 
             //the class — and so the SClass ability metadata behind the castable popup's Details tab — is only
             //revealed by a self-profile reply. Ask for one unsolicited (SelfProfileRequested stays false, so the
@@ -751,18 +755,13 @@ public sealed partial class WorldScreen
 
     //--- board / mail ---
 
-    private void HandleBoardResponse(string message, bool success)
-    {
-        if (success)
-            PendingBoardSuccessAction?.Invoke();
-
-        PendingBoardSuccessAction = null;
-        BoardResponsePopup.Show(message);
-    }
+    private void HandleBoardResponse(string message, bool success, BoardResponseType type)
+        => BoardRequests.OnResult(message, success, type);
 
     private void HandleRedirectReceived(RedirectInfo info)
     {
         RedirectInProgress = true;
+        EndBoardsAtTransfer(BoardRequests, WorldState.Board, HideAllBoardControls);
 
         //server-initiated world transfer (dachaidh, express ship, Temuair↔Medenia): cover the reconnect gap
         //with the map loading screen and stop drawing the now-stale map, matching retail's black screen +
@@ -774,79 +773,28 @@ public sealed partial class WorldScreen
         }
     }
 
-    private void HandleBoardListReceived()
+    /// <summary>
+    ///     A redirect: the next server answers none of the board requests that wait, and its boards are not the boards of
+    ///     this server. A send that waits counts as refused, so its form is kept, and the board windows close, so the form
+    ///     that shows is kept too: the close of the session closes them (<paramref name="closeBoardWindows" /> is its
+    ///     handler), and with no session they close here. The Mail window keeps a post for its world server, so the post
+    ///     does not open on a board of the next server with the same id.
+    /// </summary>
+    internal static void EndBoardsAtTransfer(BoardSession requests, Board board, Action closeBoardWindows)
     {
-        var boards = WorldState.Board.AvailableBoards;
+        requests.Reset();
 
-        if (boards is null or { Count: 0 })
-            return;
-
-        WorldState.Board.OpenSession();
-
-        BoardsModal.ShowBoardIndex(
-            boards.Select(b => (b.BoardId, b.Name))
-                  .ToList());
+        if (board.IsSessionOpen)
+            board.CloseSession();
+        else
+            closeBoardWindows();
     }
 
-    private void HandleBoardPostListChanged()
-    {
-        var board = WorldState.Board;
-        var posts = board.Posts.ToList();
+    private void HandleBoardListReceived() => BoardRequests.OnBoardList();
 
-        //reply to a scroll-paging request: the modal tracks whether this board asked for a page. append only while
-        //that board's list is still open; if the user left before the reply arrived, fall through and treat it as a
-        //fresh open rather than dropping it.
-        //a scroll-back page we asked for: append it while its list is still on screen, and otherwise drop it —
-        //the user has moved on, and replacing the view would yank them out of a post or re-open a closed modal.
-        //Everything else is a fresh open (a tab click, a board picked from the index, the refresh after sending,
-        //or a board the server pushed unasked) and takes over the modal.
-        if (BoardsModal.IsPagingFor(board.BoardId))
-        {
-            if (BoardsModal.IsListing(board.BoardId))
-                BoardsModal.AppendPosts(posts);
-            else
-                BoardsModal.CancelPaging();
+    private void HandleBoardPostListChanged() => BoardRequests.OnPostList();
 
-            return;
-        }
-
-        //fresh open (or server-pushed board, e.g. signpost click): replace the list. ensure the session is open first —
-        //the server can send board data directly without going through the board list.
-        if (!board.IsSessionOpen)
-            board.OpenSession();
-
-        BoardsModal.ShowPostList(
-            board.BoardId,
-            board.GetBoardName(board.BoardId),
-            posts,
-            !board.IsPublicBoard,
-            IsGameMaster);
-    }
-
-    private void HandleBoardPostViewed()
-    {
-        var post = WorldState.Board.CurrentPost;
-
-        if (post is not { } p)
-            return;
-
-        var board = WorldState.Board;
-
-        //ensure session is open — server can send a post directly without going through the board list
-        if (!board.IsSessionOpen)
-            board.OpenSession();
-
-        BoardsModal.ShowPost(
-            board.BoardId,
-            !board.IsPublicBoard,
-            p.PostId,
-            p.Author,
-            p.MonthOfYear,
-            p.DayOfMonth,
-            p.Subject,
-            p.Message,
-            board.EnablePrevButton);
-    }
+    private void HandleBoardPostViewed() => BoardRequests.OnPost();
 
     //--- group ---
 
@@ -997,6 +945,9 @@ public sealed partial class WorldScreen
         DataDiagnostics.Try(() => File.WriteAllText(profilePath, text), "SaveProfileText");
     }
 
+    /// <summary>The class name of a master in the self profile.</summary>
+    internal const string MASTER_CLASS_NAME = "Master";
+
     /// <summary>
     ///     True for a say or a shout of an ignored Aisling. The sender is the aisling's name, else the name in the text: a
     ///     shout from off the screen, an invisible aisling.
@@ -1012,8 +963,8 @@ public sealed partial class WorldScreen
     {
         GroupRefreshPending = false;
 
-        //DALib's self-profile carries no master-quest flag; default off.
-        WorldState.IsMaster = false;
+        //retail shows a master by the class name "Master": the two bytes after the class are not a master flag
+        WorldState.IsMaster = args.ClassName.EqualsI(MASTER_CLASS_NAME);
 
         //nation emblem and text
         StatusBook.SetNation(args.NationFlag);
@@ -1059,24 +1010,10 @@ public sealed partial class WorldScreen
         else
             StatusBook.ClearSkills();
 
-        //event metadata (quests from sevent files)
+        //event metadata (quests from sevent files); the Events window of the new hud reads them from state (BRIG-211)
         var eventMetadata = DataContext.MetaFiles.GetEventMetadata();
-
-        if (eventMetadata.Count > 0)
-        {
-            //build a set of completed event ids from legend marks for o(1) lookup
-            var completedEventIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var mark in args.Legend)
-                completedEventIds.Add(mark.Prefix);
-
-            StatusBook.SetEvents(
-                eventMetadata,
-                completedEventIds,
-                (BaseClass)args.Class,
-                false);
-        } else
-            StatusBook.ClearEvents();
+        WorldState.Events.SetMetadata(eventMetadata, args.Legend.Select(mark => mark.Prefix), (BaseClass)args.Class, WorldState.IsMaster);
+        ShowStatusBookEvents();
 
         //family info — DALib self-profile has no spouse field; derived below from the group string. The family members
         //follow the family list (OnSocialChanged), so a profile does not reset an edit in progress on the Family tab
@@ -1499,6 +1436,30 @@ public sealed partial class WorldScreen
         //an NPC dialog before the end of the sync can read the old files
         DataContext.MetaFiles.ClearCaches();
         DataContext.MetaFiles.BuildItemIndex();
+
+        //the self profile can come before the sync ends, so the events are read again from the new files
+        WorldState.Events.SetEntries(DataContext.MetaFiles.GetEventMetadata());
+        ShowStatusBookEvents();
+    }
+
+    //the Events tab of the classic status book, from the events of state: the same entries, completed marks, class and
+    //master as the Events window of the new hud
+    private void ShowStatusBookEvents()
+    {
+        var events = WorldState.Events;
+
+        if (events.Entries.Count == 0)
+        {
+            StatusBook.ClearEvents();
+
+            return;
+        }
+
+        StatusBook.SetEvents(
+            events.Entries,
+            new HashSet<string>(events.Completed, StringComparer.OrdinalIgnoreCase),
+            events.BaseClass,
+            events.Master);
     }
 
     //--- notepad ---
@@ -1528,8 +1489,8 @@ public sealed partial class WorldScreen
 
         //the exit query. The server answers with 0x4C, which changes nothing here: OK, or the end of the confirmation
         //time, sends the confirm (0x0B 00). Retail sends the confirm when the 0x4C comes. A second exit while one is in
-        //progress sends nothing
-        if (ExitFlow.Begin(closeClient))
+        //progress sends nothing. A form of the Mail window that is not sent would be lost, so only OK confirms that exit
+        if (BeginsExit(ExitFlow, closeClient, MailWindow))
             Game.Connection.RequestExit(true);
 
         //Exit Game while the Log Out confirmation is open changes the confirmation to Exit Game
@@ -1537,25 +1498,56 @@ public sealed partial class WorldScreen
             ShowExitConfirmation();
     }
 
-    //the confirmation with its countdown, in two fixed lines, so that the text does not move when the count changes. A
-    //show while it is open changes the title and the text only
+    /// <summary>Starts an exit; a form of <paramref name="mail" /> that is not sent makes the exit wait for OK.</summary>
+    internal static bool BeginsExit(ExitFlow flow, bool closeClient, MailWindowControl mail) => flow.Begin(closeClient, mail.HasUnsentForm);
+
+    /// <summary>Confirms an exit; a changed note of <paramref name="diary" /> saves first, and a failed save stops the exit.</summary>
+    internal static bool ConfirmsExit(ExitFlow flow, DiaryWindowControl diary) => flow.Confirm(diary.SaveEdit);
+
+    //the confirmation with its countdown. A show while it is open changes the title and the text only
     private void ShowExitConfirmation()
     {
-        var seconds = ExitFlow.ConfirmSecondsLeft;
-        ShownExitSeconds = seconds;
+        ShownExitSeconds = ExitFlow.ConfirmSecondsLeft;
 
-        if (ExitFlow.ClosesClient)
-            ExitConfirmPopup.Show("Exit Game", $"Exiting the game in {seconds} s.\nPress OK to exit now.");
-        else
-            ExitConfirmPopup.Show("Log Out", $"Logging out in {seconds} s.\nPress OK to log out now.");
+        var (title, text) = ExitConfirmationText(ExitFlow.ClosesClient, ShownExitSeconds, ExitFlow.WaitsForOk);
+        ExitConfirmPopup.Show(title, text);
+    }
+
+    /// <summary>
+    ///     The title and the text of the exit confirmation, in two fixed lines, so that the text does not move when the count
+    ///     changes. A confirmation that waits for OK shows no count: it says that the form of the Mail window is lost.
+    /// </summary>
+    internal static (string Title, string Text) ExitConfirmationText(bool closesClient, int secondsLeft, bool waitsForOk)
+    {
+        var (title, action) = closesClient ? ("Exit Game", "exit") : ("Log Out", "log out");
+
+        if (waitsForOk)
+            return (title, $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.");
+
+        var counting = closesClient ? "Exiting the game" : "Logging out";
+
+        return (title, $"{counting} in {secondsLeft} s.\nPress OK to {action} now.");
     }
 
     private void ConfirmExit()
     {
-        ExitFlow.Confirm();
-
         if (ExitConfirmPopup.Visible)
             ExitConfirmPopup.Hide();
+
+        //a changed Diary note saves when the exit is confirmed, so a cancelled exit keeps the choice with the player. A
+        //save that fails stops the exit, so the note is not lost: the Diary shows the note with its error line, and the
+        //player saves it again or discards the change. The Diary is a window of the new hud, so a classic hud changes to it
+        if (!ConfirmsExit(ExitFlow, DiaryWindow))
+        {
+            if (WorldHud != MainHud)
+                ToggleMainHud();
+
+            MainHud.Windows.Open(HudWindows.Diary);
+
+            DiaryNotice.Show(NOTE_NOT_SAVED_EXIT);
+
+            return;
+        }
 
         Game.Connection.RequestExit(false);
     }

@@ -62,6 +62,7 @@ public sealed class ServerGreetingControl : CenteredModalPanel
             X = 0,
             Y = 0,
             WordWrap = true,
+            VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false
         };
 

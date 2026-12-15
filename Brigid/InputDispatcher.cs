@@ -16,6 +16,12 @@ public sealed class InputDispatcher : IDisposable
     //last element is the "top" (active keyboard target).
     private readonly List<UIPanel> ControlStack = [];
 
+    //the selectable text that the last left press went to: it copies its selection also where no panel takes the keys
+    private UILabel? PressedText;
+
+    //the control stack at that press: a panel that came on the stack after it takes the copy key
+    private UIPanel[] PressedTextStack = [];
+
     //focus active before each panel pushed onto the stack. lets RemoveControl restore
     //the original textbox (etc.) when the panel pops, instead of falling through to
     //the new top panel — which would route keys to a panel that doesn't accept text.
@@ -344,6 +350,8 @@ public sealed class InputDispatcher : IDisposable
     public void Clear()
     {
         EnforceModals = false;
+        PressedText = null;
+        PressedTextStack = [];
         ControlStack.Clear();
         StashedFocus.Clear();
         TextFocusKeepers.Clear();
@@ -601,9 +609,13 @@ public sealed class InputDispatcher : IDisposable
     /// </summary>
     internal void EndTypingOnPressOutside(int x, int y)
     {
-        if (ExplicitFocusElement is UITextBox { Parent: InputSlotPane { EndsTypingOnPressOutside: true } } box && !box.ContainsPoint(x, y))
+        if (ExplicitFocusElement is UITextBox box && EndsTypingOnPressOutside(box) && !box.ContainsPoint(x, y))
             box.IsFocused = false;
     }
+
+    //a field of a window of the new HUD: its pane ends the typing on a press outside it
+    private static bool EndsTypingOnPressOutside(UIElement element)
+        => element is UITextBox { Parent: InputSlotPane { EndsTypingOnPressOutside: true } };
 
     /// <summary>
     ///     Closes the popups that a press at (<paramref name="x" />, <paramref name="y" />) is outside: the visible stack
@@ -753,6 +765,12 @@ public sealed class InputDispatcher : IDisposable
             MouseDown.Button = button;
             MouseDown.Modifiers = modifiers;
             DispatchBubble(target, MouseDown);
+
+            if (button == MouseButton.Left)
+            {
+                PressedText = target is UILabel { IsSelectable: true } text ? text : null;
+                PressedTextStack = [.. ControlStack];
+            }
         }
 
         if (wasReleased)
@@ -940,6 +958,19 @@ public sealed class InputDispatcher : IDisposable
             //explicit focus is no longer visible — clear it
             ClearExplicitFocus();
 
+        //phase 1.75: the copy key copies the selection of the text that the last left press went to. A window of the new
+        //HUD is not on the stack, so its text gets no keys in phase 2. A focused text box owns the copy key, also with no
+        //selection, so an old selection of a text is not copied over the clipboard. A panel that came on the stack after
+        //the press and does not hold the text takes the key, so the selection of a text behind a popup is not copied in
+        //place of its own
+        if (e is KeyDownEvent key
+            && ExplicitFocusElement is not UITextBox
+            && PressedText is { HasSelection: true } text
+            && (TopControl is not { } top || PressedTextStack.Contains(top) || top.Holds(text))
+            && IsEffectivelyVisible(text)
+            && text.TryCopy(key))
+            return;
+
         //phase 2: stack dispatch with bubbling
         var target = TopControl ?? root;
         DispatchBubble(target, e);
@@ -958,14 +989,16 @@ public sealed class InputDispatcher : IDisposable
 
     /// <summary>
     ///     Mouse blocking. With <see cref="EnforceModals" />, a mouse event outside the <see cref="TopModal" /> is consumed.
-    ///     When a visible textbox has explicit focus, a mouse event outside the panel that contains it is also consumed.
+    ///     When a visible textbox has explicit focus, a mouse event outside the panel that contains it is also consumed,
+    ///     unless the box is a field of a new HUD window: a press outside it ends the typing first
+    ///     (<see cref="EndTypingOnPressOutside" />), so the hover, the tooltips and the wheel outside it stay.
     /// </summary>
     internal bool IsMouseBlocked(int mouseX, int mouseY)
     {
         if (IsOutsideTopModal(mouseX, mouseY))
             return true;
 
-        if (ExplicitFocusElement is null || !IsEffectivelyVisible(ExplicitFocusElement))
+        if (ExplicitFocusElement is null || !IsEffectivelyVisible(ExplicitFocusElement) || EndsTypingOnPressOutside(ExplicitFocusElement))
             return false;
 
         var containingPanel = FindContainingStackEntry(ExplicitFocusElement) ?? ExplicitFocusElement.Parent;

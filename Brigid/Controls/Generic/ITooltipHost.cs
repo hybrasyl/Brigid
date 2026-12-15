@@ -16,6 +16,16 @@ public interface ITooltipHost
 
     /// <summary>Hides the tooltip when it shows for <paramref name="anchor" />.</summary>
     void HideTooltip(UIElement anchor);
+
+    /// <summary>The first host above <paramref name="element" />, or null: the host of a button's tooltip, or of a list row's.</summary>
+    public static ITooltipHost? Above(UIElement element)
+    {
+        for (var current = element.Parent; current is not null; current = current.Parent)
+            if (current is ITooltipHost host)
+                return host;
+
+        return null;
+    }
 }
 
 /// <summary>The lines of a button tooltip that is one line of text in the <see cref="ThemeRoles.Text" /> role.</summary>
