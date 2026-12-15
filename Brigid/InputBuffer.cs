@@ -1,5 +1,6 @@
 #region
 using System.Runtime.InteropServices;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
@@ -87,13 +88,26 @@ public static class InputBuffer
     /// </summary>
     public static int MouseY => ToVirtualY(RawMouseY);
 
+    /// <summary>
+    ///     The cursor position in virtual coordinates with the fractional part, which <see cref="MouseX" /> and
+    ///     <see cref="MouseY" /> drop. The cursor draws at this point, so that it moves by native pixels (BRIG-217).
+    /// </summary>
+    public static Vector2 PointerPosition => new(ToVirtual(RawMouseX, VirtualScaleX), ToVirtual(RawMouseY, VirtualScaleY));
+
+    /// <summary>
+    ///     True while the pointer is in the game window. Outside it, <see cref="PointerPosition" /> keeps the last position in
+    ///     the window, so the drawn cursor does not show (BRIG-217). Refreshed on every <see cref="Update" />.
+    /// </summary>
+    public static bool PointerInWindow { get; private set; } = true;
+
     //single point where raw window pixels → virtual 640×480 coords. called from the
     //MouseX/MouseY getters and from the per-event coordinate capture in the SDL
     //watcher — must always use the same transform so polled and event positions agree.
     //scale is per-axis because the backbuffer can be non-4:3 when the window is maximized
     //(the render target is stretch-drawn to fill in that case, not letterboxed).
-    private static int ToVirtualX(int raw) => (int)(raw / VirtualScaleX);
-    private static int ToVirtualY(int raw) => (int)(raw / VirtualScaleY);
+    private static float ToVirtual(int raw, float scale) => raw / scale;
+    private static int ToVirtualX(int raw) => (int)ToVirtual(raw, VirtualScaleX);
+    private static int ToVirtualY(int raw) => (int)ToVirtual(raw, VirtualScaleY);
 
     /// <summary>
     ///     The window pixel that <see cref="MouseX" />/<see cref="MouseY" /> read back as the virtual point
@@ -252,10 +266,10 @@ public static class InputBuffer
             if (EventBuffer.Length < pendingCount)
                 EventBuffer = new BufferedInputEvent[Math.Max(pendingCount, 16)];
 
-            //TextBuffer is sized to the total pending count which is always ≥ text
-            //event count — conservative but only grows on spikes.
-            if (TextBuffer.Length < pendingCount)
-                TextBuffer = new char[Math.Max(pendingCount, 16)];
+            //TextBuffer is sized to twice the total pending count: a text event is one scalar, at most two chars —
+            //conservative but only grows on spikes.
+            if (TextBuffer.Length < (pendingCount * 2))
+                TextBuffer = new char[Math.Max(pendingCount * 2, 16)];
 
             for (var i = 0; i < pendingCount; i++)
             {
@@ -273,7 +287,8 @@ public static class InputBuffer
 
                         break;
                     case BufferedInputKind.TextInput:
-                        TextBuffer[TextCount++] = evt.Character;
+                        foreach (var ch in evt.Text!)
+                            TextBuffer[TextCount++] = ch;
 
                         break;
                 }
@@ -285,11 +300,17 @@ public static class InputBuffer
         //read the latest cursor position from SDL's internal state. the pump at the
         //top of this method guarantees this reflects every OS event up to now, so
         //MouseX / MouseY always show the true end-state of the cursor this frame.
-        //mapped at each update, so a new window scale (another display) keeps the same virtual point
+        //mapped at each update, so a new window scale (another display) keeps the same virtual point; the test driver's
+        //pointer is in the window
         if (PointerOverride is { } pointer)
+        {
             (RawMouseX, RawMouseY) = ToWindowPoint(pointer.X, pointer.Y);
-        else
+            PointerInWindow = true;
+        } else
+        {
             _ = Sdl.SDL_GetMouseState(out RawMouseX, out RawMouseY);
+            PointerInWindow = Sdl.SDL_GetMouseFocus() != 0;
+        }
     }
 
     /// <summary>
@@ -372,7 +393,7 @@ public static class InputBuffer
         }
     }
 
-    private static void HandleTextInputEvent(nint sdlEvent)
+    internal static void HandleTextInputEvent(nint sdlEvent)
     {
         //SDL delivers text as a UTF-8 null-terminated string inline in the event struct.
         //For ASCII input (the common case for Dark Ages) it's one byte per character,
@@ -383,8 +404,9 @@ public static class InputBuffer
         if (string.IsNullOrEmpty(text))
             return;
 
-        foreach (var ch in text)
-            PendingEvents.Add(BufferedInputEvent.ForTextInput(ch));
+        //one event for each Unicode scalar, so that a consumer never gets half an emoji (a surrogate pair)
+        foreach (var rune in text.EnumerateRunes())
+            PendingEvents.Add(BufferedInputEvent.ForTextInput(rune.ToString()));
     }
 
     private static void HandleMouseButtonEvent(nint sdlEvent, bool isPress)
@@ -613,6 +635,12 @@ public readonly record struct BufferedInputEvent(
     /// <summary>True for a key down that the OS repeats while the key is held, not the first press.</summary>
     public bool IsRepeat { get; init; }
 
+    /// <summary>
+    ///     The text of a text input: one Unicode scalar, one char or both halves of a surrogate pair (an emoji).
+    ///     <see cref="Character" /> is its first char. Null for the other kinds.
+    /// </summary>
+    public string? Text { get; init; }
+
     public static BufferedInputEvent ForKeyDown(Keys key, KeyModifiers modifiers)
         => new(
             BufferedInputKind.KeyDown,
@@ -637,17 +665,20 @@ public readonly record struct BufferedInputEvent(
             0,
             modifiers);
 
-    public static BufferedInputEvent ForTextInput(char character)
+    public static BufferedInputEvent ForTextInput(string scalar)
         => new(
             BufferedInputKind.TextInput,
             default,
-            character,
+            scalar[0],
             default,
             false,
             0,
             0,
             0,
-            KeyModifiers.None);
+            KeyModifiers.None)
+        {
+            Text = scalar
+        };
 
     public static BufferedInputEvent ForMouseButton(
         MouseButton button,

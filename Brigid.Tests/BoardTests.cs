@@ -12,6 +12,25 @@ namespace Brigid.Tests;
 /// </summary>
 public sealed class BoardTests
 {
+    private static void Post(Board board, bool isPublic)
+        => board.ShowPost(7, "Kedian", 3, 9, "secret", "The body.", false, isPublic);
+
+    //a mail opened before the list of a public board came showed as a post of that board, and its reply went to the board
+    [Fact]
+    public void APostTakesItsKindFromThePacket()
+    {
+        var board = new Board();
+        board.ShowPostList(3, [], isPublic: true);
+
+        //a private post is mail, also after a public list
+        Post(board, isPublic: false);
+        Assert.Equal((Board.MAIL_BOARD_ID, false), (board.CurrentPost!.Value.BoardId, board.CurrentPost.Value.IsPublic));
+
+        //a public post is on the board of the last list
+        Post(board, isPublic: true);
+        Assert.Equal((3, true), ((int)board.CurrentPost!.Value.BoardId, board.CurrentPost.Value.IsPublic));
+    }
+
     [Fact]
     public void OpenSession_FiresSessionOpenedOncePerTransition()
     {

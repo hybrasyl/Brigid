@@ -103,7 +103,14 @@ public sealed class KeyUpEvent : KeyEvent;
 
 public sealed class TextInputEvent : InputEvent
 {
+    /// <summary>The first char of <see cref="Text" />.</summary>
     public char Character { get; set; }
+
+    /// <summary>
+    ///     One Unicode scalar: one char, or both halves of a surrogate pair (an emoji), so that a consumer never gets half
+    ///     an emoji. Empty when only <see cref="Character" /> is set.
+    /// </summary>
+    public string Text { get; set; } = string.Empty;
 }
 
 //── drag events ──
@@ -149,5 +156,27 @@ public sealed class DragDropEvent : DragEvent
         base.Reset();
         Payload = null;
         DropTarget = null;
+    }
+}
+
+/// <summary>
+///     The end of a drag, sent to its source after the drop or the cancel. <see cref="Dropped" /> is true when an element
+///     handled the drop; <see cref="Cancelled" /> is true when the drag ended with no drop (a blocked release, or
+///     <see cref="InputDispatcher.CancelDrag" />).
+/// </summary>
+public sealed class DragEndEvent : DragEvent
+{
+    public object? Payload { get; set; }
+    public UIElement? DropTarget { get; set; }
+    public bool Dropped { get; set; }
+    public bool Cancelled { get; set; }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Payload = null;
+        DropTarget = null;
+        Dropped = false;
+        Cancelled = false;
     }
 }

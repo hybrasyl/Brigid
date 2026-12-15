@@ -89,9 +89,11 @@ public delegate void PostViewedHandler();
 public delegate void BoardListReceivedHandler();
 
 /// <summary>
-///     A server response message was received (submit/delete/highlight result).
+///     A server response message was received: a submit, delete or highlight result (its <paramref name="type" />), or
+///     the refusal of a view request (Hybrasyl's <see cref="DALib.Networking.Packets.Server.BoardResponseType.EndResult" /> failures, and a "No such post"
+///     post).
 /// </summary>
-public delegate void BoardResponseReceivedHandler(string message, bool success);
+public delegate void BoardResponseReceivedHandler(string message, bool success, DALib.Networking.Packets.Server.BoardResponseType type);
 
 /// <summary>
 ///     A new exchange was started.
@@ -175,9 +177,9 @@ public delegate void FocusChangedHandler(bool focused);
 
 #region Controls/LobbyLogin Delegates
 /// <summary>
-///     A server was selected in the server list.
+///     A world was picked in the world list of the lobby's server table.
 /// </summary>
-public delegate void ServerSelectedHandler(byte serverId);
+public delegate void WorldSelectedHandler(byte worldId);
 
 /// <summary>
 ///     An OK action was confirmed on a dialog.
@@ -300,9 +302,9 @@ public delegate void PanelSlotDragStartedHandler(PanelSlot panelSlot);
 
 #region Controls/World/Popups Delegates
 /// <summary>
-///     A chant was set. Parameters: slot (1-based), chant lines array, isSpell.
+///     A chant was set. Parameters: the ability name (with no level), the chant lines, isSpell.
 /// </summary>
-public delegate void ChantSetHandler(byte slot, string[] lines, bool isSpell);
+public delegate void ChantSetHandler(string name, string[] lines, bool isSpell);
 
 /// <summary>
 ///     An amount was confirmed.

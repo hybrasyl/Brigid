@@ -223,6 +223,10 @@ public class PanelSlot : UIButton
             IsDropTarget = true;
     }
 
+    //the dispatcher sends the leave when a drag moves off the slot and when it ends; a drag moves no hover, so the mouse
+    //leave does not come then
+    public override void OnDragLeave() => IsDropTarget = false;
+
     public override void OnMouseLeave()
     {
         base.OnMouseLeave();

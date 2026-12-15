@@ -863,9 +863,12 @@ public sealed partial class WorldScreen
 
     private void DrawDragIcon(SpriteBatch spriteBatch)
     {
-        //a drag with its own icon (a window of the new hud); the drag ends with its payload, so the icon goes with it
-        if (InputDispatcher.Instance?.ActiveDragPayload is IDragIconPayload payload && DragIconPosition is { } at)
+        //a drag with its own icon (a window of the new hud), at the pointer; the drag ends with its payload, so the icon goes
+        //with it
+        if (InputDispatcher.Instance?.ActiveDragPayload is IDragIconPayload payload)
         {
+            var at = new Point(InputBuffer.MouseX, InputBuffer.MouseY);
+
             if (payload.Icon is { } payloadIcon)
                 spriteBatch.Draw(payloadIcon, new Vector2(at.X - payloadIcon.Width / 2, at.Y - payloadIcon.Height / 2), Color.White * 0.7f);
             else if (payload.IconRole is { } role)

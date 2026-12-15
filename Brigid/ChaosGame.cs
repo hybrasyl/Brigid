@@ -120,17 +120,11 @@ public sealed class ChaosGame : Game
 
     //the host of the dev modules (BRIG-29); null unless BRIGID_DEV_MODULES is set
     private DevHost? DevModuleHost;
-    private int CursorOffsetX;
-    private int CursorOffsetY;
-    private Texture2D? CursorTexture;
     internal volatile bool GcRequested;
     private bool ScreenshotRequested;
 
     //the next full-frame capture (the BRIG-184 test driver): its file, and the call that gets the result; or null
     private (string Path, Action<bool> Done)? FrameCapture;
-    private int HandCursorOffsetX;
-    private int HandCursorOffsetY;
-    private Texture2D? HandCursorTexture;
     private RenderTarget2D RenderTarget = null!;
     private bool ResizingInProgress;
     private CancellationTokenSource? LatencyPollCts;
@@ -147,7 +141,24 @@ public sealed class ChaosGame : Game
     /// </summary>
     public ScreenManager Screens { get; private set; } = null!;
 
+    /// <summary>
+    ///     The hand cursor shows in place of the pointer. Each frame starts with the pointer, and a screen that wants the hand
+    ///     sets this in its update, so a screen that goes away cannot leave the hand on.
+    /// </summary>
     public bool UseHandCursor { get; set; }
+
+    /// <summary>
+    ///     The homepage that the world sent, with the name of that world. It stays for each lobby screen of the same server (a
+    ///     theme change makes the lobby again) and across a reconnect to the same world, so Homepage opens it also while
+    ///     offline. A server change clears it, and so does a pick of another world (<c>LobbyLoginScreen.KeepsHomepage</c>).
+    /// </summary>
+    public LobbyHomepage? LobbyHomepage { get; set; }
+
+    /// <summary>
+    ///     The checksum of the lobby greeting that the player accepted. A lobby connection to the same server skips that
+    ///     greeting, also from a lobby screen that a theme change made again. A server change clears it.
+    /// </summary>
+    public uint? AcceptedGreetingCheckSum { get; set; }
 
     /// <summary>
     ///     Shared aisling renderer for compositing player/NPC equipment layers.
@@ -310,17 +321,7 @@ public sealed class ChaosGame : Game
         if (DebugOverlay.IsActive)
             DebugOverlay.DrawStats(SpriteBatch, nativeScale);
 
-        //custom cursor — topmost, in virtual space; the pass transform scales it to native like the rest of the UI
-        if (CursorTexture is not null)
-        {
-            var activeCursor = UseHandCursor && HandCursorTexture is not null ? HandCursorTexture : CursorTexture;
-            var offsetX = UseHandCursor && HandCursorTexture is not null ? HandCursorOffsetX : CursorOffsetX;
-            var offsetY = UseHandCursor && HandCursorTexture is not null ? HandCursorOffsetY : CursorOffsetY;
-
-            SpriteBatch.Begin(samplerState: GlobalSettings.Sampler, transformMatrix: nativeScale);
-            SpriteBatch.Draw(activeCursor, new Vector2(InputBuffer.MouseX - offsetX, InputBuffer.MouseY - offsetY), Color.White);
-            SpriteBatch.End();
-        }
+        DrawCursor(nativeScale);
 
         //after the last pass, so that the capture has the UI, which the F12 screenshot leaves out
         if (FrameCapture is { } capture)
@@ -551,26 +552,24 @@ public sealed class ChaosGame : Game
         return table;
     }
 
-    private static (int X, int Y) FindCursorHotspot(Texture2D texture)
+    //the cursor, topmost, in the native pass (BRIG-217): the theme's cursor, else Brigid's own, from the launcher on. The
+    //system cursor shows only when there is no cursor art. Outside the window the pointer position is the last one in the
+    //window, so the drawn cursor does not show there
+    private void DrawCursor(Matrix nativeScale)
     {
-        var pixels = new Color[texture.Width * texture.Height];
-        texture.GetData(pixels);
+        var drawn = false;
 
-        var hotX = texture.Width;
-        var hotY = texture.Height;
+        if (InputBuffer.PointerInWindow)
+        {
+            var role = UseHandCursor ? ThemeRoles.CursorHand : ThemeRoles.CursorPointer;
 
-        for (var y = 0; y < texture.Height; y++)
-            for (var x = 0; x < texture.Width; x++)
-                if (pixels[y * texture.Width + x].A > 0)
-                {
-                    if (x < hotX)
-                        hotX = x;
+            SpriteBatch.Begin(samplerState: GlobalSettings.Sampler, transformMatrix: nativeScale);
+            drawn = CursorArt.TryDraw(SpriteBatch, role, InputBuffer.PointerPosition);
+            SpriteBatch.End();
+        }
 
-                    if (y < hotY)
-                        hotY = y;
-                }
-
-        return (hotX, hotY);
+        if (IsMouseVisible == drawn)
+            IsMouseVisible = !drawn;
     }
 
     protected override void Initialize()
@@ -609,8 +608,9 @@ public sealed class ChaosGame : Game
         FontEngine.Initialize();
         UiRenderer.Instance = new UiRenderer(GraphicsDevice);
 
-        //the launcher (server select + asset path) renders without any DA assets and is shown on every normal launch;
-        //the asset-dependent startup is deferred to FinishAssetInitialization until the user connects with a usable path.
+        //the launcher (server select + asset path) renders without any DA assets; it shows when the client is not set up
+        //or the player asked for it (GlobalSettings.DecideStart). The asset-dependent startup is deferred to
+        //FinishAssetInitialization until the user connects with a usable path.
         if (GlobalSettings.ShowLauncher)
             Screens.Switch(new LauncherScreen());
         else
@@ -628,6 +628,7 @@ public sealed class ChaosGame : Game
     /// </param>
     public void FinishAssetInitialization(LauncherChoices? launcherChoices = null)
     {
+        //a data file that is there but damaged throws here; the next start then shows the launcher, not the same end
         GlobalSettings.InitializeAssetData();
 
         //the lobby host is settled by now (launcher selection or env override), so scope the server-pushed caches
@@ -645,7 +646,6 @@ public sealed class ChaosGame : Game
         //LoadContent constructed FontEngine early (with the default face) so the launcher's frames have a non-null
         //Instance; now that ClientSettings is loaded, switch to the user's saved face before the lobby appears.
         FontEngine.Instance.SetActiveFont(ClientSettings.FontIndex);
-        LoadCustomCursor();
 
         //the data context, the screens and the dispatcher are ready here, and the first ScreenChanged is the lobby's
         DevModuleHost = DevModuleLoader.Load(this);
@@ -653,8 +653,8 @@ public sealed class ChaosGame : Game
     }
 
     /// <summary>
-    ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server, for Config from the main menu
-    ///     (BRIG-105). Returns false, and changes nothing, when it is the server that the client uses now. Otherwise
+    ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server, for the Servers window of the main
+    ///     menu (BRIG-105, BRIG-218). Returns false, and changes nothing, when it is the server that the client uses now. Otherwise
     ///     the server state follows it: the metafile and map folders, the metafile data in memory, and the certificate
     ///     prompts of the old server. The data folder does not change.
     /// </summary>
@@ -664,6 +664,8 @@ public sealed class ChaosGame : Game
             return false;
 
         ScopeServerCaches();
+        LobbyHomepage = null;
+        AcceptedGreetingCheckSum = null;
         MetaSync.ServerChanged();
         CertificateTrustStore.ClearPendingPrompts();
         NoticeDebugLog.Write($"lobby server changed to {GlobalSettings.LobbyHost}:{GlobalSettings.LobbyPort}");
@@ -676,22 +678,6 @@ public sealed class ChaosGame : Game
     {
         AppPaths.SetServerScope(GlobalSettings.LobbyHost);
         DataDiagnostics.Try(() => Directory.CreateDirectory(MetaFilePath), "create metafile dir");
-    }
-
-    private void LoadCustomCursor()
-    {
-        CursorTexture = UiRenderer.Instance!.GetEpfTexture("mouse.epf", 0);
-
-        if (CursorTexture is not null)
-        {
-            IsMouseVisible = false;
-            (CursorOffsetX, CursorOffsetY) = FindCursorHotspot(CursorTexture);
-        }
-
-        HandCursorTexture = UiRenderer.Instance.GetEpfTexture("mouse.epf", 1);
-
-        if (HandCursorTexture is not null)
-            (HandCursorOffsetX, HandCursorOffsetY) = FindCursorHotspot(HandCursorTexture);
     }
 
     #region Window Sizing
@@ -767,20 +753,6 @@ public sealed class ChaosGame : Game
     ///     window applies.
     /// </summary>
     internal void RaiseWindow() => Sdl.SDL_RaiseWindow(Window.Handle);
-
-    /// <summary>
-    ///     Cycles the window through integer multipliers of the virtual resolution (640×480).
-    ///     Advances to the next multiplier if it fits on the current monitor, otherwise wraps to 1×.
-    /// </summary>
-    internal void CycleWindowSize()
-    {
-        var next = WindowSizeMultiplier + 1;
-
-        if (next > MaxWindowMultiplierForDisplay())
-            next = 1;
-
-        SetWindowMultiplier(next);
-    }
 
     /// <summary>
     ///     Corrects the window size after a resize to enforce 4:3 aspect ratio.
@@ -918,7 +890,6 @@ public sealed class ChaosGame : Game
         //before the screens: a module can hold panels on a screen root
         DevModuleLoader.UnloadAll();
         Window.ClientSizeChanged -= OnClientSizeChanged;
-        CursorTexture?.Dispose();
         RenderTarget.Dispose();
         Screens.Dispose();
         Connection.Dispose();
@@ -944,6 +915,7 @@ public sealed class ChaosGame : Game
 
         //freeze buffered input for this frame before anything reads it
         InputBuffer.Update(IsActive);
+        UseHandCursor = false;
 
         //f11 — toggle debug overlay (handled globally before screen update); shift+f11 opens the dev menu instead while
         //dev modules are on
@@ -999,6 +971,7 @@ public sealed class ChaosGame : Game
         MetaSync.Update(Connection.State);
 
         Screens.Update(gameTime);
+        SaveNotices.ShowOn(Screens.ActiveScreen);
 
         base.Update(gameTime);
     }

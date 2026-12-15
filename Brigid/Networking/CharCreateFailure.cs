@@ -31,7 +31,7 @@ internal enum CharCreateFailureField
 ///         any other             no-op
 ///     </code>
 ///     <para>
-///         Ghidra-verified at <c>FUN_0043e360</c>; Comhaigne
+///         Ghidra-verified at <c>FUN_0043e360</c>; docs repo
 ///         <c>docs/protocol/server/0x02-login-message.md</c> @
 ///         <c>023d886130b547e903b9ee42e977859075f91d70</c>. The 5–10 family is password errors per
 ///         the semantic assignments recorded there (0x05 length, 0x07 numeric portion too short,

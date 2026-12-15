@@ -1,4 +1,5 @@
 using Brigid;
+using Brigid.Data;
 using Brigid.Definitions;
 using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework.Input;
@@ -12,6 +13,7 @@ namespace Brigid.Tests;
 ///     round-trip through <c>keybinds.json</c>. Every test calls <see cref="Keybinds.ResetAll" /> first
 ///     because the registry is process-global static.
 /// </summary>
+[Collection("Keybinds")]
 public sealed class KeybindsTests
 {
     //simulates a Windows/Linux key event: pressing Ctrl sets BOTH Ctrl and Meta (same physical key),
@@ -358,7 +360,7 @@ public sealed class KeybindsTests
     //an old file that could be neither moved nor copied is read in place (MoveFromDataFolder); when that read also failed,
     //the defaults loaded, and the first save made the new file from them, so the old binds were never read again
     [Fact]
-    public void AFileThatCannotBeReadBlocksTheSave()
+    public void AnOldFileThatCannotBeReadInPlaceRefusesTheSaveOfTheNewFile()
     {
         var root = Directory.CreateTempSubdirectory("brigid-keybinds-locked-").FullName;
         var old = Path.Combine(root, Keybinds.FILE_NAME);
@@ -370,22 +372,19 @@ public sealed class KeybindsTests
             File.WriteAllText(old, "{}");
 
             using (new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.None))
-                Keybinds.Load(old);
+                Keybinds.Load(root, target);
 
             Keybinds.SetBinding(CommandId.Editor_Paste, new KeyChord(Keys.F12, ChordMods.Shift));
-            Keybinds.Save(target);
 
+            Assert.Equal(SaveResult.Unreadable, Keybinds.Save(target));
             Assert.False(File.Exists(target));
 
-            //a read that succeeds allows the saves again
-            Keybinds.Load(old);
-            Keybinds.Save(target);
+            //the next start moves the old file and reads it, which allows the saves again
+            Keybinds.Load(root, target);
 
-            Assert.True(File.Exists(target));
+            Assert.Equal(SaveResult.Saved, Keybinds.Save(target));
         } finally
         {
-            //a load of a missing file clears the block, so a failed assert does not block the saves of the next tests
-            Keybinds.Load(Path.Combine(root, "missing.json"));
             Keybinds.ResetAll();
             Directory.Delete(root, recursive: true);
         }
@@ -762,7 +761,8 @@ public sealed class KeybindsTests
 
         //every default chord (primary and secondary) must resolve back to its own command. If two same-context
         //commands shared a chord, one would shadow the other and this fails — guards the B3 catalog expansion.
-        foreach (var (id, def) in Keybinds.Defaults)
+        //an unbound default (focused chat, BRIG-216) has no chord to resolve
+        foreach (var (id, def) in Keybinds.Defaults.Where(entry => entry.Value.Binding.Primary.Key != Keys.None))
         {
             Assert.Equal(id, Keybinds.Resolve(WinEventFor(def.Binding.Primary), def.Context));
 
@@ -778,7 +778,7 @@ public sealed class KeybindsTests
         //every effective-default chord must still resolve back to its own command, and none must collide.
         WithMacDefaults(() =>
         {
-            foreach (var (id, def) in Keybinds.Defaults)
+            foreach (var (id, def) in Keybinds.Defaults.Where(entry => entry.Value.Binding.Primary.Key != Keys.None))
             {
                 var binding = Keybinds.EffectiveDefault(id);
                 Assert.Equal(id, Keybinds.Resolve(MacEventFor(binding.Primary), def.Context));
@@ -825,5 +825,24 @@ public sealed class KeybindsTests
             mods |= KeyModifiers.Alt;
 
         return new KeyDownEvent { Key = chord.Key, Modifiers = mods };
+    }
+
+    //BRIG-215: a HUD button's tooltip names the key of its command under its text, as a window button does, read at each
+    //show, so a rebinding shows at once; an unbound command names no key
+    [Fact]
+    public void AButtonTooltipNamesTheKeyOfItsCommand()
+    {
+        Keybinds.ResetAll();
+        var lines = Brigid.Controls.World.Hud.Main.HudTooltip.WithKey(() => "Hide chat", CommandId.World_TabChat);
+
+        Assert.Equal(["Hide chat", "Key: F"], lines().Select(line => line.Text));
+
+        Keybinds.SetBinding(CommandId.World_TabChat, new KeyChord(Keys.K));
+        Assert.Equal(["Hide chat", "Key: K"], lines().Select(line => line.Text));
+
+        Keybinds.SetBinding(CommandId.World_TabChat, new KeyChord(Keys.None));
+        Assert.Equal(["Hide chat"], lines().Select(line => line.Text));
+
+        Keybinds.ResetAll();
     }
 }

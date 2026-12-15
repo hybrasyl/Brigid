@@ -39,7 +39,6 @@ public sealed class ChatInputControl : UIPanel
 
     private static readonly Color FocusedBackground = new(0, 0, 0, 160);
 
-    private readonly int FullWidth;
     private readonly int MessageMaxLength;
     private readonly List<string> MessageHistory = [];
     private readonly UILabel PrefixLabel;
@@ -80,7 +79,6 @@ public sealed class ChatInputControl : UIPanel
         Y = rect.Y;
         Width = rect.Width;
         Height = rect.Height;
-        FullWidth = rect.Width;
         MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : 255;
 
         PrefixLabel = new UILabel
@@ -121,6 +119,14 @@ public sealed class ChatInputControl : UIPanel
             dispatcher.ChatInputTextBox = TextBox;
     }
 
+    //the box goes away with its world screen: after a logout, the lobby has no chat box
+    public override void Dispose()
+    {
+        InputDispatcher.Instance?.ReleaseChatInput(TextBox);
+
+        base.Dispose();
+    }
+
     //--- events ---
 
     public event MessageSentHandler? MessageSent;
@@ -133,13 +139,32 @@ public sealed class ChatInputControl : UIPanel
 
     //--- layout ---
 
+    /// <summary>
+    ///     Moves the input to <paramref name="rect" /> in its parent: the chat input of focused chat is a full-width line
+    ///     (BRIG-216). The prompt and the text stay.
+    /// </summary>
+    public void Place(Rectangle rect)
+    {
+        X = rect.X;
+        Y = rect.Y;
+
+        if ((Width == rect.Width) && (Height == rect.Height))
+            return;
+
+        Width = rect.Width;
+        Height = rect.Height;
+        PrefixLabel.Height = rect.Height;
+        TextBox.Height = rect.Height;
+        UpdateLayout(PrefixLabel.Visible ? PrefixLabel.Text : string.Empty, PrefixLabel.ForegroundColor);
+    }
+
     private void UpdateLayout(string prefix, Color color)
     {
         if (prefix.Length == 0)
         {
             PrefixLabel.Visible = false;
             TextBox.X = 0;
-            TextBox.Width = FullWidth;
+            TextBox.Width = Width;
 
             return;
         }
@@ -151,7 +176,7 @@ public sealed class ChatInputControl : UIPanel
 
         //a prompt wider than the input keeps MIN_TEXT_WIDTH for the text box: the label tightens its letters, and its
         //clip trims the rest
-        var prefixWidth = Math.Min(measured, Math.Max(0, FullWidth - MIN_TEXT_WIDTH));
+        var prefixWidth = Math.Min(measured, Math.Max(0, Width - MIN_TEXT_WIDTH));
         PrefixLabel.ShrinkToFit = measured > prefixWidth;
         PrefixLabel.Text = prefix;
         PrefixLabel.ForegroundColor = color;
@@ -159,7 +184,7 @@ public sealed class ChatInputControl : UIPanel
         PrefixLabel.Visible = true;
 
         TextBox.X = prefixWidth;
-        TextBox.Width = FullWidth - prefixWidth;
+        TextBox.Width = Width - prefixWidth;
     }
 
     //the input takes the style of the lines above it, so the two draw at one size. The display owns the size, and the
@@ -209,8 +234,7 @@ public sealed class ChatInputControl : UIPanel
         if (Mode == ChatMode.Prompt)
         {
             RestoreFromPrompt();
-            TextBox.Text = string.Empty;
-            TextBox.ResetUndoHistory();
+            TextBox.ResetText(string.Empty);
         }
 
         Mode = mode;
@@ -238,6 +262,9 @@ public sealed class ChatInputControl : UIPanel
         FocusInternal(mode, prefix, color);
     }
 
+    /// <summary>Starts a whisper to <paramref name="name" />: the prompt <c>-&gt; Name: </c>, ready for the message.</summary>
+    public void FocusWhisperTo(string name) => Focus($"-> {name}: ", TextColors.Whisper);
+
     public void FocusWhisper()
     {
         WhisperHistoryIndex = 0;
@@ -264,8 +291,7 @@ public sealed class ChatInputControl : UIPanel
         Mode = ChatMode.Prompt;
         PrefixLabel.BackgroundColor = Color.White;
         UpdateLayout(prefix, Color.Black);
-        TextBox.Text = string.Empty;
-        TextBox.ResetUndoHistory();
+        TextBox.ResetText(string.Empty);
         TextBox.IsFocused = true;
         FocusChanged?.Invoke(true);
     }
@@ -281,8 +307,7 @@ public sealed class ChatInputControl : UIPanel
         WhisperTarget = null;
         TextBox.IsReadOnly = false;
         TextBox.IsFocused = false;
-        TextBox.Text = string.Empty;
-        TextBox.ResetUndoHistory();
+        TextBox.ResetText(string.Empty);
         TextBox.ForegroundColor = Color.White;
         UpdateLayout(string.Empty, Color.White);
 
@@ -457,8 +482,7 @@ public sealed class ChatInputControl : UIPanel
                     WhisperTarget = targetName;
                     Mode = ChatMode.WhisperMessage;
                     UpdateLayout($"-> {targetName}: ", TextBox.ForegroundColor);
-                    TextBox.Text = string.Empty;
-                    TextBox.ResetUndoHistory();
+                    TextBox.ResetText(string.Empty);
                 }
 
                 break;
@@ -498,8 +522,7 @@ public sealed class ChatInputControl : UIPanel
                 Mode = ChatMode.IgnoreAdd;
                 TextBox.IsReadOnly = false;
                 UpdateLayout("ID of people you wish to reject whisper >", TextBox.ForegroundColor);
-                TextBox.Text = string.Empty;
-                TextBox.ResetUndoHistory();
+                TextBox.ResetText(string.Empty);
                 e.Handled = true;
 
                 break;
@@ -508,8 +531,7 @@ public sealed class ChatInputControl : UIPanel
                 Mode = ChatMode.IgnoreRemove;
                 TextBox.IsReadOnly = false;
                 UpdateLayout("ID of people you wish to cancel rejection of whisper >", TextBox.ForegroundColor);
-                TextBox.Text = string.Empty;
-                TextBox.ResetUndoHistory();
+                TextBox.ResetText(string.Empty);
                 e.Handled = true;
 
                 break;

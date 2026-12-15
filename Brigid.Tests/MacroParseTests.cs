@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Brigid.Tests;
 
-// Initialize writes an empty Macro.cfg for a new character. The Options macro boxes take the parsed values as their
+// A new character has no Macro.cfg, and a file can be empty. The Options macro boxes take the parsed values as their
 // text, and a null there crashed the client on the next update. Every slot must be a string, also with no lines.
 public class MacroParseTests
 {

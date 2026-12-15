@@ -3,7 +3,6 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Data;
-using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
@@ -26,7 +25,8 @@ namespace Brigid.Controls.World.Popups.Options;
 ///         legacy OK/Cancel (save/discard) split is replaced by lossless auto-save (both persist locally).</item>
 ///     </list>
 ///     Settings/Friends server/host coordination is exposed via <see cref="SettingsRequested" /> (request option
-///     data on show) and <see cref="FriendsCommitted" /> (the host saves + mirrors the friend list).
+///     data on show), <see cref="FriendsCommitted" /> (the host saves + mirrors the friend list),
+///     <see cref="MacrosCommitted" /> (the host saves the macros). The modal reads and writes no character file itself.
 /// </summary>
 public sealed class OptionsModalControl : CenteredModalPanel
 {
@@ -47,7 +47,9 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private const int PANE_GAP = 10;
 
     private const int SETTING_ROW_H = 18;
-    private const int SETTING_LABEL_X = 20;
+    //the space between a setting box and its label
+    private const int SETTING_LABEL_GAP = 6;
+    private const int TOAST_GAP = 12;
 
     private const int MACRO_COUNT = 10;
     private const int MACRO_MAX_LENGTH = 63;
@@ -62,8 +64,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private readonly TabStrip Tabs;
     private readonly UIPanel[] TabPanes = new UIPanel[4];
 
-    private readonly CheckBox[] SettingChecks = new CheckBox[UserOptions.SETTING_COUNT];
-    private readonly UILabel[] SettingLabels = new UILabel[UserOptions.SETTING_COUNT];
+    private readonly LabeledCheckBox[] SettingChecks = new LabeledCheckBox[UserOptions.SETTING_COUNT];
     private readonly string[] SettingBaseNames = new string[UserOptions.SETTING_COUNT];
     private TextButton FontButton = null!;
     private ThemePicker ThemeChoice = null!;
@@ -87,6 +88,9 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     /// <summary>Raised when the Friends tab is committed (tab-left/close), so the host can save + mirror the list.</summary>
     public event Action? FriendsCommitted;
+
+    /// <summary>Raised when the Macros tab commits; the host saves the macros.</summary>
+    public event Action? MacrosCommitted;
 
     /// <summary>Raised when a Keybinds row's chord field is clicked, so the host can open the capture modal for
     ///     that command/slot.</summary>
@@ -145,17 +149,19 @@ public sealed class OptionsModalControl : CenteredModalPanel
         ThemeChoice = new ThemePicker(
             pane.Width,
             CheckBox.DEFAULT_SIZE,
-            ThemeEntries(),
+            UiThemeChoices.Installed(),
             ClientSettings.UiTheme,
-            static value => ReferenceEquals(AssetPackRegistry.ResolveUiTheme(value), AssetPackRegistry.GetUiThemePack()))
+            UiThemeChoices.IsActive,
+            THEME_HINT)
         {
             Name = "theme",
             X = 0,
             Y = 0,
-            ZIndex = 1
+            ZIndex = 1,
+            MaxListRows = pane.Height / CheckBox.DEFAULT_SIZE - 1
         };
 
-        ThemeChoice.ThemeChosen += ChooseTheme;
+        ThemeChoice.ThemeChosen += UiThemeChoices.Save;
         content.AddChild(ThemeChoice);
 
         for (var i = 0; i < UserOptions.SETTING_COUNT; i++)
@@ -163,34 +169,39 @@ public sealed class OptionsModalControl : CenteredModalPanel
             var index = i;
             var rowY = (i + 1) * SETTING_ROW_H;
 
-            var check = new CheckBox { X = 0, Y = rowY };
+            var check = new LabeledCheckBox(string.Empty, pane.Width, CheckBox.DEFAULT_SIZE, SETTING_LABEL_GAP)
+            {
+                Name = $"setting_{i}",
+                X = 0,
+                Y = rowY
+            };
+
             check.CheckedChanged += _ => ToggleSetting(index);
             SettingChecks[i] = check;
             content.AddChild(check);
-
-            var label = new UILabel
-            {
-                X = SETTING_LABEL_X,
-                Y = rowY,
-                Width = pane.Width - SETTING_LABEL_X,
-                Height = CheckBox.DEFAULT_SIZE,
-                PaddingLeft = 0,
-                PaddingTop = 0,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            SettingLabels[i] = label;
-            content.AddChild(label);
         }
 
-        FontButton = new TextButton($"Font : {FontEngine.Instance.ActiveFontName}", 220, 16)
+        FontButton = new TextButton(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), 220, 16)
         {
             X = 0,
             Y = (UserOptions.SETTING_COUNT + 1) * SETTING_ROW_H + 2
         };
         FontButton.Clicked += CycleFont;
         content.AddChild(FontButton);
+
+        //the toasts of the new HUD (BRIG-162), beside the font button: the setting rows fill the pane above it
+        var toastX = FontButton.Width + TOAST_GAP;
+
+        var toastCheck = new LabeledCheckBox("Show toasts", pane.Width - toastX, CheckBox.DEFAULT_SIZE, SETTING_LABEL_GAP)
+        {
+            Name = "show_toasts",
+            X = toastX,
+            Y = FontButton.Y + (FontButton.Height - CheckBox.DEFAULT_SIZE) / 2,
+            Checked = ClientSettings.ShowToasts
+        };
+
+        toastCheck.CheckedChanged += ClientChoices.SetShowToasts;
+        content.AddChild(toastCheck);
 
         //client-local settings draw their text from msg.tbl (see RefreshLabel); only server settings need a
         //name pushed in later via SetSettingName.
@@ -339,8 +350,9 @@ public sealed class OptionsModalControl : CenteredModalPanel
     {
         switch (tab)
         {
+            //the file refuses a save of macros that did not load (LocalPlayerSettingsRepository.SaveMacros)
             case OptionsTab.Macros:
-                DataContext.LocalPlayerSettings.SaveMacros(GetMacroValues());
+                MacrosCommitted?.Invoke();
 
                 break;
 
@@ -429,8 +441,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             };
         }
 
-        SettingLabels[index].SetForegroundRole(ThemeRoles.Text);
-        SettingLabels[index].Text = text;
+        SettingChecks[index].Text = text;
     }
 
     /// <summary>Sets the display name for a setting (server response for server settings). Refreshes its label.</summary>
@@ -443,23 +454,10 @@ public sealed class OptionsModalControl : CenteredModalPanel
         RefreshLabel(index);
     }
 
-    /// <summary>The theme entries for the registered themes (<see cref="UiThemeChoices.EntriesFor" />). Internal for the tests.</summary>
-    internal static List<UiThemeChoices.Entry> ThemeEntries() => UiThemeChoices.EntriesFor(AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest));
+    /// <summary>The hint of the theme row: the choice applies at the next lobby (BRIG-218).</summary>
+    internal const string THEME_HINT = "Applies at the lobby";
 
-    //the choice applies the next time Brigid starts; the picker shows a hint until then
-    private static void ChooseTheme(string? value)
-    {
-        ClientSettings.UiTheme = value;
-        ClientSettings.Save();
-    }
-
-    private void CycleFont()
-    {
-        FontEngine.Instance.CycleFont();
-        ClientSettings.FontIndex = FontEngine.Instance.ActiveFontIndex;
-        ClientSettings.Save();
-        FontButton.SetText($"Font : {FontEngine.Instance.ActiveFontName}");
-    }
+    private void CycleFont() => FontButton.SetText(ClientChoices.FontLabel(ClientChoices.CycleFont()));
 
     // ── macros ──
 
@@ -475,8 +473,14 @@ public sealed class OptionsModalControl : CenteredModalPanel
         return values;
     }
 
-    public void SetMacros(string[] macros)
+    /// <summary>
+    ///     Fills the macro boxes from Macro.cfg. Null is a read that failed: the boxes are empty, and the file refuses their
+    ///     save, so the player's file stays.
+    /// </summary>
+    public void SetMacros(string[]? macros)
     {
+        macros ??= [];
+
         for (var i = 0; i < MACRO_COUNT; i++)
             MacroBoxes[i].Text = i < macros.Length ? macros[i] : string.Empty;
     }

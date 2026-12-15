@@ -1,19 +1,22 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Data.Models;
 #endregion
 
 namespace Brigid.Controls.World.Popups.Profile;
 
 /// <summary>
-///     A single event row in the events tab. Uses the _nui_ski prefab template (211x43): 32x32 icon from leicon.epf, event
-///     name, and circle text. The entire row is clickable to show details.
+///     A single event row in the events tab. Uses the _nui_ski prefab template (211x43): the 32x32 state icon
+///     (<see cref="EventStateArt" />: the <c>icon.event.*</c> art, else the frame of leicon.epf), event name, and circle
+///     text. The entire row is clickable to show details.
 /// </summary>
 public sealed class EventMetadataEntryControl : PrefabPanel
 {
     private readonly UILabel? LevelLabel;
     private readonly UILabel? NameLabel;
     private readonly UIImage? TileImage;
+    private readonly RoleIcon StateIcon;
 
     public EventMetadataEntry? Entry { get; private set; }
     public EventState State { get; private set; }
@@ -23,6 +26,9 @@ public sealed class EventMetadataEntryControl : PrefabPanel
     {
         Height += 2;
         TileImage = CreateImage("TILE");
+        StateIcon = new RoleIcon { Name = "state_icon" };
+        StateIcon.SetBounds(GetRect("TILE"));
+        AddChild(StateIcon);
         NameLabel = CreateLabel("NAME");
         NameLabel?.ForegroundColor = LegendColors.White;
         NameLabel?.PaddingLeft = 0;
@@ -40,6 +46,7 @@ public sealed class EventMetadataEntryControl : PrefabPanel
         Entry = null;
 
         TileImage?.Texture = null;
+        StateIcon.Role = null;
 
         NameLabel?.Text = string.Empty;
 
@@ -47,8 +54,6 @@ public sealed class EventMetadataEntryControl : PrefabPanel
 
         Visible = false;
     }
-
-    private static string FormatCircleText(int page) => page >= 6 ? "master" : $"{page} level range";
 
     /// <summary>
     ///     Fired when the row is clicked. Passes the bound entry and its state.
@@ -73,19 +78,11 @@ public sealed class EventMetadataEntryControl : PrefabPanel
 
         if (LevelLabel is not null)
         {
-            LevelLabel.Text = FormatCircleText(entry.Page);
+            LevelLabel.Text = EventStateArt.CircleText(entry.Page);
             LevelLabel.ForegroundColor = LegendColors.White;
         }
 
-        //leicon.epf: frame 0 = completed, 1 = available, 2 = unavailable
-        var iconFrame = state switch
-        {
-            EventState.Completed => 0,
-            EventState.Available => 1,
-            _                    => 2
-        };
-
-        TileImage?.Texture = UiRenderer.Instance!.GetEpfTexture("leicon.epf", iconFrame);
+        EventStateArt.Show(state, StateIcon, TileImage);
 
         Visible = true;
     }

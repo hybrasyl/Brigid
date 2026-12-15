@@ -24,6 +24,11 @@ public sealed class DialogProtectedTextEntryPanel : FramedDialogPanelBase
     private readonly UITextBox IdField;
     private readonly TextElement IdLabelText = new();
     private readonly UITextBox PasswordField;
+
+    /// <summary>The ID field and the password field.</summary>
+    internal UITextBox IdBox => IdField;
+
+    internal UITextBox PasswordBox => PasswordField;
     private readonly TextElement PasswordLabelText = new();
     private readonly TextElement PrologText = new();
 
@@ -124,12 +129,10 @@ public sealed class DialogProtectedTextEntryPanel : FramedDialogPanelBase
     {
         PrologText.Update(promptText, Color.White);
 
-        IdField.Text = string.Empty;
-        IdField.CursorPosition = 0;
+        IdField.ResetText();
         IdField.IsFocused = true;
 
-        PasswordField.Text = string.Empty;
-        PasswordField.CursorPosition = 0;
+        PasswordField.ResetText();
 
         Show();
     }

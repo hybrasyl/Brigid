@@ -34,7 +34,7 @@ using Pathfinder = Chaos.Pathfinding.Pathfinder;
 
 namespace Brigid.Screens;
 
-public sealed partial class WorldScreen : IScreen
+public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 {
     //walk queue: when walk animation is >= 75% complete, one walk can be queued
     private const float WALK_QUEUE_THRESHOLD = 0.75f;
@@ -65,13 +65,14 @@ public sealed partial class WorldScreen : IScreen
     private const int DOUBLE_CLICK_CACHE_WINDOW_MS = 550;
 
     private const string SPOUSE_PREFIX = "Spouse: ";
+
     private const string GROUP_MEMBERS_PREFIX = "Group members";
 
     //ambient id of the rain bed on rain-flagged maps (amb_1 in an ambient_sounds pack). ambient beds have no
     //legacy data, so without a pack entry the bed is a silent no-op
     private const int RAIN_AMBIENT_ID = 1;
 
-    private readonly CastingSystem CastingSystem = new();
+    private readonly CastingSystem CastingSystem = new(WorldState.SpellBook);
 
     private readonly WorldDebugRenderer DebugRenderer = new();
 
@@ -102,8 +103,30 @@ public sealed partial class WorldScreen : IScreen
     private AbilityMetadataDetailsControl AbilityMetadataDetails = null!;
     private InventoryListModal InventoryLists = null!;
     private InventoryWindowControl InventoryWindow = null!;
+    private InventoryWindowControl MovableInventoryContent = null!;
+    private HudFloatingWindow MovableInventory = null!;
+    private MovableInventorySwitch InventorySwitch = null!;
+
+    //the Trade window of the new hud (BRIG-199), fixed at the top of the world, its inside, and its rules
+    private TradeWindowControl TradeContent = null!;
+    private HudFloatingWindow TradeWindow = null!;
+    private TradeWindowSwitch TradeWindows = null!;
+
+    //the Merchant, Vault and NPC list windows of the new hud (BRIG-198), their rules and the menu state of the NPC that their
+    //requests go to, the NPC of the last menu, and the tooltip of their items and of the Trade window's items, a popup so
+    //that the Inventory panel beside them does not cover it
+    private MerchantWindowControl MerchantWindow = null!;
+    private VaultWindowControl VaultWindow = null!;
+    private NpcListWindowControl NpcListWindow = null!;
+    private NpcWindowSwitch NpcWindows = null!;
+    private readonly MerchantFlow NpcMenus = new();
+    private byte NpcMenuSourceType;
+    private uint NpcMenuSourceId;
     private EquipmentWindowControl EquipmentWindow = null!;
-    private AislingContextMenu AislingContext = null!;
+    private PlayerMenu PlayerMenuPopup = null!;
+
+    //the Emotes menu of focused chat (BRIG-216)
+    private EmoteMenu EmoteMenu = null!;
     private DoorContextMenu DoorContext = null!;
     private ChatTabMenu ChatTabMenu = null!;
     private ChatTabEditorControl ChatTabEditor = null!;
@@ -121,12 +144,10 @@ public sealed partial class WorldScreen : IScreen
     private Camera Camera = null!;
     private CastablePopupControl CastablePopup = null!;
 
-    //the pointer during a drag with its own icon (IDragIconPayload). The frame that starts a drag also moves it, so a new
-    //drag never draws at the place of the drag before
-    private Point? DragIconPosition;
     private ushort CurrentMapCheckSum;
     private MapFlags CurrentMapFlags;
     private short CurrentMapId;
+    private string CurrentMapName = string.Empty;
 
     /// <summary>The map that the screen shows, for the BRIG-184 test driver: its id, and true once its tiles are loaded.</summary>
     internal (short Id, bool Loaded) MapState => (CurrentMapId, MapFile is not null);
@@ -144,8 +165,6 @@ public sealed partial class WorldScreen : IScreen
     //event detail popup (from events tab)
     private EventMetadataDetailsControl EventMetadataDetails = null!;
 
-    //the context menus and the details popups that a press outside closes (WorldScreen.Update), with their hide
-    private (UIPanel Popup, Action Hide)[] PressOutsidePopups = [];
     private ExchangeControl Exchange = null!;
     private OkPopupMessageControl ExchangeResultPopup = null!;
 
@@ -156,6 +175,9 @@ public sealed partial class WorldScreen : IScreen
     private ChaosGame Game = null!;
     private GoldAmountControl GoldDrop = null!;
 
+    //the Gold modal of an NPC's gold text entry (BRIG-203), apart from the drop and trade prompt
+    private GoldAmountControl NpcGold = null!;
+
     private GroupBoxViewerControl GroupBoxViewer = null!;
 
     //true when j was pressed — the next selfprofile response triggers group highlighting instead of opening the panel
@@ -163,10 +185,11 @@ public sealed partial class WorldScreen : IScreen
     private float GroupHighlightTimer;
     private GroupTabControl GroupPanel = null!;
     private HotkeyHelpControl HotkeyHelp = null!;
-    //the item tooltip shows for an item of the classic inventory or of the Inventory window
-    private bool InventoryTooltipShown;
     private bool IsGameMaster => WorldState.Attributes.IsGameMaster;
     private ItemTooltipControl ItemTooltip = null!;
+
+    //the window of the new hud whose item tooltip shows, and whether the item is the player's (ShowWindowTooltip)
+    private (UIElement Window, bool PlayerItem)? WindowTooltipOf;
     //the user option of the group open state (the server's group toggle)
     private const int GROUP_OPEN_OPTION = 12;
 
@@ -183,11 +206,18 @@ public sealed partial class WorldScreen : IScreen
     private MapRenderer MapRenderer = null!;
 
     //overlay panels (rendered on top of hud)
-    private NotepadControl Notepad = null!;
+    private PaperControl Notepad = null!;
     private NpcSessionControl NpcSession = null!;
+
+    //the NPC dialogue or menu that shows, and the replies of each step (BRIG-201); the new hud shows it in its window
+    private readonly NpcDialogue Dialogue = new();
+
+    //the steps of the player in the dialogue, which send its replies
+    private NpcDialogueSteps NpcSteps = null!;
+    private DialogueWindowControl DialogueWindow = null!;
     private OtherProfileTabControl OtherProfile = null!;
-    private Action? PendingBoardSuccessAction;
-    private Action? PendingDeleteAction;
+    //the board requests that wait for their replies, and the view that each reply goes to (BRIG-155)
+    private BoardSession BoardRequests = null!;
 
     //entity captured on first right-click so a follow-up double-click can still target it even if pathfinding has shifted the camera between clicks
     private uint? PendingDoubleClickEntityId;
@@ -208,8 +238,23 @@ public sealed partial class WorldScreen : IScreen
         Closed
     }
 
+    //what Update does with a ConnectionEvent (ConnectionOutcomeFor)
+    internal enum ConnectionOutcome
+    {
+        None,
+        EndLogout,
+        ConnectionLost,
+
+        /// <summary>A close came while packets of the connection still wait: decide after the next drain.</summary>
+        DecideNextFrame
+    }
+
     //last transport state pushed to the HUDs, so the per-frame poll only writes on a change.
     private bool TransportSecure;
+    //the server and character whose local files this screen loaded. The files load once at world entry, not at each
+    //map change, so unsaved typing in Options stays. The client does not support a hand edit of these files while it
+    //runs: the next save writes over it
+    private string? LocalFilesKey;
     private SelfProfileTextEditorControl SelfProfileTextEditor = null!;
     private Direction? QueuedWalkDirection;
     //set on the game thread when a redirect arrives; HandleStateChanged, which can run on the network thread, reads and
@@ -241,6 +286,47 @@ public sealed partial class WorldScreen : IScreen
     private Texture2D? TileCursorTexture;
     private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
+    private CommunityWindowControl CommunityWindow = null!;
+    private EventsWindowControl EventsWindow = null!;
+    private MapWindowControl MapWindow = null!;
+    private HelpWindowControl HelpWindow = null!;
+    private MailWindowControl MailWindow = null!;
+    private DiaryWindowControl DiaryWindow = null!;
+    private JournalRecorder Recorder = null!;
+    private OkPopupMessageControl DiaryConfirm = null!;
+    private OkPopupMessageControl DiaryNotice = null!;
+    private Action? PendingDiaryAction;
+
+    /// <summary>The message of an exit that a changed Diary note stopped: its save failed.</summary>
+    internal const string NOTE_NOT_SAVED_EXIT
+        = "The changed Diary note was not saved, so the exit stopped. Save the note again, or discard the change with C, then exit.";
+
+    /// <summary>The message of an M of the Diary while the Mail window has a form that is not sent.</summary>
+    internal const string MAIL_FORM_NOT_SENT
+        = "The Mail window has a mail that is not sent. Send it or discard it with D in the Inbox, or wait for the answer to its send. Then send the text by mail.";
+
+    //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
+    private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
+
+    //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
+    private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+
+    //the world server of the connection, which a world transfer changes: the Mail window keeps a post for its board ids.
+    //The server name does not change at a transfer, and the lobby makes a new world screen for each login. A redirect
+    //can come after the server closed the socket, so the last known server stays until the next connection
+    private string WorldServer => KnownWorldServer = WorldServerOf(Game.Connection.Client.RemoteEndPoint, KnownWorldServer);
+
+    private string KnownWorldServer = string.Empty;
+
+    /// <summary>The world server of a connection to <paramref name="endPoint" />, or <paramref name="known" /> with no connection.</summary>
+    internal static string WorldServerOf(System.Net.IPEndPoint? endPoint, string known) => endPoint?.ToString() ?? known;
+
+    private InspectWindowControl InspectWindow = null!;
+    private LegendWindowControl LegendWindow = null!;
+    private GroupRecruitmentWindowControl GroupRecruitment = null!;
+
+    //true after the close of a Legend window that showed another player's marks: its X opens Inspect again
+    private bool LegendReturnsToInspect;
     private TownMapControl TownMapControl = null!;
     private ServerInfoControl ServerInfo = null!;
     private WorldMap WorldMap = null!;
@@ -312,9 +398,15 @@ public sealed partial class WorldScreen : IScreen
         TileCursorTexture = CreateTileCursorTexture(graphicsDevice, new Color(247, 142, 24));
         TileCursorDragTexture = CreateTileCursorTexture(graphicsDevice, new Color(100, 149, 237));
 
+        NpcSteps = new NpcDialogueSteps(Dialogue, new NpcConnection(Game.Connection), id => NpcWindows.OnEntityClicked(id));
+
         //overlay panels — zindex: -2 sub-panels, -1 slide panels, 0 standard (default), 1 popups, 2 context menu
         NpcSession = new NpcSessionControl();
         WireNpcSession();
+
+        DialogueWindow = new DialogueWindowControl(Dialogue);
+        DialogueWindow.SetViewportBounds(viewport);
+        WireDialogueWindow();
 
         PauseMenu = new PauseMenuControl
         {
@@ -348,6 +440,7 @@ public sealed partial class WorldScreen : IScreen
         };
         OptionsModal.SettingsRequested += () => Game.Connection.SendOptionToggle(UserOption.Request);
         OptionsModal.FriendsCommitted += SavePlayerFriendList;
+        OptionsModal.MacrosCommitted += SavePlayerMacros;
 
         //the keybind capture modal rides above the Options modal (ZIndex 11 > 10). The tab requests a rebind
         //for a command/slot; on commit we persist the override and repaint the tab underneath. Reset routes
@@ -366,13 +459,7 @@ public sealed partial class WorldScreen : IScreen
         GroupPanel = new GroupTabControl();
         GroupPanel.SetViewportBounds(WorldHud.ViewportBounds);
 
-        GroupPanel.MembersPanel.OnKick += name =>
-        {
-            Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
-            // Retail sends a SelfProfileRequest (0x2D) after a kick to refresh group state.
-            // Ref: docs/research/group-ui-original-re.md §7.2.7.
-            Game.Connection.RequestSelfProfile();
-        };
+        GroupPanel.MembersPanel.OnKick += KickGroupMember;
 
         GroupPanel.RecruitPanel.OnCreateGroupBox += (
             name,
@@ -383,49 +470,9 @@ public sealed partial class WorldScreen : IScreen
             maxWiz,
             maxR,
             maxP,
-            maxM) =>
-        {
-            // USDA reads wire bytes 2 and 4 as Monk and Rogue, the reverse of what the retail
-            // client sends, so the caps must be pre-swapped for it to store what the player asked
-            // for. See RetailGroupBoxQuirk; no-op off retail.
-            var (rogueField, monkField) =
-                RetailGroupBoxQuirk.CapsForWire(maxR, maxM, GlobalSettings.IsCursed);
+            maxM) => SendGroupBox(new GroupBoxRequest(name, note, minLvl, maxLvl, [maxW, maxWiz, maxR, maxP, maxM]));
 
-            Game.Connection.SendCreateGroupBox(
-                WorldState.PlayerName,
-                name,
-                note,
-                minLvl,
-                maxLvl,
-                maxW,
-                maxWiz,
-                rogueField,
-                maxP,
-                monkField);
-            WorldState.Group.MarkGroupBoxActive();
-        };
-
-        GroupPanel.RecruitPanel.OnRemoveGroupBox += () =>
-        {
-            //RemoveGroupBox (0x2E/6) writes the owner's own name in the TargetName
-            //field on the wire per the retail client (ref: group-ui-original-re.md
-            //§6.3). The server doesn't validate the value but protocol parity matters.
-            Game.Connection.SendGroupInvite(ClientGroupSwitch.RemoveGroupBox, WorldState.PlayerName);
-            //Retail sends a SelfProfileRequest (0x2D) after RemoveGroupBox so the
-            //server's profile response confirms the state transition. Queue both
-            //packets on the wire before flipping the local flag.
-            //Ref: docs/research/group-ui-original-re.md §7.2.7.
-            Game.Connection.RequestSelfProfile();
-            WorldState.Group.MarkGroupBoxInactive();
-
-            //Server's RemoveGroupBox handler sets Aisling.GroupBox = null but does
-            //NOT broadcast Display(), so no fresh DisplayAisling (0x33) packet
-            //arrives and WorldEntity.GroupBoxText stays stale. Clear our own
-            //overhead banner manually.
-            //Ref: docs/research/group-protocol-spec.md §Gap 2.
-            if (WorldState.GetPlayerEntity() is { } player)
-                player.GroupBoxText = null;
-        };
+        GroupPanel.RecruitPanel.OnRemoveGroupBox += RemoveGroupBox;
 
         GroupPanel.RecruitPanel.OnRequestJoin += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.RequestToJoin, name);
 
@@ -453,7 +500,8 @@ public sealed partial class WorldScreen : IScreen
         };
         WorldList.SetViewportBounds(WorldHud.ViewportBounds);
 
-        Exchange = new ExchangeControl(WorldHud.ViewportBounds);
+        //on the new hud the Trade window shows an exchange; on the classic huds TradeWindowSwitch shows this window
+        Exchange = new ExchangeControl(WorldHud.ViewportBounds, showsOnStart: false);
 
         GoldDrop = new GoldAmountControl
         {
@@ -468,7 +516,7 @@ public sealed partial class WorldScreen : IScreen
             if (GoldDrop.ForExchange)
             {
                 if (WorldState.Exchange.TakesOffers)
-                    Game.Connection.SendExchangeInteraction(ExchangeRequestType.SetGold, Exchange.OtherUserId, goldAmount: amount);
+                    Game.Connection.SendExchangeInteraction(ExchangeRequestType.SetGold, WorldState.Exchange.OtherUserId, goldAmount: amount);
             } else if (GoldDrop.TargetEntityId.HasValue)
                 Game.Connection.DropGoldOnCreature(amount, GoldDrop.TargetEntityId.Value);
             else
@@ -478,6 +526,15 @@ public sealed partial class WorldScreen : IScreen
         //match retail: while the gold amount popup is open, the HUD description bar shows what's
         //being operated on even though nothing is hovered. clear it when the popup closes.
         GoldDrop.OnClose += () => WorldHud.SetDescription(null);
+
+        //OK sends the amount as the text of the NPC's entry; a cancel closes the entry, as the dialogue's Close does
+        NpcGold = new GoldAmountControl
+        {
+            ZIndex = 2
+        };
+        NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        NpcGold.OnCancel += CloseNpcDialogue;
+        NpcGold.PassesKey = e => Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud);
 
         ItemAmount = new ItemAmountControl
         {
@@ -491,9 +548,9 @@ public sealed partial class WorldScreen : IScreen
 
             Game.Connection.SendExchangeInteraction(
                 ExchangeRequestType.AddStackableItem,
-                Exchange.OtherUserId,
+                WorldState.Exchange.OtherUserId,
                 ItemAmount.ItemSlot,
-                (byte)Math.Min(amount, byte.MaxValue));
+                (byte)amount);
         };
 
         ItemAmount.OnClose += () => WorldHud.SetDescription(null);
@@ -511,6 +568,17 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 11,
             Name = "DeleteConfirm"
         };
+        DiaryConfirm = new OkPopupMessageControl("Delete", showCancel: true)
+        {
+            ZIndex = 11,
+            Name = "DiaryConfirm"
+        };
+        DiaryNotice = new OkPopupMessageControl("Diary")
+        {
+            ZIndex = 11,
+            Name = "DiaryNotice"
+        };
+        DiaryNotice.OnOk += () => DiaryNotice.Hide();
         BoardResponsePopup = new OkPopupMessageControl("Boards")
         {
             ZIndex = 11,
@@ -588,7 +656,9 @@ public sealed partial class WorldScreen : IScreen
         SelfProfileTextEditor.OnSave += text =>
         {
             SetOwnProfileText(text);
-            SaveProfileText(text);
+
+            if (LocalFilesOpen)
+                DataContext.LocalPlayerSettings.SaveProfileText(text);
         };
 
         AbilityMetadataDetails = new AbilityMetadataDetailsControl
@@ -609,13 +679,7 @@ public sealed partial class WorldScreen : IScreen
 
         SocialStatusPicker = new SocialStatusControl();
 
-        SocialStatusPicker.OnStatusSelected += status =>
-        {
-            Game.Connection.SendSocialStatus(status);
-            StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
-
-            UpdateHuds(HudOps.SetEmoteStatus, status);
-        };
+        SocialStatusPicker.OnStatusSelected += SetSocialStatus;
 
         TextPopup = new TextPopupControl
         {
@@ -628,17 +692,19 @@ public sealed partial class WorldScreen : IScreen
             ZIndex = 4
         };
 
-        Notepad = new NotepadControl
+        //the server's papers have their own modal, so a text window or its close does not take the place of a paper
+        Notepad = new PaperControl
         {
             ZIndex = 2
         };
+        Notepad.SetViewportBounds(viewport);
         Notepad.OnSave += (slot, text) => Game.Connection.SendSetNotepad(slot, text);
 
         OtherProfile = new OtherProfileTabControl
         {
             ZIndex = 2
         };
-        OtherProfile.OnGroupInviteRequested += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.TryInvite, name);
+        OtherProfile.OnGroupInviteRequested += AskToGroup;
 
         //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
         //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
@@ -664,7 +730,12 @@ public sealed partial class WorldScreen : IScreen
         };
         MapLoading.CenterIn(viewport);
 
-        AislingContext = new AislingContextMenu
+        PlayerMenuPopup = new PlayerMenu
+        {
+            ZIndex = 3
+        };
+
+        EmoteMenu = new EmoteMenu
         {
             ZIndex = 3
         };
@@ -702,6 +773,7 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(MainHud);
         Root.AddChild(SystemMessagePane);
         Root.AddChild(NpcSession);
+        Root.AddChild(DialogueWindow);
         Root.AddChild(ItemTooltip);
         Root.AddChild(PauseMenu);
         Root.AddChild(OptionsModal);
@@ -712,9 +784,12 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(WorldList);
         Root.AddChild(Exchange);
         Root.AddChild(GoldDrop);
+        Root.AddChild(NpcGold);
         Root.AddChild(ItemAmount);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
+        Root.AddChild(DiaryConfirm);
+        Root.AddChild(DiaryNotice);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);
@@ -730,20 +805,18 @@ public sealed partial class WorldScreen : IScreen
         Root.AddChild(CastablePopup);
         Root.AddChild(WorldMap);
         Root.AddChild(SocialStatusPicker);
-        Root.AddChild(AislingContext);
+        Root.AddChild(PlayerMenuPopup);
+        Root.AddChild(EmoteMenu);
         Root.AddChild(DoorContext);
         Root.AddChild(ChatTabMenu);
         Root.AddChild(ChatTabEditor);
 
-        PressOutsidePopups =
-        [
-            (AislingContext, AislingContext.Hide),
-            (DoorContext, DoorContext.Hide),
-            (ChatTabMenu, ChatTabMenu.Hide),
-            (AbilityMetadataDetails, AbilityMetadataDetails.Hide),
-            (EventMetadataDetails, EventMetadataDetails.Hide),
-            (InventoryLists, InventoryLists.Hide)
-        ];
+        //a press outside a details popup closes it, as a press outside a menu closes the menu: the dispatcher's rule
+        //(BRIG-141, BRIG-193)
+        foreach (var popup in (UIPanel[])[AbilityMetadataDetails, EventMetadataDetails, InventoryLists])
+            popup.DismissesOnPressOutside = true;
+
+        CreateSocialModals();
 
         Root.AddChild(TownMapControl);
         Root.AddChild(ServerInfo);
@@ -765,10 +838,6 @@ public sealed partial class WorldScreen : IScreen
 
         //build ui atlas after all hud controls are constructed
         UiRenderer.Instance?.BuildAtlas();
-
-        //load local portrait and profile text from character folder
-        var playerName = Game.Connection.AislingName;
-        LoadOwnProfile(playerName);
     }
 
     //single keybind-persistence seam: mutate the registry, persist, then repaint the Options tab. Both the
@@ -778,6 +847,10 @@ public sealed partial class WorldScreen : IScreen
         mutate();
         Keybinds.Save();
         OptionsModal.RefreshKeybinds();
+
+        //an open Help window shows its topic again, so the keys topic shows the new key
+        if (MainHud.Windows.PanelFor(HudWindows.Help).Visible)
+            HelpWindow.ShowAgain();
     }
 
     /// <inheritdoc />
@@ -846,6 +919,7 @@ public sealed partial class WorldScreen : IScreen
         WorldState.NpcInteraction.MenuChanged -= HandleMenuChanged;
         Game.Connection.OnRefreshResponse -= HandleRefreshResponse;
         WorldState.Exchange.AmountRequested -= HandleExchangeAmountRequested;
+        TradeWindows.Dispose();
         WorldState.Exchange.Closed -= HandleExchangeClosed;
         WorldState.Attributes.SpanLearned -= SavePlayerExperience;
         WorldState.Board.PostListChanged -= HandleBoardPostListChanged;
@@ -902,7 +976,21 @@ public sealed partial class WorldScreen : IScreen
         if (HotbarUnsaved)
             SaveHotbar();
 
+        SaveUnsavedChants();
+
+        //a changed Diary note saves (nothing can ask at the end of the session), and the chat recording stops. A confirmed
+        //exit saved the note (ConfirmExit), so a failure here comes from a session that ended with no exit: a lost
+        //connection, or the window's X, which does not stop. The log has it
+        if (!DiaryWindow.SaveEdit())
+            NoticeDebugLog.Write("[diary] a changed note was not saved at the end of the session");
+
+        Recorder.Stop();
+
+        SocialFiles.EndSession();
+        DataContext.LocalPlayerSettings.CloseCharacter();
+
         WorldState.Hotbar.Changed -= SaveHotbar;
+        WorldState.Social.Changed -= OnSocialChanged;
         WorldState.ResetAll();
 
         MapRenderer.Dispose();

@@ -28,11 +28,8 @@ public sealed class MenuTextEntryPanel : FramedDialogPanelBase
 
     private readonly UITextBox TextInput;
 
-    /// <summary>
-    ///     Previous args string carried from a MenuWithArgs/TextEntryWithArgs interaction. Sent back to the server alongside
-    ///     the user's input text.
-    /// </summary>
-    public string? PreviousArgs { get; private set; }
+    /// <summary>The text field.</summary>
+    internal UITextBox Field => TextInput;
 
     public MenuTextEntryPanel()
         : base("lnpcd2", false)
@@ -107,12 +104,9 @@ public sealed class MenuTextEntryPanel : FramedDialogPanelBase
 
     public event TextSubmitHandler? OnTextSubmit;
 
-    public void ShowTextEntry(string? previousArgs)
+    public void ShowTextEntry()
     {
-        PreviousArgs = previousArgs;
-
-        TextInput.Text = string.Empty;
-        TextInput.CursorPosition = 0;
+        TextInput.ResetText();
         TextInput.IsFocused = true;
 
         Visible = true;

@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Scrolling;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
@@ -29,6 +30,10 @@ namespace Brigid.Controls.Generic;
 ///         of a sliced part.
 ///     </para>
 ///     <para>
+///         A host with little space below the box sets <see cref="MaxVisibleRows" />. A longer list then shows that many
+///         rows, scrolls with the wheel, opens with the selected entry in view, and shows a thin bar at its right.
+///     </para>
+///     <para>
 ///         An entry can be disabled with <see cref="SetEntryEnabled" />. A disabled entry shows in the list in the
 ///         disabled text colour and in italics, does not highlight under the mouse, and the player cannot select it. A
 ///         click on it leaves the list open.
@@ -39,9 +44,16 @@ public sealed class DropDown : UIPanel
     private const int TEXT_INSET = 4;
     private const int ARROW_W = 7;
 
+    //the space between the edge of a row and its icon
+    private const int ICON_INSET = 2;
+
+    //the width of the bar of a list that scrolls, inside the list border
+    private const int SCROLL_BAR_W = 3;
+
     private readonly string[] Items;
     private readonly bool[] DisabledItems;
     private readonly int RowHeight;
+    private readonly ScrollModel ListScroll = new();
 
     private bool BoxHovered;
     private int HoveredRow = -1;
@@ -63,6 +75,24 @@ public sealed class DropDown : UIPanel
 
     /// <summary>The entries, in order.</summary>
     public IReadOnlyList<string> Entries => Items;
+
+    /// <summary>
+    ///     The most list rows that the open list shows, at least 1. A longer list scrolls. The default shows every entry.
+    ///     A change applies at the next open.
+    /// </summary>
+    public int MaxVisibleRows { get; set; } = int.MaxValue;
+
+    /// <summary>The index of the first entry that the open list shows. Internal for the tests.</summary>
+    internal int FirstVisibleRow => ListScroll.Offset;
+
+    //the rows that the open list shows
+    private int VisibleRows => Math.Clamp(Items.Length, 1, Math.Max(1, MaxVisibleRows));
+
+    /// <summary>
+    ///     An icon role for each entry (<see cref="IconArt" />), drawn at the left of its text in the box and the list, or
+    ///     null for text only. An entry with a null role has no icon.
+    /// </summary>
+    public IReadOnlyList<string?>? IconRoles { get; set; }
 
     /// <param name="items">The entries, in order. The first entry is selected.</param>
     /// <param name="width">Width of the box and of the list.</param>
@@ -107,7 +137,9 @@ public sealed class DropDown : UIPanel
 
         IsOpen = true;
         HoveredRow = -1;
-        Height = RowHeight * (Items.Length + 1);
+        ListScroll.SetMetrics(Items.Length, VisibleRows);
+        ListScroll.ScrollTo(SelectedIndex - VisibleRows + 1);
+        Height = RowHeight * (VisibleRows + 1);
         InputDispatcher.Instance?.PushControl(this, keepTextFocus: true);
         OpenChanged?.Invoke();
     }
@@ -158,7 +190,7 @@ public sealed class DropDown : UIPanel
         DrawBox(spriteBatch, new Rectangle(bounds.X, bounds.Y, bounds.Width, RowHeight));
 
         if (IsOpen)
-            DrawList(spriteBatch, new Rectangle(bounds.X, bounds.Y + RowHeight, bounds.Width, RowHeight * Items.Length));
+            DrawList(spriteBatch, new Rectangle(bounds.X, bounds.Y + RowHeight, bounds.Width, RowHeight * VisibleRows));
     }
 
     private void DrawBox(SpriteBatch spriteBatch, Rectangle box)
@@ -169,11 +201,7 @@ public sealed class DropDown : UIPanel
 
         if (!TryDrawThemePart(spriteBatch, role, box, ThemeRoles.ButtonNormal))
         {
-            var fill = !Enabled ? DialogPalette.ButtonIdleFill
-                : IsOpen ? DialogPalette.ButtonPressFill
-                : BoxHovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
-
-            DrawRectClipped(spriteBatch, box, fill);
+            DrawRectClipped(spriteBatch, box, DialogPalette.ButtonFill(Enabled && IsOpen, Enabled && BoxHovered));
             DrawBorderClipped(
                 spriteBatch,
                 box,
@@ -185,7 +213,7 @@ public sealed class DropDown : UIPanel
             : ThemeColor(ThemeRoles.TextDisabled);
 
         var inset = ContentInset(ThemeRoles.ButtonNormal);
-        DrawRow(spriteBatch, box, SelectedText, textColor, inset, FontStyle.Regular);
+        DrawRow(spriteBatch, box, SelectedText, IconOf(SelectedIndex), textColor, inset, FontStyle.Regular);
         DrawArrow(spriteBatch, box, textColor, inset);
     }
 
@@ -198,10 +226,15 @@ public sealed class DropDown : UIPanel
         }
 
         var inset = ContentInset(ThemeRoles.DropDownList);
+        var track = ScrollTrack(list, inset);
 
-        for (var i = 0; i < Items.Length; i++)
+        //the rows end before the scroll bar, so a row highlight does not cover it
+        var rowWidth = RowWidth(list, track, ListScroll.CanScroll);
+
+        for (var shown = 0; shown < VisibleRows; shown++)
         {
-            var row = new Rectangle(list.X, list.Y + i * RowHeight, list.Width, RowHeight);
+            var i = ListScroll.Offset + shown;
+            var row = new Rectangle(list.X, list.Y + shown * RowHeight, rowWidth, RowHeight);
             var selected = i == SelectedIndex;
 
             if (i == HoveredRow)
@@ -211,7 +244,7 @@ public sealed class DropDown : UIPanel
 
             if (DisabledItems[i])
             {
-                DrawRow(spriteBatch, row, Items[i], ThemeColor(ThemeRoles.TextDisabled), inset, FontStyle.Italic);
+                DrawRow(spriteBatch, row, Items[i], IconOf(i), ThemeColor(ThemeRoles.TextDisabled), inset, FontStyle.Italic);
 
                 continue;
             }
@@ -220,8 +253,26 @@ public sealed class DropDown : UIPanel
                 ? ThemeColor(ThemeRoles.TextSelected)
                 : ThemeColor(ThemeRoles.Text);
 
-            DrawRow(spriteBatch, row, Items[i], color, inset, FontStyle.Regular);
+            DrawRow(spriteBatch, row, Items[i], IconOf(i), color, inset, FontStyle.Regular);
         }
+
+        if (ListScroll.CanScroll)
+            DrawScrollBar(spriteBatch, track);
+    }
+
+    /// <summary>The track of the scroll bar of an open list, inside its right inset. Internal for the tests.</summary>
+    internal static Rectangle ScrollTrack(Rectangle list, int inset)
+        => new(list.Right - inset + 1 - SCROLL_BAR_W, list.Y + 1, SCROLL_BAR_W, list.Height - 2);
+
+    /// <summary>The width of the rows of an open list: the full width, or up to 1 px before the scroll bar. Internal for the tests.</summary>
+    internal static int RowWidth(Rectangle list, Rectangle track, bool scrolls) => scrolls ? track.X - 1 - list.X : list.Width;
+
+    //the thumb of a list that scrolls: its length and place show the part of the list that shows
+    private void DrawScrollBar(SpriteBatch spriteBatch, Rectangle track)
+    {
+        var thumbHeight = Math.Max(RowHeight / 2, track.Height * ListScroll.Viewport / ListScroll.Extent);
+        var thumbY = track.Y + (track.Height - thumbHeight) * ListScroll.Offset / Math.Max(1, ListScroll.Max);
+        DrawRectClipped(spriteBatch, new Rectangle(track.X, thumbY, track.Width, thumbHeight), ThemeColor(ThemeRoles.Border));
     }
 
     //a row highlight keeps clear of the 1 px border
@@ -230,32 +281,45 @@ public sealed class DropDown : UIPanel
     //the text and the arrow keep clear of the border art of a sliced theme part
     private int ContentInset(string role) => TryGetThemeBorder(role, out var border) ? Math.Max(TEXT_INSET, border) : TEXT_INSET;
 
-    private void DrawRow(SpriteBatch spriteBatch, Rectangle row, string text, Color color, int inset, FontStyle style)
-        => FontEngine.Instance.DrawLine(
+    private string? IconOf(int index) => (IconRoles is { } roles) && (index >= 0) && (index < roles.Count) ? roles[index] : null;
+
+    //an entry with an icon draws it in a square at the left, 2 px inside the row, and its text after it
+    private void DrawRow(SpriteBatch spriteBatch, Rectangle row, string text, string? iconRole, Color color, int inset, FontStyle style)
+    {
+        var textX = row.X + inset;
+
+        if (iconRole is not null)
+        {
+            var size = Math.Max(0, row.Height - 2 * ICON_INSET);
+            var icon = new Rectangle(textX, row.Y + ICON_INSET, size, size);
+            IconArt.TryDraw(spriteBatch, iconRole, icon, ClipRect);
+            textX += size + TEXT_INSET;
+        }
+
+        FontEngine.Instance.DrawLine(
             spriteBatch,
             text,
-            new Vector2(row.X + inset, row.Y + (row.Height - TextRenderer.CHAR_HEIGHT) / 2),
+            new Vector2(textX, row.Y + (row.Height - TextRenderer.CHAR_HEIGHT) / 2),
             color,
             ClipRect,
             style: style);
+    }
 
     //a small down-pointing triangle at the right of the box, drawn as rows of pixels so it needs no glyph
     private void DrawArrow(SpriteBatch spriteBatch, Rectangle box, Color color, int inset)
-    {
-        var rows = (ARROW_W + 1) / 2;
-        var left = box.Right - inset - ARROW_W;
-        var top = box.Y + (box.Height - rows) / 2;
+        => DrawArrowClipped(
+            spriteBatch,
+            new Rectangle(box.Right - inset - ARROW_W, box.Y, ARROW_W, box.Height),
+            ArrowDirection.Down,
+            ARROW_W,
+            color);
 
-        for (var i = 0; i < rows; i++)
-            DrawRectClipped(spriteBatch, new Rectangle(left + i, top + i, ARROW_W - 2 * i, 1), color);
-    }
-
-    //the list row under a point, or -1 for the box or outside the list
+    //the entry under a point of the open list, or -1 for the box or outside the list
     private int RowAt(int screenY)
     {
-        var row = (screenY - ScreenY) / RowHeight - 1;
+        var shown = (screenY - ScreenY) / RowHeight - 1;
 
-        return (row >= 0) && (row < Items.Length) ? row : -1;
+        return (shown >= 0) && (shown < VisibleRows) ? ListScroll.Offset + shown : -1;
     }
 
     public override void OnMouseMove(MouseMoveEvent e)
@@ -263,6 +327,17 @@ public sealed class DropDown : UIPanel
         BoxHovered = e.ScreenY < ScreenY + RowHeight;
 
         var row = IsOpen ? RowAt(e.ScreenY) : -1;
+        HoveredRow = IsEntryEnabled(row) ? row : -1;
+    }
+
+    //the wheel scrolls a list that is longer than its rows, and stops at the list, also at an end
+    public override void OnMouseScroll(MouseScrollEvent e)
+    {
+        if (!IsOpen || !ListScroll.WheelNotch(e.Delta))
+            return;
+
+        e.Handled = true;
+        var row = RowAt(e.ScreenY);
         HoveredRow = IsEntryEnabled(row) ? row : -1;
     }
 

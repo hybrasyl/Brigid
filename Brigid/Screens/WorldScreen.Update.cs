@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Models;
 using Brigid.Networking.Definitions;
 using Brigid.Systems;
+using Brigid.ViewModel;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Pathfinder = Brigid.Systems.Pathfinder;
@@ -13,29 +14,65 @@ namespace Brigid.Screens;
 
 public sealed partial class WorldScreen
 {
+    /// <summary>
+    ///     What Update does with a connection event. A close that came before the game loop handled the server's Redirect
+    ///     does nothing: the redirect is under way, and its own result (Login, World, or a connect that fails) decides. A
+    ///     close while packets of the connection still wait is decided after the next drain, because a server can send a
+    ///     Redirect and close between the drain and this update. A close in the grace time is the logout (Exit to Menu goes
+    ///     to the login screen, and Exit Game closes the client). Any other close is a lost connection.
+    /// </summary>
+    internal static ConnectionOutcome ConnectionOutcomeFor(
+        ConnectionEvent connectionEvent,
+        bool redirectInProgress,
+        bool awaitingLogout,
+        bool packetsWait)
+        => connectionEvent switch
+        {
+            ConnectionEvent.LoggedOut => ConnectionOutcome.EndLogout,
+            ConnectionEvent.Closed when redirectInProgress => ConnectionOutcome.None,
+            ConnectionEvent.Closed when packetsWait => ConnectionOutcome.DecideNextFrame,
+            ConnectionEvent.Closed when awaitingLogout => ConnectionOutcome.EndLogout,
+            ConnectionEvent.Closed => ConnectionOutcome.ConnectionLost,
+            _ => ConnectionOutcome.None
+        };
+
+    /// <summary>
+    ///     Takes the connection event that waits in <paramref name="pendingEvent" /> and decides it
+    ///     (<see cref="ConnectionOutcomeFor" />). A close that is decided after the next drain goes back for the next frame,
+    ///     unless the network thread recorded another event since then (a logout).
+    /// </summary>
+    internal static ConnectionOutcome TakeConnectionOutcome(ref int pendingEvent, bool redirectInProgress, bool awaitingLogout, bool packetsWait)
+    {
+        var connectionEvent = (ConnectionEvent)Interlocked.Exchange(ref pendingEvent, (int)ConnectionEvent.None);
+        var outcome = ConnectionOutcomeFor(connectionEvent, redirectInProgress, awaitingLogout, packetsWait);
+
+        if (outcome == ConnectionOutcome.DecideNextFrame)
+            Interlocked.CompareExchange(ref pendingEvent, (int)ConnectionEvent.Closed, (int)ConnectionEvent.None);
+
+        return outcome;
+    }
+
+    /// <summary>
+    ///     True when the exit grace time waits this frame: while a redirect connects, and while a close waits for the
+    ///     packets before it, which can hold the logout Redirect. A grace time that ended then cleared the exit confirm, and
+    ///     the logout went back to the world.
+    /// </summary>
+    internal static bool ExitGraceWaits(bool redirectInProgress, ConnectionOutcome outcome)
+        => redirectInProgress || (outcome == ConnectionOutcome.DecideNextFrame);
+
     public void Update(GameTime gameTime)
     {
-        switch ((ConnectionEvent)Interlocked.Exchange(ref PendingConnectionEvent, (int)ConnectionEvent.None))
+        var outcome = TakeConnectionOutcome(ref PendingConnectionEvent, RedirectInProgress, ExitFlow.IsAwaitingLogout, Game.Connection.Client.HasQueuedPackets);
+
+        switch (outcome)
         {
-            case ConnectionEvent.LoggedOut:
-                EndLogout();
-
-                return;
-
-            //a close that came before the game loop handled the server's Redirect: the redirect is under way now, and its
-            //own result (Login, World, or a connect that fails) decides
-            case ConnectionEvent.Closed when RedirectInProgress:
-                break;
-
-            //a close in the grace time is the logout (Exit to Menu goes to the login screen, and Exit Game closes the
-            //client); any other close is a lost connection
-            case ConnectionEvent.Closed when ExitFlow.IsAwaitingLogout:
+            case ConnectionOutcome.EndLogout:
                 EndLogout();
 
                 return;
 
             //a world transfer that cannot connect also ends here, so its loading bar goes
-            case ConnectionEvent.Closed:
+            case ConnectionOutcome.ConnectionLost:
                 MapLoading.Hide();
                 DisconnectPopup.Show("Connection lost.");
 
@@ -43,22 +80,33 @@ public sealed partial class WorldScreen
         }
 
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
+        var inWorld = Game.Connection.State == ConnectionState.World;
+
+        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
+        //close that waited for it goes; out of the world the closes that wait do not go. A retail bank answers a withdraw
+        //from an empty bank with nothing, so that timeout gets the notice of the classic session, which shows its own
+        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.WaitIsWithdraw && DialogueWindow.Visible)
+            ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server) and an open exchange (a cancel that waits would wait forever)
-        if (Game.Connection.State != ConnectionState.World)
+        //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable
+        //paper (its slot names an item of the old server, so its save would write to another item)
+        if (!inWorld)
         {
             if (ExitFlow.IsConfirming)
                 CancelExit();
 
             if (WorldState.Exchange.IsActive)
                 WorldState.Exchange.Close();
+
+            if (Notepad.IsEditable)
+                Notepad.Discard();
         }
 
         //the confirmation confirms by itself when its time ends. After the confirm, a logout goes through
         //HandleStateChanged; when the grace time ends with no logout, Exit to Menu leaves the player in the world, and
         //Exit Game closes the client
-        switch (ExitFlow.Tick(elapsedMs / 1000f, RedirectInProgress))
+        switch (ExitFlow.Tick(elapsedMs / 1000f, ExitGraceWaits(RedirectInProgress, outcome)))
         {
             case ExitStep.Confirm:
                 ConfirmExit();
@@ -80,6 +128,11 @@ public sealed partial class WorldScreen
         //the confirmation shows the whole seconds left; its text changes when they change
         if (ExitFlow.IsConfirming && (ExitFlow.ConfirmSecondsLeft != ShownExitSeconds))
             ShowExitConfirmation();
+
+        //the time limits of the Vault: a refresh that a silent bank does not answer lets the next send go, here and not at
+        //the next click, so the sends keep their order
+        if (inWorld)
+            SendNpcMenuStep(NpcWindows.Tick());
 
         //ease the transfer loading bar while it's up across the reconnect gap (cosmetic; see MapLoadingBar)
         MapLoading.Tick(elapsedMs);
@@ -296,12 +349,7 @@ public sealed partial class WorldScreen
         if (ItemTooltip.Visible)
             ItemTooltip.UpdatePosition(InputBuffer.MouseX, InputBuffer.MouseY);
 
-        //── tooltip dismissal — hide the item tooltip when blocking panels are visible ──
-        if (InventoryTooltipShown && ItemTooltipBlocked)
-        {
-            InventoryTooltipShown = false;
-            ItemTooltip.Hide();
-        }
+        HideBlockedItemTooltips();
 
         //── track which entity the mouse is hovering over ──
         var hoverEntity = GetEntityAtScreen(InputBuffer.MouseX, InputBuffer.MouseY);
@@ -325,57 +373,12 @@ public sealed partial class WorldScreen
         //initial press and os key-repeat keydowns through the event pipeline, so dialogs
         //that consume spacebar (via e.Handled = true) naturally block it.
 
-        //a press outside a context menu or a details popup closes it. A right press still goes on, so it walks to the tile,
-        //as on retail (BRIG-141); the door menu is Brigid's own, and takes the same rule. A left press is swallowed, and
-        //only that press, so a key or another press in the same frame still dispatches. Each press sees the popups as the
-        //presses before it left them, as it would in a frame of its own
-        var events = InputBuffer.Events;
-
-        for (var i = 0; i < events.Length; i++)
-        {
-            var evt = events[i];
-
-            if (evt is not { Kind: BufferedInputKind.MouseButton, IsPress: true })
-                continue;
-
-            if (evt.Button == MouseButton.Right)
-            {
-                HidePopupsOnPressOutside(evt.X, evt.Y, all: true);
-
-                continue;
-            }
-
-            if ((evt.Button == MouseButton.Left) && HidePopupsOnPressOutside(evt.X, evt.Y, all: false))
-                Game.Dispatcher.SwallowPress(i);
-        }
-
         Game.Dispatcher.ProcessInput(Root!, gameTime);
 
         //all movement has been processed at this point — sort once and publish the frame state.
         PopulateFrameState(newHoveredId);
 
         Root!.Update(gameTime);
-    }
-
-    //hides the visible popups that a press at (x, y) is outside, in order, and returns true when it hid one. With all false
-    //it stops at the first popup that it hides, as the left press did
-    private bool HidePopupsOnPressOutside(int x, int y, bool all)
-    {
-        var hidden = false;
-
-        foreach (var (popup, hide) in PressOutsidePopups)
-        {
-            if (!popup.Visible || popup.ContainsPoint(x, y))
-                continue;
-
-            hide();
-            hidden = true;
-
-            if (!all)
-                break;
-        }
-
-        return hidden;
     }
 
     /// <summary>

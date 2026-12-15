@@ -35,8 +35,88 @@ public class MainMenuControlTests
         var column = menu.FindChild<UIPanel>("buttons")!;
 
         Assert.Equal(
-            ["create", "continue", "password", "about", "homepage", "story", "config", "exit"],
+            ["create", "continue", "password", "story", "exit"],
             column.Children.OrderBy(button => button.Y).Select(button => button.Name));
+    }
+
+    //BRIG-218: the utilities leave the column for a row of icons at the bottom right, each with its role and a tooltip
+    [Fact]
+    public void TheIconRowIsServersConfigHomepageAbout()
+    {
+        var menu = new MainMenuControl();
+        var row = menu.FindChild<UIPanel>("icons")!;
+        var icons = row.Children.OfType<IconButton>().OrderBy(button => button.X).ToList();
+
+        Assert.Equal(["servers", "config", "homepage", "about"], icons.Select(button => button.Name));
+        Assert.Equal(ThemeRoles.MenuIcons, icons.Select(button => button.Role));
+        Assert.Equal(["Servers", "Config", "Homepage", "About"], icons.Select(button => button.TooltipLines!().Single().Text));
+    }
+
+    //the row is at the right end of the status line, with the status line's margins, and the status line ends before it
+    [Fact]
+    public void TheIconRowEndsTheStatusLine()
+    {
+        var menu = new MainMenuControl();
+        var row = menu.FindChild<UIPanel>("icons")!;
+        var status = menu.FindChild<UIPanel>("status")!;
+
+        Assert.Equal(menu.Width - status.X, row.X + row.Width);
+        Assert.Equal(status.Y + status.Height, row.Y + row.Height);
+        Assert.True(status.X + status.Width < row.X);
+        Assert.True(row.X >= menu.Alerts.X + AlertsPanel.PANEL_WIDTH);
+        var column = menu.FindChild<UIPanel>("buttons")!;
+        Assert.True(row.Y > column.Y + column.Height);
+    }
+
+    //a usual status line (version, a server name with the padlock, an update notice) fits before the row
+    [Fact]
+    public void AUsualStatusLineEndsBeforeTheIconRow()
+    {
+        var menu = new MainMenuControl();
+        menu.SetConnection("qa.hybrasyl.com", true, "Hybrasyl QA Server");
+        menu.Update(new GameTime());
+
+        var server = menu.FindChild<UILabel>("server")!;
+        Assert.True(menu.FindChild<UIPanel>("status")!.X + server.X + server.Width < menu.FindChild<UIPanel>("icons")!.X);
+    }
+
+    [Theory]
+    [MemberData(nameof(MenuIconRoles))]
+    public void EveryMenuIconHasBuiltInArt(string role) => Assert.True(BuiltInArt.Has(role), role);
+
+    public static TheoryData<string> MenuIconRoles() => new(ThemeRoles.MenuIcons);
+
+    //the menu hosts the tooltips: the pointer on an icon shows its name, the leave hides it, and a cover clears it
+    [Fact]
+    public void TheMenuShowsTheTooltipOfTheIconUnderThePointer()
+    {
+        var menu = new MainMenuControl();
+
+        menu.ConfigButton.OnMouseEnter();
+        Assert.Equal(["Config"], menu.TooltipLinesShown.Select(line => line.Text));
+
+        //over the icon, clear of the status line under the row
+        var frame = menu.PlaceTooltipForTests()!;
+        Assert.True(frame.Y + frame.Height < menu.ConfigButton.ScreenY);
+
+        menu.ConfigButton.OnMouseLeave();
+        Assert.Empty(menu.TooltipLinesShown);
+
+        menu.AboutButton.OnMouseEnter();
+        menu.SetCovered(true);
+        Assert.Empty(menu.TooltipLinesShown);
+    }
+
+    //Enter can open About under a still pointer; the hover changes only at the next frame, so the open clears the tooltip
+    [Fact]
+    public void OpeningAboutClearsTheTooltip()
+    {
+        var menu = new MainMenuControl();
+
+        menu.AboutButton.OnMouseEnter();
+        menu.AboutButton.PerformClick();
+
+        Assert.Empty(menu.TooltipLinesShown);
     }
 
     [Fact]
@@ -48,21 +128,24 @@ public class MainMenuControlTests
         Assert.False(menu.ContinueButton.Enabled);
         Assert.False(menu.CreateButton.Enabled);
         Assert.False(menu.PasswordButton.Enabled);
-        Assert.False(menu.HomepageButton.Enabled);
+        //Homepage opens the Hybrasyl homepage when the server sent none, so it works offline (BRIG-218)
+        Assert.True(menu.HomepageButton.Enabled);
         Assert.True(menu.AboutButton.Enabled);
         Assert.True(menu.StoryButton.Enabled);
         Assert.True(menu.ConfigButton.Enabled);
+        Assert.True(menu.ServersButton.Enabled);
         Assert.True(menu.ExitButton.Enabled);
 
         menu.EnableButtons();
 
         Assert.True(menu.ContinueButton.Enabled);
-        Assert.True(menu.HomepageButton.Enabled);
 
         menu.SetButtonsEnabled(false);
 
         Assert.False(menu.ContinueButton.Enabled);
         Assert.True(menu.AboutButton.Enabled);
+        //the Servers window is the way to another server when this one cannot be reached (D5, D8)
+        Assert.True(menu.ServersButton.Enabled);
         Assert.True(menu.StoryButton.Enabled);
         Assert.True(menu.ExitButton.Enabled);
     }
@@ -103,6 +186,7 @@ public class MainMenuControlTests
         menu.SetCovered(true);
 
         Assert.False(menu.FindChild<UIPanel>("buttons")!.Visible);
+        Assert.False(menu.FindChild<UIPanel>("icons")!.Visible);
         Assert.False(menu.Alerts.Visible);
         Assert.True(menu.FindChild<UIPanel>("status")!.Visible);
 
@@ -113,6 +197,7 @@ public class MainMenuControlTests
         menu.SetCovered(false);
 
         Assert.True(menu.FindChild<UIPanel>("buttons")!.Visible);
+        Assert.True(menu.FindChild<UIPanel>("icons")!.Visible);
         Assert.True(menu.Alerts.Visible);
     }
 

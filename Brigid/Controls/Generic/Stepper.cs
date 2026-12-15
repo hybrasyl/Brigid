@@ -16,6 +16,8 @@ namespace Brigid.Controls.Generic;
 public sealed class Stepper : UIPanel
 {
     private readonly UILabel Value;
+    private readonly TextButton Back;
+    private readonly TextButton Forward;
 
     /// <summary>Raised when the player presses the previous button.</summary>
     public event Action? Previous;
@@ -33,11 +35,11 @@ public sealed class Stepper : UIPanel
         Width = width;
         Height = height;
 
-        var back = new TextButton("<", height, height) { Name = "previous", X = 0, Y = 0 };
-        back.Clicked += () => Previous?.Invoke();
+        Back = new TextButton("<", height, height) { Name = "previous", X = 0, Y = 0 };
+        Back.Clicked += () => Previous?.Invoke();
 
-        var forward = new TextButton(">", height, height) { Name = "next", X = width - height, Y = 0 };
-        forward.Clicked += () => Next?.Invoke();
+        Forward = new TextButton(">", height, height) { Name = "next", X = width - height, Y = 0 };
+        Forward.Clicked += () => Next?.Invoke();
 
         Value = new UILabel
         {
@@ -51,12 +53,25 @@ public sealed class Stepper : UIPanel
             IsHitTestVisible = false
         };
 
-        AddChild(back);
+        AddChild(Back);
         AddChild(Value);
-        AddChild(forward);
+        AddChild(Forward);
     }
 
     public void SetValue(string text) => Value.Text = text;
+
+    /// <summary>
+    ///     Enables or disables the two buttons. A host whose value stops at an end, not wraps, disables the button that points
+    ///     past it.
+    /// </summary>
+    public void SetEnds(bool canPrevious, bool canNext)
+    {
+        if (Back.Enabled != canPrevious)
+            Back.SetEnabled(canPrevious);
+
+        if (Forward.Enabled != canNext)
+            Forward.SetEnabled(canNext);
+    }
 
     public override void Draw(SpriteBatch spriteBatch)
     {

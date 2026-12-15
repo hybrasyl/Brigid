@@ -1,3 +1,4 @@
+using System.Globalization;
 using Brigid.Data;
 using Brigid.ViewModel;
 
@@ -35,6 +36,27 @@ public static class ClientSettings
 
     //the custom tabs of the chat box, in the order of the row: one ChatTab line each. Not a legacy key.
     public static IReadOnlyList<ChatTab> ChatTabs { get; set; } = [];
+
+    //the toasts of the new HUD (BRIG-162): all of them, and the sources that the player turned off. Not legacy keys.
+    public static bool ShowToasts { get; set; } = true;
+    public static IReadOnlySet<string> ToastSourcesOff { get; set; } = new HashSet<string>();
+
+    //the movable inventory window of the new HUD (BRIG-186): whether it is open, and its place in virtual px, or null for
+    //the centre of the world. Not legacy keys.
+    public static bool MovableInventoryOpen { get; set; }
+    public static (int X, int Y)? MovableInventoryPlace { get; set; }
+
+    //the view of the Vault window of the new HUD (BRIG-198): true for the grid of item slots, false for the rows. Not a
+    //legacy key.
+    public static bool VaultIconView { get; set; }
+
+    //the group unit frames of the new HUD (BRIG-200): true when the player folded them to their buttons. Not a legacy key.
+    public static bool GroupFramesFolded { get; set; }
+
+    //the chat of the new HUD (BRIG-216): true for focused chat, and the place of the windowed chat box in virtual px, or
+    //null for its default place. Not legacy keys.
+    public static bool ChatFocused { get; set; }
+    public static (int X, int Y)? ChatBoxPlace { get; set; }
     public static bool GroupOpen { get; set; }
     public static int MusicVolume { get; set; } = 5;
     public static int AmbienceVolume { get; set; } = 5;
@@ -46,7 +68,15 @@ public static class ClientSettings
     public static int Speed { get; set; } = 100;
     public static bool UseShiftKeyForAltPanels { get; set; } = true;
 
+    private const string FILE_DESCRIPTION = "settings";
+
     private static string FilePath => AppPaths.SettingsFile;
+
+    /// <summary>
+    ///     True when a toast of <paramref name="source" /> shows: toasts are on, and the source is not off. A toast with no
+    ///     source has only the switch of all toasts.
+    /// </summary>
+    public static bool ShowsToast(string? source) => ShowToasts && ((source is null) || !ToastSourcesOff.Contains(source));
 
     //legacy in-game-folder location, read once on first run when the new file doesn't exist yet; never for a temporary app
     //folder (BRIGID_APP_ROOT), which starts with only what the test put in it
@@ -106,164 +136,244 @@ public static class ClientSettings
         return true;
     }
 
+    /// <summary>A place written as "x,y" in whole numbers; false for anything else. Internal for the tests.</summary>
+    internal static bool TryParsePlace(string value, out (int X, int Y) place)
+    {
+        place = default;
+        var parts = value.Split(',');
+
+        if ((parts.Length != 2)
+            || !int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var x)
+            || !int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var y))
+            return false;
+
+        place = (x, y);
+
+        return true;
+    }
+
     /// <summary>
     ///     Loads settings into static properties. Reads the per-user <c>brigid.cfg</c>; on first run (before it exists)
     ///     falls back to the legacy <c>Darkages.cfg</c> and migrates it to the new location. Uses defaults if neither
-    ///     file exists or the file is corrupt.
+    ///     file exists. A <c>brigid.cfg</c> that cannot be read gives the defaults, and its save is refused, so the
+    ///     defaults do not replace the player's settings (see <see cref="GuardedFile" />).
     /// </summary>
-    public static void Load()
-    {
-        var loadPath = File.Exists(FilePath) ? FilePath
-            : LegacyFilePath is { } legacy && File.Exists(legacy) ? legacy
-            : null;
+    public static void Load() => Load(FilePath, LegacyFilePath);
 
-        if (loadPath is null)
+    /// <summary>
+    ///     Loads <paramref name="path" />, or, when it is missing, the legacy file at <paramref name="legacyPath" />, and
+    ///     saves the legacy settings to <paramref name="path" />. Internal for the tests.
+    /// </summary>
+    /// <remarks>
+    ///     Only a file that the read does not find is missing: a check that fails is not a missing file, and the legacy
+    ///     settings then do not replace it. A legacy file that cannot be read refuses the saves of <paramref name="path" />
+    ///     for the session; a save of the defaults would make <paramref name="path" />, and the legacy file would not be
+    ///     tried again at the next start.
+    /// </remarks>
+    internal static void Load(string path, string? legacyPath)
+    {
+        var file = GuardedFile.ForSession(path, FILE_DESCRIPTION);
+        Load(path);
+
+        if (!file.WasMissing || legacyPath is null)
             return;
 
-        Read(loadPath);
+        var legacy = GuardedFile.ForSession(legacyPath, FILE_DESCRIPTION);
 
-        //the first run reads the legacy file; the save then writes the settings to the new per-user place
-        if (loadPath != FilePath)
-            Save();
+        if (!Load(legacyPath))
+            file.RefuseSavesUntilRead(legacy.FileName);
+        else if (!legacy.WasMissing)
+            Save(path);
     }
 
-    /// <summary>Reads the settings in the file at <paramref name="path" /> into the static properties. Internal for the tests.</summary>
-    internal static void Read(string path)
+    /// <summary>
+    ///     Loads the settings file at <paramref name="path" /> into the static properties. Returns false when the file
+    ///     cannot be read, so the first-run migration does not save. Internal for the tests.
+    /// </summary>
+    internal static bool Load(string path)
     {
+        var file = GuardedFile.ForSession(path, FILE_DESCRIPTION);
+        var lines = file.Read(File.ReadAllLines, []);
+
+        if (file.IsUnreadable)
+            return false;
+
         var chatTabs = new List<ChatTab>();
         ChatTabs = chatTabs;
+        var toastSourcesOff = new HashSet<string>();
+        ToastSourcesOff = toastSourcesOff;
 
-        try
+        foreach (var line in lines)
         {
-            foreach (var line in File.ReadLines(path))
+            if (!TrySplit(line, out var key, out var value))
+                continue;
+
+            switch (key)
             {
-                if (!TrySplit(line, out var key, out var value))
-                    continue;
+                case "Sound Volume":
+                    if (int.TryParse(value, out var sv))
+                        SoundVolume = Math.Clamp(sv, 0, 10);
 
-                switch (key)
-                {
-                    case "Sound Volume":
-                        if (int.TryParse(value, out var sv))
-                            SoundVolume = Math.Clamp(sv, 0, 10);
+                    break;
 
-                        break;
+                case "Music Volume":
+                    if (int.TryParse(value, out var mv))
+                        MusicVolume = Math.Clamp(mv, 0, 10);
 
-                    case "Music Volume":
-                        if (int.TryParse(value, out var mv))
-                            MusicVolume = Math.Clamp(mv, 0, 10);
+                    break;
 
-                        break;
+                case "Ambience Volume":
+                    if (int.TryParse(value, out var av))
+                        AmbienceVolume = Math.Clamp(av, 0, 10);
 
-                    case "Ambience Volume":
-                        if (int.TryParse(value, out var av))
-                            AmbienceVolume = Math.Clamp(av, 0, 10);
+                    break;
 
-                        break;
+                case "doGroundAnimation":
+                    DoGroundAnimation = value == "1";
 
-                    case "doGroundAnimation":
-                        DoGroundAnimation = value == "1";
+                    break;
 
-                        break;
+                case "SkillSpellSelectByToggle":
+                    UseShiftKeyForAltPanels = value != "1";
 
-                    case "SkillSpellSelectByToggle":
-                        UseShiftKeyForAltPanels = value != "1";
+                    break;
 
-                        break;
+                case "GroupAnswer":
+                    GroupOpen = value == "1";
 
-                    case "GroupAnswer":
-                        GroupOpen = value == "1";
+                    break;
 
-                        break;
+                case "ScrollLevel":
+                    if (int.TryParse(value, out var sl))
+                        ScrollLevel = sl;
 
-                    case "ScrollLevel":
-                        if (int.TryParse(value, out var sl))
-                            ScrollLevel = sl;
+                    break;
 
-                        break;
+                case "UserClickMode":
+                    EnableProfileClick = value != "1";
 
-                    case "UserClickMode":
-                        EnableProfileClick = value != "1";
+                    break;
 
-                        break;
+                case "MonsterSayRecordMode":
+                    RecordNpcChat = value == "1";
 
-                    case "MonsterSayRecordMode":
-                        RecordNpcChat = value == "1";
+                    break;
 
-                        break;
+                case "GroupObjectOption":
+                    UseGroupWindow = value == "1";
 
-                    case "GroupObjectOption":
-                        UseGroupWindow = value == "1";
+                    break;
 
-                        break;
+                case "Chatting Mode":
+                    if (int.TryParse(value, out var cm))
+                        ChattingMode = cm;
 
-                    case "Chatting Mode":
-                        if (int.TryParse(value, out var cm))
-                            ChattingMode = cm;
+                    break;
 
-                        break;
+                case "Speed":
+                    if (int.TryParse(value, out var spd))
+                        Speed = spd;
 
-                    case "Speed":
-                        if (int.TryParse(value, out var spd))
-                            Speed = spd;
+                    break;
 
-                        break;
+                case "EngFont":
+                    if (int.TryParse(value, out var ef) && ef >= 0)
+                        FontIndex = ef;
 
-                    case "EngFont":
-                        if (int.TryParse(value, out var ef) && ef >= 0)
-                            FontIndex = ef;
+                    break;
 
-                        break;
+                case "ImportCharacterData":
+                    if (int.TryParse(value, out var ci))
+                        LegacyCharacterImport = ci;
 
-                    case "ImportCharacterData":
-                        if (int.TryParse(value, out var ci))
-                            LegacyCharacterImport = ci;
+                    break;
 
-                        break;
+                case "UiTheme":
+                    UiTheme = value.Length > 0 ? value : null;
 
-                    case "UiTheme":
-                        UiTheme = value.Length > 0 ? value : null;
+                    break;
 
-                        break;
+                case "SelectedChatTab":
+                    if (value.Length > 0)
+                        SelectedChatTab = value;
 
-                    case "SelectedChatTab":
-                        if (value.Length > 0)
-                            SelectedChatTab = value;
+                    break;
 
-                        break;
+                case "ChatBoxHidden":
+                    ChatBoxHidden = value == "1";
 
-                    case "ChatBoxHidden":
-                        ChatBoxHidden = value == "1";
+                    break;
 
-                        break;
+                case "ChatTab":
+                    if (ChatTab.TryParseSetting(value, out var tab))
+                        chatTabs.Add(tab);
+                    else
+                        DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the chat tab line \"{value}\"");
 
-                    case "ChatTab":
-                        if (ChatTab.TryParseSetting(value, out var tab))
-                            chatTabs.Add(tab);
-                        else
-                            DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the chat tab line \"{value}\"");
+                    break;
 
-                        break;
-                }
+                case "ShowToasts":
+                    ShowToasts = value == "1";
+
+                    break;
+
+                case "ToastSourceOff":
+                    if (value.Length > 0)
+                        toastSourcesOff.Add(value);
+
+                    break;
+
+                case "MovableInventoryOpen":
+                    MovableInventoryOpen = value == "1";
+
+                    break;
+
+                case "VaultIconView":
+                    VaultIconView = value == "1";
+
+                    break;
+
+                case "GroupFramesFolded":
+                    GroupFramesFolded = value == "1";
+
+                    break;
+
+                case "ChatFocused":
+                    ChatFocused = value == "1";
+
+                    break;
+
+                case "ChatBoxPlace":
+                    if (TryParsePlace(value, out var chatPlace))
+                        ChatBoxPlace = chatPlace;
+                    else
+                        DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the chat box place \"{value}\"");
+
+                    break;
+
+                case "MovableInventoryPlace":
+                    if (TryParsePlace(value, out var place))
+                        MovableInventoryPlace = place;
+                    else
+                        DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the movable inventory place \"{value}\"");
+
+                    break;
             }
-        } catch
-        {
-            //corrupted file — use whatever defaults/partial state was already set
         }
+
+        return true;
     }
 
     /// <summary>
     ///     Saves the current settings to <c>brigid.cfg</c> (per-user app root) in the original format. Best-effort —
-    ///     never throws on a write failure.
+    ///     never throws on a write failure, and does not write a file whose read failed.
     /// </summary>
     public static void Save() => Save(FilePath);
 
     /// <summary>Saves the current settings to the file at <paramref name="path" />. Internal for the tests.</summary>
-    internal static void Save(string path) => DataDiagnostics.Try(
-        () =>
+    internal static SaveResult Save(string path) => GuardedFile.ForSession(path, FILE_DESCRIPTION).SaveText(
+        writer =>
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-
-            using var writer = new StreamWriter(path, false);
             writer.WriteLine("Version: 9728");
             writer.WriteLine("Port: 5");
             writer.WriteLine($"Speed: {Speed}");
@@ -278,6 +388,23 @@ public static class ClientSettings
 
             foreach (var tab in ChatTabs)
                 writer.WriteLine($"ChatTab: {tab.ToSetting()}");
+
+            writer.WriteLine($"ShowToasts: {(ShowToasts ? 1 : 0)}");
+
+            foreach (var source in ToastSourcesOff.Order(StringComparer.Ordinal))
+                writer.WriteLine($"ToastSourceOff: {source}");
+
+            writer.WriteLine($"MovableInventoryOpen: {(MovableInventoryOpen ? 1 : 0)}");
+            writer.WriteLine($"VaultIconView: {(VaultIconView ? 1 : 0)}");
+            writer.WriteLine($"GroupFramesFolded: {(GroupFramesFolded ? 1 : 0)}");
+            writer.WriteLine($"ChatFocused: {(ChatFocused ? 1 : 0)}");
+
+            if (ChatBoxPlace is { } chatPlace)
+                writer.WriteLine($"ChatBoxPlace: {chatPlace.X},{chatPlace.Y}");
+
+            if (MovableInventoryPlace is { } place)
+                writer.WriteLine($"MovableInventoryPlace: {place.X},{place.Y}");
+
             writer.WriteLine("Tel1: \"Nexus\",\"1\"");
             writer.WriteLine("Tel2: \"Nexus\",\"2\"");
             writer.WriteLine("Tel3: \"Nexus\",\"3\"");
@@ -293,5 +420,5 @@ public static class ClientSettings
             writer.WriteLine($"UserClickMode : {(EnableProfileClick ? 0 : 1)}");
             writer.WriteLine($"MonsterSayRecordMode : {(RecordNpcChat ? 1 : 0)}");
             writer.WriteLine($"GroupObjectOption : {(UseGroupWindow ? 1 : 0)}");
-        }, "ClientSettings.Save");
+        });
 }

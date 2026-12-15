@@ -24,13 +24,11 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 /// </summary>
 internal sealed class DetailsWindowControl : HudWindowContent
 {
-    private static readonly string[] FieldNames = ["Name", "Class", "Species", "Guild", "Rank", "Nation", "Title"];
-
     private readonly SelfProfile Profile;
     private readonly PlayerAttributes Attributes;
     private readonly ActivityLog Activity;
-    private readonly UILabel[] FieldLabels = new UILabel[MainHudLayout.DETAILS_FIELDS];
-    private readonly UILabel[] FieldValues = new UILabel[MainHudLayout.DETAILS_FIELDS - 1];
+    private readonly UILabel[] FieldLabels;
+    private readonly UILabel[] FieldValues;
     private readonly UIImage Portrait;
     private readonly ProfileTextBox ProfileText;
     private readonly UILabel[] StatLabels = new UILabel[StatRaise.Stats.Length];
@@ -42,9 +40,8 @@ internal sealed class DetailsWindowControl : HudWindowContent
 
     //the full text of each activity line that is cut to its width, else null; the tooltip shows it
     private readonly List<string?> ActivityFullTexts = [];
-    private readonly TooltipFrame ActivityTooltip = new(MainHudLayout.TOOLTIP_TEXT_WIDTH) { Name = "activity_tooltip" };
     private readonly FontGenerationStamp ActivityFit = new();
-    private string? ActivityTooltipText;
+    private readonly HudTooltip Tooltip;
     private byte[]? ShownPortrait;
     private DetailsLayout? Layout;
     private bool ShownWaiting;
@@ -52,27 +49,20 @@ internal sealed class DetailsWindowControl : HudWindowContent
     /// <param name="profile">The player's profile.</param>
     /// <param name="attributes">The player's attributes, which hold the stats and the unspent points.</param>
     /// <param name="activity">The activity log of the session.</param>
+    /// <param name="tooltip">The tooltip of the HUD, which shows the full text of a cut activity line.</param>
     /// <param name="clock">The time in milliseconds for the stat points; null for <see cref="Environment.TickCount64" />.</param>
-    public DetailsWindowControl(SelfProfile profile, PlayerAttributes attributes, ActivityLog activity, Func<long>? clock = null)
+    public DetailsWindowControl(SelfProfile profile, PlayerAttributes attributes, ActivityLog activity, HudTooltip tooltip, Func<long>? clock = null)
     {
         Name = "details_window";
+        Tooltip = tooltip;
         Profile = profile;
         Attributes = attributes;
         Activity = activity;
         StatPoints = new StatRaise(clock);
 
-        for (var i = 0; i < FieldLabels.Length; i++)
-        {
-            FieldLabels[i] = HudText.Label($"{FieldNames[i].ToLowerInvariant()}_label", ThemeRoles.TextDisabled);
-            FieldLabels[i].Text = FieldNames[i];
-            AddChild(FieldLabels[i]);
-        }
-
-        for (var i = 0; i < FieldValues.Length; i++)
-        {
-            FieldValues[i] = HudText.Label(FieldNames[i].ToLowerInvariant(), ThemeRoles.Text);
-            AddChild(FieldValues[i]);
-        }
+        //the Title is a drop-down, so it has no value label
+        FieldLabels = ProfileFieldRows.AddLabels(this);
+        FieldValues = ProfileFieldRows.AddValues(this, ProfileFieldRows.Names.Length - 1);
 
         Portrait = new UIImage
         {
@@ -98,11 +88,11 @@ internal sealed class DetailsWindowControl : HudWindowContent
             StatValues[i] = HudText.Label(name, ThemeRoles.Text);
             AddChild(StatValues[i]);
 
-            RaiseButtons[i] = new IconButton(ThemeRoles.IconDetailsRaise, Rectangle.Empty) { Name = $"raise_{name}" };
+            RaiseButtons[i] = new IconButton(ThemeRoles.IconDetailsRaise, Rectangle.Empty) { Name = $"raise_{name}", TooltipLines = ButtonTooltip.Text($"Raise {stat}") };
             RaiseButtons[i].Clicked += () => Change(StatPoints.Add(stat));
             AddChild(RaiseButtons[i]);
 
-            LowerButtons[i] = new IconButton(ThemeRoles.IconDetailsLower, Rectangle.Empty) { Name = $"lower_{name}" };
+            LowerButtons[i] = new IconButton(ThemeRoles.IconDetailsLower, Rectangle.Empty) { Name = $"lower_{name}", TooltipLines = ButtonTooltip.Text($"Lower {stat}") };
             LowerButtons[i].Clicked += () => Change(StatPoints.Remove(stat));
             AddChild(LowerButtons[i]);
         }
@@ -179,37 +169,11 @@ internal sealed class DetailsWindowControl : HudWindowContent
     /// <summary>The text that the activity line at <paramref name="index" /> shows.</summary>
     internal string ActivityTextAt(int index) => ActivityLines[index].Text;
 
-    public override void Draw(SpriteBatch spriteBatch)
-    {
-        if (!Visible)
-            return;
-
-        base.Draw(spriteBatch);
-
-        //a line cut with an ellipsis shows its full text at the cursor. The tooltip has no parent: its position is in
-        //screen coordinates, and the window does not clip it
-        var hovered = ActivityLines.FindIndex(line => line.Visible && line.ContainsPoint(InputBuffer.MouseX, InputBuffer.MouseY));
-
-        if ((hovered < 0) || (ActivityFullTextAt(hovered) is not { } full))
-            return;
-
-        if (full != ActivityTooltipText)
-        {
-            ActivityTooltip.SetLines([TooltipLine.Themed(full, ThemeRoles.Text)]);
-            ActivityTooltipText = full;
-        }
-
-        ActivityTooltip.PlaceAtCursor(InputBuffer.MouseX, InputBuffer.MouseY);
-        ActivityTooltip.Visible = true;
-        ActivityTooltip.Draw(spriteBatch);
-    }
-
     public override void Dispose()
     {
         Profile.Changed -= ShowProfile;
         Attributes.Changed -= ShowAttributes;
         Activity.Changed -= ShowActivity;
-        ActivityTooltip.Dispose();
 
         base.Dispose();
     }
@@ -349,6 +313,13 @@ internal sealed class DetailsWindowControl : HudWindowContent
             //the line is fitted with an ellipsis, so it never squeezes: its shadow margin would start the squeeze
             var line = HudText.Label($"activity_{ActivityLines.Count}", ThemeRoles.Text);
             line.ShrinkToFit = false;
+            //a line cut with an ellipsis shows its full text in the HUD's tooltip, at the pointer. The line takes the pointer
+            //for that (a HUD label does not), and the text is read at each update, so a line that is cut, or fits, under a
+            //still pointer shows the tooltip, or none, at once
+            line.IsHitTestVisible = true;
+            var index = ActivityLines.Count;
+            line.PointerEntered += _ => Tooltip.ShowAtPointer(line, () => ActivityFullTextAt(index) is { } full ? [TooltipLine.Themed(full, ThemeRoles.Text)] : []);
+            line.PointerLeft += Tooltip.HideFor;
             ActivityLines.Add(line);
             AddChild(line);
         }

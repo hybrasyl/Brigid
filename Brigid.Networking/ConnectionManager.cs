@@ -19,7 +19,7 @@ namespace Brigid.Networking;
 ///     <see cref="IServerPacket" /> values; handlers cast and fire events that carry the DALib packet directly. Outbound
 ///     sends translate the public method arguments into typed DALib <see cref="IClientPacket" /> values.
 /// </summary>
-public sealed class ConnectionManager : IDisposable
+public sealed class ConnectionManager : IDisposable, IAbilityConnection
 {
     private readonly Action<IServerPacket>?[] PacketHandlers = new Action<IServerPacket>?[byte.MaxValue + 1];
     private WorldEntryState EntryState;
@@ -110,19 +110,54 @@ public sealed class ConnectionManager : IDisposable
     /// </summary>
     public ConnectionState State
     {
-        get;
+        get => StateValue;
+        private set => SetState(value, keepConnecting: false);
+    }
 
-        private set
+    private ConnectionState StateValue = ConnectionState.Disconnected;
+
+    //one lock for the read, the check and both writes, so HandleRedirect never sees Disconnected with an older
+    //StateAtClose, and a disconnect cannot replace a Connecting that the game loop sets at the same time. StateChanged is
+    //raised after the lock, so its handlers never run under it
+    private void SetState(ConnectionState value, bool keepConnecting, int? closedConnection = null)
+    {
+        ConnectionState old;
+
+        using (StateLock.EnterScope())
         {
-            if (field == value)
+            //a late close of a connection that a new one replaced: the new connection's state stays. A state that the
+            //new connection's packets set comes after its number, so the check and the write are one step here
+            if (closedConnection is { } closed && (closed != Client.CurrentConnection))
                 return;
 
-            var old = field;
-            field = value;
-            NoticeDebugLog.Write($"ConnectionState {old} -> {value}");
-            StateChanged?.Invoke(old, value);
+            old = State;
+
+            if ((old == value) || (keepConnecting && (old == ConnectionState.Connecting)))
+                return;
+
+            if (value == ConnectionState.Disconnected && old is ConnectionState.Lobby or ConnectionState.Login or ConnectionState.World)
+                StateAtClose = old;
+
+            StateValue = value;
+
+            //each world entry has its own number; an NPC reply of an earlier entry does not go (PacedSends)
+            if (value == ConnectionState.World)
+                Interlocked.Increment(ref WorldEntries);
         }
-    } = ConnectionState.Disconnected;
+
+        NoticeDebugLog.Write($"ConnectionState {old} -> {value}");
+        StateChanged?.Invoke(old, value);
+    }
+
+    /// <summary>Moves the state as a connection does, for the tests.</summary>
+    internal void SetStateForTests(ConnectionState state) => State = state;
+
+    //the state that the last connection was in when it closed. A server close sets Disconnected on the network thread,
+    //and a Redirect that came before the close is handled after it on the game loop; that redirect goes where its own
+    //connection sent it (BRIG-180). It is never reset: each connect clears the inbound queue, so a Redirect handled in
+    //Disconnected always comes from the connection that closed last
+    private ConnectionState StateAtClose = ConnectionState.Disconnected;
+    private readonly Lock StateLock = new();
 
     /// <summary>
     ///     The low-level TCP client used for packet I/O, encryption, and socket management.
@@ -132,12 +167,32 @@ public sealed class ConnectionManager : IDisposable
     //the inventory slots of the swaps that the server has not answered; no request names one of them
     private readonly InventorySwaps Swaps = new();
 
-    public ConnectionManager()
+    //the skill and spell book slots of the moves that the server has not answered; a forget at a trainer names a slot
+    private readonly InventorySwaps SkillSwaps = new();
+    private readonly InventorySwaps SpellSwaps = new();
+
+    //the NPC replies that wait for their turn, so that Hybrasyl does not drop them
+    private readonly PacedSends Paced;
+
+    //the number of the world entries; the state setter can run on another thread than the game loop
+    private int WorldEntries;
+
+    //the world entry that the game loop saw last: a new one clears the slots that wait for the answers of the last one
+    private int SeenWorldEntry;
+
+    public ConnectionManager() : this(null) { }
+
+    /// <param name="clock">The time in milliseconds of the NPC replies (<see cref="PacedSends" />); null for a monotonic clock. Internal for the tests.</param>
+    internal ConnectionManager(Func<long>? clock)
     {
+        Paced = new PacedSends(SendIfWorld, clock);
         Client = new GameClient();
         Client.OnDisconnected += HandleDisconnected;
         IndexHandlers();
     }
+
+    /// <summary>The number of NPC replies that wait for their turn. Internal for the tests.</summary>
+    internal int PacedCountForTests => Paced.Count;
 
     private void SendIfWorld<T>(T packet) where T : IClientPacket
     {
@@ -147,11 +202,21 @@ public sealed class ConnectionManager : IDisposable
         Client.Send(packet);
     }
 
-    //an item send that names an inventory slot: a slot that a swap holds is refused, because the server can have moved
-    //another item into it
+    //an NPC reply goes when its turn comes (PacedSends); one that waits when the world ends does not go. A reply that
+    //names a slot holds it while it waits
+    private void SendPaced(PacedKind kind, IClientPacket packet, (PanelType Panel, byte Slot)? held = null)
+    {
+        if (State != ConnectionState.World)
+            return;
+
+        Paced.Send(kind, packet, Volatile.Read(ref WorldEntries), held);
+    }
+
+    //an item send that names an inventory slot: a held slot is refused, because the server can have moved another item
+    //into it, or a pick that waits names the item in it
     private void SendUnlessHeld<T>(byte slot, T packet) where T : IClientPacket
     {
-        if (Swaps.Holds(slot))
+        if (HoldsSlot(PanelType.Inventory, slot))
             return;
 
         SendIfWorld(packet);
@@ -180,7 +245,7 @@ public sealed class ConnectionManager : IDisposable
     /// <summary>
     ///     Sends a click on an entity (NPC, creature, aisling, ground item).
     /// </summary>
-    public void ClickEntity(uint targetId) => SendIfWorld(Cli.ClickPacket.Entity(targetId));
+    public void ClickEntity(uint targetId) => SendPaced(PacedKind.Ordered, Cli.ClickPacket.Entity(targetId));
 
     /// <summary>
     ///     Sends a click on a map tile (floor-aligned: signpost, ground item, stair base).
@@ -868,6 +933,18 @@ public sealed class ConnectionManager : IDisposable
     /// </summary>
     public void ProcessPackets(List<IServerPacket> buffer)
     {
+        ProcessExtensionPackets();
+        var world = Volatile.Read(ref WorldEntries);
+
+        if (world != SeenWorldEntry)
+        {
+            SeenWorldEntry = world;
+            Swaps.Clear();
+            SkillSwaps.Clear();
+            SpellSwaps.Clear();
+        }
+
+        Paced.Flush(world);
         Client.DrainPackets(buffer);
 
         //after the drain: a world packet in the buffer means the state was World before it, so the world screen exists
@@ -1036,7 +1113,29 @@ public sealed class ConnectionManager : IDisposable
         string? subject = null,
         string? message = null)
     {
-        Cli.BoardRequestPacket? packet = requestType switch
+        var packet = BoardPacketFor(requestType, boardId, postId, startPostId, controls, to, subject, message);
+
+        if (packet is null)
+        {
+            NoticeDebugLog.Write($"SendBoardInteraction: unmapped BoardRequestType {requestType} -- not sent");
+
+            return;
+        }
+
+        SendIfWorld(packet);
+    }
+
+    /// <summary>The packet of a board request, with the texts folded for the wire; null for a type that has no packet.</summary>
+    internal static Cli.BoardRequestPacket? BoardPacketFor(
+        BoardRequestType requestType,
+        ushort boardId = 0,
+        short postId = 0,
+        short startPostId = 0,
+        BoardControls? controls = null,
+        string? to = null,
+        string? subject = null,
+        string? message = null)
+        => requestType switch
         {
             BoardRequestType.BoardList => new Cli.BoardListPacket(),
             BoardRequestType.ViewBoard => new Cli.ViewBoardPacket
@@ -1055,8 +1154,8 @@ public sealed class ConnectionManager : IDisposable
             BoardRequestType.NewPost => new Cli.NewPostPacket
             {
                 BoardId = boardId,
-                Subject = subject ?? string.Empty,
-                Body = message ?? string.Empty
+                Subject = WireText.ToWire(subject, WireText.STRING8_MAX),
+                Body = WireText.ToWire(message) ?? string.Empty
             },
             BoardRequestType.Delete => new Cli.DeletePostPacket
             {
@@ -1067,8 +1166,8 @@ public sealed class ConnectionManager : IDisposable
             {
                 BoardId = boardId,
                 Recipient = to ?? string.Empty,
-                Subject = subject ?? string.Empty,
-                Body = message ?? string.Empty
+                Subject = WireText.ToWire(subject, WireText.STRING8_MAX),
+                Body = WireText.ToWire(message) ?? string.Empty
             },
             BoardRequestType.Highlight => new Cli.HighlightPostPacket
             {
@@ -1078,20 +1177,10 @@ public sealed class ConnectionManager : IDisposable
             _ => null
         };
 
-        if (packet is null)
-        {
-            NoticeDebugLog.Write($"SendBoardInteraction: unmapped BoardRequestType {requestType} -- not sent");
-
-            return;
-        }
-
-        SendIfWorld(packet);
-    }
-
     /// <summary>
     ///     Sends a chant line message.
     /// </summary>
-    public void SendChant(string message) => SendIfWorld(new Cli.CastLinePacket { Line = message });
+    public void SendChant(string message) => SendIfWorld(new Cli.CastLinePacket { Line = WireText.ToWire(message, WireText.STRING8_MAX) });
 
     /// <summary>
     ///     Sends a CreateGroupbox request with recruitment configuration.
@@ -1159,7 +1248,7 @@ public sealed class ConnectionManager : IDisposable
             }
         };
 
-        SendIfWorld(packet);
+        SendPaced(PacedKind.Dialog, packet);
     }
 
     /// <summary>
@@ -1170,7 +1259,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.SetProfilePacket
             {
                 PortraitData = portraitData,
-                ProfileText = profileMessage
+                ProfileText = WireText.ToWire(profileMessage)!
             });
 
     /// <summary>
@@ -1225,7 +1314,7 @@ public sealed class ConnectionManager : IDisposable
             return;
         }
 
-        if (sourceSlot is { } slot && Swaps.Holds(slot))
+        if (sourceSlot is { } slot && HoldsSlot(PanelType.Inventory, slot))
             return;
 
         SendIfWorld(packet);
@@ -1263,42 +1352,51 @@ public sealed class ConnectionManager : IDisposable
     /// </summary>
     public void SendIgnoreRequest() => SendIfWorld(Cli.IgnorePacket.Request());
 
-    /// <summary>
-    ///     Sends the answer to a menu of the player's items: the inventory slot of the item that the player selected. A slot
-    ///     that a swap holds is refused, as for the other item sends.
-    /// </summary>
-    /// <summary>True while a swap of the inventory slot <paramref name="slot" /> waits for its update (<see cref="InventorySwaps" />).</summary>
-    public bool HoldsInventorySlot(byte slot) => Swaps.Holds(slot);
+    /// <summary>True while the inventory slot <paramref name="slot" /> is held (<see cref="HoldsSlot" />).</summary>
+    public bool HoldsInventorySlot(byte slot) => HoldsSlot(PanelType.Inventory, slot);
 
-    public void SendItemMenuResponse(byte objectType, uint entityId, ushort pursuitId, byte inventorySlot)
+    /// <summary>
+    ///     True while the slot <paramref name="slot" /> of the inventory or a book is held: a move of it waits for its update
+    ///     (<see cref="InventorySwaps" />), so the panel that the player sees is not the server's there, or an NPC reply that
+    ///     names it waits for its turn (<see cref="PacedSends" />). No request names a held slot.
+    /// </summary>
+    public bool HoldsSlot(PanelType panelType, byte slot)
+        => ((SwapsOf(panelType) is { } swaps) && swaps.Holds(slot)) || Paced.Holds(panelType, slot);
+
+    /// <summary>True while a compact waits for its updates: no request names an inventory slot (<see cref="InventorySwaps" />).</summary>
+    public bool InventoryLocked => Swaps.Locked;
+
+    /// <summary>
+    ///     Sends the answer to a menu of the player's items, skills or spells: the slot of <paramref name="panel" /> that the
+    ///     player selected. A held slot is refused (<see cref="HoldsSlot" />), and the slot is held until the reply goes, so
+    ///     that no move changes it before the server reads it.
+    /// </summary>
+    public void SendSlotMenuResponse(byte objectType, uint entityId, ushort pursuitId, PanelType panel, byte slot)
     {
-        if (Swaps.Holds(inventorySlot))
+        if (HoldsSlot(panel, slot))
             return;
 
-        SendMenuResponse(objectType, entityId, pursuitId, inventorySlot);
-    }
-
-    /// <summary>
-    ///     Sends a menu interaction response (pursuit selection / text / option).
-    /// </summary>
-    public void SendMenuResponse(
-        byte objectType,
-        uint entityId,
-        ushort pursuitId,
-        byte? slot = null,
-        string[]? args = null)
-    {
-        Cli.NpcMainMenuPacket packet;
-
-        if (slot is { } slotValue)
-            packet = new Cli.NpcOptionResponsePacket
+        SendPaced(
+            PacedKind.Menu,
+            new Cli.NpcOptionResponsePacket
             {
                 ObjectType = objectType,
                 ObjectId = entityId,
                 PursuitId = pursuitId,
-                Option = slotValue
-            };
-        else if (args is { Length: >= 2 })
+                Option = slot
+            },
+            (panel, slot));
+    }
+
+    /// <summary>
+    ///     Sends a menu interaction response (pursuit selection or text). A slot goes through
+    ///     <see cref="SendSlotMenuResponse" />, which holds it.
+    /// </summary>
+    public void SendMenuResponse(byte objectType, uint entityId, ushort pursuitId, string[]? args = null)
+    {
+        Cli.NpcMainMenuPacket packet;
+
+        if (args is { Length: >= 2 })
             packet = new Cli.NpcTextPairResponsePacket
             {
                 ObjectType = objectType,
@@ -1323,7 +1421,7 @@ public sealed class ConnectionManager : IDisposable
                 PursuitId = pursuitId
             };
 
-        SendIfWorld(packet);
+        SendPaced(PacedKind.Menu, packet);
     }
 
     /// <summary>
@@ -1348,7 +1446,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.TalkPacket
             {
                 ChatType = Cli.ChatType.Say,
-                Message = message
+                Message = WireText.ToWire(message, WireText.STRING8_MAX)
             });
 
     /// <summary>
@@ -1364,7 +1462,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.SetNotepadPacket
             {
                 Slot = slot,
-                Message = message
+                Message = WireText.ToWire(message)!
             });
 
     /// <summary>
@@ -1375,7 +1473,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.TalkPacket
             {
                 ChatType = Cli.ChatType.Shout,
-                Message = message
+                Message = WireText.ToWire(message, WireText.STRING8_MAX)
             });
 
     /// <summary>
@@ -1391,7 +1489,7 @@ public sealed class ConnectionManager : IDisposable
             new Cli.WhisperPacket
             {
                 Target = targetName,
-                Message = message
+                Message = WireText.ToWire(message, WireText.STRING8_MAX)
             });
 
     /// <summary>
@@ -1404,12 +1502,12 @@ public sealed class ConnectionManager : IDisposable
     /// </summary>
     public void SwapSlot(PanelType panelType, byte slot1, byte slot2)
     {
-        if (panelType == PanelType.Inventory)
+        if (SwapsOf(panelType) is { } swaps)
         {
-            if (Swaps.Holds(slot1) || Swaps.Holds(slot2) || (State != ConnectionState.World))
+            if (HoldsSlot(panelType, slot1) || HoldsSlot(panelType, slot2) || (State != ConnectionState.World))
                 return;
 
-            Swaps.Sent(slot1, slot2);
+            swaps.Sent(slot1, slot2);
         }
 
         SendIfWorld(
@@ -1419,6 +1517,56 @@ public sealed class ConnectionManager : IDisposable
                 Slot1 = slot1,
                 Slot2 = slot2
             });
+    }
+
+    //the slots that wait for the answer to a move, in the inventory and the two books; null for another panel
+    private InventorySwaps? SwapsOf(PanelType panelType)
+        => panelType switch
+        {
+            PanelType.Inventory => Swaps,
+            PanelType.SkillBook => SkillSwaps,
+            PanelType.SpellBook => SpellSwaps,
+            _ => null
+        };
+
+    /// <summary>
+    ///     Sends every swap of a compact of the inventory at once, and locks the inventory until the server answers them
+    ///     (<see cref="InventoryLocked" />). The server does the swaps in their order, so a swap can name a slot of a swap
+    ///     before it. Nothing is sent while a slot of a swap waits for its update. Returns true when the swaps went out.
+    /// </summary>
+    public bool CompactInventory(IReadOnlyList<(byte From, byte To)> swaps)
+    {
+        if ((State != ConnectionState.World) || !TryLockForCompact(swaps))
+            return false;
+
+        foreach (var (from, to) in swaps)
+            Client.Send(
+                new Cli.SwapSlotPacket
+                {
+                    Window = (byte)PanelType.Inventory,
+                    Slot1 = from,
+                    Slot2 = to
+                });
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Locks the inventory for the swaps of a compact, when no slot of them is held (<see cref="HoldsSlot" />). False,
+    ///     with nothing locked, for no swaps or a held slot. Internal for the tests.
+    /// </summary>
+    internal bool TryLockForCompact(IReadOnlyList<(byte From, byte To)> swaps)
+    {
+        if (swaps.Count == 0)
+            return false;
+
+        foreach (var (from, to) in swaps)
+            if (HoldsSlot(PanelType.Inventory, from) || HoldsSlot(PanelType.Inventory, to))
+                return false;
+
+        Swaps.SentBatch(swaps);
+
+        return true;
     }
 
     /// <summary>
@@ -1618,7 +1766,11 @@ public sealed class ConnectionManager : IDisposable
         PacketHandlers[(byte)ServerOpcode.Metafile] = HandleMetaData;
     }
 
-    private void HandlePacket(IServerPacket pkt)
+    /// <summary>
+    ///     Hands one packet to its handler. Internal so that a test can do that without the redirect follow-up of
+    ///     <see cref="ProcessPackets" />.
+    /// </summary>
+    internal void HandlePacket(IServerPacket pkt)
     {
         var handler = PacketHandlers[pkt.Opcode];
         NoticeDebugLog.Write($"inbound opcode=0x{pkt.Opcode:X2} handled={handler is not null} state={State}");
@@ -1670,7 +1822,13 @@ public sealed class ConnectionManager : IDisposable
     {
         var pkt = (Server.RedirectPacket)p;
 
-        var targetState = RedirectTargetFor(State);
+        //read the state and StateAtClose together: a close between two reads would send a world transfer to Login
+        ConnectionState sentFrom;
+
+        using (StateLock.EnterScope())
+            sentFrom = State == ConnectionState.Disconnected ? StateAtClose : State;
+
+        var targetState = RedirectTargetFor(sentFrom);
 
         //consumed: any redirect resolves the pending quit. A confirm that the server ignored is cleared when the grace
         //time ends (ClearExitConfirm), so it does not send a later world transfer to Login
@@ -1684,10 +1842,10 @@ public sealed class ConnectionManager : IDisposable
             pkt.RedirectId,
             targetState);
 
-        //order matters: fire the redirect event BEFORE Disconnect. Disconnect synchronously fires
-        //OnDisconnected → State setter → StateChanged, and the world-screen handler suppresses its
-        //"Connection lost" popup based on a flag set by OnRedirectReceived. Inverting this order
-        //races the popup against the redirect flag.
+        //fire the redirect event before Disconnect: a Disconnect of a live connection raises OnDisconnected at once, and
+        //the screens read the redirect flag that OnRedirectReceived sets. After a server close, the Disconnected came
+        //first, on the network thread; the screens then decide in Update, after the game loop handled this Redirect
+        //(WorldScreen.ConnectionOutcomeFor, LobbyLoginScreen.IsLostConnection).
         OnRedirectReceived?.Invoke(PendingRedirect.Value);
 
         //begin teardown — the redirect will be followed from the game loop once the old connection is fully dead.
@@ -1821,13 +1979,33 @@ public sealed class ConnectionManager : IDisposable
 
     //--- skills / spells ---
 
-    private void HandleAddSkillToPane(IServerPacket p) => OnAddSkillToPane?.Invoke((Server.AddSkillPacket)p);
+    private void HandleAddSkillToPane(IServerPacket p)
+    {
+        var packet = (Server.AddSkillPacket)p;
+        SkillSwaps.Answered(packet.Slot);
+        OnAddSkillToPane?.Invoke(packet);
+    }
 
-    private void HandleRemoveSkillFromPane(IServerPacket p) => OnRemoveSkillFromPane?.Invoke((Server.RemoveSkillPacket)p);
+    private void HandleRemoveSkillFromPane(IServerPacket p)
+    {
+        var packet = (Server.RemoveSkillPacket)p;
+        SkillSwaps.Answered(packet.Slot);
+        OnRemoveSkillFromPane?.Invoke(packet);
+    }
 
-    private void HandleAddSpellToPane(IServerPacket p) => OnAddSpellToPane?.Invoke((Server.AddSpellPacket)p);
+    private void HandleAddSpellToPane(IServerPacket p)
+    {
+        var packet = (Server.AddSpellPacket)p;
+        SpellSwaps.Answered(packet.Slot);
+        OnAddSpellToPane?.Invoke(packet);
+    }
 
-    private void HandleRemoveSpellFromPane(IServerPacket p) => OnRemoveSpellFromPane?.Invoke((Server.RemoveSpellPacket)p);
+    private void HandleRemoveSpellFromPane(IServerPacket p)
+    {
+        var packet = (Server.RemoveSpellPacket)p;
+        SpellSwaps.Answered(packet.Slot);
+        OnRemoveSpellFromPane?.Invoke(packet);
+    }
 
     //--- equipment ---
 
@@ -1908,11 +2086,11 @@ public sealed class ConnectionManager : IDisposable
 
     private void HandleMetaData(IServerPacket p) => OnMetaData?.Invoke((Server.MetafilePacket)p);
 
-    private void HandleDisconnected()
-    {
-        if (State != ConnectionState.Connecting)
-            State = ConnectionState.Disconnected;
-    }
+    //runs on the network thread. The check and the write are one step under the state lock: the game loop can set
+    //Connecting for a redirect at the same time, and a Disconnected over it would show "Connection lost" during the hop.
+    //A close of a connection that is not the client's current one changes nothing. Internal for the tests
+    internal void HandleDisconnected(int connection)
+        => SetState(ConnectionState.Disconnected, keepConnecting: true, closedConnection: connection);
     #endregion
 }
 

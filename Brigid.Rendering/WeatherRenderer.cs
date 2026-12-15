@@ -15,7 +15,7 @@ namespace Brigid.Rendering;
 ///     0 = none, 1 = Snow, 2 = Rain (client-only — retail treats case 2 as a no-op), 3 = Darkness
 ///     (handled by <see cref="DarknessRenderer"/>, so this renderer stays inactive on value 3). The flag
 ///     byte's high nibble is unrelated — NoTabMap and SnowTileset are separate concerns.
-///     See docs/re_notes/map_flags.md for the full encoding.
+///     The docs repo has the full encoding in docs/protocol/server/0x15-map-info.md.
 /// </summary>
 public sealed class WeatherRenderer : IDisposable
 {

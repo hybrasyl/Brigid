@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
@@ -15,6 +16,12 @@ public sealed class InputDispatcher : IDisposable
     //last element is the "top" (active keyboard target).
     private readonly List<UIPanel> ControlStack = [];
 
+    //the selectable text that the last left press went to: it copies its selection also where no panel takes the keys
+    private UILabel? PressedText;
+
+    //the control stack at that press: a panel that came on the stack after it takes the copy key
+    private UIPanel[] PressedTextStack = [];
+
     //focus active before each panel pushed onto the stack. lets RemoveControl restore
     //the original textbox (etc.) when the panel pops, instead of falling through to
     //the new top panel — which would route keys to a panel that doesn't accept text.
@@ -22,9 +29,6 @@ public sealed class InputDispatcher : IDisposable
 
     //the stack entries that were pushed over a focused text box and left it its focus; their removal changes no focus
     private readonly HashSet<UIPanel> TextFocusKeepers = [];
-
-    //the indexes in InputBuffer.Events of the presses that the next dispatch skips (SwallowPress)
-    private readonly HashSet<int> SwallowedPresses = [];
 
     //explicit focus — the single element (typically a uitextbox) that receives
     //keyboard events before the control stack. set via textboxfocusgained.
@@ -43,10 +47,13 @@ public sealed class InputDispatcher : IDisposable
     private UIElement? LastClickTarget;
     private MouseButton LastClickButton;
     private float LastClickTime;
+    private int LastClickBinding;
 
-    //drag state
+    //drag state: the source gets the end of the drag; the element under the drag gets a leave when the pointer leaves it
     private bool DragActive;
     private object? DragPayload;
+    private UIElement? DragSource;
+    private UIElement? DragOverElement;
 
     //previous mouse position for delta
     private int PreviousMouseX;
@@ -66,6 +73,7 @@ public sealed class InputDispatcher : IDisposable
     private readonly DragStartEvent DragStart = new();
     private readonly DragMoveEvent DragMove = new();
     private readonly DragDropEvent DragDrop = new();
+    private readonly DragEndEvent DragEnd = new();
 
     //per-frame scratch set used to filter out OS key-repeat KeyDowns. cleared at
     //the top of ProcessInput so the same allocation is reused every frame.
@@ -146,6 +154,62 @@ public sealed class InputDispatcher : IDisposable
     public object? ActiveDragPayload => DragPayload;
 
     /// <summary>
+    ///     Ends the drag in progress with no drop: the source gets <see cref="UIElement.OnDragCancel" />. The capture ends
+    ///     too, so the drag does not start again before the release, and the release makes no click.
+    /// </summary>
+    public void CancelDrag()
+    {
+        if (!DragActive)
+            return;
+
+        CapturedElement?.OnDragCancel();
+        CapturedElement = null;
+        EndDrag(false, true, null);
+    }
+
+    //ends the drag: the element under it gets its leave, then the source gets the end. The state clears first, so a handler
+    //that asks about the drag sees none
+    private void EndDrag(bool dropped, bool cancelled, UIElement? dropTarget)
+    {
+        var source = DragSource;
+        var payload = DragPayload;
+
+        DragActive = false;
+        DragPayload = null;
+        DragSource = null;
+        MoveDragOver(null);
+
+        if (source is null)
+            return;
+
+        DragEnd.Reset();
+        DragEnd.Payload = payload;
+        DragEnd.DropTarget = dropTarget;
+        DragEnd.Dropped = dropped;
+        DragEnd.Cancelled = cancelled;
+        DragEnd.Target = source;
+        source.OnDragEnd(DragEnd);
+    }
+
+    //the element under the drag changed: the old element and each of its parents that does not hold the new element get a
+    //leave, so a slot that shows a drop border clears it also when a child of the slot was under the pointer
+    private void MoveDragOver(UIElement? element)
+    {
+        if (element == DragOverElement)
+            return;
+
+        for (var current = DragOverElement; current is not null; current = current.Parent)
+        {
+            if (current.Holds(element))
+                break;
+
+            current.OnDragLeave();
+        }
+
+        DragOverElement = element;
+    }
+
+    /// <summary>
     ///     Sets explicit focus to the specified element. Pass null to clear.
     /// </summary>
     public void SetExplicitFocus(UIElement? element) => ExplicitFocusElement = element;
@@ -154,6 +218,17 @@ public sealed class InputDispatcher : IDisposable
     ///     Clears explicit focus.
     /// </summary>
     public void ClearExplicitFocus() => SetExplicitFocus(null);
+
+    /// <summary>
+    ///     Forgets <paramref name="textBox" /> as the chat input when it is still the registered one. The world screen's
+    ///     chat box goes away with that screen, and the lobby that follows has no chat box, so the no-hand-over rule of
+    ///     <see cref="RemoveControl" /> holds there again.
+    /// </summary>
+    public void ReleaseChatInput(UITextBox textBox)
+    {
+        if (ChatInputTextBox == textBox)
+            ChatInputTextBox = null;
+    }
 
     //── control stack ──
 
@@ -190,7 +265,7 @@ public sealed class InputDispatcher : IDisposable
         //exception: the chat input textbox is sticky — popups must not interrupt typing.
         if (ExplicitFocusElement is not null
             && (ExplicitFocusElement != ChatInputTextBox)
-            && !IsSelfOrDescendantOf(panel, ExplicitFocusElement))
+            && !panel.Holds(ExplicitFocusElement))
         {
             stashed = ExplicitFocusElement;
             ClearExplicitFocus();
@@ -204,20 +279,45 @@ public sealed class InputDispatcher : IDisposable
     }
 
     /// <summary>
-    ///     Removes a panel from the control stack. If the removed panel contains the
-    ///     explicitly focused element, clears explicit focus.
+    ///     Removes a panel from the control stack. If the removed panel contains the explicitly focused element, clears
+    ///     explicit focus. A panel that is not on the stack changes nothing: a Hide on a hidden panel calls this. A lower
+    ///     panel changes no focus in the panels above it, and gives its stashed focus to the panel directly above it. A
+    ///     shown text box outside the panel that has the focus keeps it.
     /// </summary>
     public void RemoveControl(UIPanel panel)
     {
-        ControlStack.Remove(panel);
+        var index = ControlStack.IndexOf(panel);
+
+        if (index < 0)
+            return;
+
+        var wasTop = index == (ControlStack.Count - 1);
+        ControlStack.RemoveAt(index);
 
         if (TextFocusKeepers.Remove(panel))
             return;
 
         StashedFocus.Remove(panel, out var stashed);
+        var focusWasInside = ExplicitFocusElement is not null && IsDescendantOf(panel, ExplicitFocusElement);
 
-        if (ExplicitFocusElement is not null && IsDescendantOf(panel, ExplicitFocusElement))
+        if (focusWasInside)
             ClearExplicitFocus();
+
+        if (!wasTop)
+        {
+            PassStashUp(panel, stashed, index);
+
+            if (!focusWasInside)
+                return;
+
+            //the stash now belongs to the panel above, so the focus goes to the top
+            stashed = null;
+        }
+
+        //a text box outside this panel that the player focused while this panel was on top keeps the keys: neither the
+        //stash nor the new top takes them from it
+        if (ExplicitFocusElement is UITextBox { IsFocused: true } live && IsEffectivelyVisible(live))
+            return;
 
         //prefer the focus that was active before this panel pushed (typically a textbox
         //in the panel below). without this, a popup over a login textbox would leave
@@ -240,9 +340,11 @@ public sealed class InputDispatcher : IDisposable
         //focus follows the stack top: after removal, the new top becomes the focus
         //target so keys route into it via Phase 1/1.5 before Phase 2 stack dispatch.
         //when the stack is now empty, leave focus clear (root-level hotkeys take over).
-        //exception: don't override the chat input textbox — it owns its focus track.
+        //exception: don't override the chat input textbox — it owns its focus track. the lobby has no chat box and gets
+        //no hand-over: a panel that holds the explicit focus blocks each click outside it (IsMouseBlocked)
         if (TopControl is { } newTop
             && IsEffectivelyVisible(newTop)
+            && ChatInputTextBox is not null
             && (ExplicitFocusElement != ChatInputTextBox))
             SetExplicitFocus(newTop);
     }
@@ -287,16 +389,22 @@ public sealed class InputDispatcher : IDisposable
     public void Clear()
     {
         EnforceModals = false;
+        PressedText = null;
+        PressedTextStack = [];
         ControlStack.Clear();
         StashedFocus.Clear();
         TextFocusKeepers.Clear();
-        SwallowedPresses.Clear();
         ClearExplicitFocus();
+        if (DragActive)
+        {
+            CapturedElement?.OnDragCancel();
+            EndDrag(false, true, null);
+        }
+
         CapturedElement = null;
 
-        DragActive = false;
-        DragPayload = null;
-        HoveredElement = null;
+        //the hovered element gets its leave, so a tooltip that it showed does not outlive the screen
+        SetHover(null);
     }
 
     //── main per-frame entry point ──
@@ -315,22 +423,43 @@ public sealed class InputDispatcher : IDisposable
         Controls.Generic.DebugOverlay.UpdateNudge(root, mouseX, mouseY);
 
         ReleaseHiddenExplicitFocus();
+        TrackPointer(root, mouseX, mouseY, modifiers);
 
+        //── unified event stream (keyboard + mouse button + wheel in true OS order) ──
+        //every event the SDL watcher captured this frame lives in a single chronologically
+        //ordered list. this matters for macros that mix input kinds: a sequence of
+        //key → click → scroll → key fires in exactly that order instead of being
+        //reordered to one-mode-then-another-mode (which would cause the first event to
+        //miss the state the earlier event was supposed to set up).
+        //
+        //WM_KEYDOWN always precedes its WM_CHAR, so when a KeyDown handler gains
+        //textbox focus we suppress the immediately following TextInput to prevent the
+        //hotkey character from leaking into the newly-focused textbox.
+        DispatchEvents(root, InputBuffer.Events, totalMs);
+    }
+
+    /// <summary>
+    ///     The pointer part of a frame: the mouse move and the drag move when the pointer moved, then the element under a
+    ///     drag and the hover, which change also under a still pointer. Internal for the tests.
+    /// </summary>
+    internal void TrackPointer(UIPanel root, int mouseX, int mouseY, KeyModifiers modifiers)
+    {
         var mouseBlocked = IsMouseBlocked(mouseX, mouseY);
+        var moved = (mouseX != PreviousMouseX) || (mouseY != PreviousMouseY);
+        var deltaX = mouseX - PreviousMouseX;
+        var deltaY = mouseY - PreviousMouseY;
+        PreviousMouseX = mouseX;
+        PreviousMouseY = mouseY;
+
+        //one hit-test a frame, also under a still pointer: a panel that opens, hides or moves changes the element under it.
+        //A blocked cursor is over nothing
+        var hitUnderCursor = mouseBlocked ? null : HitTest(root, mouseX, mouseY);
 
         if (!mouseBlocked)
         {
-            //── mouse position changed -> mousemove + hover tracking ──
-            if ((mouseX != PreviousMouseX) || (mouseY != PreviousMouseY))
+            //── mouse position changed -> mousemove ──
+            if (moved)
             {
-                var deltaX = mouseX - PreviousMouseX;
-                var deltaY = mouseY - PreviousMouseY;
-                PreviousMouseX = mouseX;
-                PreviousMouseY = mouseY;
-
-                //hit-test once for hover tracking, drag-move, and free-movement dispatch
-                var hitUnderCursor = HitTest(root, mouseX, mouseY);
-
                 if (CapturedElement is not null)
                 {
                     //route mousemove to captured element (for scrollbar drag, text selection, etc.)
@@ -367,56 +496,47 @@ public sealed class InputDispatcher : IDisposable
                     MouseMove.Modifiers = modifiers;
                     DispatchBubble(hitUnderCursor ?? root, MouseMove);
                 }
-
-                //hover tracking — reuse cached hit-test result
-                var newHover = hitUnderCursor;
-
-                if (newHover != HoveredElement)
-                {
-                    HoveredElement?.OnMouseLeave();
-                    HoveredElement = newHover;
-                    HoveredElement?.OnMouseEnter();
-                }
-            }
-
-        } else
-        {
-            //mouse is blocked — still track position for delta calculation next frame
-            PreviousMouseX = mouseX;
-            PreviousMouseY = mouseY;
-
-            //a blocked cursor hovers nothing, so a button behind a modal or in it does not stay lit
-            if (HoveredElement is not null)
-            {
-                HoveredElement.OnMouseLeave();
-                HoveredElement = null;
             }
         }
 
-        //── unified event stream (keyboard + mouse button + wheel in true OS order) ──
-        //every event the SDL watcher captured this frame lives in a single chronologically
-        //ordered list. this matters for macros that mix input kinds: a sequence of
-        //key → click → scroll → key fires in exactly that order instead of being
-        //reordered to one-mode-then-another-mode (which would cause the first event to
-        //miss the state the earlier event was supposed to set up).
-        //
-        //WM_KEYDOWN always precedes its WM_CHAR, so when a KeyDown handler gains
-        //textbox focus we suppress the immediately following TextInput to prevent the
-        //hotkey character from leaking into the newly-focused textbox.
-        DispatchEvents(root, InputBuffer.Events, totalMs);
+        //the element under a drag gets its leave when the pointer leaves it, also when the element moves or hides
+        if (DragActive)
+            MoveDragOver(hitUnderCursor);
+
+        //a blocked cursor hovers nothing, so a button behind a modal or in it does not stay lit. A drag hovers nothing: the
+        //element under the pointer at its start gets its leave, and the hover comes back when the drag ends
+        SetHover(DragActive ? null : hitUnderCursor);
+    }
+
+    //the hovered element changed: the old one gets its leave, then the new one its enter
+    private void SetHover(UIElement? element)
+    {
+        if (element == HoveredElement)
+            return;
+
+        var old = HoveredElement;
+        HoveredElement = element;
+        old?.SetPointerOn(false);
+        element?.SetPointerOn(true);
+    }
+
+    /// <summary>The element under the pointer that has the hover, or null. Internal for the tests.</summary>
+    internal UIElement? Hovered => HoveredElement;
+
+    /// <summary>
+    ///     The next click on <paramref name="element" /> is a first click, not the second click of a double click. A control
+    ///     whose content changes under the pointer (a list row that shows another entry) calls it, so that two clicks on two
+    ///     entries are not a double click.
+    /// </summary>
+    public void ForgetClick(UIElement element)
+    {
+        if (LastClickTarget == element)
+            LastClickTarget = null;
     }
 
     /// <summary>
-    ///     Makes the next dispatch skip one mouse press: the press at <paramref name="eventIndex" /> in
-    ///     <see cref="InputBuffer.Events" />. A screen calls it before <see cref="ProcessInput" /> for a press that it
-    ///     handled itself, for example a press outside a popup that closes the popup. The other events of the frame still
-    ///     dispatch. Call it in the same frame, just before <see cref="ProcessInput" />: the index is into this frame's events.
-    /// </summary>
-    public void SwallowPress(int eventIndex) => SwallowedPresses.Add(eventIndex);
-
-    /// <summary>
-    ///     Dispatches the frame's events in their order, except the presses that <see cref="SwallowPress" /> named, and
-    ///     then forgets those. Internal for the tests.
+    ///     Dispatches the frame's events in their order. A left press that closes a popup outside it goes no further
+    ///     (<see cref="DismissPopupsOutside" />). Internal for the tests.
     /// </summary>
     internal void DispatchEvents(UIPanel root, ReadOnlySpan<BufferedInputEvent> events, float totalMs)
     {
@@ -431,7 +551,10 @@ public sealed class InputDispatcher : IDisposable
             {
                 case BufferedInputKind.MouseButton:
                 {
-                    if (evt.IsPress && SwallowedPresses.Contains(i))
+                    if (evt.IsPress)
+                        EndTypingOnPressOutside(evt.X, evt.Y);
+
+                    if (evt.IsPress && DismissPopupsOutside(evt.X, evt.Y, evt.Button))
                         break;
 
                     DispatchMouseButton(root, evt.X, evt.Y, totalMs, evt.Modifiers, evt.Button, evt.IsPress);
@@ -441,6 +564,9 @@ public sealed class InputDispatcher : IDisposable
 
                 case BufferedInputKind.MouseWheel:
                 {
+                    //a wheel turn can move other content under the pointer: the next click is a first click
+                    LastClickTarget = null;
+
                     //per-event wheel dispatch — hit-test at the captured cursor position
                     //so a scroll that lands in a different panel than the frame-end cursor
                     //is still routed correctly.
@@ -475,8 +601,10 @@ public sealed class InputDispatcher : IDisposable
                     KeyDown.IsRepeat = evt.IsRepeat;
                     DispatchKeyboardEvent(root, KeyDown);
 
-                    if ((focusBefore is null) && (ExplicitFocusElement is not null))
-                        suppressNextTextInput = true;
+                    //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
+                    //the field of the other HUD). The flag covers only the text input of this key: a key with no text
+                    //input (Tab, Enter, Escape) must not drop the character of the next key
+                    suppressNextTextInput = (ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore);
 
                     break;
                 }
@@ -504,14 +632,69 @@ public sealed class InputDispatcher : IDisposable
 
                     TextInput.Reset();
                     TextInput.Character = evt.Character;
+                    TextInput.Text = evt.Text ?? string.Empty;
                     DispatchKeyboardEvent(root, TextInput);
 
                     break;
                 }
             }
         }
+    }
 
-        SwallowedPresses.Clear();
+    /// <summary>
+    ///     A press at (<paramref name="x" />, <paramref name="y" />) outside the focused text box of a pane that ends the typing
+    ///     on such a press (<see cref="InputSlotPane.EndsTypingOnPressOutside" />: the fields of the windows of the new HUD)
+    ///     ends the typing first, so the press goes to what is under it; a focused text box otherwise takes no press outside
+    ///     its panel (<see cref="IsMouseBlocked" />). Internal for the tests.
+    /// </summary>
+    internal void EndTypingOnPressOutside(int x, int y)
+    {
+        if (ExplicitFocusElement is UITextBox box && EndsTypingOnPressOutside(box) && !box.ContainsPoint(x, y))
+            box.IsFocused = false;
+    }
+
+    //a field of a window of the new HUD: its pane ends the typing on a press outside it
+    private static bool EndsTypingOnPressOutside(UIElement element)
+        => element is UITextBox { Parent: InputSlotPane { EndsTypingOnPressOutside: true } };
+
+    /// <summary>
+    ///     Closes the popups that a press at (<paramref name="x" />, <paramref name="y" />) is outside: the visible stack
+    ///     panels that set <see cref="UIPanel.DismissesOnPressOutside" />, from the top. A left press closes the top one that
+    ///     it is outside and returns true, so the press goes no further; a right press closes each one that it is outside and
+    ///     returns false, so it goes on. A press in such a popup closes none under it. A press in another panel (a window, the
+    ///     exchange) still closes them, as the world screen's list did. Each press sees the popups as the presses before it
+    ///     left them. Internal for the tests.
+    /// </summary>
+    internal bool DismissPopupsOutside(int x, int y, MouseButton button)
+    {
+        if (button is not (MouseButton.Left or MouseButton.Right))
+            return false;
+
+        //a close removes its panel from the stack, so the walk goes down from the top by index
+        for (var i = ControlStack.Count - 1; i >= 0; i--)
+        {
+            if (i >= ControlStack.Count)
+                continue;
+
+            var panel = ControlStack[i];
+
+            if (!IsEffectivelyVisible(panel))
+                continue;
+
+            if (!panel.DismissesOnPressOutside)
+                continue;
+
+            //a press in a popup closes no popup under it: the popup is in front of them
+            if (panel.ContainsPoint(x, y))
+                return false;
+
+            panel.DismissForPressOutside();
+
+            if (button == MouseButton.Left)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -529,6 +712,11 @@ public sealed class InputDispatcher : IDisposable
         MouseButton button,
         bool isPress)
     {
+        //a press holds the mouse until its own button comes up: another button neither takes the capture nor ends it, nor
+        //ends a drag, also where the mouse is blocked
+        if ((CapturedElement is not null) && (button != MouseDownButton))
+            return;
+
         if (!IsMouseBlocked(mouseX, mouseY))
         {
             ProcessMouseButton(root, mouseX, mouseY, totalMs, modifiers, button, isPress, !isPress);
@@ -547,10 +735,11 @@ public sealed class InputDispatcher : IDisposable
         DispatchBubble(CapturedElement, MouseUp);
 
         if (DragActive)
+        {
             CapturedElement.OnDragCancel();
+            EndDrag(false, true, null);
+        }
 
-        DragActive = false;
-        DragPayload = null;
         CapturedElement = null;
     }
 
@@ -581,6 +770,7 @@ public sealed class InputDispatcher : IDisposable
         {
             DragActive = true;
             DragPayload = DragStart.Payload;
+            DragSource = CapturedElement;
         }
 
         return DragActive;
@@ -615,6 +805,12 @@ public sealed class InputDispatcher : IDisposable
             MouseDown.Button = button;
             MouseDown.Modifiers = modifiers;
             DispatchBubble(target, MouseDown);
+
+            if (button == MouseButton.Left)
+            {
+                PressedText = target is UILabel { IsSelectable: true } text ? text : null;
+                PressedTextStack = [.. ControlStack];
+            }
         }
 
         if (wasReleased)
@@ -634,9 +830,7 @@ public sealed class InputDispatcher : IDisposable
                 DragDrop.DropTarget = dropTarget;
                 DispatchBubble(dropTarget ?? root, DragDrop);
 
-                DragActive = false;
-                DragPayload = null;
-
+                EndDrag(DragDrop.Handled, false, dropTarget);
             }
 
             //mouseup routes to captured element
@@ -649,8 +843,12 @@ public sealed class InputDispatcher : IDisposable
             MouseUp.Modifiers = modifiers;
             DispatchBubble(upTarget, MouseUp);
 
-            //click synthesis — cursor must still be within captured element's bounds, and no drag occurred
-            if ((CapturedElement is not null) && !wasDragging && CapturedElement.ContainsPoint(mouseX, mouseY))
+            //click synthesis — cursor must still be within captured element's bounds, no drag occurred, and the element still
+            //shows: a list that Enter closed while the button was down must not pick a second time
+            if ((CapturedElement is not null)
+                && !wasDragging
+                && CapturedElement.ContainsPoint(mouseX, mouseY)
+                && IsEffectivelyVisible(CapturedElement))
             {
                 Click.Reset();
                 Click.ScreenX = mouseX;
@@ -659,8 +857,13 @@ public sealed class InputDispatcher : IDisposable
                 Click.Modifiers = modifiers;
                 DispatchBubble(CapturedElement, Click);
 
-                //doubleclick synthesis: two clicks of the same button on the same element
-                if ((CapturedElement == LastClickTarget) && (button == LastClickButton) && ((totalMs - LastClickTime) < DOUBLE_CLICK_MS))
+                //doubleclick synthesis: two clicks of the same button on the same element, which shows the same entry
+                var binding = BindingOf(CapturedElement);
+
+                if ((CapturedElement == LastClickTarget)
+                    && (button == LastClickButton)
+                    && (binding == LastClickBinding)
+                    && ((totalMs - LastClickTime) < DOUBLE_CLICK_MS))
                 {
                     DoubleClick.Reset();
                     DoubleClick.ScreenX = mouseX;
@@ -674,6 +877,7 @@ public sealed class InputDispatcher : IDisposable
                 {
                     LastClickTarget = CapturedElement;
                     LastClickButton = button;
+                    LastClickBinding = binding;
                     LastClickTime = totalMs;
                 }
             }
@@ -682,6 +886,17 @@ public sealed class InputDispatcher : IDisposable
             CapturedElement = null;
     
         }
+    }
+
+    //the bind versions of the element and its parents: a click can land on a label in a list row, and the row binds
+    private static int BindingOf(UIElement element)
+    {
+        var sum = 0;
+
+        for (UIElement? e = element; e is not null; e = e.Parent)
+            sum += e.BindVersion;
+
+        return sum;
     }
 
     //── hit-test ──
@@ -699,35 +914,37 @@ public sealed class InputDispatcher : IDisposable
         //so the sort from update/draw may not have run yet this frame.
         panel.EnsureChildOrder();
 
+        //the elements that draw over the children are hit first, the last drawn first
+        var first = panel.HitTestFirst;
+
+        for (var i = first.Count - 1; i >= 0; i--)
+            if (HitTestChild(first[i], screenX, screenY) is { } hit)
+                return hit;
+
         //children are sorted by zindex ascending — iterate in reverse for highest-first
         var children = panel.Children;
 
         for (var i = children.Count - 1; i >= 0; i--)
-        {
-            var child = children[i];
-
-            if (!child.Visible || !child.Enabled || !child.IsHitTestVisible)
-                continue;
-
-            if (child is UIPanel childPanel)
-            {
-                //skip panels that don't contain the cursor — children don't extend beyond parent bounds
-                if (!childPanel.ContainsPoint(screenX, screenY))
-                    continue;
-
-                var hit = HitTest(childPanel, screenX, screenY);
-
-                if (hit is not null)
-                    return hit;
-            } else if (child.ContainsPoint(screenX, screenY))
-                return child;
-        }
+            if (HitTestChild(children[i], screenX, screenY) is { } hit)
+                return hit;
 
         //check the panel itself — pass-through panels only match children, never themselves
         if (!panel.IsPassThrough && panel.ContainsPoint(screenX, screenY))
             return panel;
 
         return null;
+    }
+
+    private static UIElement? HitTestChild(UIElement child, int screenX, int screenY)
+    {
+        if (!child.Visible || !child.Enabled || !child.IsHitTestVisible)
+            return null;
+
+        //skip panels that don't contain the cursor — children don't extend beyond parent bounds
+        if (child is UIPanel childPanel)
+            return childPanel.ContainsPoint(screenX, screenY) ? HitTest(childPanel, screenX, screenY) : null;
+
+        return child.ContainsPoint(screenX, screenY) ? child : null;
     }
 
     //── dispatch ──
@@ -802,6 +1019,19 @@ public sealed class InputDispatcher : IDisposable
             //explicit focus is no longer visible — clear it
             ClearExplicitFocus();
 
+        //phase 1.75: the copy key copies the selection of the text that the last left press went to. A window of the new
+        //HUD is not on the stack, so its text gets no keys in phase 2. A focused text box owns the copy key, also with no
+        //selection, so an old selection of a text is not copied over the clipboard. A panel that came on the stack after
+        //the press and does not hold the text takes the key, so the selection of a text behind a popup is not copied in
+        //place of its own
+        if (e is KeyDownEvent key
+            && ExplicitFocusElement is not UITextBox
+            && PressedText is { HasSelection: true } text
+            && (TopControl is not { } top || PressedTextStack.Contains(top) || top.Holds(text))
+            && IsEffectivelyVisible(text)
+            && text.TryCopy(key))
+            return;
+
         //phase 2: stack dispatch with bubbling
         var target = TopControl ?? root;
         DispatchBubble(target, e);
@@ -820,14 +1050,16 @@ public sealed class InputDispatcher : IDisposable
 
     /// <summary>
     ///     Mouse blocking. With <see cref="EnforceModals" />, a mouse event outside the <see cref="TopModal" /> is consumed.
-    ///     When a visible textbox has explicit focus, a mouse event outside the panel that contains it is also consumed.
+    ///     When a visible textbox has explicit focus, a mouse event outside the panel that contains it is also consumed,
+    ///     unless the box is a field of a new HUD window: a press outside it ends the typing first
+    ///     (<see cref="EndTypingOnPressOutside" />), so the hover, the tooltips and the wheel outside it stay.
     /// </summary>
     internal bool IsMouseBlocked(int mouseX, int mouseY)
     {
         if (IsOutsideTopModal(mouseX, mouseY))
             return true;
 
-        if (ExplicitFocusElement is null || !IsEffectivelyVisible(ExplicitFocusElement))
+        if (ExplicitFocusElement is null || !IsEffectivelyVisible(ExplicitFocusElement) || EndsTypingOnPressOutside(ExplicitFocusElement))
             return false;
 
         var containingPanel = FindContainingStackEntry(ExplicitFocusElement) ?? ExplicitFocusElement.Parent;
@@ -871,7 +1103,7 @@ public sealed class InputDispatcher : IDisposable
             if (panel.ContainsPoint(mouseX, mouseY))
                 return false;
 
-            if (CapturedElement is not null && IsSelfOrDescendantOf(panel, CapturedElement))
+            if (panel.Holds(CapturedElement))
                 return false;
         }
 
@@ -939,6 +1171,25 @@ public sealed class InputDispatcher : IDisposable
 
     private static bool IsSelfOrDescendantOf(UIPanel ancestor, UIElement element)
         => (element == ancestor) || IsDescendantOf(ancestor, element);
+
+    //a stash of the panel above that is empty or points into the removed panel was set while the removed panel was open,
+    //so the focus to give back when the panel above closes is the removed panel's own stash. A panel that keeps the text
+    //focus (an open drop-down list) has no stash, so the stash goes to the first panel above it that has one
+    private void PassStashUp(UIPanel removed, UIElement? removedStash, int firstAboveIndex)
+    {
+        for (var i = firstAboveIndex; i < ControlStack.Count; i++)
+        {
+            var above = ControlStack[i];
+
+            if (!StashedFocus.TryGetValue(above, out var aboveStash))
+                continue;
+
+            if (aboveStash is null || IsSelfOrDescendantOf(removed, aboveStash))
+                StashedFocus[above] = removedStash;
+
+            return;
+        }
+    }
 
     /// <summary>
     ///     True if <paramref name="descendant" /> is a child, grandchild, etc. of <paramref name="ancestor" />.

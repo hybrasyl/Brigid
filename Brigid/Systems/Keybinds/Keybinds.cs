@@ -96,6 +96,11 @@ public static class Keybinds
         [CommandId.World_FriendsList]         = new(new KeyChord(Keys.F10), KeybindContext.WorldHud),
         [CommandId.World_SwapHudLayout]       = new(new KeyChord(Keys.OemQuestion), KeybindContext.WorldHud),
         [CommandId.World_ToggleMainHud]       = new(new KeyChord(Keys.OemQuestion, ChordMods.Shift), KeybindContext.WorldHud),
+        //no default key, so it takes no key from a player's bindings (BRIG-216)
+        [CommandId.World_FocusedChat]         = new(new KeyChord(Keys.None), KeybindContext.WorldHud),
+        //no default key: F1 is the help merchant (BRIG-153)
+        [CommandId.World_ToggleHelp]          = new(new KeyChord(Keys.None), KeybindContext.WorldHud),
+        [CommandId.World_ToggleRecording]     = new(new KeyChord(Keys.J, ChordMods.Alt), KeybindContext.WorldHud),
         [CommandId.World_UnequipWeaponShield] = new(new KeyChord(Keys.OemTilde), KeybindContext.WorldHud),
         [CommandId.World_GroupHighlight]      = new(new KeyChord(Keys.J), KeybindContext.WorldHud),
         [CommandId.World_PickupItem]          = new(new KeyChord(Keys.B), KeybindContext.WorldHud, repeats: true),
@@ -227,8 +232,9 @@ public static class Keybinds
         return ChordHeld(binding.Primary) || (binding.Secondary is { } secondary && ChordHeld(secondary));
     }
 
+    //an unbound chord (no key) matches no event
     private static bool ChordMatches(KeyChord chord, KeyEvent e) =>
-        e.Key == chord.Key && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
+        (chord.Key != Keys.None) && (e.Key == chord.Key) && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
 
     private static bool ChordHeld(KeyChord chord)
     {
@@ -349,6 +355,7 @@ public static class Keybinds
     /// </summary>
     public static IReadOnlyList<CommandId> FindConflicts(CommandId excluding, KeyChord candidate, KeybindContext context)
     {
+        //an unbound chord (no key, the default of focused chat, BRIG-216) conflicts with none: no chord matches its probe
         var probe = EventForChord(candidate);
         var conflicts = new List<CommandId>();
 
@@ -434,14 +441,34 @@ public static class Keybinds
         Overrides.Clear();
     }
 
+    private const string FILE_DESCRIPTION = "key bindings";
+
+    //the one GuardedFile of a keybinds path for the session
+    private static GuardedFile FileAt(string path) => GuardedFile.ForSession(path, FILE_DESCRIPTION);
+
     /// <summary>
     ///     Loads overrides-only from <see cref="AppPaths.KeybindsFile" />, after it moves a <c>keybinds.json</c> that an
-    ///     older client wrote in the game data folder (see <see cref="MoveFromDataFolder" />). Missing/corrupt file → pure
-    ///     defaults. Unknown command names (a renamed/removed <see cref="CommandId" /> or a hand-edited typo) are skipped
-    ///     per-entry so one stale key doesn't discard every valid override.
+    ///     older client wrote in the game data folder (see <see cref="MoveFromDataFolder" />). Missing file → pure
+    ///     defaults. A file that cannot be read gives the defaults, and its save is refused, so the defaults do not replace
+    ///     the player's keys; a file that does not parse gives the defaults and is kept as <c>keybinds.json.bad</c> (see
+    ///     <see cref="GuardedFile" />). Unknown command names (a renamed/removed <see cref="CommandId" /> or a hand-edited
+    ///     typo) are skipped per-entry so one stale key doesn't discard every valid override.
     /// </summary>
-    public static void Load()
-        => Load(MoveFromDataFolder(AppPaths.LegacySource(GlobalSettings.DataPath), AppPaths.KeybindsFile));
+    public static void Load() => Load(AppPaths.LegacySource(GlobalSettings.DataPath), AppPaths.KeybindsFile);
+
+    /// <summary>
+    ///     Loads the overrides, after a move of the old file in <paramref name="dataPath" /> to <paramref name="target" />.
+    ///     An old file that is read in place and cannot be read refuses the saves of <paramref name="target" /> for the
+    ///     session: a save would make it, and the old file would never be read again. Internal for the tests.
+    /// </summary>
+    internal static void Load(string? dataPath, string target)
+    {
+        var path = MoveFromDataFolder(dataPath, target);
+        Load(path);
+
+        if ((path != target) && FileAt(path).IsUnreadable)
+            FileAt(target).RefuseSavesUntilRead(path);
+    }
 
     /// <summary>
     ///     Moves <c>keybinds.json</c> from <paramref name="dataPath" /> (the game data folder, where clients before
@@ -493,11 +520,6 @@ public static class Keybinds
         }
     }
 
-    //true after a read of the keybinds file failed (a lock, no permission): the defaults load, and no save writes them over
-    //the player's binds this session. It also covers an old file that is read in place (MoveFromDataFolder): a save would
-    //make the file in the app folder, and the old file would never be read again
-    private static bool SavesBlocked;
-
     /// <summary>What <see cref="MoveFromDataFolder" /> does for the state of the target and of the old file.</summary>
     internal enum MoveStep
     {
@@ -538,34 +560,11 @@ public static class Keybinds
         }
     }
 
+    /// <summary>Loads the overrides from the file at <paramref name="path" />. Internal for the tests.</summary>
     internal static void Load(string path)
     {
-        SavesBlocked = false;
-
         //string keys so an unknown command name can't fault the whole deserialize.
-        Dictionary<string, KeyBinding>? loaded;
-
-        //the read is the test for a missing file: File.Exists is also false when the check fails, and the save would then
-        //write the defaults over the player's binds
-        try
-        {
-            loaded = JsonSerializer.Deserialize<Dictionary<string, KeyBinding>>(File.ReadAllText(path), JsonOptions);
-        } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return;
-        } catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            //Load() runs during startup (FinishAssetInitialization) with no enclosing handler, so a locked or
-            //permission-denied file must degrade to defaults rather than abort the launch.
-            NoticeDebugLog.Write($"[Keybinds] failed to load {FILE_NAME}: {ex.Message}");
-
-            //a file that does not parse holds no binds to keep, so the next save can replace it
-            SavesBlocked = ex is not JsonException;
-
-            return;
-        }
-
-        if (loaded is null)
+        if (FileAt(path).ReadJson<Dictionary<string, KeyBinding>>(JsonOptions) is not { } loaded)
             return;
 
         var skipped = 0;
@@ -585,31 +584,21 @@ public static class Keybinds
             NoticeDebugLog.Write($"[Keybinds] skipped {skipped} unknown command(s) in {FILE_NAME}");
     }
 
-    /// <summary>Writes overrides-only to <see cref="AppPaths.KeybindsFile" />. Defaults are never serialized.</summary>
+    /// <summary>
+    ///     Writes overrides-only to <see cref="AppPaths.KeybindsFile" />. Defaults are never serialized. A failed write is
+    ///     logged, and a file whose read failed is not written.
+    /// </summary>
     public static void Save() => Save(AppPaths.KeybindsFile);
 
-    internal static void Save(string path)
+    /// <summary>Writes the overrides to the file at <paramref name="path" />. Internal for the tests.</summary>
+    internal static SaveResult Save(string path)
     {
-        if (SavesBlocked)
-        {
-            NoticeDebugLog.Write($"[Keybinds] did not save {FILE_NAME}: its read failed at the start, and it is tried again at the next start");
-
-            return;
-        }
-
         Dictionary<CommandId, KeyBinding> snapshot;
 
         using (Gate.EnterScope())
             snapshot = new Dictionary<CommandId, KeyBinding>(Overrides);
 
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(snapshot, JsonOptions));
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            NoticeDebugLog.Write($"[Keybinds] failed to save {FILE_NAME}: {ex.Message}");
-        }
+        return FileAt(path).SaveJson(snapshot, JsonOptions);
     }
 }
 

@@ -6,6 +6,7 @@ using Brigid.Controls.Scrolling;
 using Brigid.Data.Models;
 using Brigid.Models;
 using Brigid.Rendering;
+using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
@@ -98,8 +99,6 @@ public sealed class WorldListControl : FramePanel
 
     private IReadOnlyList<WorldListEntry> AllEntries = [];
     private IReadOnlyList<WorldListEntry> FilteredEntries = [];
-    private readonly HashSet<string> FamilyNames = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> FriendNames = new(StringComparer.OrdinalIgnoreCase);
     private int ActiveFilter;
     private ushort TotalOnline;
 
@@ -228,20 +227,19 @@ public sealed class WorldListControl : FramePanel
         Y = (ChaosGame.VIRTUAL_HEIGHT - Height) / 2;
 
         WorldState.WorldList.Changed += OnWorldListChanged;
+        WorldState.Social.Changed += OnSocialChanged;
     }
 
-    //Class-filter labels. Reuses the same server string the window title bar keys off
-    //(ConnectionManager.ServerName): Hybrasyl servers use the modern Archon/Animist names for the Priest/Monk paths;
-    //legacy Dark Ages servers keep Priest/Monk. Display-only — the underlying BaseClass filter in Matches() is
-    //unchanged regardless of label. When a structured server-type flag replaces the name string, swap the predicate.
+    //the class-filter labels, with the server's class names (WorldListRules.ClassName); the BaseClass filter in Matches()
+    //is the same for any label
     private static string[] ResolveFilterLabels(string serverName)
     {
-        var hybrasyl = serverName.ContainsI("Hybrasyl");
+        var hybrasyl = WorldListRules.IsHybrasyl(serverName);
 
         return
         [
-            "Server", "Master", "Warrior", "Rogue", "Wizard", hybrasyl ? "Archon" : "Priest", hybrasyl ? "Animist" : "Monk",
-            "Peasant", "Guild"
+            "Server", "Master", "Warrior", "Rogue", "Wizard", WorldListRules.ClassName(BaseClass.Priest, hybrasyl),
+            WorldListRules.ClassName(BaseClass.Monk, hybrasyl), "Peasant", "Guild"
         ];
     }
 
@@ -324,6 +322,10 @@ public sealed class WorldListControl : FramePanel
 
     public void Close()
     {
+        //a list that the window asked for and that comes after the close does not open it (on the new HUD, the list of the
+        //Community window)
+        ListExpected = false;
+
         if (!Visible)
             return;
 
@@ -332,7 +334,22 @@ public sealed class WorldListControl : FramePanel
         OnClose?.Invoke();
     }
 
-    private void OnWorldListChanged() => Show(WorldState.WorldList.Entries, WorldState.WorldList.TotalOnline);
+    //a list that comes shows the window only when it asked for it (ExpectList) or shows already: the Community window of
+    //the new HUD asks for the same list
+    private void OnWorldListChanged()
+    {
+        if (!Visible && !ListExpected)
+            return;
+
+        ListExpected = false;
+        Show(WorldState.WorldList.Entries, WorldState.WorldList.TotalOnline);
+    }
+
+    //true from a request of this window until its list comes
+    private bool ListExpected;
+
+    /// <summary>The window asked the server for the list: the list that comes shows it.</summary>
+    public void ExpectList() => ListExpected = true;
 
     private void SelectFilter(int index)
     {
@@ -473,56 +490,13 @@ public sealed class WorldListControl : FramePanel
             }
     }
 
-    private Color NameColorFor(WorldListEntry entry)
-        => FamilyNames.Contains(entry.Name)
-            ? LegendColors.HotPink
-            : FriendNames.Contains(entry.Name)
-                ? LegendColors.Lime
-                : MapWorldListColor(entry.Color);
+    //the colours read the player's lists (WorldState.Social), so a change of a friend or the family colours the rows again
+    private Color NameColorFor(WorldListEntry entry) => WorldListRules.NameColor(entry, WorldState.Social.FamilyNames, WorldState.Social.FriendNames);
 
-
-    private static Color MapWorldListColor(WorldListColor color)
+    private void OnSocialChanged(SocialList list)
     {
-        if (color == WorldListColor.Invisble)
-            return Color.Transparent;
-
-        if (color == WorldListColor.White)
-            return LegendColors.White;
-
-        return LegendColors.Get((int)color);
-    }
-
-    public void SetFamilyNames(FamilyList? family)
-    {
-        FamilyNames.Clear();
-
-        if (family is null)
-            return;
-
-        foreach (var name in new[]
-                 {
-                     family.Mother,
-                     family.Father,
-                     family.Son1,
-                     family.Son2,
-                     family.Brother1,
-                     family.Brother2,
-                     family.Brother3,
-                     family.Brother4,
-                     family.Brother5,
-                     family.Brother6
-                 })
-            if (!string.IsNullOrWhiteSpace(name))
-                FamilyNames.Add(name);
-    }
-
-    public void SetFriendNames(IReadOnlyList<string> friends)
-    {
-        FriendNames.Clear();
-
-        foreach (var name in friends)
-            if (!string.IsNullOrWhiteSpace(name))
-                FriendNames.Add(name);
+        if (list != SocialList.Ignored)
+            UpdateRows();
     }
 
     public void SetViewportBounds(Rectangle viewport)
@@ -549,6 +523,7 @@ public sealed class WorldListControl : FramePanel
     public override void Dispose()
     {
         WorldState.WorldList.Changed -= OnWorldListChanged;
+        WorldState.Social.Changed -= OnSocialChanged;
 
         base.Dispose();
     }

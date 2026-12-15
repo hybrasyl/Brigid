@@ -1,6 +1,10 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Controls.World.Popups.Boards;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Brigid.Data.Repositories;
@@ -41,18 +45,12 @@ public sealed partial class WorldScreen
             WorldState.SelfProfile.SetName(args.Name);
             UpdateHuds(HudOps.SetPlayerName, args.Name);
             UpdateHuds(HudOps.SetServerName, Game.Connection.ServerName);
-            var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
-            var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
-            DataContext.LocalPlayerSettings.Initialize(args.Name, serverKey, $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}", importLegacy);
-            LoadPlayerFamilyList();
-            LoadPlayerFriendList();
-            LoadPlayerMacros();
-            MainHud.ConvertsExperiencePastCap = ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
-            LoadPlayerExperience();
-            LoadPersonalViewPins();
-            LoadHotbar();
-            WorldState.ReloadChants();
-            LoadOwnProfile(args.Name);
+            MainHud.ConvertsExperiencePastCap = OnHybrasyl;
+            LoadLocalFilesOnEntry(args.Name);
+            SocialFiles.Load();
+            LoadChants();
+            Recorder.StopIfNotIn(DataContext.LocalPlayerSettings.CharacterFolder);
+            DiaryWindow.UseDiary(DataContext.LocalPlayerSettings.CharacterFolder, args.Name);
 
             //the class — and so the SClass ability metadata behind the castable popup's Details tab — is only
             //revealed by a self-profile reply. Ask for one unsolicited (SelfProfileRequested stays false, so the
@@ -84,7 +82,13 @@ public sealed partial class WorldScreen
                 MainHud.SetPlayerAppearance(Game.AislingRenderer, in appearance);
                 EquipmentWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
             } else
+            {
                 OtherProfile.RefreshPaperdoll(args.Id, Game.AislingRenderer, in appearance);
+
+                //the figure of the Inspect window, while it shows that aisling; a new profile renders it again at the open
+                if ((InspectWindow.Profile?.EntityId == args.Id) && MainHud.Windows.PanelFor(HudWindows.Inspect).Visible)
+                    InspectWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
+            }
         } else if (args.Id == Game.Connection.AislingId)
         {
             MainHud.ClearPlayerAppearance();
@@ -99,6 +103,8 @@ public sealed partial class WorldScreen
 
         if (entity is { Type: ClientEntityType.Creature })
             CreateDyingEffect(entity);
+        else if (entity is { Type: ClientEntityType.Aisling, Name: { Length: > 0 } name })
+            WorldState.Group.ClearHealth(name);
 
         //clean up aisling composited texture cache
         Game.AislingRenderer.RemoveCachedEntity(id);
@@ -259,6 +265,10 @@ public sealed partial class WorldScreen
         var entity = WorldState.GetEntity(args.SourceId);
         var isNpc = entity is not null && entity.Type is not ClientEntityType.Aisling;
 
+        //an ignored Aisling's say or shout does not show, in the chat or over the aisling (BRIG-154)
+        if (!isNpc && IsIgnoredSpeaker(WorldState.Social, entity?.Name, args.Message, messageType == PublicMessageType.Shout))
+            return;
+
         var color = messageType switch
         {
             PublicMessageType.Shout => TextColors.Shout,
@@ -329,8 +339,17 @@ public sealed partial class WorldScreen
 
         if (ServerChannelOf(type, args.Message) is { } channel)
         {
+            //an ignored Aisling's whisper does not show (BRIG-154); a retail server also blocks it on the ignore packet
+            if ((channel == ChatChannel.Whisper) && IsIgnoredWhisper(WorldState.Social, args.Message))
+                return;
+
             var color = ServerMessageColor(channel);
             WorldState.Chat.Add(channel, args.Message, color);
+
+            //the server tells the other members of a join or a leave only by a text, so the client asks for the self
+            //profile on any HUD: the unit frames follow the group (BRIG-200), and a request to group checks the members
+            if ((channel == ChatChannel.System) && GroupState.IsGroupNotice(args.Message))
+                RefreshGroup();
 
             //the pane draws an active message in its own default colour
             //the new hud hides the pane; its tabs hold these messages
@@ -438,16 +457,48 @@ public sealed partial class WorldScreen
     {
         var dialog = WorldState.NpcInteraction.CurrentDialog;
 
-        if (dialog is null || (dialog.DialogType == NpcDialogType.Close))
+        if (dialog is not null && Dialogue.AnswersPlayerClose(dialog))
         {
-            NpcSession.HideAll();
+            CloseHiddenNpcAnswer(dialog);
 
             return;
         }
 
-        NpcSession.ShowDialog(dialog);
-        RenderNpcSessionPortrait();
+        if (dialog is not null)
+            Dialogue.Show(dialog);
+        else
+            Dialogue.End();
+
+        //a dialogue ends a request of the merchant windows that waited for a list; a close after a withdraw or a deposit
+        //of the Vault asks for its items again
+        var refresh = NpcWindows.OnDialogue(closed: dialog is not { DialogType: not NpcDialogType.Close });
+        TakeWithdrawnRow();
+
+        if (dialog is null || (dialog.DialogType == NpcDialogType.Close))
+        {
+            HideNpcDialogue();
+            SendNpcMenuStep(refresh);
+
+            return;
+        }
+
+        ShowNpcDialogue();
     }
+
+    //the answer to a reply that waited when the player closed the dialogue does not show: a dialogue closes with the
+    //echo of its step, and the merchant windows take it as a close of the dialogue (their wait ends, and a Vault withdraw
+    //or deposit asks for its list again). A dialogue that shows now (another NPC) keeps its state
+    private void CloseHiddenNpcAnswer(NpcDialogPacket? dialog)
+    {
+        NpcSteps.CloseAnswer(dialog);
+
+        if (!Dialogue.IsOpen)
+            SendNpcMenuStep(NpcWindows.OnDialogue(closed: true));
+    }
+
+    //the options of an options menu, for the menu state of the NPC
+    private static List<MerchantMenuOption> MerchantOptionsOf(NpcMenuPacket menu)
+        => NpcDialogue.OptionsOf(menu.Menu)?.Select(option => new MerchantMenuOption(option.Text, option.Pursuit)).ToList() ?? [];
 
     private void HandleMenuChanged()
     {
@@ -456,19 +507,77 @@ public sealed partial class WorldScreen
         if (menu is null)
             return;
 
+        //the answer to a reply that waited when the player closed the dialogue does not show; a menu closes with no packet
+        if (Dialogue.AnswersPlayerClose(menu.SourceId))
+        {
+            CloseHiddenNpcAnswer(null);
+
+            return;
+        }
+
+        //the menu state of the NPC (BRIG-198): a pick of the merchant windows that waited for this list goes once the
+        //list is known; on the new hud a shop's buy or sell list shows in the Merchant window, a bank's list in the Vault,
+        //and every other list in the NPC list window
+        var menuType = (MenuType)(byte)menu.MenuType;
+        NpcMenuSourceType = menu.EntityType;
+        NpcMenuSourceId = menu.SourceId;
+
+        var waitedPick = NpcWindows.OnMenu(
+            menu.SourceId,
+            menuType,
+            menu.Menu is { } body ? NpcDialogue.PursuitOf(body) : (ushort)0,
+            MerchantOptionsOf(menu),
+            menu.Menu is OptionsWithArgumentMenu withArgs ? withArgs.Argument : null,
+            menu.Menu is PlayerItemListMenu playerItems ? playerItems.Slots : null);
+
+        switch (NpcWindows.WindowFor(WorldHud == MainHud))
+        {
+            //a list of an NPC window that the player closed does not show
+            case NpcMenuWindow.None:
+                return;
+
+            //the Vault keeps the retail main menu that answered its withdraw or deposit, and asks for its list again
+            case NpcMenuWindow.Kept:
+                HideNpcDialogue();
+                TakeWithdrawnRow();
+                SendNpcMenuStep(waitedPick);
+
+                return;
+            case NpcMenuWindow.Merchant:
+                ShowMerchant(menu);
+                SendNpcMenuStep(waitedPick);
+
+                return;
+            case NpcMenuWindow.Vault:
+                var opened = ShowVault(menu);
+                SendNpcMenuStep(NpcWindows.VaultStep(opened, waitedPick));
+
+                return;
+            case NpcMenuWindow.NpcList:
+                ShowNpcList(menu);
+                SendNpcMenuStep(waitedPick);
+
+                return;
+        }
+
+        SendNpcMenuStep(waitedPick);
+
+        //(classic hud only: on the new hud every list shows in an NPC window, which says when it is empty)
         //an empty ShowItems list (e.g. withdrawing from an empty bank) shows a blank BankShopPanel and reads as a
         //dead no-op (retail behaviour). Surface it as a popup instead of showing the empty pane. A missing/non-
         //ItemListMenu body counts as empty too, covering the malformed case BankShopPanel would otherwise skip.
         if (((MenuType)(byte)menu.MenuType == MenuType.ShowItems) && (MerchantItemCount(menu) == 0))
         {
-            NpcSession.HideAll();
+            HideNpcDialogue();
             EmptyMerchantPopup.Show("You have no items to withdraw.");
 
             return;
         }
 
-        NpcSession.ShowMenu(menu);
-        RenderNpcSessionPortrait();
+        //the dialogue takes the menu only where it shows, so a list that another window takes, or that does not show,
+        //leaves the dialogue that shows as it is
+        Dialogue.Show(menu);
+        ShowNpcDialogue();
     }
 
     private static int MerchantItemCount(NpcMenuPacket pkt) => pkt.Menu is ItemListMenu list ? list.Items.Count : 0;
@@ -483,31 +592,37 @@ public sealed partial class WorldScreen
             return;
         }
 
+        ApplyNpcPortrait(NpcSession);
+    }
+
+    //the portrait of the NPC that talks, from the dialogue: its illustration, else its creature or item sprite
+    private void ApplyNpcPortrait(INpcPortraitHost host)
+    {
         //phase 1: try full-art illustration spf. The original DA client attempts this unconditionally for every
         //dialog/menu packet — the only gate is whether the NPC name matches an entry in the merged illustration
         //metadata (npci.tbl inside npcbase.dat + server-pushed NPCIllust metafile). IllustrationIndex picks which
         //filename variant to load when a name has multiple.
-        if (!string.IsNullOrEmpty(NpcSession.NpcName))
+        if (!string.IsNullOrEmpty(Dialogue.Name))
         {
-            var illustTexture = TryLoadNpcIllustration(NpcSession.NpcName, NpcSession.IllustrationIndex);
+            var illustTexture = TryLoadNpcIllustration(Dialogue.Name, Dialogue.IllustrationIndex);
 
             if (illustTexture is not null)
             {
-                NpcSession.SetPortrait(illustTexture, true);
+                host.SetPortrait(illustTexture, true);
 
                 return;
             }
         }
 
         //phase 2: fall back to entity sprite portrait based on entitytype
-        if (NpcSession.PortraitSpriteId == 0)
+        if (Dialogue.Sprite == 0)
         {
-            NpcSession.SetPortrait(null, false);
+            host.SetPortrait(null, false);
 
             return;
         }
 
-        switch (NpcSession.SourceEntityType)
+        switch (Dialogue.FromItem ? EntityType.Item : EntityType.Creature)
         {
             case EntityType.Creature:
             {
@@ -515,30 +630,30 @@ public sealed partial class WorldScreen
                 //to the real mns id before lookup, mirroring the world-object path in WorldState. GetCreatureSprite
                 //expects the bare id, so without this the lookup misses and the placeholder checkerboard surfaces
                 //instead of the creature's portrait. Guard the sub-0x4000 case so a raw/unoffset value can't underflow.
-                var creatureSpriteId = NpcSession.PortraitSpriteId >= 0x4000
-                    ? (ushort)(NpcSession.PortraitSpriteId - 0x4000)
-                    : NpcSession.PortraitSpriteId;
+                var creatureSpriteId = Dialogue.Sprite >= 0x4000
+                    ? (ushort)(Dialogue.Sprite - 0x4000)
+                    : Dialogue.Sprite;
 
                 var frame = RenderCreaturePortrait(creatureSpriteId);
 
                 if (frame is not null)
-                    NpcSession.SetPortrait(frame.Value);
+                    host.SetPortrait(frame.Value);
                 else
-                    NpcSession.SetPortrait(null, false);
+                    host.SetPortrait(null, false);
 
                 break;
             }
 
             case EntityType.Item:
             {
-                var sprite = Game.ItemRenderer.GetSprite(NpcSession.PortraitSpriteId, (byte)NpcSession.PortraitColor);
-                NpcSession.SetPortrait(sprite?.Texture, false);
+                var sprite = Game.ItemRenderer.GetSprite(Dialogue.Sprite, Dialogue.Color);
+                host.SetPortrait(sprite?.Texture, false);
 
                 break;
             }
 
             default:
-                NpcSession.SetPortrait(null, false);
+                host.SetPortrait(null, false);
 
                 break;
         }
@@ -606,7 +721,7 @@ public sealed partial class WorldScreen
 
     private void HandleExchangeAmountRequested(byte fromSlot)
     {
-        ItemAmount.SetViewportBounds(Exchange.Bounds);
+        ItemAmount.SetViewportBounds(ExchangeBounds);
         ItemAmount.ShowForSlot(fromSlot);
 
         //surface the slot's hover description (e.g. "Apple[ 10 ]") in the HUD bar while the popup
@@ -633,18 +748,13 @@ public sealed partial class WorldScreen
 
     //--- board / mail ---
 
-    private void HandleBoardResponse(string message, bool success)
-    {
-        if (success)
-            PendingBoardSuccessAction?.Invoke();
-
-        PendingBoardSuccessAction = null;
-        BoardResponsePopup.Show(message);
-    }
+    private void HandleBoardResponse(string message, bool success, BoardResponseType type)
+        => BoardRequests.OnResult(message, success, type);
 
     private void HandleRedirectReceived(RedirectInfo info)
     {
         RedirectInProgress = true;
+        EndBoardsAtTransfer(BoardRequests, WorldState.Board, HideAllBoardControls);
 
         //server-initiated world transfer (dachaidh, express ship, Temuair↔Medenia): cover the reconnect gap
         //with the map loading screen and stop drawing the now-stale map, matching retail's black screen +
@@ -656,79 +766,28 @@ public sealed partial class WorldScreen
         }
     }
 
-    private void HandleBoardListReceived()
+    /// <summary>
+    ///     A redirect: the next server answers none of the board requests that wait, and its boards are not the boards of
+    ///     this server. A send that waits counts as refused, so its form is kept, and the board windows close, so the form
+    ///     that shows is kept too: the close of the session closes them (<paramref name="closeBoardWindows" /> is its
+    ///     handler), and with no session they close here. The Mail window keeps a post for its world server, so the post
+    ///     does not open on a board of the next server with the same id.
+    /// </summary>
+    internal static void EndBoardsAtTransfer(BoardSession requests, Board board, Action closeBoardWindows)
     {
-        var boards = WorldState.Board.AvailableBoards;
+        requests.Reset();
 
-        if (boards is null or { Count: 0 })
-            return;
-
-        WorldState.Board.OpenSession();
-
-        BoardsModal.ShowBoardIndex(
-            boards.Select(b => (b.BoardId, b.Name))
-                  .ToList());
+        if (board.IsSessionOpen)
+            board.CloseSession();
+        else
+            closeBoardWindows();
     }
 
-    private void HandleBoardPostListChanged()
-    {
-        var board = WorldState.Board;
-        var posts = board.Posts.ToList();
+    private void HandleBoardListReceived() => BoardRequests.OnBoardList();
 
-        //reply to a scroll-paging request: the modal tracks whether this board asked for a page. append only while
-        //that board's list is still open; if the user left before the reply arrived, fall through and treat it as a
-        //fresh open rather than dropping it.
-        //a scroll-back page we asked for: append it while its list is still on screen, and otherwise drop it —
-        //the user has moved on, and replacing the view would yank them out of a post or re-open a closed modal.
-        //Everything else is a fresh open (a tab click, a board picked from the index, the refresh after sending,
-        //or a board the server pushed unasked) and takes over the modal.
-        if (BoardsModal.IsPagingFor(board.BoardId))
-        {
-            if (BoardsModal.IsListing(board.BoardId))
-                BoardsModal.AppendPosts(posts);
-            else
-                BoardsModal.CancelPaging();
+    private void HandleBoardPostListChanged() => BoardRequests.OnPostList();
 
-            return;
-        }
-
-        //fresh open (or server-pushed board, e.g. signpost click): replace the list. ensure the session is open first —
-        //the server can send board data directly without going through the board list.
-        if (!board.IsSessionOpen)
-            board.OpenSession();
-
-        BoardsModal.ShowPostList(
-            board.BoardId,
-            board.GetBoardName(board.BoardId),
-            posts,
-            !board.IsPublicBoard,
-            IsGameMaster);
-    }
-
-    private void HandleBoardPostViewed()
-    {
-        var post = WorldState.Board.CurrentPost;
-
-        if (post is not { } p)
-            return;
-
-        var board = WorldState.Board;
-
-        //ensure session is open — server can send a post directly without going through the board list
-        if (!board.IsSessionOpen)
-            board.OpenSession();
-
-        BoardsModal.ShowPost(
-            board.BoardId,
-            !board.IsPublicBoard,
-            p.PostId,
-            p.Author,
-            p.MonthOfYear,
-            p.DayOfMonth,
-            p.Subject,
-            p.Message,
-            board.EnablePrevButton);
-    }
+    private void HandleBoardPostViewed() => BoardRequests.OnPost();
 
     //--- group ---
 
@@ -744,8 +803,8 @@ public sealed partial class WorldScreen
                 var sourceName = prompt.SourceName;
 
                 //RecruitAsk: request-to-join. Retail behavior: the leader's client silently
-                //auto-forwards as TryInvite with no UI prompt. Ref: docs/research/group-ui-original-re.md
-                //§5.1 / §7.1 (verified round-2). The orange-bar notice is a QoL addition retail omits.
+                //auto-forwards as TryInvite with no UI prompt. The orange-bar notice is a QoL addition
+                //retail omits.
                 if (prompt.ResponseType == GroupResponseType.RecruitAsk)
                 {
                     WorldState.Chat.Add(ChatChannel.System, $"{sourceName} wants to join your group.", TextColors.System);
@@ -774,7 +833,9 @@ public sealed partial class WorldScreen
                 var info = recruit.Info;
                 var sourceName = info.RecruiterName;
 
-                if (sourceName.EqualsI(WorldState.PlayerName))
+                if (WorldHud == MainHud)
+                    ShowGroupBox(sourceName, info);
+                else if (sourceName.EqualsI(WorldState.PlayerName))
                 {
                     WorldState.Group.MarkGroupBoxActive();
                     GroupPanel.ShowRecruitOwnerEdit(info);
@@ -828,17 +889,16 @@ public sealed partial class WorldScreen
 
     private void HandleEditableProfileRequest() => Game.Connection.SendEditableProfile(WorldState.SelfProfile.Portrait, WorldState.SelfProfile.ProfileText);
 
-    //the player's own portrait and profile text from the character folder. SelfProfile holds them, and the status book
-    //shows a copy until BRIG-156 removes it. This runs on each map change, so a changed portrait file shows after the next
-    //one; an unchanged portrait is not decoded again
+    //the player's own portrait and profile text from the character folder, at world entry. SelfProfile holds them, and
+    //the status book shows a copy until BRIG-156 removes it. A portrait or a profile text that cannot be read keeps the one
+    //that the screen has; an unchanged portrait is not decoded again
     private void LoadOwnProfile(string name)
     {
-        var portrait = LoadPortraitFile(name);
-
-        if (WorldState.SelfProfile.SetPortrait(portrait))
+        if (DataContext.LocalPlayerSettings.TryLoadPortrait(name, out var portrait) && WorldState.SelfProfile.SetPortrait(portrait))
             StatusBook.SetPortrait(portrait);
 
-        SetOwnProfileText(LoadProfileText());
+        if (DataContext.LocalPlayerSettings.LoadProfileText() is { } text)
+            SetOwnProfileText(text);
     }
 
     //the one writer of the profile text: SelfProfile, and the copy in the status book
@@ -848,45 +908,32 @@ public sealed partial class WorldScreen
         StatusBook.SetProfileText(text);
     }
 
-    //the name comes from the server, and the portrait goes back to it in the editable profile, so TryGetFilePath must
-    //refuse a name that leaves the character folder
-    private static byte[] LoadPortraitFile(string name)
-    {
-        if (string.IsNullOrEmpty(name))
-            return [];
+    /// <summary>The class name of a master in the self profile.</summary>
+    internal const string MASTER_CLASS_NAME = "Master";
 
-        if (DataContext.LocalPlayerSettings.TryGetFilePath($"{name}.jpg", out var jpgPath) && File.Exists(jpgPath))
-            return File.ReadAllBytes(jpgPath);
+    /// <summary>
+    ///     True for a say or a shout of an ignored Aisling. The sender is the aisling's name, else the name in the text: a
+    ///     shout from off the screen, an invisible aisling.
+    /// </summary>
+    internal static bool IsIgnoredSpeaker(SocialLists social, string? entityName, string message, bool shout)
+        => social.HasIgnored && social.IsIgnored(entityName is { Length: > 0 } name ? name : ChatSender.OfPublic(message, shout));
 
-        if (DataContext.LocalPlayerSettings.TryGetFilePath(name, out var noExtPath) && File.Exists(noExtPath))
-            return File.ReadAllBytes(noExtPath);
-
-        return [];
-    }
-
-    private static string LoadProfileText()
-        => DataContext.LocalPlayerSettings.TryGetFilePath("profile.txt", out var profilePath) && File.Exists(profilePath)
-            ? File.ReadAllText(profilePath)
-            : string.Empty;
-
-    private static void SaveProfileText(string text)
-    {
-        if (!DataContext.LocalPlayerSettings.TryGetFilePath("profile.txt", out var profilePath))
-            return;
-
-        DataDiagnostics.Try(() => File.WriteAllText(profilePath, text), "SaveProfileText");
-    }
+    /// <summary>True for a whisper of an ignored Aisling.</summary>
+    internal static bool IsIgnoredWhisper(SocialLists social, string message)
+        => social.HasIgnored && social.IsIgnored(ChatSender.OfWhisper(message));
 
     private void HandleSelfProfile(SelfProfilePacket args)
     {
-        //DALib's self-profile carries no master-quest flag; default off.
-        WorldState.IsMaster = false;
+        GroupRefreshPending = false;
+
+        //retail shows a master by the class name "Master": the two bytes after the class are not a master flag
+        WorldState.IsMaster = args.ClassName.EqualsI(MASTER_CLASS_NAME);
 
         //nation emblem and text
         StatusBook.SetNation(args.NationFlag);
 
         //social status display
-        var status = SocialStatusPicker.CurrentStatus;
+        var status = WorldState.SocialStatus;
         StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
 
         MainHud.SetPlayerClass(args.ClassName);
@@ -926,28 +973,14 @@ public sealed partial class WorldScreen
         else
             StatusBook.ClearSkills();
 
-        //event metadata (quests from sevent files)
+        //event metadata (quests from sevent files); the Events window of the new hud reads them from state (BRIG-211)
         var eventMetadata = DataContext.MetaFiles.GetEventMetadata();
+        WorldState.Events.SetMetadata(eventMetadata, args.Legend.Select(mark => mark.Prefix), (BaseClass)args.Class, WorldState.IsMaster);
+        ShowStatusBookEvents();
 
-        if (eventMetadata.Count > 0)
-        {
-            //build a set of completed event ids from legend marks for o(1) lookup
-            var completedEventIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var mark in args.Legend)
-                completedEventIds.Add(mark.Prefix);
-
-            StatusBook.SetEvents(
-                eventMetadata,
-                completedEventIds,
-                (BaseClass)args.Class,
-                false);
-        } else
-            StatusBook.ClearEvents();
-
-        //family info — DALib self-profile has no spouse field; derived below from the group string.
+        //family info — DALib self-profile has no spouse field; derived below from the group string. The family members
+        //follow the family list (OnSocialChanged), so a profile does not reset an edit in progress on the Family tab
         StatusBook.SetFamilyInfo(string.Empty);
-        LoadPlayerFamilyList();
 
         //paperdoll — render the player's full aisling at south-facing idle
         var playerEntity = WorldState.GetPlayerEntity();
@@ -960,21 +993,25 @@ public sealed partial class WorldScreen
         WorldState.UserOptions.SetValue(GROUP_OPEN_OPTION, args.CanGroup);
         UpdateHuds(HudOps.SetGroupOpen, args.CanGroup);
 
-        //group members — parse groupstring into state, ui subscribes via event
-        if (!string.IsNullOrEmpty(args.GroupStatusText))
+        //group members — parse groupstring into state, ui subscribes via event. The spouse shows only when the player has
+        //no group, so a profile with neither a group nor a spouse ends the marriage on the Family tab and the family list
+        var groupStatus = args.GroupStatusText ?? string.Empty;
+
+        if (groupStatus.StartsWithI(GROUP_MEMBERS_PREFIX))
+            WorldState.Group.ParseAndSet(groupStatus);
+        else
         {
-            if (args.GroupStatusText.StartsWithI(GROUP_MEMBERS_PREFIX))
-                WorldState.Group.ParseAndSet(args.GroupStatusText);
-            else if (args.GroupStatusText.StartsWithI(SPOUSE_PREFIX))
-            {
-                var spouseName = args.GroupStatusText[SPOUSE_PREFIX.Length..]
-                                     .Trim();
-                StatusBook.SetFamilyInfo(spouseName);
-                WorldState.Group.Clear();
-            } else
-                WorldState.Group.Clear();
-        } else
+            var spouseName = groupStatus.StartsWithI(SPOUSE_PREFIX) ? groupStatus[SPOUSE_PREFIX.Length..].Trim() : null;
+            StatusBook.SetFamilyInfo(spouseName ?? string.Empty);
+            WorldState.Social.SetSpouse(spouseName);
             WorldState.Group.Clear();
+        }
+
+        //the server's own group box is in the profile: a box that it deleted (the group closed) or refused is not active
+        if (args.Recruit is { } recruit && recruit.RecruiterName.EqualsI(WorldState.PlayerName))
+            WorldState.Group.MarkGroupBoxActive();
+        else
+            WorldState.Group.MarkGroupBoxInactive();
 
         if (GroupHighlightRequested)
         {
@@ -1040,6 +1077,14 @@ public sealed partial class WorldScreen
                             m.Icon,
                             m.Prefix))
                         .ToList();
+
+        //the new hud shows another player in the Inspect window (BRIG-196); the classic huds keep the other-profile view
+        if (WorldHud == MainHud)
+        {
+            ShowInspect(args, marks);
+
+            return;
+        }
 
         OtherProfile.Show(args, marks, Game.AislingRenderer);
     }
@@ -1338,6 +1383,7 @@ public sealed partial class WorldScreen
     private void HandleHealthBar(HealthBarPacket args)
     {
         Overlays.AddOrResetHealthBar(args.SourceId, args.HealthPercent);
+        TrackMateHealth(args.SourceId, args.HealthPercent);
 
         if (args.Sound != 0xFF)
             Game.SoundSystem.PlaySound(args.Sound);
@@ -1353,6 +1399,30 @@ public sealed partial class WorldScreen
         //an NPC dialog before the end of the sync can read the old files
         DataContext.MetaFiles.ClearCaches();
         DataContext.MetaFiles.BuildItemIndex();
+
+        //the self profile can come before the sync ends, so the events are read again from the new files
+        WorldState.Events.SetEntries(DataContext.MetaFiles.GetEventMetadata());
+        ShowStatusBookEvents();
+    }
+
+    //the Events tab of the classic status book, from the events of state: the same entries, completed marks, class and
+    //master as the Events window of the new hud
+    private void ShowStatusBookEvents()
+    {
+        var events = WorldState.Events;
+
+        if (events.Entries.Count == 0)
+        {
+            StatusBook.ClearEvents();
+
+            return;
+        }
+
+        StatusBook.SetEvents(
+            events.Entries,
+            new HashSet<string>(events.Completed, StringComparer.OrdinalIgnoreCase),
+            events.BaseClass,
+            events.Master);
     }
 
     //--- notepad ---
@@ -1361,23 +1431,14 @@ public sealed partial class WorldScreen
     {
         ItemTooltip.Hide();
 
-        Notepad.ShowReadonly(
-            (byte)args.Type,
-            args.Width,
-            args.Height,
-            args.Text);
+        Notepad.ShowPaper(args.Text, args.Width, args.Height, args.Centered);
     }
 
     private void HandleDisplayEditableNotepad(EditablePaperPacket args)
     {
         ItemTooltip.Hide();
 
-        Notepad.ShowEditable(
-            args.Slot,
-            (byte)args.Type,
-            args.Width,
-            args.Height,
-            args.Text);
+        Notepad.ShowEditablePaper(args.Slot, args.Text, args.Width, args.Height);
     }
 
     //--- exit / state ---
@@ -1391,8 +1452,8 @@ public sealed partial class WorldScreen
 
         //the exit query. The server answers with 0x4C, which changes nothing here: OK, or the end of the confirmation
         //time, sends the confirm (0x0B 00). Retail sends the confirm when the 0x4C comes. A second exit while one is in
-        //progress sends nothing
-        if (ExitFlow.Begin(closeClient))
+        //progress sends nothing. A form of the Mail window that is not sent would be lost, so only OK confirms that exit
+        if (BeginsExit(ExitFlow, closeClient, MailWindow))
             Game.Connection.RequestExit(true);
 
         //Exit Game while the Log Out confirmation is open changes the confirmation to Exit Game
@@ -1400,25 +1461,56 @@ public sealed partial class WorldScreen
             ShowExitConfirmation();
     }
 
-    //the confirmation with its countdown, in two fixed lines, so that the text does not move when the count changes. A
-    //show while it is open changes the title and the text only
+    /// <summary>Starts an exit; a form of <paramref name="mail" /> that is not sent makes the exit wait for OK.</summary>
+    internal static bool BeginsExit(ExitFlow flow, bool closeClient, MailWindowControl mail) => flow.Begin(closeClient, mail.HasUnsentForm);
+
+    /// <summary>Confirms an exit; a changed note of <paramref name="diary" /> saves first, and a failed save stops the exit.</summary>
+    internal static bool ConfirmsExit(ExitFlow flow, DiaryWindowControl diary) => flow.Confirm(diary.SaveEdit);
+
+    //the confirmation with its countdown. A show while it is open changes the title and the text only
     private void ShowExitConfirmation()
     {
-        var seconds = ExitFlow.ConfirmSecondsLeft;
-        ShownExitSeconds = seconds;
+        ShownExitSeconds = ExitFlow.ConfirmSecondsLeft;
 
-        if (ExitFlow.ClosesClient)
-            ExitConfirmPopup.Show("Exit Game", $"Exiting the game in {seconds} s.\nPress OK to exit now.");
-        else
-            ExitConfirmPopup.Show("Log Out", $"Logging out in {seconds} s.\nPress OK to log out now.");
+        var (title, text) = ExitConfirmationText(ExitFlow.ClosesClient, ShownExitSeconds, ExitFlow.WaitsForOk);
+        ExitConfirmPopup.Show(title, text);
+    }
+
+    /// <summary>
+    ///     The title and the text of the exit confirmation, in two fixed lines, so that the text does not move when the count
+    ///     changes. A confirmation that waits for OK shows no count: it says that the form of the Mail window is lost.
+    /// </summary>
+    internal static (string Title, string Text) ExitConfirmationText(bool closesClient, int secondsLeft, bool waitsForOk)
+    {
+        var (title, action) = closesClient ? ("Exit Game", "exit") : ("Log Out", "log out");
+
+        if (waitsForOk)
+            return (title, $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.");
+
+        var counting = closesClient ? "Exiting the game" : "Logging out";
+
+        return (title, $"{counting} in {secondsLeft} s.\nPress OK to {action} now.");
     }
 
     private void ConfirmExit()
     {
-        ExitFlow.Confirm();
-
         if (ExitConfirmPopup.Visible)
             ExitConfirmPopup.Hide();
+
+        //a changed Diary note saves when the exit is confirmed, so a cancelled exit keeps the choice with the player. A
+        //save that fails stops the exit, so the note is not lost: the Diary shows the note with its error line, and the
+        //player saves it again or discards the change. The Diary is a window of the new hud, so a classic hud changes to it
+        if (!ConfirmsExit(ExitFlow, DiaryWindow))
+        {
+            if (WorldHud != MainHud)
+                ToggleMainHud();
+
+            MainHud.Windows.Open(HudWindows.Diary);
+
+            DiaryNotice.Show(NOTE_NOT_SAVED_EXIT);
+
+            return;
+        }
 
         Game.Connection.RequestExit(false);
     }

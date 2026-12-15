@@ -31,7 +31,7 @@ public static class GlobalSettings
 
     /// <summary>
     ///     Lobby server host. Empty until resolved from env/config or the launcher screen. The one source of the lobby
-    ///     server: Config from the main menu changes it through <see cref="SetLobbyServer" /> (BRIG-105).
+    ///     server: the Servers window of the main menu changes it through <see cref="SetLobbyServer" /> (BRIG-105, BRIG-218).
     /// </summary>
     public static string LobbyHost { get; private set; } = "";
 
@@ -53,11 +53,8 @@ public static class GlobalSettings
     public static bool IsCursed => ServerProfileKey.IsRetail(LobbyHost);
 
     /// <summary>
-    ///     True when the launcher screen should be shown at startup (the normal case). False when the client
-    ///     auto-connects instead: either environment variables fully specify a valid host + asset path (CI / scripted),
-    ///     or a bypass is requested — <c>DA_NO_LAUNCHER</c> (Epona) or the saved
-    ///     <see cref="LauncherConfig.SuppressLauncher" /> flag — and a valid asset path resolves from env or saved
-    ///     config. See <see cref="ResolveConnectionConfig" />.
+    ///     True when the launcher screen shows at the start: the client is not set up, or the player asked for it. False when
+    ///     the client goes to the lobby at once. See <see cref="DecideStart" />.
     /// </summary>
     public static bool ShowLauncher { get; private set; }
 
@@ -89,8 +86,6 @@ public static class GlobalSettings
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-        ResolveConnectionConfig();
-
         if (DevModulesEnabled)
             NoticeDebugLog.Write($"[dev-module] BRIGID_DEV_MODULES is set; dev modules load from {AppPaths.DevModulesDir}");
 
@@ -99,81 +94,186 @@ public static class GlobalSettings
     }
 
     /// <summary>
-    ///     Loads the saved launcher config and decides whether to show the launcher screen. It is shown on every normal
-    ///     launch and skipped (auto-connect) in two cases: (1) environment variables fully specify a valid host + asset
-    ///     path (CI / scripted); or (2) a bypass is requested via <c>DA_NO_LAUNCHER</c> (Epona) or the saved
-    ///     <see cref="LauncherConfig.SuppressLauncher" /> flag — resolving host from env, then the saved server, then
-    ///     <see cref="LauncherConfig.DEFAULT_HOST" />, and asset from env then saved config — but only if a valid asset
-    ///     dir resolves; otherwise the launcher is shown so the user can fix it. Seeds <see cref="DataPath" /> for
-    ///     prefill/validation; host/port are finalized from env, saved config, or the launcher's selection at connect time.
+    ///     Loads the saved launcher config and decides whether to show the launcher screen (<see cref="DecideStart" />).
+    ///     <c>Program</c> calls it once at the start, before <c>ChaosGame</c> is made. It is not in the static constructor,
+    ///     so the tests do not read the player's config. When the launcher does not show, the host comes from
+    ///     <c>DA_HOST</c>, then the saved server, then <see cref="LauncherConfig.DEFAULT_HOST" />. When it shows,
+    ///     <see cref="DataPath" /> seeds its data folder row (a valid folder first), and the launcher sets the host and the
+    ///     folder at Connect; <c>DA_HOST</c> does not apply then.
     /// </summary>
-    private static void ResolveConnectionConfig()
+    public static void ResolveStart()
     {
         LauncherConfig.Load();
 
-        var envHost = Environment.GetEnvironmentVariable("DA_HOST");
-        var envPort = Environment.GetEnvironmentVariable("DA_HOST_PORT");
-        var envPath = Environment.GetEnvironmentVariable("DA_ASSET_PATH");
-        var envNoLauncher = IsTruthy(Environment.GetEnvironmentVariable("DA_NO_LAUNCHER"));
+        var env = new StartEnvironment(
+            Environment.GetEnvironmentVariable("DA_HOST"),
+            Environment.GetEnvironmentVariable("DA_HOST_PORT"),
+            Environment.GetEnvironmentVariable("DA_ASSET_PATH"),
+            Environment.GetEnvironmentVariable("DA_NO_LAUNCHER"));
+        var resolved = Resolve(env, DataContext.IsValidDataDirectory);
 
-        var envHostSet = !string.IsNullOrWhiteSpace(envHost);
-        var envPathValid = DataContext.IsValidDataDirectory(envPath);
+        ShowLauncher = resolved.Decision.ShowLauncher;
+        DataPath = resolved.DataPath;
 
-        string reason;
-
-        if (envHostSet && envPathValid)
+        if (resolved.LobbyHost is { } host)
         {
-            //full env spec — CI / scripted auto-connect
-            LobbyHost = envHost!;
-            LobbyPort = ParsePort(envPort);
-            DataPath = envPath!;
-            ShowLauncher = false;
-            reason = "env";
-        } else if (envNoLauncher || LauncherConfig.SuppressLauncher)
-        {
-            //bypass requested — Epona's DA_NO_LAUNCHER, or the user's saved SuppressLauncher flag. Resolve the asset
-            //dir and host from env first, then saved config. Only skip the launcher if a valid asset dir resolves;
-            //otherwise fall back to the (now-working) launcher so the user can fix the path rather than boot blind.
-            var assetPath = envPathValid
-                ? envPath!
-                : DataContext.IsValidDataDirectory(LauncherConfig.AssetPath) ? LauncherConfig.AssetPath! : null;
-
-            if (assetPath is not null)
-            {
-                var server = LauncherConfig.GetSelectedServer();
-                LobbyHost = envHostSet ? envHost! : (server?.Host ?? LauncherConfig.DEFAULT_HOST);
-                LobbyPort = envHostSet ? ParsePort(envPort) : (server?.Port ?? LauncherConfig.DEFAULT_PORT);
-                DataPath = assetPath;
-                ShowLauncher = false;
-                reason = envNoLauncher ? "env-no-launcher" : "config-suppress";
-            } else
-            {
-                DataPath = FirstNonBlank(envPath, LauncherConfig.AssetPath) ?? "";
-                ShowLauncher = true;
-                reason = "bypass-requested-no-valid-asset";
-            }
-        } else
-        {
-            DataPath = FirstNonBlank(envPath, LauncherConfig.AssetPath) ?? "";
-            ShowLauncher = true;
-            reason = "default";
+            LobbyHost = host;
+            LobbyPort = resolved.LobbyPort;
         }
 
         NoticeDebugLog.Write(
-            $"connection config resolved: showLauncher={ShowLauncher} ({reason}), "
+            $"connection config resolved: showLauncher={ShowLauncher} ({resolved.Decision.Reason}), "
             + $"host={(string.IsNullOrEmpty(LobbyHost) ? "(unset)" : LobbyHost)}:{LobbyPort}, "
             + $"assetPath={(string.IsNullOrEmpty(DataPath) ? "(unset)" : DataPath)} "
-            + $"(DA_HOST={envHost ?? "(unset)"}, DA_HOST_PORT={envPort ?? "(unset)"}, DA_ASSET_PATH={envPath ?? "(unset)"}, "
-            + $"DA_NO_LAUNCHER={(envNoLauncher ? "1" : "(unset)")}, SuppressLauncher={LauncherConfig.SuppressLauncher})");
+            + $"(DA_HOST={env.Host ?? "(unset)"}, DA_HOST_PORT={env.Port ?? "(unset)"}, DA_ASSET_PATH={env.AssetPath ?? "(unset)"}, "
+            + $"DA_NO_LAUNCHER={env.NoLauncher ?? "(unset)"}, ShowLauncherAtStart={LauncherConfig.ShowLauncherAtStart}, "
+            + $"LoadFailedFolders=[{string.Join(", ", LauncherConfig.LoadFailedFolders.Select(marked => marked.Folder))}])");
+    }
+
+    /// <summary>The environment variables that the start reads: <c>DA_HOST</c>, <c>DA_HOST_PORT</c>, <c>DA_ASSET_PATH</c> and <c>DA_NO_LAUNCHER</c>.</summary>
+    internal readonly record struct StartEnvironment(string? Host, string? Port, string? AssetPath, string? NoLauncher);
+
+    /// <summary>
+    ///     What the start resolves: the decision, the data path, and the lobby server when the launcher does not show
+    ///     (<see cref="LobbyHost" /> is null when it shows: the launcher sets the server at Connect).
+    /// </summary>
+    internal readonly record struct ResolvedStart(StartDecision Decision, string DataPath, string? LobbyHost, int LobbyPort);
+
+    /// <summary>
+    ///     Resolves the start from the environment and the loaded <see cref="LauncherConfig" /> (<see cref="ResolveStart" />).
+    ///     <paramref name="isValidFolder" /> is the data folder check. Internal for the tests.
+    /// </summary>
+    internal static ResolvedStart Resolve(StartEnvironment env, Func<string?, bool> isValidFolder)
+    {
+        var envPath = env.AssetPath?.Trim();
+        var savedPath = LauncherConfig.AssetPath?.Trim();
+        var envHostSet = !string.IsNullOrWhiteSpace(env.Host);
+
+        var start = DecideStart(
+            envHostSet,
+            isValidFolder(envPath) ? envPath : null,
+            IsTruthy(env.NoLauncher),
+            isValidFolder(savedPath) ? savedPath : null,
+            LauncherConfig.ShowLauncherAtStart,
+            LauncherConfig.IsUnreadable,
+            [.. new[] { envPath, savedPath }.Where(LauncherConfig.IsLoadFailed).OfType<string>()],
+            LauncherConfig.LoadNotice is not null);
+
+        var dataPath = start.DataFolder ?? FirstNonBlank(envPath, savedPath) ?? "";
+
+        if (start.ShowLauncher)
+            return new ResolvedStart(start, dataPath, null, 0);
+
+        var server = LauncherConfig.GetSelectedServer();
+
+        return envHostSet
+            ? new ResolvedStart(start, dataPath, env.Host!, ParsePort(env.Port))
+            : new ResolvedStart(start, dataPath, server?.Host ?? LauncherConfig.DEFAULT_HOST, server?.Port ?? LauncherConfig.DEFAULT_PORT);
+    }
+
+    /// <summary>
+    ///     How the client starts: with the launcher screen, or in the lobby. <see cref="DataFolder" /> is the valid data
+    ///     folder, or null when there is none; the lobby loads from it, and the launcher shows it first.
+    /// </summary>
+    internal readonly record struct StartDecision(bool ShowLauncher, string? DataFolder, string Reason);
+
+    /// <summary>
+    ///     The start rule (BRIG-218): the launcher shows only when the client is not set up, or when the player asked for it.
+    ///     <list type="bullet">
+    ///         <item>The data folder is <c>DA_ASSET_PATH</c> when it is valid, else the saved folder when it is valid.</item>
+    ///         <item>With no valid folder, the launcher shows, so the player can choose one. A first start has no saved folder.</item>
+    ///         <item>
+    ///             With a valid folder, the client goes to the lobby, unless <see cref="LauncherConfig.ShowLauncherAtStart" />
+    ///             is set. <c>DA_NO_LAUNCHER</c> (Epona), and <c>DA_HOST</c> with a valid <c>DA_ASSET_PATH</c> (scripted runs),
+    ///             go to the lobby also when it is set.
+    ///         </item>
+    ///         <item>
+    ///             The launcher also shows when the config file could not be read, so the client does not connect to the
+    ///             default server in place of the player's, and when the load of the data folder ended a start
+    ///             (<see cref="LauncherConfig.LoadFailedFolders" />), so a damaged data file does not end each start. The two
+    ///             environment rules above still go to the lobby.
+    ///         </item>
+    ///         <item>
+    ///             The launcher also shows when the load of the config file lost the player's choice
+    ///             (<see cref="LauncherConfig.LoadNotice" />: the file did not parse, or the selected server was dropped), so
+    ///             the client does not connect to a server that the player did not choose.
+    ///         </item>
+    ///         <item>
+    ///             A folder whose load ended a start is skipped for the other valid folder when that one is not marked: a
+    ///             damaged <c>DA_ASSET_PATH</c> does not end every second start. When each valid folder is marked, the
+    ///             launcher shows, except for the two environment rules, which go to the lobby. A folder whose archive files
+    ///             changed after the failed load is not marked (<see cref="LauncherConfig.IsLoadFailed(string)" />), so the
+    ///             start takes a repaired folder again.
+    ///         </item>
+    ///     </list>
+    ///     Pure, for the tests: each folder argument is null when it is not valid, and <paramref name="loadFailedFolders" />
+    ///     are the folders that are marked now.
+    /// </summary>
+    internal static StartDecision DecideStart(
+        bool envHostSet,
+        string? validEnvFolder,
+        bool envNoLauncher,
+        string? validSavedFolder,
+        bool showAtStart,
+        bool configUnreadable = false,
+        IReadOnlyCollection<string>? loadFailedFolders = null,
+        bool choiceLost = false)
+    {
+        var failed = loadFailedFolders ?? [];
+        string?[] valid = [validEnvFolder, validSavedFolder];
+        var folder = valid.FirstOrDefault(candidate => candidate is not null && !LauncherConfig.IsLoadFailed(failed, candidate))
+                     ?? validEnvFolder
+                     ?? validSavedFolder;
+
+        if (folder is null)
+            return new StartDecision(true, null, "no-valid-data-folder");
+
+        if (envHostSet && (folder == validEnvFolder))
+            return new StartDecision(false, folder, "env");
+
+        if (envNoLauncher)
+            return new StartDecision(false, folder, "env-no-launcher");
+
+        if (configUnreadable)
+            return new StartDecision(true, folder, "config-unreadable");
+
+        if (choiceLost)
+            return new StartDecision(true, folder, "choice-lost");
+
+        if (LauncherConfig.IsLoadFailed(failed, folder))
+            return new StartDecision(true, folder, "last-load-failed");
+
+        return showAtStart ? new StartDecision(true, folder, "show-at-start") : new StartDecision(false, folder, "set-up");
+    }
+
+    /// <summary>
+    ///     True when two folder paths name the same folder: no outer spaces and no end separator, and no letter case on
+    ///     Windows and macOS, whose file systems ignore it by default.
+    /// </summary>
+    internal static bool IsSameFolder(string? folder, string? other)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(other))
+            return false;
+
+        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+        return string.Equals(Path.TrimEndingDirectorySeparator(folder.Trim()), Path.TrimEndingDirectorySeparator(other.Trim()), comparison);
     }
 
     /// <summary>
     ///     Loads the data archives and repositories for the resolved <see cref="DataPath" />, then initializes the
     ///     asset-derived color tables (<see cref="LegendColors" /> reads <c>legend.pal</c> via <c>LegendPalette</c>, so it
     ///     must run after the data context). Must be called exactly once, after a usable asset path is known. Separated
-    ///     from the static constructor so the launcher screen can run (and render) before any asset is loaded.
+    ///     from the static constructor so the launcher screen can run (and render) before any asset is loaded. A data file
+    ///     that is there but damaged throws here, and <see cref="LauncherConfig.LoadDataFolder" /> marks the folder, so the
+    ///     next start shows the launcher and does not end the same way.
     /// </summary>
-    public static void InitializeAssetData()
+    public static void InitializeAssetData() => InitializeAssetData(LoadAssetData);
+
+    /// <summary>The start's load of the data folder with <paramref name="load" /> in place of the data load, for the tests of the mark.</summary>
+    internal static void InitializeAssetData(Action load) => LauncherConfig.LoadDataFolder(DataPath, load);
+
+    private static void LoadAssetData()
     {
         DataContext.Initialize(ClientVersion, DataPath);
 
@@ -188,10 +288,12 @@ public static class GlobalSettings
     public static bool IsLobbyServer(string host, int port) => IsSameServer(host, port, LobbyHost, LobbyPort);
 
     /// <summary>
-    ///     True when two endpoints name the same server. A host name compares with no letter case and no outer spaces.
+    ///     True when two endpoints name the same server. A host name compares in its <see cref="ServerProfileKey.HostForm" />,
+    ///     with no letter case.
     /// </summary>
     internal static bool IsSameServer(string host, int port, string otherHost, int otherPort)
-        => (port == otherPort) && string.Equals(host.Trim(), otherHost.Trim(), StringComparison.OrdinalIgnoreCase);
+        => (port == otherPort)
+           && string.Equals(ServerProfileKey.HostForm(host), ServerProfileKey.HostForm(otherHost), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server. Returns false, and changes
@@ -218,7 +320,7 @@ public static class GlobalSettings
     }
 
     private static int ParsePort(string? value)
-        => int.TryParse(value, out var p) && p is >= 1 and <= 65535 ? p : LauncherConfig.DEFAULT_PORT;
+        => int.TryParse(value, out var p) && SavedServer.IsValidPort(p) ? p : LauncherConfig.DEFAULT_PORT;
 
     /// <summary>The environment variable that turns on the dev modules (BRIG-29).</summary>
     internal const string DEV_MODULES_VARIABLE = "BRIGID_DEV_MODULES";

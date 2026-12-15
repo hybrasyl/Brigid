@@ -32,9 +32,11 @@ public enum UiThemeFilter
 ///     One art part of a theme: the archive entry that holds the image and how to fit it. <see cref="Slice" /> is the
 ///     nine-slice inset in art pixels (left, top, right, bottom), or null for a part that scales as one image. When
 ///     <see cref="Tile" /> is true, the edges and the centre of a nine-slice part repeat instead of stretching.
-///     <see cref="Filter" /> is null when the part uses the theme's filter.
+///     <see cref="Filter" /> is null when the part uses the theme's filter. <see cref="Hotspot" /> is the point of a cursor
+///     part that is on the pointer position, in art pixels from the top left of the image (BRIG-217), or null for a part
+///     that does not give it.
 /// </summary>
-public sealed record UiThemePart(string File, SKRectI? Slice, UiThemeFit Fit, bool Tile, UiThemeFilter? Filter = null);
+public sealed record UiThemePart(string File, SKRectI? Slice, UiThemeFit Fit, bool Tile, UiThemeFilter? Filter = null, SKPointI? Hotspot = null);
 
 /// <summary>
 ///     The parsed <c>theme.json</c> of a <c>ui_theme</c> pack. Parts, colours and fonts are keyed by role (for example
@@ -213,7 +215,18 @@ public sealed class UiTheme
 
         var tile = element.TryGetProperty("tile", out var tileElement) && (tileElement.ValueKind == JsonValueKind.True);
 
-        part = new UiThemePart(fileElement.GetString()!, slice, fit, tile, filter);
+        //a hotspot that is not valid keeps the part, and the cursor finds the point from the image
+        SKPointI? hotspot = null;
+
+        if (element.TryGetProperty("hotspot", out var hotspotElement))
+        {
+            if (TryParseHotspot(hotspotElement, out var parsedHotspot))
+                hotspot = parsedHotspot;
+            else
+                warn?.Invoke($"part '{role}': hotspot must be two whole numbers from 0 to {MAX_SLICE}: [x, y]; the cursor finds the point from the image");
+        }
+
+        part = new UiThemePart(fileElement.GetString()!, slice, fit, tile, filter, hotspot);
         problem = string.Empty;
 
         return true;
@@ -235,14 +248,31 @@ public sealed class UiTheme
         return text is not null && Enum.TryParse(text, true, out filter) && Enum.IsDefined(filter) && !int.TryParse(text, out _);
     }
 
+    //a hotspot is a point in art pixels, so it has the limit of a slice inset
+    private static bool TryParseHotspot(JsonElement element, out SKPointI hotspot)
+    {
+        Span<int> values = stackalloc int[2];
+        var parsed = TryParseInsets(element, values);
+        hotspot = parsed ? new SKPointI(values[0], values[1]) : default;
+
+        return parsed;
+    }
+
     private static bool TryParseSlice(JsonElement element, out SKRectI slice)
     {
-        slice = default;
+        Span<int> values = stackalloc int[4];
+        var parsed = TryParseInsets(element, values);
+        slice = parsed ? new SKRectI(values[0], values[1], values[2], values[3]) : default;
 
-        if ((element.ValueKind != JsonValueKind.Array) || (element.GetArrayLength() != 4))
+        return parsed;
+    }
+
+    //an array of exactly values.Length whole numbers, each from 0 to MAX_SLICE art pixels
+    private static bool TryParseInsets(JsonElement element, Span<int> values)
+    {
+        if ((element.ValueKind != JsonValueKind.Array) || (element.GetArrayLength() != values.Length))
             return false;
 
-        Span<int> values = stackalloc int[4];
         var i = 0;
 
         foreach (var item in element.EnumerateArray())
@@ -252,8 +282,6 @@ public sealed class UiTheme
 
             values[i++] = value;
         }
-
-        slice = new SKRectI(values[0], values[1], values[2], values[3]);
 
         return true;
     }

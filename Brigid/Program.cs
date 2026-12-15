@@ -1,9 +1,9 @@
 #region
 using System.Runtime;
-using System.Runtime.CompilerServices;
 using Brigid;
 using Brigid.Data;
 using Brigid.Networking;
+using Brigid.Systems;
 #endregion
 
 //a temporary app folder (BRIGID_APP_ROOT, the smoke tests) keeps its own log, so the run does not touch the developer's
@@ -21,6 +21,10 @@ if (!appFolderReady)
 
 //route data-layer IO diagnostics (best-effort file writes that are caught, never rethrown) into the notice log
 DataDiagnostics.Log = NoticeDebugLog.Write;
+
+//a settings file whose read failed is not saved over, and the player sees a notice for a save that did not go through;
+//start before the first save
+SaveNotices.Start();
 
 AppDomain.CurrentDomain.UnhandledException += (_, e) =>
 {
@@ -50,7 +54,7 @@ Sdl.SDL_SetHint(Sdl.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
 GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
 
 CrashLogger.Install();
-RuntimeHelpers.RunClassConstructor(typeof(GlobalSettings).TypeHandle);
+GlobalSettings.ResolveStart();
 NoticeDebugLog.Write("GlobalSettings initialized");
 
 using var game = new ChaosGame();

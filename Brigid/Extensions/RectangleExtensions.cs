@@ -22,6 +22,9 @@ public static class RectangleExtensions
                 itemWidth,
                 itemHeight);
 
+        /// <summary>The rectangle in the coordinates of a parent whose top left is at <paramref name="origin" />.</summary>
+        public Rectangle RelativeTo(Point origin) => rect with { X = rect.X - origin.X, Y = rect.Y - origin.Y };
+
         public int CenterX(int itemWidth) => rect.X + (rect.Width - itemWidth) / 2;
         public int CenterY(int itemHeight) => rect.Y + (rect.Height - itemHeight) / 2;
     }

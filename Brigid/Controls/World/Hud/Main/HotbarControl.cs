@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Definitions;
+using Brigid.Extensions;
 using Brigid.Models;
 using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
@@ -35,18 +36,12 @@ internal sealed class HotbarControl : UIPanel
     private readonly Hotbar Model;
     private readonly HudTooltip Tooltip;
     private readonly Func<HotbarEntry, HotbarEntryState, IconTexture?> IconSource;
-    private readonly Func<object?> ActiveDrag;
     private readonly ClockWedgeCache Wedges;
 
     //the masks of the swipe when no owner gives them; the hotbar disposes only these
     private readonly ClockWedgeCache? OwnedWedges;
     private readonly HotbarSlotControl[] Slots = new HotbarSlotControl[Hotbar.SLOTS];
     private readonly UILabel PageText;
-
-    //the drag of a slot in progress, and whether a modal cancelled its drop; the hotbar clears the slot when the drag ends
-    //with no drop on the hotbar
-    private HotbarDragPayload? Outgoing;
-    private bool OutgoingCancelled;
 
     //the slot under the pointer, and whether its tooltip shows; the entry under the pointer can change with no enter
     //(the wheel changes the page, a drop fills the slot, an entry empties)
@@ -57,24 +52,21 @@ internal sealed class HotbarControl : UIPanel
     /// <param name="model">The hotbar.</param>
     /// <param name="tooltip">The tooltip of the HUD.</param>
     /// <param name="iconSource">The icon of an entry in its state; null for the icons of <see cref="UiRenderer" />.</param>
-    /// <param name="activeDrag">The payload of the drag in progress; null for the drag of <see cref="InputDispatcher" />.</param>
     /// <param name="wedges">The masks of the swipe at the size of an ability icon, which the owner disposes; null for masks of its own.</param>
     public HotbarControl(
         Hotbar model,
         HudTooltip tooltip,
         Func<HotbarEntry, HotbarEntryState, IconTexture?>? iconSource = null,
-        Func<object?>? activeDrag = null,
         ClockWedgeCache? wedges = null)
     {
         Model = model;
         Wedges = wedges ?? (OwnedWedges = new ClockWedgeCache(MainHudLayout.HOTBAR_SLOT));
         Tooltip = tooltip;
         IconSource = iconSource ?? IconOf;
-        ActiveDrag = activeDrag ?? (() => InputDispatcher.Instance?.ActiveDragPayload);
         Name = "hotbar";
         SetBounds(MainHudLayout.Hotbar);
 
-        var pageUp = new IconButton(ThemeRoles.IconHotbarPageUp, MainHudLayout.HotbarPageUp) { Name = "page_up" };
+        var pageUp = new IconButton(ThemeRoles.IconHotbarPageUp, MainHudLayout.HotbarPageUp) { Name = "page_up", TooltipLines = ButtonTooltip.Text("Next page") };
         pageUp.Clicked += () => Model.SetPage(Model.Page + 1);
         AddChild(pageUp);
 
@@ -82,7 +74,7 @@ internal sealed class HotbarControl : UIPanel
         PageText.SetBounds(MainHudLayout.HotbarPageNumber);
         AddChild(PageText);
 
-        var pageDown = new IconButton(ThemeRoles.IconHotbarPageDown, MainHudLayout.HotbarPageDown) { Name = "page_down" };
+        var pageDown = new IconButton(ThemeRoles.IconHotbarPageDown, MainHudLayout.HotbarPageDown) { Name = "page_down", TooltipLines = ButtonTooltip.Text("Previous page") };
         pageDown.Clicked += () => Model.SetPage(Model.Page - 1);
         AddChild(pageDown);
 
@@ -93,8 +85,7 @@ internal sealed class HotbarControl : UIPanel
             slot.UseRequested += Use;
             slot.DetailsRequested += ShowDetails;
             slot.DropRequested += Drop;
-            slot.DragStarted += payload => (Outgoing, OutgoingCancelled) = (payload, false);
-            slot.DragCancelled += () => OutgoingCancelled = true;
+            slot.DragEnded += EndDrag;
             slot.PointerChanged += Point;
             Slots[i] = slot;
             AddChild(slot);
@@ -120,11 +111,10 @@ internal sealed class HotbarControl : UIPanel
             UseRequested?.Invoke(entry);
     }
 
-    //the slots first, then the end of a drag and the entries, so the draw of this frame shows the hotbar of this frame
+    //the slots first, then the entries, so the draw of this frame shows the hotbar of this frame
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
-        EndDrag();
         Refresh();
     }
 
@@ -138,11 +128,8 @@ internal sealed class HotbarControl : UIPanel
     //a drop of a slot on the hotbar but not on a slot (a gap, the page column) keeps the slot: a near miss does not clear it
     public override void OnDragDrop(DragDropEvent e)
     {
-        if (e.Payload is not HotbarDragPayload)
-            return;
-
-        Outgoing = null;
-        e.Handled = true;
+        if (e.Payload is HotbarDragPayload)
+            e.Handled = true;
     }
 
     public override void Dispose()
@@ -151,17 +138,14 @@ internal sealed class HotbarControl : UIPanel
         base.Dispose();
     }
 
-    //a drag of a slot that ended with no drop on the hotbar clears the slot; a drop that a modal blocked keeps it
-    private void EndDrag()
+    //a drag of a slot that ends off the hotbar (on the world or on a window) clears the slot; a drop on the hotbar, a near
+    //miss in a gap of it, and a drop that a modal blocked keep it
+    private void EndDrag(DragEndEvent e)
     {
-        if ((Outgoing is not { } outgoing) || ReferenceEquals(ActiveDrag(), outgoing))
-            return;
-
-        Outgoing = null;
-
-        if (!OutgoingCancelled)
+        if (!e.Cancelled && e.Payload is HotbarDragPayload outgoing && !this.Holds(e.DropTarget))
             Model.Clear(outgoing.Page, outgoing.Index);
     }
+
 
     //each slot shows the entry of the page that shows, in its state now; the tooltip follows the entry under the pointer
     private void Refresh()
@@ -213,7 +197,6 @@ internal sealed class HotbarControl : UIPanel
                 break;
 
             case HotbarDragPayload slot:
-                Outgoing = null;
                 Model.Move(slot.Page, slot.Index, Model.Page, index);
 
                 break;
@@ -315,11 +298,8 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     /// <summary>A drop on the slot: the index and the payload.</summary>
     public event Action<int, object?>? DropRequested;
 
-    /// <summary>A drag of this slot started.</summary>
-    public event Action<HotbarDragPayload>? DragStarted;
-
-    /// <summary>A modal blocked the drop of a drag of this slot.</summary>
-    public event Action? DragCancelled;
+    /// <summary>A drag of this slot ended.</summary>
+    public event Action<DragEndEvent>? DragEnded;
 
     /// <summary>The pointer came on the slot (true) or went off it (false).</summary>
     public event Action<int, bool>? PointerChanged;
@@ -368,19 +348,7 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
         e.Handled = true;
     }
 
-    public override void OnDragStart(DragStartEvent e)
-    {
-        base.OnDragStart(e);
-
-        if (e.Payload is HotbarDragPayload payload)
-            DragStarted?.Invoke(payload);
-    }
-
-    public override void OnDragCancel()
-    {
-        DragCancelled?.Invoke();
-        base.OnDragCancel();
-    }
+    public override void OnDragEnd(DragEndEvent e) => DragEnded?.Invoke(e);
 
     protected override bool TakesDrop(object? payload) => payload is AbilityDragPayload or ItemDragPayload or HotbarDragPayload;
 

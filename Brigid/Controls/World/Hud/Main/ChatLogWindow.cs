@@ -175,6 +175,10 @@ internal sealed class ChatLogWindow
                 return moved;
             }
 
+            //a wider box (focused chat) can wrap the bottom entry into fewer lines than were hidden, so the count is cut to its
+            //lines first, and each turn moves the lines that show
+            HiddenLines = Math.Min(HiddenLines, Math.Max(0, LinesOf(bottom).Count - 1));
+
             if (HiddenLines > 0)
                 HiddenLines--;
             else
