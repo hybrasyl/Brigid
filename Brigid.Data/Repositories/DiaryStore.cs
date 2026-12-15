@@ -118,7 +118,7 @@ public sealed class DiaryStore
             {
                 Directory.CreateDirectory(Folder);
                 var stream = new FileStream(Path.Combine(Folder, name), FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
-                recording = new JournalRecording(name, new StreamWriter(stream, LocalPlayerSettingsRepository.FileText));
+                recording = new JournalRecording(name, new StreamWriter(stream, ThroughTemp.FileText));
             }, "start journal");
 
         return recording is not null && recording.Begin() ? recording : null;

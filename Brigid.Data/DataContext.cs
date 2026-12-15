@@ -69,24 +69,35 @@ public static class DataContext
     }
 
     /// <summary>
-    ///     True when <paramref name="path" /> is a usable Dark Ages data directory: it exists and contains the core
-    ///     archives the client always loads (<c>khanpal.dat</c> for palettes, <c>legend.dat</c>). Matched
-    ///     case-insensitively because data directories vary in filename casing across platforms. Used to validate a
-    ///     candidate asset path before <see cref="Initialize" /> loads from it. A folder that cannot be listed is not
-    ///     usable, and the log says why.
+    ///     True when <paramref name="path" /> is a usable Dark Ages data directory: it has each archive that the asset load
+    ///     opens (<see cref="DatArchiveFiles.Keys" />), whatever the case of the names on disk. A folder with only some of
+    ///     them stops the load, so it is not usable. The launcher and the start rule use this test before
+    ///     <see cref="Initialize" /> loads from the folder. See <see cref="DataDirectoryProblem" />.
     /// </summary>
-    public static bool IsValidDataDirectory(string? path)
+    public static bool IsValidDataDirectory(string? path) => DataDirectoryProblem(path) is null;
+
+    /// <summary>
+    ///     Why <paramref name="path" /> is not a usable data directory, in words for the player ("it has no legend.dat"),
+    ///     or null when it is usable. The log names the first missing archive, or says why the folder cannot be read.
+    /// </summary>
+    public static string? DataDirectoryProblem(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return false;
+            return "no folder is chosen";
 
-        var valid = false;
-        DataDiagnostics.Try(() => valid = HasFile(path, "khanpal.dat") && HasFile(path, "legend.dat"), $"list {path}");
+        string? missing = null;
+        var read = DataDiagnostics.Try(
+            () => missing = DatArchiveFiles.Keys.FirstOrDefault(key => !File.Exists(DatArchiveFiles.PathOf(path, key))),
+            $"list {path}");
 
-        return valid;
+        if (!read)
+            return "the folder cannot be read";
 
-        static bool HasFile(string directory, string name)
-            => DirectoryEntries.FindName(directory, name, StringComparison.OrdinalIgnoreCase, DirectoryEntryKind.Files)
-               is not null;
+        if (missing is null)
+            return null;
+
+        DataDiagnostics.Log?.Invoke($"[data] {path} is not a data folder: it has no {missing}.dat");
+
+        return $"it has no {missing}.dat";
     }
 }

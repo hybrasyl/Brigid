@@ -13,26 +13,9 @@ internal static class HudText
     /// <summary>The text of a header that folds the rows under it: "+" when folded, else "-", then the name.</summary>
     public static string FoldHeader(string name, bool folded) => $"{(folded ? "+" : "-")} {name}";
 
-    /// <summary>
-    ///     A label that does not take the mouse, so the control under it gets the hover and the click. The caller places it
-    ///     and adds it.
-    /// </summary>
+    /// <summary>A label that does not take the mouse: <see cref="ThemedText.Label" />, the one setup of a primitive's text line.</summary>
     public static UILabel Label(string name, string role, HorizontalAlignment alignment = HorizontalAlignment.Left)
-    {
-        var label = new UILabel
-        {
-            Name = name,
-            HorizontalAlignment = alignment,
-            VerticalAlignment = VerticalAlignment.Center,
-            PaddingLeft = 0,
-            PaddingRight = 0,
-            IsHitTestVisible = false
-        };
-
-        label.SetForegroundRole(role);
-
-        return label;
-    }
+        => ThemedText.Label(name, role, alignment);
 
     /// <summary>The pixels that the text of a tool button draws lower than the centre (<see cref="TextButton.TextDrop" />).</summary>
     public const int TOOL_TEXT_DROP = 1;

@@ -60,6 +60,11 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     private readonly int RowInsetX;
     private readonly List<TRow> Rows = [];
 
+    //the entry that each row shows (index -1 for an empty row). When a row shows another entry, the list marks itself
+    //rebound: a click can capture a row, a child of a row, or the list through a pass-through row, and the list is
+    //the parent of each
+    private readonly List<(int Index, TItem? Item)> Bound = [];
+
     private bool Dirty;
     private IReadOnlyList<TItem> Items = [];
 
@@ -128,6 +133,7 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
         Model.Changed += _ =>
         {
             Dirty = true;
+            MarkIfMoved();
 
             if ((Model.Max > 0) && (Model.Offset >= Model.Max))
                 ReachedEnd?.Invoke();
@@ -177,6 +183,9 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
             RemoveChild(Rows[i]);
             Rows.RemoveAt(i);
         }
+
+        if (Bound.Count > count)
+            Bound.RemoveRange(count, Bound.Count - count);
     }
 
     /// <summary>
@@ -256,7 +265,34 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     {
         Model.SetMetrics(Items.Count, Rows.Count); //fires MetricsChanged → the binder refreshes the bar
         Dirty = true;
+        MarkIfMoved();
     }
+
+    //the rows bind at the next draw, but a click before it (a wheel turn, new items or a refresh in the same frame) is on
+    //the new entries already, so the list marks itself now when a row would show another entry (a double click needs one
+    //bind version at both clicks). It notes the new entries, so the draw's bind does not mark the list a second time and
+    //end a pair whose first click came after the change
+    private void MarkIfMoved()
+    {
+        var moved = false;
+
+        for (var row = 0; row < Bound.Count; row++)
+            moved |= NoteEntry(row, EntryAt(row));
+
+        if (moved)
+            MarkRebound();
+    }
+
+    //the entry that row shows at the current offset: its index and item, or (-1, default) past the last item
+    private (int Index, TItem? Item) EntryAt(int row)
+    {
+        var entryIndex = Model.Offset + row;
+
+        return entryIndex < Items.Count ? (entryIndex, Items[entryIndex]) : (-1, default);
+    }
+
+    private static bool IsSameEntry((int Index, TItem? Item) a, (int Index, TItem? Item) b)
+        => (a.Index == b.Index) && EqualityComparer<TItem?>.Default.Equals(a.Item, b.Item);
 
     public override void Draw(SpriteBatch spriteBatch)
     {
@@ -278,6 +314,7 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
     private void RebindRows()
     {
         var offset = Model.Offset;
+        var moved = false;
 
         for (var i = 0; i < Rows.Count; i++)
         {
@@ -293,8 +330,30 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
                 }
                 : new VirtualRow<TItem> { Kind = VirtualRowKind.Empty };
 
+            moved |= NoteEntry(i, EntryAt(i));
             BindRow(Rows[i], slot);
         }
+
+        if (moved)
+            MarkRebound();
+    }
+
+    //true when the row shows another entry than at its last bind
+    private bool NoteEntry(int row, (int Index, TItem? Item) entry)
+    {
+        if (row == Bound.Count)
+        {
+            Bound.Add(entry);
+
+            return false;
+        }
+
+        if (IsSameEntry(Bound[row], entry))
+            return false;
+
+        Bound[row] = entry;
+
+        return true;
     }
 
     // ── scroll ──

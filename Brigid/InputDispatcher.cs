@@ -47,6 +47,7 @@ public sealed class InputDispatcher : IDisposable
     private UIElement? LastClickTarget;
     private MouseButton LastClickButton;
     private float LastClickTime;
+    private int LastClickBinding;
 
     //drag state: the source gets the end of the drag; the element under the drag gets a leave when the pointer leaves it
     private bool DragActive;
@@ -817,8 +818,13 @@ public sealed class InputDispatcher : IDisposable
                 Click.Modifiers = modifiers;
                 DispatchBubble(CapturedElement, Click);
 
-                //doubleclick synthesis: two clicks of the same button on the same element
-                if ((CapturedElement == LastClickTarget) && (button == LastClickButton) && ((totalMs - LastClickTime) < DOUBLE_CLICK_MS))
+                //doubleclick synthesis: two clicks of the same button on the same element, which shows the same entry
+                var binding = BindingOf(CapturedElement);
+
+                if ((CapturedElement == LastClickTarget)
+                    && (button == LastClickButton)
+                    && (binding == LastClickBinding)
+                    && ((totalMs - LastClickTime) < DOUBLE_CLICK_MS))
                 {
                     DoubleClick.Reset();
                     DoubleClick.ScreenX = mouseX;
@@ -832,6 +838,7 @@ public sealed class InputDispatcher : IDisposable
                 {
                     LastClickTarget = CapturedElement;
                     LastClickButton = button;
+                    LastClickBinding = binding;
                     LastClickTime = totalMs;
                 }
             }
@@ -840,6 +847,17 @@ public sealed class InputDispatcher : IDisposable
             CapturedElement = null;
     
         }
+    }
+
+    //the bind versions of the element and its parents: a click can land on a label in a list row, and the row binds
+    private static int BindingOf(UIElement element)
+    {
+        var sum = 0;
+
+        for (UIElement? e = element; e is not null; e = e.Parent)
+            sum += e.BindVersion;
+
+        return sum;
     }
 
     //── hit-test ──

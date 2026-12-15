@@ -203,6 +203,12 @@ public static class ThemeRoles
     public const string IconEquipmentAccessory2 = "icon.equipment.accessory_2";
     public const string IconEquipmentAccessory3 = "icon.equipment.accessory_3";
 
+    //the icon row of the lobby main menu (BRIG-218)
+    public const string IconMenuServers = "icon.menu.servers";
+    public const string IconMenuConfig = "icon.menu.config";
+    public const string IconMenuHomepage = "icon.menu.homepage";
+    public const string IconMenuAbout = "icon.menu.about";
+
     //colours
     public const string Text = "text";
     public const string TextDisabled = "text.disabled";
@@ -315,6 +321,9 @@ public static class ThemeRoles
         IconEquipmentBoots, IconEquipmentCape, IconEquipmentRightRing, IconEquipmentRightGlove, IconEquipmentGreaves, IconEquipmentMount, IconEquipmentWeapon,
         IconEquipmentOffhand, IconEquipmentTrinket, IconEquipmentVanityHelm, IconEquipmentVanityArmor, IconEquipmentAccessory1, IconEquipmentAccessory2, IconEquipmentAccessory3
     ];
+
+    /// <summary>The icons of the main menu's icon row (BRIG-218), in the order of the row, which the menu shows, not the primitive gallery.</summary>
+    public static readonly string[] MenuIcons = [IconMenuServers, IconMenuConfig, IconMenuHomepage, IconMenuAbout];
 
     /// <summary>The cursor parts (BRIG-217), which every screen shows, not the primitive gallery.</summary>
     public static readonly string[] Cursors = [CursorPointer, CursorHand];

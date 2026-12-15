@@ -177,7 +177,9 @@ public sealed class PrimitiveGalleryTests : IDisposable
                     .Except(ThemeRoles.HotbarIcons)
                     .Except(ThemeRoles.ReputationIcons)
                     .Except(ThemeRoles.EventIcons)
-                    .Except(ThemeRoles.Cursors);
+                    .Except(ThemeRoles.Cursors)
+                    //the main menu shows its icon row (MainMenuControlTests)
+                    .Except(ThemeRoles.MenuIcons);
 
         Assert.All(roles, role => Assert.Contains(role, texts));
 

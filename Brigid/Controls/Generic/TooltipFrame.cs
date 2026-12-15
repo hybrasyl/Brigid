@@ -99,6 +99,13 @@ public class TooltipFrame : FramePanel
         Draw(spriteBatch);
     }
 
+    /// <summary>Puts the tooltip over <paramref name="anchor" />, <paramref name="gap" /> above it, in the 640×480 viewport.</summary>
+    public void PlaceAbove(Rectangle anchor, int gap)
+    {
+        EnsureFitted();
+        (X, Y) = TooltipPlacement.Above(anchor, Width, Height, gap);
+    }
+
     /// <summary>
     ///     Draws one line of <paramref name="text" /> in the <see cref="ThemeRoles.Text" /> role at the cursor, as
     ///     <see cref="DrawAtCursor" /> does.

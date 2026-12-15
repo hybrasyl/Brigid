@@ -340,6 +340,19 @@ public sealed class CursorArtTests : IDisposable
         Assert.Equal([14, 17, 20, 23], edges);
     }
 
+    //a change to no theme kept the decoded art of the old theme in memory: the caches emptied only for another pack
+    [Fact]
+    public void AChangeToNoThemeFreesTheArtOfTheOldTheme()
+    {
+        InstallTheme("""{ "parts": { "cursor.pointer": { "file": "p.png" } } }""", ("p.png", Image(16, 16, 0, 0)));
+        Assert.True(ThemeArt.TryGetPartSource(ThemeRoles.CursorPointer, out _, out var image, out _));
+
+        AssetPackRegistry.SetUiThemeForTests(null);
+
+        Assert.False(ThemeArt.HasUsablePart(ThemeRoles.CursorPointer));
+        Assert.Equal(IntPtr.Zero, image.Handle);
+    }
+
     private static byte[] Encode(SKBitmap bitmap)
     {
         using var image = SKImage.FromBitmap(bitmap);

@@ -166,4 +166,38 @@ public sealed class VirtualizedListViewTests : IDisposable
 
         Assert.Equal(3, list.SelectedIndex);
     }
+
+    // BRIG-218: a row that shows another entry marks the list rebound, so two clicks across a scroll are no double click;
+    // a bind of the same entries marks nothing
+    [Fact]
+    public void ARowThatShowsAnotherEntryMarksTheListRebound()
+    {
+        var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 20);
+        list.BindRowsNow();
+        var version = list.BindVersion;
+
+        list.BindRowsNow();
+        Assert.Equal(version, list.BindVersion);
+
+        list.ScrollTo(1);
+        list.BindRowsNow();
+        Assert.True(list.BindVersion > version);
+    }
+
+    //a new item at the same index is another entry; the same items again are not
+    [Fact]
+    public void ANewItemAtTheSameIndexMarksTheListRebound()
+    {
+        var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 3);
+        list.BindRowsNow();
+        var version = list.BindVersion;
+
+        list.SetItems([0, 1, 2]);
+        list.BindRowsNow();
+        Assert.Equal(version, list.BindVersion);
+
+        list.SetItems([99, 1, 2]);
+        list.BindRowsNow();
+        Assert.True(list.BindVersion > version);
+    }
 }

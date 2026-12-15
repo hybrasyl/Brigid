@@ -1,6 +1,5 @@
 #region
 using System.Runtime;
-using System.Runtime.CompilerServices;
 using Brigid;
 using Brigid.Data;
 using Brigid.Networking;
@@ -40,7 +39,7 @@ Sdl.SDL_SetHint(Sdl.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
 GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
 
 CrashLogger.Install();
-RuntimeHelpers.RunClassConstructor(typeof(GlobalSettings).TypeHandle);
+GlobalSettings.ResolveStart();
 NoticeDebugLog.Write("GlobalSettings initialized");
 
 using var game = new ChaosGame();

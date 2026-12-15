@@ -1,3 +1,4 @@
+using Brigid.Data;
 using Brigid.Data.Models;
 using Brigid.Data.Repositories;
 using Xunit;
@@ -30,7 +31,7 @@ public sealed class LinesThroughTempTests : IDisposable
         Assert.False(LocalPlayerSettingsRepository.WriteLinesThroughTemp(path, FailsAfterOneLine(), "SaveHotbar"));
 
         Assert.Equal(["version 2", "page 3"], File.ReadAllLines(path));
-        Assert.False(File.Exists(path + LocalPlayerSettingsRepository.TEMP_SUFFIX));
+        Assert.False(File.Exists(ThroughTemp.TempPathOf(path)));
     }
 
     [Fact]
@@ -174,6 +175,38 @@ public sealed class LinesThroughTempTests : IDisposable
         Assert.True(LocalPlayerSettingsRepository.WriteLinesThroughTemp(path, ["new"], "SaveHotbar"));
 
         Assert.Equal(["new"], File.ReadAllLines(path));
-        Assert.False(File.Exists(path + LocalPlayerSettingsRepository.TEMP_SUFFIX));
+        Assert.False(File.Exists(ThroughTemp.TempPathOf(path)));
     }
+
+    //each process has its own temporary file, so the files of the processes that stopped in a save added up
+    [Fact]
+    public void AGoodSaveDeletesTheOldTemporaryFilesOfItsFile()
+    {
+        var path = Path.Combine(Folder, "Hotbar.cfg");
+        var old = DateTime.UtcNow.AddMinutes(-5);
+        string[] stale = ["Hotbar.cfg.4242.tmp", "Hotbar.cfg.tmp"];
+        string[] kept = ["Hotbar.cfg.4243.tmp", "Hotbar.cfg.x.tmp", "Hotbar.cfg.bad", "Other.cfg.4242.tmp"];
+
+        foreach (var name in stale.Concat(kept))
+        {
+            var file = Path.Combine(Folder, name);
+            File.WriteAllText(file, "");
+            File.SetLastWriteTimeUtc(file, name == "Hotbar.cfg.4243.tmp" ? DateTime.UtcNow : old);
+        }
+
+        Assert.True(LocalPlayerSettingsRepository.WriteLinesThroughTemp(path, ["new"], "SaveHotbar"));
+
+        Assert.All(stale, name => Assert.False(File.Exists(Path.Combine(Folder, name)), name));
+        Assert.All(kept, name => Assert.True(File.Exists(Path.Combine(Folder, name)), name));
+    }
+
+    [Theory]
+    [InlineData("a.cfg.123.tmp", true)]
+    [InlineData("a.cfg.tmp", true)]
+    [InlineData("a.cfg..tmp", false)]
+    [InlineData("a.cfg.1x.tmp", false)]
+    [InlineData("a.cfg.bad", false)]
+    [InlineData("a.cfgx.123.tmp", false)]
+    public void OnlyTheTemporaryNamesOfASaveAreDeleted(string candidate, bool isTemp)
+        => Assert.Equal(isTemp, ThroughTemp.IsTempOf("a.cfg", candidate));
 }

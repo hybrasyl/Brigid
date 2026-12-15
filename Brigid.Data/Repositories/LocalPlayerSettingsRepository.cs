@@ -326,38 +326,12 @@ public sealed class LocalPlayerSettingsRepository
         }
     }
 
-    /// <summary>The suffix of the file that a save writes before it replaces the file.</summary>
-    internal const string TEMP_SUFFIX = ".tmp";
-
-    //UTF-8 with no byte order mark. A lone half of a surrogate pair (half an emoji) is written as U+FFFD: the default
-    //encoder of File.WriteAllText throws on it, which no caller catches
-    internal static readonly Encoding FileText = new UTF8Encoding(false);
-
-    //the hotbar saves at each change, also at each wheel notch: the lines go to a file beside the target, which then
-    //replaces it, so a crash or a write that fails part way keeps the old file. Returns false on a failure
-    internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what)
-        => WriteThroughTemp(path, temp => File.WriteAllLines(temp, lines, FileText), what);
+    //the hotbar saves at each change, also at each wheel notch, so its lines go through ThroughTemp, which keeps the old file
+    //when a write fails part way. Returns false on a failure
+    internal static bool WriteLinesThroughTemp(string path, IEnumerable<string> lines, string what) => ThroughTemp.WriteLines(path, lines, what);
 
     //as above, for a text that is one file (a Diary note, BRIG-155)
-    internal static bool WriteTextThroughTemp(string path, string text, string what)
-        => WriteThroughTemp(path, temp => File.WriteAllText(temp, text, FileText), what);
-
-    private static bool WriteThroughTemp(string path, Action<string> write, string what)
-    {
-        var temp = path + TEMP_SUFFIX;
-
-        if (DataDiagnostics.Try(
-                () =>
-                {
-                    write(temp);
-                    File.Move(temp, path, overwrite: true);
-                }, what))
-            return true;
-
-        DataDiagnostics.Try(() => File.Delete(temp), $"{what} (delete {Path.GetFileName(temp)})");
-
-        return false;
-    }
+    internal static bool WriteTextThroughTemp(string path, string text, string what) => ThroughTemp.WriteText(path, text, what);
 
     /// <summary>
     ///     Loads the family list from the legacy Familylist.cfg: ten lines, the mother, the father, two sons and six brothers.
@@ -608,7 +582,7 @@ public sealed class LocalPlayerSettingsRepository
     //a chant file: its header, then its lines, LF-delimited. It goes through a temporary file, so a write that fails part
     //way keeps the old file. Returns false on a failure
     private static bool SaveChantFile(string path, string header, IEnumerable<string> lines, string what)
-        => WriteThroughTemp(
+        => ThroughTemp.Write(
             path,
             temp =>
             {

@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Models;
 using Brigid.Networking.Definitions;
 using Brigid.Systems;
+using Brigid.ViewModel;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Pathfinder = Brigid.Systems.Pathfinder;
@@ -44,6 +45,14 @@ public sealed partial class WorldScreen
 
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
         var inWorld = Game.Connection.State == ConnectionState.World;
+
+        //a save of the launcher settings that fails in the world (Alt+Enter saves the window size) tells the player in one
+        //short line, which the orange bar of the classic HUD can show; the lobby alert has the details
+        if (LauncherConfig.NotSaved is { } failure && (failure.Id != ConfigNoticeShownId))
+        {
+            ConfigNoticeShownId = failure.Id;
+            WorldState.Chat.Add(ChatChannel.System, LauncherConfig.NOT_SAVED_LINE, TextColors.System);
+        }
 
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
         //close that waited for it goes; out of the world the closes that wait do not go. A retail bank answers a withdraw

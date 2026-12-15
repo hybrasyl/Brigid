@@ -41,6 +41,12 @@ public sealed class InputBufferCollection;
 [CollectionDefinition("Keybinds", DisableParallelization = true)]
 public sealed class KeybindsCollection;
 
+// LauncherConfig is static: Load(path) and Save(path) change its servers, its folder and its options. The tests that
+// load a config file run in series with each other; a test that also uses FontEngine joins that collection, which runs
+// alone.
+[CollectionDefinition("SettingsFiles")]
+public sealed class SettingsFilesCollection;
+
 // UITextBox keeps one static FocusedTextBox, and a focused box removes the focus from any other.
 // InputDispatcher.Instance is static too, and an open DropDown writes to it. The tests that focus a text box or use the
 // dispatcher run alone.

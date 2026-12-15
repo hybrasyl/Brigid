@@ -56,6 +56,15 @@ public abstract class UIElement : IDisposable
     public UIPanel? Parent { get; internal set; }
 
     /// <summary>
+    ///     Goes up each time the element shows another entry, as a pooled list row does when it binds again. A double
+    ///     click needs the same value at both clicks, so two clicks on a row that showed two entries are no double click.
+    /// </summary>
+    public int BindVersion { get; private set; }
+
+    /// <summary>Records that the element shows another entry now. See <see cref="BindVersion" />.</summary>
+    public void MarkRebound() => BindVersion++;
+
+    /// <summary>
     ///     Whether this element draws the art and colours of the installed <c>ui_theme</c> pack. Null (the default) takes
     ///     the value from the parent, so one switch on a panel themes everything in it; true or false here overrides the
     ///     parent. With no theme pack, or for a role the pack does not supply, a themed element keeps its flat look.

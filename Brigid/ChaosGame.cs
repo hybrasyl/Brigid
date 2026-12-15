@@ -141,6 +141,19 @@ public sealed class ChaosGame : Game
     public bool UseHandCursor { get; set; }
 
     /// <summary>
+    ///     The homepage that the world sent, with the name of that world. It stays for each lobby screen of the same server (a
+    ///     theme change makes the lobby again) and across a reconnect to the same world, so Homepage opens it also while
+    ///     offline. A server change clears it, and so does a pick of another world (<c>LobbyLoginScreen.KeepsHomepage</c>).
+    /// </summary>
+    public LobbyHomepage? LobbyHomepage { get; set; }
+
+    /// <summary>
+    ///     The checksum of the lobby greeting that the player accepted. A lobby connection to the same server skips that
+    ///     greeting, also from a lobby screen that a theme change made again. A server change clears it.
+    /// </summary>
+    public uint? AcceptedGreetingCheckSum { get; set; }
+
+    /// <summary>
     ///     Shared aisling renderer for compositing player/NPC equipment layers.
     /// </summary>
     public AislingRenderer AislingRenderer { get; } = new();
@@ -529,8 +542,9 @@ public sealed class ChaosGame : Game
         FontEngine.Initialize();
         UiRenderer.Instance = new UiRenderer(GraphicsDevice);
 
-        //the launcher (server select + asset path) renders without any DA assets and is shown on every normal launch;
-        //the asset-dependent startup is deferred to FinishAssetInitialization until the user connects with a usable path.
+        //the launcher (server select + asset path) renders without any DA assets; it shows when the client is not set up
+        //or the player asked for it (GlobalSettings.DecideStart). The asset-dependent startup is deferred to
+        //FinishAssetInitialization until the user connects with a usable path.
         if (GlobalSettings.ShowLauncher)
             Screens.Switch(new LauncherScreen());
         else
@@ -548,6 +562,7 @@ public sealed class ChaosGame : Game
     /// </param>
     public void FinishAssetInitialization(LauncherChoices? launcherChoices = null)
     {
+        //a data file that is there but damaged throws here; the next start then shows the launcher, not the same end
         GlobalSettings.InitializeAssetData();
 
         //the lobby host is settled by now (launcher selection or env override), so scope the server-pushed caches
@@ -568,8 +583,8 @@ public sealed class ChaosGame : Game
     }
 
     /// <summary>
-    ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server, for Config from the main menu
-    ///     (BRIG-105). Returns false, and changes nothing, when it is the server that the client uses now. Otherwise
+    ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server, for the Servers window of the main
+    ///     menu (BRIG-105, BRIG-218). Returns false, and changes nothing, when it is the server that the client uses now. Otherwise
     ///     the server state follows it: the metafile and map folders, the metafile data in memory, and the certificate
     ///     prompts of the old server. The data folder does not change.
     /// </summary>
@@ -579,6 +594,8 @@ public sealed class ChaosGame : Game
             return false;
 
         ScopeServerCaches();
+        LobbyHomepage = null;
+        AcceptedGreetingCheckSum = null;
         MetaSync.ServerChanged();
         CertificateTrustStore.ClearPendingPrompts();
         NoticeDebugLog.Write($"lobby server changed to {GlobalSettings.LobbyHost}:{GlobalSettings.LobbyPort}");
@@ -666,20 +683,6 @@ public sealed class ChaosGame : Game
     ///     window applies.
     /// </summary>
     internal void RaiseWindow() => Sdl.SDL_RaiseWindow(Window.Handle);
-
-    /// <summary>
-    ///     Cycles the window through integer multipliers of the virtual resolution (640×480).
-    ///     Advances to the next multiplier if it fits on the current monitor, otherwise wraps to 1×.
-    /// </summary>
-    internal void CycleWindowSize()
-    {
-        var next = WindowSizeMultiplier + 1;
-
-        if (next > MaxWindowMultiplierForDisplay())
-            next = 1;
-
-        SetWindowMultiplier(next);
-    }
 
     /// <summary>
     ///     Corrects the window size after a resize to enforce 4:3 aspect ratio.
