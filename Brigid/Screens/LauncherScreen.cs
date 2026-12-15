@@ -590,7 +590,7 @@ public sealed class LauncherScreen : IScreen
         InputBuffer.DiscardPending();
 
         //the picker is another process on macOS (osascript) and on Linux (zenity or kdialog), and it can keep the
-        //activation when it closes. On macOS the cursor hide at Connect then has no effect, and the OS cursor draws over
+        //activation when it closes. On macOS the hide of the system cursor then has no effect, and the OS cursor draws over
         //the game cursor. Raising the window when it is already in front does nothing, so raise it on every platform
         Game.RaiseWindow();
 

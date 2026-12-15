@@ -17,10 +17,6 @@ namespace Brigid.Controls.Generic;
 /// </summary>
 public sealed class TextButton : ButtonBase
 {
-    private static readonly Color IdleFill = DialogPalette.ButtonIdleFill;
-    private static readonly Color HoverFill = DialogPalette.ButtonHoverFill;
-    private static readonly Color PressFill = DialogPalette.ButtonPressFill;
-
     private readonly UILabel Label;
 
     //when non-Regular (e.g. FontStyle.Icon for the ↺ reset glyph), the label is drawn by this control through the
@@ -157,7 +153,7 @@ public sealed class TextButton : ButtonBase
 
     private void RefreshVisual()
     {
-        BackgroundColor = Enabled ? Pressed ? PressFill : Hovered ? HoverFill : IdleFill : IdleFill;
+        BackgroundColor = DialogPalette.ButtonFill(Enabled && Pressed, Enabled && Hovered);
         if (!Enabled || Dimmed)
             Label.SetForegroundRole(ThemeRoles.TextDisabled);
         else if (TextColorOverride is { } overrideColor)

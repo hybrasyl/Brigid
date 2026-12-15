@@ -803,8 +803,12 @@ public sealed class InputDispatcher : IDisposable
             MouseUp.Modifiers = modifiers;
             DispatchBubble(upTarget, MouseUp);
 
-            //click synthesis — cursor must still be within captured element's bounds, and no drag occurred
-            if ((CapturedElement is not null) && !wasDragging && CapturedElement.ContainsPoint(mouseX, mouseY))
+            //click synthesis — cursor must still be within captured element's bounds, no drag occurred, and the element still
+            //shows: a list that Enter closed while the button was down must not pick a second time
+            if ((CapturedElement is not null)
+                && !wasDragging
+                && CapturedElement.ContainsPoint(mouseX, mouseY)
+                && IsEffectivelyVisible(CapturedElement))
             {
                 Click.Reset();
                 Click.ScreenX = mouseX;

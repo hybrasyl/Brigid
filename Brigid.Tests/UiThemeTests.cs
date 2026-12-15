@@ -88,6 +88,40 @@ public class UiThemeTests
         Assert.Equal(9, warnings.Count);
     }
 
+    // BRIG-217: a cursor part can give its hotspot in art pixels; a hotspot that is not valid keeps the part with no hotspot
+    [Fact]
+    public void Parse_ReadsTheHotspotOfAPart()
+    {
+        var theme = UiTheme.Parse("""{ "parts": { "cursor.pointer": { "file": "p.png", "hotspot": [3, 7] } } }""");
+
+        Assert.Equal(new SKPointI(3, 7), theme!.Parts["cursor.pointer"].Hotspot);
+    }
+
+    [Fact]
+    public void Parse_APartWithNoHotspotHasNone()
+    {
+        var theme = UiTheme.Parse("""{ "parts": { "cursor.pointer": { "file": "p.png" } } }""");
+
+        Assert.Null(theme!.Parts["cursor.pointer"].Hotspot);
+    }
+
+    [Theory]
+    [InlineData("[3]")]
+    [InlineData("[3, 7, 1]")]
+    [InlineData("[-1, 0]")]
+    [InlineData("[1.5, 0]")]
+    [InlineData("[0, 99999]")]
+    [InlineData("\"3,7\"")]
+    public void Parse_KeepsAPartWithAHotspotThatIsNotValid(string hotspot)
+    {
+        var warnings = new List<string>();
+
+        var theme = UiTheme.Parse($$"""{ "parts": { "cursor.pointer": { "file": "p.png", "hotspot": {{hotspot}} } } }""", warnings.Add);
+
+        Assert.Null(theme!.Parts["cursor.pointer"].Hotspot);
+        Assert.Single(warnings);
+    }
+
     [Theory]
     [InlineData("zoom")]
     [InlineData("1")]

@@ -428,6 +428,27 @@ public abstract class UIElement : IDisposable
     }
 
     /// <summary>
+    ///     Gets the area of <paramref name="bounds" /> inside the four logical insets of the border art of a sliced theme
+    ///     part, when the element is themed and the theme slices that part. A control that fills the inside of the art
+    ///     uses it.
+    /// </summary>
+    protected bool TryGetThemeInside(string role, Rectangle bounds, out Rectangle inside)
+    {
+        inside = bounds;
+
+        if (!IsThemed || !ThemeArt.TryGetSliceInsets(role, out var insets))
+            return false;
+
+        inside = new Rectangle(
+            bounds.X + insets.Left,
+            bounds.Y + insets.Top,
+            bounds.Width - insets.Left - insets.Right,
+            bounds.Height - insets.Top - insets.Bottom);
+
+        return true;
+    }
+
+    /// <summary>
     ///     The theme colour for <paramref name="role" /> when the element is themed and the theme has it; otherwise
     ///     <paramref name="fallback" />.
     ///     Use the one-argument form, which draws the flat value of the role, unless the flat look needs another colour.
@@ -474,6 +495,20 @@ public abstract class UIElement : IDisposable
         DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), color);
         DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Y, 1, bounds.Height), color);
         DrawRectClipped(spriteBatch, new Rectangle(bounds.Right - 1, bounds.Y, 1, bounds.Height), color);
+    }
+
+    /// <summary>
+    ///     Draws the flat arrow (<see cref="ArrowGlyph" />) centred in a box, clipped to this element's ClipRect.
+    ///     <paramref name="width" /> is the length of the base, an odd number of pixels.
+    /// </summary>
+    protected void DrawArrowClipped(SpriteBatch spriteBatch, Rectangle box, ArrowDirection direction, int width, Color color)
+    {
+        Span<Rectangle> bars = stackalloc Rectangle[ArrowGlyph.Depth(width)];
+
+        ArrowGlyph.Write(box, direction, width, bars);
+
+        foreach (var bar in bars)
+            DrawRectClipped(spriteBatch, bar, color);
     }
 
     /// <summary>

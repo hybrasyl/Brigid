@@ -466,8 +466,9 @@ public abstract class CenteredModalPanel : FramePanel
         //a modal captures input: unless it lets keys through, swallow every remaining key so world hotkeys that
         //sit above the control-stack guard (Q/W/E/R panel toggles, Enter chat focus, …) don't fire underneath
         //while it's open. Focused textboxes still receive their keys — explicit-focus (phase 1) dispatch runs
-        //before this phase-2 handler. Matches retail, where the options popups blocked other actions.
-        if (!LetsKeysThrough)
+        //before this phase-2 handler. Matches retail, where the options popups blocked other actions. Alt+Enter changes
+        //the window size on every screen, so it always goes on.
+        if (!LetsKeysThrough && !((e.Key == Keys.Enter) && e.Alt))
             e.Handled = true;
     }
 

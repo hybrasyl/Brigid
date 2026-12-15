@@ -43,6 +43,8 @@ public static class ThemeRoles
     public const string SliderTrack = "slider.track";
     public const string SliderFill = "slider.fill";
     public const string SliderThumb = "slider.thumb";
+    public const string ProgressTrack = "progress.track";
+    public const string ProgressFill = "progress.fill";
     public const string FrameSign = "frame.sign";
     public const string FramePopup = "frame.popup";
 
@@ -81,6 +83,11 @@ public static class ThemeRoles
 
     //a slot of the hotbar of the new HUD (BRIG-146, D27); a theme with no part for it draws its inventory slot
     public const string HudHotbarSlot = "hud.hotbar.slot";
+
+    //the cursor (BRIG-217): drawn through CursorArt on every screen; with no part, Brigid's own cursor, never legacy art.
+    //A part can give its hotspot in theme.json
+    public const string CursorPointer = "cursor.pointer";
+    public const string CursorHand = "cursor.hand";
 
     //content roles: icons, drawn on every host through IconArt, not only on a themed host
     //social status icons, one image for each status
@@ -308,6 +315,9 @@ public static class ThemeRoles
         IconEquipmentBoots, IconEquipmentCape, IconEquipmentRightRing, IconEquipmentRightGlove, IconEquipmentGreaves, IconEquipmentMount, IconEquipmentWeapon,
         IconEquipmentOffhand, IconEquipmentTrinket, IconEquipmentVanityHelm, IconEquipmentVanityArmor, IconEquipmentAccessory1, IconEquipmentAccessory2, IconEquipmentAccessory3
     ];
+
+    /// <summary>The cursor parts (BRIG-217), which every screen shows, not the primitive gallery.</summary>
+    public static readonly string[] Cursors = [CursorPointer, CursorHand];
 
     /// <summary>The social status icon parts, indexed by the wire value of the status (awake is 0).</summary>
     public static readonly string[] StatusIcons =

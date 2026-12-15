@@ -46,9 +46,7 @@ public class BorderedLabel : UILabel
 
     //the flat look of the state; a drawn theme part replaces it
     protected internal override Color? DrawnBackgroundColor
-        => PartDrawn ? null
-            : Enabled && Selected ? DialogPalette.ButtonPressFill
-            : Enabled && Hovered ? DialogPalette.ButtonHoverFill : DialogPalette.ButtonIdleFill;
+        => PartDrawn ? null : DialogPalette.ButtonFill(Enabled && Selected, Enabled && Hovered);
 
     protected internal override Color? DrawnBorderColor
         => PartDrawn ? null : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
