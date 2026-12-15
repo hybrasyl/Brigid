@@ -7,6 +7,8 @@ using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Data.Repositories;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Screens;
+using Brigid.Systems;
 using Brigid.ViewModel;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -1177,5 +1179,27 @@ public sealed class DiaryWindowTests : IDisposable
 
         Assert.Equal(string.Empty, window.EditField.Text);
         Assert.True(window.EditField.IsReadOnly);
+    }
+
+    //the world screen's confirm: a changed note saves first, and a failed save stops the exit
+    [Fact]
+    public void TheExitConfirmSavesTheNoteFirst()
+    {
+        var note = Note(Morning, "Plans", "old");
+        var (_, window) = NewWindow(DiaryMode.Notes);
+        var undo = MakeSaveFail(note);
+        window.EditField.Text = "typed at the exit";
+        var flow = new ExitFlow();
+
+        Assert.True(flow.Begin(false));
+        Assert.False(WorldScreen.ConfirmsExit(flow, window));
+        Assert.False(flow.IsConfirming);
+        Assert.False(flow.IsAwaitingLogout);
+
+        undo();
+        Assert.True(flow.Begin(false));
+        Assert.True(WorldScreen.ConfirmsExit(flow, window));
+        Assert.True(flow.IsAwaitingLogout);
+        Assert.Equal("typed at the exit", Read(note).Body);
     }
 }

@@ -1085,7 +1085,7 @@ public sealed partial class WorldScreen
     //server's board or post opens it. Its close ends the board session, as the close of the modal does
     private void WireMailWindow(HudWindowHost windows)
     {
-        MailWindow = new MailWindowControl(() => WorldState.PlayerName, () => IsGameMaster, () => Game.Connection.ServerName);
+        MailWindow = new MailWindowControl(() => WorldState.PlayerName, () => IsGameMaster, () => WorldServer);
         BoardRequests.Wire(MailWindow);
         MailWindow.BoardListRequested += RequestBoardList;
         MailWindow.OpenRequested += () => windows.Open(HudWindows.Mail);

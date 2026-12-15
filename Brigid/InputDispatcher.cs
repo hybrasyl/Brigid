@@ -19,6 +19,9 @@ public sealed class InputDispatcher : IDisposable
     //the selectable text that the last left press went to: it copies its selection also where no panel takes the keys
     private UILabel? PressedText;
 
+    //the control stack at that press: a panel that came on the stack after it takes the copy key
+    private UIPanel[] PressedTextStack = [];
+
     //focus active before each panel pushed onto the stack. lets RemoveControl restore
     //the original textbox (etc.) when the panel pops, instead of falling through to
     //the new top panel — which would route keys to a panel that doesn't accept text.
@@ -348,6 +351,7 @@ public sealed class InputDispatcher : IDisposable
     {
         EnforceModals = false;
         PressedText = null;
+        PressedTextStack = [];
         ControlStack.Clear();
         StashedFocus.Clear();
         TextFocusKeepers.Clear();
@@ -747,7 +751,10 @@ public sealed class InputDispatcher : IDisposable
             DispatchBubble(target, MouseDown);
 
             if (button == MouseButton.Left)
+            {
                 PressedText = target is UILabel { IsSelectable: true } text ? text : null;
+                PressedTextStack = [.. ControlStack];
+            }
         }
 
         if (wasReleased)
@@ -937,10 +944,13 @@ public sealed class InputDispatcher : IDisposable
 
         //phase 1.75: the copy key copies the selection of the text that the last left press went to. A window of the new
         //HUD is not on the stack, so its text gets no keys in phase 2. A focused text box owns the copy key, also with no
-        //selection, so an old selection of a text is not copied over the clipboard
+        //selection, so an old selection of a text is not copied over the clipboard. A panel that came on the stack after
+        //the press and does not hold the text takes the key, so the selection of a text behind a popup is not copied in
+        //place of its own
         if (e is KeyDownEvent key
             && ExplicitFocusElement is not UITextBox
             && PressedText is { HasSelection: true } text
+            && (TopControl is not { } top || PressedTextStack.Contains(top) || top.Holds(text))
             && IsEffectivelyVisible(text)
             && text.TryCopy(key))
             return;

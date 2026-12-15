@@ -33,8 +33,9 @@ internal sealed record MailBox(ushort? BoardId, string Name);
 /// <summary>
 ///     A form that was not sent: a mail or a post that the player wrote, which the window kept when it closed or when a list
 ///     or a post took its place, or a new mail of the Diary's M (not <paramref name="Written" />: a close drops it, because
-///     the Diary keeps its text). It opens again when the list of its box shows on its server. <paramref name="Title" /> is
-///     the form's title, or null for the title of a new form.
+///     the Diary keeps its text). It opens again when the list of its box shows: a post on its world server
+///     (<paramref name="Server" />), whose board ids it names, and a mail on any server. <paramref name="Title" /> is the
+///     form's title, or null for the title of a new form.
 /// </summary>
 internal sealed record UnsentForm(
     ushort? BoardId,
@@ -55,10 +56,11 @@ internal sealed record UnsentForm(
 ///     paging of the modal.
 ///     <para>
 ///         The Outbox opens the sent mail of a server that lists it as a board (Hybrasyl's board 65534), and is dimmed on a
-///         server that does not. A reply shows its original over the form; ^ hides it and V shows it again. D is enabled
-///         for the mail, for the player's own post, and for a game master, who also has H on a public board. A board or a
-///         post that the server sends opens the window (<see cref="OpenRequested" />); a board list that comes while the
-///         window is closed does not.
+///         server that does not. A reply shows its original over the form; ^ hides it and V shows it again. X closes the
+///         form, and a form with text waits for the list of its box (a box can have more than one); D in the form discards
+///         it. In the list and in a post, D is enabled for the mail, for the player's own post, and for a game master, who
+///         also has H on a public board. A board or a post that the server sends opens the window
+///         (<see cref="OpenRequested" />); a board list that comes while the window is closed does not.
 ///     </para>
 /// </summary>
 internal sealed class MailWindowControl : HudWindowContent, IBoardView
@@ -107,6 +109,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     private readonly TextButton ReplyButton;
     private readonly TextButton NewButton;
     private readonly TextButton CancelButton;
+    private readonly TextButton DiscardButton;
     private readonly TextButton OriginalButton;
     private readonly TextButton SendButton;
     private readonly UILabel FormTitle;
@@ -127,12 +130,13 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     //R in the list asks for the post, and the reply opens when that post comes
     private short? ReplyWhenShown;
 
-    //the forms that wait for the list of their box, one for each box: the mailbox's key is the mail board
-    //the forms that wait, by server and box: a box id of one server is not the box of another
-    private readonly Dictionary<(string Server, ushort Box), UnsentForm> Drafts = [];
+    //the forms that wait for the list of their box, oldest first (WaitsFor). A box can have more than one, and its list
+    //opens the oldest
+    private readonly List<UnsentForm> Drafts = [];
 
-    //the form of a send that waits for its answer: a refused send keeps it
-    private UnsentForm? SendingForm;
+    //the forms of the sends that wait for their answers, oldest first: the server answers in order, and a refused send
+    //keeps its form
+    private readonly Queue<UnsentForm> SendingForms = new();
 
     //true while the form that shows is the form of the last send: a list, a post or another form ends it
     private bool SentFormShows;
@@ -149,7 +153,10 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     /// <param name="playerName">The player's name.</param>
     /// <param name="isGameMaster">True for a game master.</param>
-    /// <param name="server">The server now: a kept form opens again only on its server, whose board ids it names.</param>
+    /// <param name="server">
+    ///     The world server now. A world transfer changes it: a kept post opens again only on its server, whose board ids it
+    ///     names.
+    /// </param>
     public MailWindowControl(Func<string> playerName, Func<bool> isGameMaster, Func<string> server)
     {
         Name = "mail_window";
@@ -182,7 +189,8 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         DeleteButton = HudText.Tool(this, "delete", "D", "Delete", RaiseDelete);
         ReplyButton = HudText.Tool(this, "reply", "R", "Reply", Reply);
         NewButton = HudText.Tool(this, "new", "+", "New", () => ShowForm(null));
-        CancelButton = HudText.Tool(this, "cancel", "X", "Cancel", CancelForm);
+        CancelButton = HudText.Tool(this, "cancel", "X", "Close the form (it opens again with its box)", CancelForm);
+        DiscardButton = HudText.Tool(this, "discard", "D", "Discard the form", DiscardForm);
         OriginalButton = HudText.Tool(this, "original", "^", "Hide the original", ToggleOriginal);
         SendButton = HudText.Tool(this, "send", "Send", "Send", Submit);
 
@@ -242,7 +250,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     internal void BindRowsNow() => BoxList?.BindRowsNow();
 
     private IEnumerable<TextButton> Tools
-        => [UpButton, PrevButton, NextButton, HighlightButton, DeleteButton, ReplyButton, NewButton, CancelButton, OriginalButton, SendButton];
+        => [UpButton, PrevButton, NextButton, HighlightButton, DeleteButton, ReplyButton, NewButton, CancelButton, DiscardButton, OriginalButton, SendButton];
 
     // ── events ──
 
@@ -280,19 +288,14 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     ///     The panel closed: the form gives up the keys, and the next open starts again. A form with text that was not sent is
     ///     kept with the forms that wait, and opens again when the list of its box shows. A new mail of the Diary's M that
     ///     did not open is dropped. A form whose send waits for its answer is not kept: a refused send keeps it, so a sent
-    ///     mail does not come back. A scroll-back page that was asked for is forgotten.
+    ///     mail does not come back. The close ends the wait for the answer, so Send works at the next open, also when the
+    ///     answer does not come. A scroll-back page that was asked for is forgotten.
     /// </summary>
     public void Closed()
     {
         KeepShownForm();
-
-        foreach (var (key, draft) in Drafts.ToList())
-            if (!draft.Written)
-                Drafts.Remove(key);
-
-        //an accepted send ends here: the list that would end it does not come to a closed window
-        if (SendingForm is null)
-            IsSending = false;
+        Drafts.RemoveAll(draft => !draft.Written);
+        IsSending = false;
 
         ListPane.CancelPaging();
         IsOpen = false;
@@ -323,7 +326,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         if (HasUnsentMail)
             return false;
 
-        Drafts[(Server(), MAIL_BOX)] = new UnsentForm(Inbox.BoardId, IsMail: true, Recipient: null, subject, body, Original: null, Written: false, Title: null, Server());
+        //only the M of the Diary makes a form that the player did not write: it replaces the last one
+        Drafts.RemoveAll(draft => !draft.Written);
+        Drafts.Add(new UnsentForm(Inbox.BoardId, IsMail: true, Recipient: null, subject, body, Original: null, Written: false, Title: null, Server()));
         Target = MailOpenTarget.Inbox;
 
         if (IsOpen)
@@ -333,36 +338,38 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     }
 
     /// <summary>
-    ///     A form with text that is not sent: the form that shows, a form that waits for the list of its box, or a form whose
-    ///     send waits for its answer. An exit asks before it drops one.
+    ///     A form with text that is not sent: the form that shows, a form that waits for the list of its box (also a post of
+    ///     another world server, which the exit drops too), or a form whose send waits for its answer. An exit asks before it
+    ///     drops one. A send whose wait X or a close ended does not count, so an answer that does not come does not make
+    ///     each exit ask; a refusal that comes later keeps its form.
     /// </summary>
     internal bool HasUnsentForm
-        => Drafts.Any(draft => (draft.Key.Server == Server()) && draft.Value.Written) || ShowsFormWithText || (SendingForm is not null);
+        => Drafts.Any(draft => draft.Written) || ShowsFormWithText || (IsSending && (SendingForms.Count > 0));
 
     private bool HasUnsentMail
-        => (Drafts.TryGetValue((Server(), MAIL_BOX), out var draft) && draft.Written) || (ShowsFormWithText && IsMail) || SendingForm is { IsMail: true };
+        => Drafts.Any(draft => draft.Written && draft.IsMail) || (ShowsFormWithText && IsMail) || (IsSending && SendingForms.Any(form => form.IsMail));
 
     private bool ShowsFormWithText => (View == MailView.Compose) && FormHasText();
 
     //the key of the mailbox in the forms that wait
     private const ushort MAIL_BOX = Board.MAIL_BOARD_ID;
 
-    /// <summary>True when a form that the player wrote waits for the list of <paramref name="box" /> on this server.</summary>
-    internal bool HasDraftFor(MailBox box)
-        => (box.BoardId is { } boardId) && Drafts.TryGetValue((Server(), boardId), out var draft) && draft.Written;
+    /// <summary>The number of forms that the player wrote that wait for the list of <paramref name="box" /> on this server.</summary>
+    internal int DraftsFor(MailBox box)
+        => box.BoardId is { } boardId ? Drafts.Count(draft => draft.Written && WaitsFor(draft, boardId)) : 0;
 
-    //a form with text that a list, a post or a close takes the place of waits for the list of its box; a form whose send
-    //waits for its answer does not
+    //a form with text that a list, a post, a close or X takes the place of waits for the list of its box; a form whose
+    //send waits for its answer does not
     private void KeepShownForm()
     {
-        if (!ShowsFormWithText || SentFormShows)
-            return;
-
-        var form = KeepForm();
-        Drafts[KeyOf(form)] = form;
+        if (ShowsFormWithText && !SentFormShows)
+            Drafts.Add(KeepForm());
     }
 
-    private static (string Server, ushort Box) KeyOf(UnsentForm form) => (form.Server, form.IsMail ? MAIL_BOX : form.BoardId ?? MAIL_BOX);
+    //true when form waits for the list of box: a mail for the mailbox on any server, a post for its board on its world
+    //server (the next server's board 3 is another board)
+    private bool WaitsFor(UnsentForm form, ushort box)
+        => form.IsMail ? box == MAIL_BOX : (form.BoardId == box) && (form.Server == Server());
 
     //the target box now, or when the board list comes
     private void GoToTarget()
@@ -437,7 +444,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         KeepShownForm();
 
         //the list after an accepted send ends the send
-        if (SendingForm is null)
+        if (SendingForms.Count == 0)
             IsSending = false;
 
         //Hybrasyl sends the sent mail as a board; it is mail, with no New, Reply or H (the server refuses them there)
@@ -451,11 +458,12 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         BoxList?.Refresh();
         OpenRequested?.Invoke();
 
-        //the form that waits for this box opens again, only on its server
+        //the oldest form that waits for this box opens again, only on its server
         var box = IsMail ? MAIL_BOX : boardId;
 
-        if ((boardId != SENT_MAIL_BOARD_ID) && Drafts.Remove((Server(), box), out var draft))
+        if ((boardId != SENT_MAIL_BOARD_ID) && Drafts.Find(waiting => WaitsFor(waiting, box)) is { } draft)
         {
+            Drafts.Remove(draft);
             OpenForm(draft.Original, draft.IsMail ? draft.Recipient : PlayerName(), draft.Subject, draft.Body, draft.Title, draft.Written);
         }
     }
@@ -563,7 +571,10 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
             case MailView.Compose:
                 //the bar of the reply is above the form: under the original's divider, else in the toolbar's row
                 var bar = ReplyLayout.Bar;
-                var tools = HudText.PlaceTools(bar, fromRight: false, CancelButton, Original is not null ? OriginalButton : null);
+                var tools = HudText.PlaceTools(bar, fromRight: false, CancelButton, DiscardButton, Original is not null ? OriginalButton : null);
+
+                //the form of a send that waits for its answer is not discarded: a refused send keeps it
+                DiscardButton.SetEnabled(!SentFormShows);
                 SendButton.Visible = true;
                 SendButton.SetEnabled(!IsSending);
                 SendButton.SetBounds(MainHudLayout.MailSendIn(bar));
@@ -676,6 +687,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         FormWritten = written;
         Original = original;
         OriginalHidden = false;
+
+        //the form that shows now is not the form of a send
+        SentFormShows = false;
         ShowOriginalButton();
         SetView(MailView.Compose);
     }
@@ -694,7 +708,21 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
         OriginalButton.TooltipLines = ButtonTooltip.Text(OriginalHidden ? "Show the original" : "Hide the original");
     }
 
-    private void CancelForm() => SetView((FormReturn == MailView.Read) && ReadPane.Current is not null ? MailView.Read : MailView.List);
+    //X: a form with text waits for the list of its box, so the player can read the box and lose nothing. X ends the
+    //wait for the answer of a send, as a close does, so an answer that does not come does not keep Send off
+    private void CancelForm()
+    {
+        KeepShownForm();
+        IsSending = false;
+        GoBackFromForm();
+        BoxList?.Refresh();
+    }
+
+    //D: the form is dropped
+    private void DiscardForm() => GoBackFromForm();
+
+    //back to the view that the form opened from
+    private void GoBackFromForm() => SetView((FormReturn == MailView.Read) && ReadPane.Current is not null ? MailView.Read : MailView.List);
 
     //the player wrote in the form: a text that is not the text that the form opened with (a reply fills its subject and
     //its recipient, and the Diary's M its subject and its body), or a form that the player wrote before
@@ -706,28 +734,34 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     public void SendStarted()
     {
-        SendingForm = KeepForm();
+        SendingForms.Enqueue(KeepForm());
         SentFormShows = true;
         IsSending = true;
     }
 
     public bool SendAnswered(bool accepted)
     {
-        var form = SendingForm;
-        var shows = IsOpen && SentFormShows;
-        SendingForm = null;
+        SendingForms.TryDequeue(out var form);
+
+        //the form that shows is the form of the last send, so it is the form of this send only when no later send waits
+        var later = SendingForms.Count > 0;
+        var shows = IsOpen && SentFormShows && !later;
 
         //an accepted send whose form shows ends when the list of its board shows; else it ends at once
         if (accepted && shows)
             return true;
 
-        IsSending = false;
-        SentFormShows = false;
+        //a later send still waits for its answer
+        if (!later)
+        {
+            SentFormShows = false;
+            IsSending = false;
+        }
 
         //a refused send keeps its form: in the window while it shows, else with the forms that wait
         if (!accepted && (form is not null) && !shows)
         {
-            Drafts[KeyOf(form)] = form;
+            Drafts.Add(form);
             BoxList?.Refresh();
         }
 
@@ -789,10 +823,18 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     private void BindBoxRow(HudTextRow<MailBox> row, VirtualRow<MailBox> slot)
     {
         var box = slot.Kind == VirtualRowKind.Item ? slot.Item : null;
-        //a box with a form that waits says so
-        var name = box is null ? string.Empty : HasDraftFor(box) ? $"{box.Name} (draft)" : box.Name;
+        //a box with forms that wait says so
+        var name = box is null ? string.Empty : BoxLabel(box.Name, DraftsFor(box));
         row.Bind(box, name, Active is { } active && (box?.BoardId == active), box is { BoardId: null });
     }
+
+    /// <summary>The text of a box row: its name, and the number of forms that wait for it.</summary>
+    internal static string BoxLabel(string name, int drafts) => drafts switch
+    {
+        0 => name,
+        1 => $"{name} (draft)",
+        _ => $"{name} ({drafts} drafts)"
+    };
 
     private HudTextRow<MailBox> NewBoxRow(int width, int index)
     {

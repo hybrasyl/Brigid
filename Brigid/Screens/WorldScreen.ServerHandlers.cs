@@ -2,6 +2,7 @@
 using Brigid.Collections;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.World.Popups.Boards;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
@@ -732,9 +733,7 @@ public sealed partial class WorldScreen
     private void HandleRedirectReceived(RedirectInfo info)
     {
         RedirectInProgress = true;
-
-        //the next server answers none of the board requests that wait
-        BoardRequests.Reset();
+        EndBoardsAtTransfer(BoardRequests, WorldState.Board, HideAllBoardControls);
 
         //server-initiated world transfer (dachaidh, express ship, Temuair↔Medenia): cover the reconnect gap
         //with the map loading screen and stop drawing the now-stale map, matching retail's black screen +
@@ -744,6 +743,23 @@ public sealed partial class WorldScreen
             MapPreloaded = false;
             MapLoading.Show();
         }
+    }
+
+    /// <summary>
+    ///     A redirect: the next server answers none of the board requests that wait, and its boards are not the boards of
+    ///     this server. A send that waits counts as refused, so its form is kept, and the board windows close, so the form
+    ///     that shows is kept too: the close of the session closes them (<paramref name="closeBoardWindows" /> is its
+    ///     handler), and with no session they close here. The Mail window keeps a post for its world server, so the post
+    ///     does not open on a board of the next server with the same id.
+    /// </summary>
+    internal static void EndBoardsAtTransfer(BoardSession requests, Board board, Action closeBoardWindows)
+    {
+        requests.Reset();
+
+        if (board.IsSessionOpen)
+            board.CloseSession();
+        else
+            closeBoardWindows();
     }
 
     private void HandleBoardListReceived() => BoardRequests.OnBoardList();
@@ -1446,13 +1462,19 @@ public sealed partial class WorldScreen
         //the exit query. The server answers with 0x4C, which changes nothing here: OK, or the end of the confirmation
         //time, sends the confirm (0x0B 00). Retail sends the confirm when the 0x4C comes. A second exit while one is in
         //progress sends nothing. A form of the Mail window that is not sent would be lost, so only OK confirms that exit
-        if (ExitFlow.Begin(closeClient, MailWindow.HasUnsentForm))
+        if (BeginsExit(ExitFlow, closeClient, MailWindow))
             Game.Connection.RequestExit(true);
 
         //Exit Game while the Log Out confirmation is open changes the confirmation to Exit Game
         if (ExitFlow.IsConfirming)
             ShowExitConfirmation();
     }
+
+    /// <summary>Starts an exit; a form of <paramref name="mail" /> that is not sent makes the exit wait for OK.</summary>
+    internal static bool BeginsExit(ExitFlow flow, bool closeClient, MailWindowControl mail) => flow.Begin(closeClient, mail.HasUnsentForm);
+
+    /// <summary>Confirms an exit; a changed note of <paramref name="diary" /> saves first, and a failed save stops the exit.</summary>
+    internal static bool ConfirmsExit(ExitFlow flow, DiaryWindowControl diary) => flow.Confirm(diary.SaveEdit);
 
     //the confirmation with its countdown. A show while it is open changes the title and the text only
     private void ShowExitConfirmation()
@@ -1487,7 +1509,7 @@ public sealed partial class WorldScreen
         //a changed Diary note saves when the exit is confirmed, so a cancelled exit keeps the choice with the player. A
         //save that fails stops the exit, so the note is not lost: the Diary shows the note with its error line, and the
         //player saves it again or discards the change. The Diary is a window of the new hud, so a classic hud changes to it
-        if (!ExitFlow.Confirm(DiaryWindow.SaveEdit))
+        if (!ConfirmsExit(ExitFlow, DiaryWindow))
         {
             if (WorldHud != MainHud)
                 ToggleMainHud();

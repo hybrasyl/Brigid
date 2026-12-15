@@ -13,7 +13,7 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     BRIG-155 review: the board requests wait in a queue with their view, their board and their post, and each reply takes
-///     the first request of its kind. The packets that the session sends and the calls that it makes on the views are read
+///     the first request that it answers. The packets that the session sends and the calls that it makes on the views are read
 ///     back.
 /// </summary>
 public sealed class BoardSessionTests
@@ -65,6 +65,64 @@ public sealed class BoardSessionTests
         PostArrives(2, isPublic: true);
 
         Assert.Equal(["list 4", "post 3/5 public", "post 4/9 public", $"post {MailWindowControl.SENT_MAIL_BOARD_ID}/2 public"], Mail.Calls);
+    }
+
+    //one post request got no answer, and from then on each post showed on the board of the post before it: R and Send
+    //then posted on the wrong board. A reply takes the request that it answers, and the requests before it leave the queue
+    [Fact]
+    public void ALostPostReplyDoesNotMoveTheNextPosts()
+    {
+        Mail.Board = 3;
+        Mail.SelectPost(5);
+        Mail.Board = 4;
+        Mail.SelectPost(9);
+        PostArrives(9, isPublic: true);
+
+        Mail.Board = 6;
+        Mail.SelectPost(7);
+        PostArrives(7, isPublic: true);
+
+        Assert.Equal(["post 4/9 public", "post 6/7 public"], Mail.Calls);
+        Assert.Empty(Session.WaitingRequests);
+    }
+
+    [Fact]
+    public void ALostListReplyDoesNotMoveTheNextList()
+    {
+        Mail.SelectBoard(3);
+        Mail.SelectBoard(4);
+        ListArrives(4, isPublic: true);
+
+        Assert.Equal(["list 4"], Mail.Calls);
+        Assert.Empty(Session.WaitingRequests);
+    }
+
+    //a step asks for the post past the current one, and the server skips a deleted post, so the reply can be further on
+    [Theory]
+    [InlineData(true, 7, true)]
+    [InlineData(true, 9, true)]
+    [InlineData(true, 10, false)]
+    [InlineData(false, 13, true)]
+    [InlineData(false, 11, true)]
+    [InlineData(false, 10, false)]
+    public void AStepTakesAPostInItsDirection(bool forward, short arrives, bool answers)
+    {
+        var request = new BoardRequest(BoardRequestKind.Post, Mail, 3, BoardText.StepTarget(10, forward), true, forward ? BoardControls.NextPage : BoardControls.PreviousPage);
+
+        Assert.Equal(answers, BoardSession.AnswersPost(request, new Board.PostData(arrives, "Kedian", 3, 9, "Hello", "The body.", 3, true)));
+    }
+
+    //a mail answers only a mail request, and a public post only a request of a public board
+    [Theory]
+    [InlineData(Board.MAIL_BOARD_ID, false, true)]
+    [InlineData(Board.MAIL_BOARD_ID, true, false)]
+    [InlineData((ushort)3, true, true)]
+    [InlineData((ushort)3, false, false)]
+    public void APostAnswersARequestOfItsKind(ushort boardId, bool isPublic, bool answers)
+    {
+        var request = new BoardRequest(BoardRequestKind.Post, Mail, boardId, 5, true, BoardControls.RequestPost);
+
+        Assert.Equal(answers, BoardSession.AnswersPost(request, new Board.PostData(5, "Kedian", 3, 9, "Hello", "The body.", boardId, isPublic)));
     }
 
     //a mail is always on the mailbox: the packet's kind decides, whatever board the request named
@@ -349,5 +407,22 @@ public sealed class BoardSessionTests
         public event HighlightPostHandler? HighlightRequested;
         public event LoadMorePostsHandler? LoadMoreRequested;
         public event SubmitPostHandler? SubmitRequested;
+    }
+
+    //a post that fit no request left the post request, and a later refusal took it in place of the send that it answered
+    [Fact]
+    public void APostThatFitsNoRequestStillAnswersOne()
+    {
+        Mail.Board = 3;
+        Mail.SelectPost(5);
+
+        //a post of the mailbox does not fit a request of a public board
+        PostArrives(5, isPublic: false);
+        Assert.Empty(Session.WaitingRequests);
+
+        Mail.Submit(null, "Plans", "Go north.");
+        Session.OnResult("Refused.", success: false, BoardResponseType.EndResult);
+
+        Assert.False(Mail.IsSending);
     }
 }

@@ -20,10 +20,10 @@ internal enum BoardRequestKind
 }
 
 /// <summary>
-///     A board request that waits for its reply: the view that sent it, and the board and the post that it named. A reply
-///     carries no board for a post or a result, so the request gives it.
+///     A board request that waits for its reply: the view that sent it, and the board, the post and the post step that it
+///     named. A reply carries no board for a post or a result, so the request gives it.
 /// </summary>
-internal sealed record BoardRequest(BoardRequestKind Kind, IBoardView View, ushort BoardId, short PostId, bool AskedWhileOpen);
+internal sealed record BoardRequest(BoardRequestKind Kind, IBoardView View, ushort BoardId, short PostId, bool AskedWhileOpen, BoardControls? Controls);
 
 /// <summary>A board packet for the connection to send.</summary>
 internal readonly record struct BoardSend(
@@ -38,8 +38,12 @@ internal readonly record struct BoardSend(
 
 /// <summary>
 ///     The board requests and their replies (BRIG-155). Each request waits in a queue with its view, its board and its post,
-///     and a reply takes the first request of its kind: the server answers in the order of the requests. So a post shows
-///     on the board that its request named, and a result changes the post that its request named, also when the player
+///     and a reply takes the first request of its kind that it answers: a list the request of its board, a post the request
+///     of its kind (public or mail) and its post. The server answers in the order of the requests, so the list and post
+///     requests before the match got no answer (the client drops a packet that it cannot read), and they leave the queue;
+///     one lost reply does not put each later post on the board of the post before it. A post that fits no request still
+///     answers one, so the oldest post request leaves, and the post is on the board of the last list. So a post shows on
+///     the board that its request named, and a result changes the post that its request named, also when the player
 ///     selected another box before the reply. The kind of a post (public or mail) is the packet's.
 ///     <para>
 ///         A reply goes to the view that asked for it. After a switch of HUD that view does not show, so the reply is
@@ -179,7 +183,7 @@ internal sealed class BoardSession
             _                                                   => BoardRequestKind.Send
         };
 
-        Waiting.Add(new BoardRequest(kind, view, packet.BoardId, packet.PostId, view.IsOpen));
+        Waiting.Add(new BoardRequest(kind, view, packet.BoardId, packet.PostId, view.IsOpen, packet.Controls));
         SendPacket(packet);
     }
 
@@ -205,6 +209,39 @@ internal sealed class BoardSession
 
         return request;
     }
+
+    //the first request that a reply answers (answers), out of the queue, with the list and post requests before it, which
+    //got no answer; null when none matches, and then the queue does not change
+    private BoardRequest? TakeMatch(Predicate<BoardRequest> answers)
+    {
+        var index = Waiting.FindIndex(answers);
+
+        if (index < 0)
+            return null;
+
+        var request = Waiting[index];
+
+        foreach (var stale in Waiting.Take(index).Where(waiting => waiting.Kind is BoardRequestKind.List or BoardRequestKind.Post).ToList())
+            Drop(stale);
+
+        Waiting.Remove(request);
+
+        return request;
+    }
+
+    /// <summary>
+    ///     True when <paramref name="post" /> answers <paramref name="request" />: a post request of the same kind (a public
+    ///     board or the mailbox), for its post, or for a post past it in the direction of its step.
+    /// </summary>
+    internal static bool AnswersPost(BoardRequest request, Board.PostData post)
+        => (request.Kind == BoardRequestKind.Post)
+           && (post.IsPublic == (request.BoardId != Board.MAIL_BOARD_ID))
+           && request.Controls switch
+           {
+               BoardControls.NextPage     => post.PostId <= request.PostId,
+               BoardControls.PreviousPage => post.PostId >= request.PostId,
+               _                          => post.PostId == request.PostId
+           };
 
     //true when a reply to request goes to the view that shows: a reply that no request waited for goes to it too
     private bool GoesToShown(BoardRequest? request)
@@ -232,7 +269,7 @@ internal sealed class BoardSession
     /// </summary>
     public void OnPostList()
     {
-        var request = Take(BoardRequestKind.List);
+        var request = TakeMatch(asked => (asked.Kind == BoardRequestKind.List) && (asked.BoardId == Board.BoardId));
 
         if (!GoesToShown(request))
             return;
@@ -263,9 +300,17 @@ internal sealed class BoardSession
     /// </summary>
     public void OnPost()
     {
-        var request = Take(BoardRequestKind.Post);
+        if (Board.CurrentPost is not { } post)
+            return;
 
-        if (!GoesToShown(request) || Board.CurrentPost is not { } post)
+        var request = TakeMatch(asked => AnswersPost(asked, post));
+
+        //a post that fits no request (the server answers in order) answers the oldest post request: that request
+        //leaves, so a later refusal does not take it in place of a send, and the post is on the board of the last list
+        if (request is null)
+            Take(BoardRequestKind.Post);
+
+        if (!GoesToShown(request))
             return;
 
         if (!Board.IsSessionOpen)
@@ -328,19 +373,6 @@ internal sealed class BoardSession
         if (!success)
             return Take(BoardRequestKind.List, BoardRequestKind.Post, BoardRequestKind.Send);
 
-        var index = Waiting.FindIndex(request => request.Kind == BoardRequestKind.Send);
-
-        if (index < 0)
-            return null;
-
-        var send = Waiting[index];
-        var stale = Waiting.Take(index).Where(request => request.Kind is BoardRequestKind.List or BoardRequestKind.Post).ToList();
-
-        foreach (var request in stale)
-            Waiting.Remove(request);
-
-        Waiting.Remove(send);
-
-        return send;
+        return TakeMatch(request => request.Kind == BoardRequestKind.Send);
     }
 }

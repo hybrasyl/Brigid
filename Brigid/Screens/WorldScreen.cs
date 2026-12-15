@@ -281,13 +281,24 @@ public sealed partial class WorldScreen : IScreen
 
     /// <summary>The message of an M of the Diary while the Mail window has a form that is not sent.</summary>
     internal const string MAIL_FORM_NOT_SENT
-        = "The Mail window has a form that is not sent. Send the form or cancel it, then send the text by mail.";
+        = "The Mail window has a mail that is not sent. Send it or discard it with D in the Inbox, or wait for the answer to its send. Then send the text by mail.";
 
     //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
     private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
 
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
+
+    //the world server of the connection, which a world transfer changes: the Mail window keeps a post for its board ids.
+    //The server name does not change at a transfer, and the lobby makes a new world screen for each login. A redirect
+    //can come after the server closed the socket, so the last known server stays until the next connection
+    private string WorldServer => KnownWorldServer = WorldServerOf(Game.Connection.Client.RemoteEndPoint, KnownWorldServer);
+
+    private string KnownWorldServer = string.Empty;
+
+    /// <summary>The world server of a connection to <paramref name="endPoint" />, or <paramref name="known" /> with no connection.</summary>
+    internal static string WorldServerOf(System.Net.IPEndPoint? endPoint, string known) => endPoint?.ToString() ?? known;
+
     private InspectWindowControl InspectWindow = null!;
     private LegendWindowControl LegendWindow = null!;
     private GroupRecruitmentWindowControl GroupRecruitment = null!;
