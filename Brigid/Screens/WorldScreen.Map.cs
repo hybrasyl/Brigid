@@ -130,6 +130,7 @@ public sealed partial class WorldScreen
         Pathfinding.Clear();
         WorldState.Group.ClearHealth();
         GroupRefreshPending = false;
+        OwnGroupBoxAsked = false;
         GroupHighlightedIds.Clear();
         Game.AislingRenderer.ClearGroupTintCache();
         Game.CreatureRenderer.ClearTintCaches();

@@ -67,6 +67,15 @@ public sealed class IconButton : ButtonBase
     protected internal override Color? DrawnBorderColor
         => IsMarked ? DialogPalette.Unread : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
 
+    //the mark carries meaning, so it shows on the theme's button art too: the yellow border over the part
+    protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
+    {
+        base.DrawChrome(spriteBatch, bounds);
+
+        if (IsMarked && IsThemed)
+            DrawBorderClipped(spriteBatch, bounds, DialogPalette.Unread);
+    }
+
     //a disabled button dims its icon, as a disabled text button greys its text: the art alone is white in both states
     public override void Draw(SpriteBatch spriteBatch)
     {

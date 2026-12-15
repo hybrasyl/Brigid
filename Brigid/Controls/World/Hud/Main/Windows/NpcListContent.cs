@@ -76,12 +76,13 @@ internal static class NpcListContent
 
     /// <summary>
     ///     The request of a pick of <paramref name="entry" /> on a list of <paramref name="kind" />: by slot on a forget list
-    ///     and on a list of the player's items, else by name. The kind is the window's, so a pick after the server's
-    ///     follow-up menus (which end the list in the menu state) opens the list again, and the pick waits for it.
+    ///     and on a list of the player's items, with the ability or the item in that slot, else by name. The kind is the
+    ///     window's, so a pick after the server's follow-up menus (which end the list in the menu state) opens the list again,
+    ///     and the pick waits for it.
     /// </summary>
     public static MerchantRequest RequestFor(MerchantListKind kind, bool playerItems, NpcListEntry entry)
-        => (ModeOf(kind) == NpcListMode.Forget) || playerItems
-            ? MerchantRequest.PickSlot(kind, entry.Slot)
+        => ModeOf(kind) == NpcListMode.Forget ? MerchantRequest.PickSlot(kind, entry.Slot, entry.Name)
+            : playerItems ? MerchantRequest.PickSlot(kind, entry.Slot, entry.Item)
             : MerchantRequest.PickName(kind, entry.Name);
 }
 

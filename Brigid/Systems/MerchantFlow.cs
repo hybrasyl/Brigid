@@ -32,8 +32,12 @@ internal sealed class MerchantFlow
     private readonly Dictionary<MerchantOption, MerchantMenuOption> MainOptions = [];
     private string? MainMenuArgs;
     private string? LastOptionText;
+    //the pick that waits for its list; the time since a main-menu option went (null while none waits) and the time limit
+    //of that wait; and the time since a pick went (PickWaits)
     private MerchantRequest? Pending;
-    private long PendingSince;
+    private long? WaitSince;
+    private long WaitLimit = WAIT_MS;
+    private long? PickSince;
     private ShownList? Shown;
     private uint? Source;
 
@@ -75,23 +79,45 @@ internal sealed class MerchantFlow
     /// <summary>True when the last menu was a merchant main menu (an options menu with a merchant option).</summary>
     public bool LastWasMainMenu { get; private set; }
 
-    /// <summary>True while a request waits for its list, for <see cref="WAIT_MS" /> at most.</summary>
+    /// <summary>
+    ///     True while a main-menu option that went waits for its answer, up to the time limit of its request
+    ///     (<see cref="WAIT_MS" />, unless the request gives another). One option goes
+    ///     at a time: on a retail server the option's text names the answer, so a second option before the answer would
+    ///     name the first answer wrongly.
+    /// </summary>
     public bool IsWaiting
     {
         get
         {
-            if ((Pending is not null) && (Clock() - PendingSince >= WAIT_MS))
-                Pending = null;
+            if (WaitSince is { } since && (Clock() - since >= WaitLimit))
+                EndWait();
 
-            return Pending is not null;
+            return WaitSince is not null;
+        }
+    }
+
+    /// <summary>
+    ///     True while a pick outside the Vault waits for its answer, for <see cref="WAIT_MS" /> at most: no other pick goes. A
+    ///     merchant keeps one item that waits for its amount, and the prompt does not name the item, so a second pick would
+    ///     take the amount of the first one. The Vault sends one pick at a time itself.
+    /// </summary>
+    public bool PickWaits
+    {
+        get
+        {
+            if (PickSince is { } since && Expired(since))
+                PickSince = null;
+
+            return PickSince is not null;
         }
     }
 
     /// <summary>
     ///     A menu (0x2F) from the NPC <paramref name="source" />. Keeps a merchant main menu and the kind of a list, and returns
     ///     the pick of a request that waited for this list, or null. A menu that a waiting request did not expect ends the
-    ///     request, and a menu from another NPC forgets the last one. A list of the player's items gives its
-    ///     <paramref name="slots" />: the only slots that a pick on it can name, as on retail, where the list shows only them.
+    ///     request, and a menu from another NPC forgets the last one. A list of the player's items gives the item in each
+    ///     slot that it names when it came (<paramref name="items" />): the only picks that it takes, as on retail, where the
+    ///     list shows only them. A move of the inventory makes it stale (<see cref="ListIsStale" />).
     /// </summary>
     public MerchantStep? OnMenu(
         uint source,
@@ -99,7 +125,7 @@ internal sealed class MerchantFlow
         ushort pursuit,
         IReadOnlyList<MerchantMenuOption> options,
         string? args = null,
-        IEnumerable<byte>? slots = null)
+        IReadOnlyDictionary<byte, string>? items = null)
     {
         if (Source != source)
         {
@@ -108,7 +134,7 @@ internal sealed class MerchantFlow
         }
 
         var pending = IsWaiting ? Pending : null;
-        Pending = null;
+        EndWaits();
         var openedBy = LastOptionText;
         LastOptionText = null;
         Shown = null;
@@ -125,7 +151,7 @@ internal sealed class MerchantFlow
                     if (OptionKindOf(option, byPursuit) is { } kind)
                         kinds.TryAdd(kind, option);
 
-                if (kinds.Count > 0)
+                if ((kinds.Count > 0) && !IsGoBack(options, kinds))
                 {
                     MainOptions.Clear();
 
@@ -139,17 +165,16 @@ internal sealed class MerchantFlow
 
                 return null;
 
-            case MenuType.ShowItems or MenuType.ShowPlayerItems or MenuType.ShowSkills or MenuType.ShowSpells
-                or MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells:
+            case var list when IsList(list):
                 var shown = new ShownList(
                     KindOfList(type, pursuit, openedBy),
                     type,
                     pursuit,
-                    (type == MenuType.ShowPlayerItems) && slots is not null ? [..slots] : null);
+                    type == MenuType.ShowPlayerItems ? items : null);
                 Shown = shown;
                 IsHybrasyl |= pursuit >= HYBRASYL_FIRST;
 
-                return pending is { } request && (request.Kind == shown.Kind) ? PickOf(request) : null;
+                return pending is { } request && (request.Kind == shown.Kind) ? StartPick(request) : null;
 
             case MenuType.TextEntry or MenuType.TextEntryWithArgs:
                 GoldEntryShown = GoldEntryOf(pursuit, openedBy, IsHybrasyl);
@@ -164,19 +189,45 @@ internal sealed class MerchantFlow
     /// <summary>A dialogue from the NPC (0x30), such as a prompt or a refusal: no list shows, and a waiting request ends.</summary>
     public void OnDialog()
     {
-        Pending = null;
+        EndWaits();
         LastOptionText = null;
         Shown = null;
         GoldEntryShown = null;
         LastWasMainMenu = false;
     }
 
-    /// <summary>The player picked an option of a menu in the dialogue: its text names the next list on a retail server.</summary>
-    public void OnOptionPicked(string text) => LastOptionText = text;
+    /// <summary>
+    ///     A list that answers an earlier request of <paramref name="kind" />, after a later request went: it shows, and the
+    ///     request that waits and the option text stay, because the list is not their answer. False, with nothing changed,
+    ///     when the menu is no list of <paramref name="kind" /> or the request that waits is for that list.
+    /// </summary>
+    public bool OnLateList(MenuType type, ushort pursuit, MerchantListKind kind)
+    {
+        if ((IsWaiting && (Pending?.Kind == kind)) || (ListKindOf(type, pursuit, OptionFor(kind)?.Text) != kind))
+            return false;
+
+        Shown = new ShownList(kind, type, pursuit, null);
+        LastWasMainMenu = false;
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The player picked an option of a menu in the dialogue: its text names the next list on a retail server, and it
+    ///     waits for its answer, as an option of a window does.
+    /// </summary>
+    public void OnOptionPicked(string text)
+    {
+        LastOptionText = text;
+        WaitSince = Clock();
+        WaitLimit = WAIT_MS;
+    }
+
+    /// <summary>The sender dropped a pick before it went (its slot no longer holds the item): the next pick can go.</summary>
+    public void OnPickDropped() => PickSince = null;
 
     /// <summary>The window closed the list on the client, as retail closes a merchant list with no packet: no list shows.</summary>
     public void OnListClosed() => Shown = null;
-
 
     /// <summary>The NPC session ended: nothing is kept.</summary>
     public void Reset()
@@ -185,7 +236,7 @@ internal sealed class MerchantFlow
         KnownLists.Clear();
         MainMenuArgs = null;
         LastOptionText = null;
-        Pending = null;
+        EndWaits();
         Shown = null;
         GoldEntryShown = null;
         Source = null;
@@ -201,10 +252,32 @@ internal sealed class MerchantFlow
         => !IsWaiting && ((ListShown == kind) || (OptionFor(kind) is not null));
 
     /// <summary>
-    ///     True when the list of the player's items that shows names <paramref name="slot" />, or when that list names no
-    ///     slots; false while no such list shows.
+    ///     True when the list of the player's items that shows takes <paramref name="item" /> in <paramref name="slot" />: the
+    ///     list names the slot, and the slot held that item when the list came; or the list names no slots. False while no
+    ///     such list shows, and for no item.
     /// </summary>
-    public bool ListNamesSlot(byte slot) => Shown is { Type: MenuType.ShowPlayerItems, Slots: var slots } && ((slots is null) || slots.Contains(slot));
+    public bool ListTakes(byte slot, string? item)
+        => Shown is { Type: MenuType.ShowPlayerItems, Items: var items }
+           && ((items is null) || ((item is not null) && items.TryGetValue(slot, out var listed) && (listed == item)));
+
+    /// <summary>
+    ///     True when the list of the player's items that shows is stale: a slot that it names holds another item now
+    ///     (<paramref name="itemIn" />), after a swap, a compact or a use. A pick on it asks for the list again.
+    /// </summary>
+    public bool ListIsStale(Func<byte, string?> itemIn)
+    {
+        if (Shown is not { Type: MenuType.ShowPlayerItems, Items: { } items })
+            return false;
+
+        foreach ((var slot, var item) in items)
+            if (itemIn(slot) != item)
+                return true;
+
+        return false;
+    }
+
+    /// <summary>True when the main menu has an option that opens the list of <paramref name="kind" />, so a request can ask for it again.</summary>
+    public bool CanReopen(MerchantListKind kind) => OptionFor(kind) is not null;
 
     /// <summary>True when the main menu has the option <paramref name="option" />. Internal for the tests.</summary>
     internal bool HasOption(MerchantOption option) => MainOptions.ContainsKey(option);
@@ -215,27 +288,34 @@ internal sealed class MerchantFlow
     /// <summary>
     ///     A window asks for its list (a tab), or for a pick on it (a drop or a double click). The answer is the step to send
     ///     now: the pick when the list shows, else the main-menu option that opens the list, and the pick then waits for it.
-    ///     Null when nothing can go: a request waits already, the NPC has no option for that list, or the pick does not fit
-    ///     the list (a name for a list of slots, or a slot for a list of names).
+    ///     Null when nothing can go: a request waits already, a pick waits for its answer (<see cref="PickWaits" />), the NPC
+    ///     has no option for that list, or the pick does not fit the list (a name for a list of slots, or a slot for a list
+    ///     of names). <paramref name="waitMs" /> is the time limit of the wait for the answer to an option that goes.
     /// </summary>
-    public MerchantStep? Request(MerchantRequest request)
+    public MerchantStep? Request(MerchantRequest request, long waitMs = WAIT_MS)
     {
-        if (IsWaiting)
+        if (IsWaiting || (request.IsPick && PickWaits))
             return null;
 
         if (ListShown == request.Kind)
-            return request.IsPick ? PickOf(request) : null;
+        {
+            if (request.IsPick)
+                return StartPick(request);
+
+            //a tab of a list of the player's items asks for the list again, because the items can have changed since it came
+            if ((Shown?.Type == MenuType.ShowPlayerItems) && (OptionFor(request.Kind) is { } again))
+                return Select(again, waitMs);
+
+            return null;
+        }
 
         if (OptionFor(request.Kind) is not { } option)
             return null;
 
         if (request.IsPick)
-        {
             Pending = request;
-            PendingSince = Clock();
-        }
 
-        return Select(option);
+        return Select(option, waitMs);
     }
 
     /// <summary>
@@ -250,27 +330,65 @@ internal sealed class MerchantFlow
         return Select(option);
     }
 
-    //a main-menu option goes: its text names the list that comes, on a retail server
-    private MerchantStep Select(MerchantMenuOption option)
+    //a main-menu option goes: its text names the list that comes, on a retail server, and it waits for its answer, for
+    //waitMs at most
+    private MerchantStep Select(MerchantMenuOption option, long waitMs = WAIT_MS)
     {
         LastOptionText = option.Text;
+        WaitSince = Clock();
+        WaitLimit = waitMs;
 
         return MerchantStep.Option(option.Pursuit, MainMenuArgs);
     }
 
+    private void EndWait()
+    {
+        Pending = null;
+        WaitSince = null;
+    }
+
+    //an answer, or the end of the session: no option and no pick waits
+    private void EndWaits()
+    {
+        EndWait();
+        PickSince = null;
+    }
+
+    private bool Expired(long since) => Clock() - since >= WAIT_MS;
+
+    //a pick that goes: outside the Vault, no other pick goes until its answer (PickWaits)
+    private MerchantStep? StartPick(MerchantRequest request)
+    {
+        var pick = PickOf(request);
+
+        if ((pick is not null) && request.Kind is not (MerchantListKind.Withdraw or MerchantListKind.Deposit))
+            PickSince = Clock();
+
+        return pick;
+    }
+
     //the form of a pick is the form that the client sends for that list type today: a catalog by name, the player's
     //items by inventory slot, the player's book by slot. A pick that does not carry what the list needs sends nothing,
-    //and a pick of an inventory slot that the list does not name sends nothing: the server may not check it again
+    //and a pick of an item that the list does not take sends nothing: the server may not check it again. A pick by slot
+    //carries the item or the ability that the player picked, which the sender checks in the slot when it sends
     private MerchantStep? PickOf(MerchantRequest request)
         => Shown?.Type switch
         {
             MenuType.ShowItems or MenuType.ShowSkills or MenuType.ShowSpells when request.Name is { } name
                 => MerchantStep.Name(ListShownPursuit, name),
-            MenuType.ShowPlayerItems when (request.Name is null) && ListNamesSlot(request.Slot)
-                => MerchantStep.ItemSlot(ListShownPursuit, request.Slot),
-            MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells when request.Name is null => MerchantStep.Slot(ListShownPursuit, request.Slot),
+            MenuType.ShowPlayerItems when (request.Name is null) && ListTakes(request.Slot, request.Item)
+                => MerchantStep.ItemSlot(ListShownPursuit, request.Slot, request.Item),
+            MenuType.ShowPlayerSkills when request.Name is null
+                => MerchantStep.Slot(ListShownPursuit, PanelType.SkillBook, request.Slot, request.Item),
+            MenuType.ShowPlayerSpells when request.Name is null
+                => MerchantStep.Slot(ListShownPursuit, PanelType.SpellBook, request.Slot, request.Item),
             _ => null
         };
+
+    //the server's answer to a refused gold amount (Hybrasyl ShowMerchantGoBack): one option, "Go back", with the pursuit of
+    //the gold option, so it reads as a menu with a gold option. It is not the main menu, and keeps the main menu's options
+    private static bool IsGoBack(IReadOnlyList<MerchantMenuOption> options, Dictionary<MerchantOption, MerchantMenuOption> kinds)
+        => (options.Count == 1) && kinds.Keys.All(kind => kind is MerchantOption.DepositGold or MerchantOption.WithdrawGold);
 
     private MerchantMenuOption? OptionFor(MerchantListKind kind)
         => kind switch
@@ -290,8 +408,8 @@ internal sealed class MerchantFlow
     private MerchantMenuOption? FindOption(MerchantOption kind) => MainOptions.TryGetValue(kind, out var option) ? option : null;
 
     //the list on the screen: its kind, its menu type (which decides the form of its pick), the pursuit that its pick sends,
-    //and the inventory slots that a list of the player's items names (null for none named)
-    private readonly record struct ShownList(MerchantListKind Kind, MenuType Type, ushort Pursuit, HashSet<byte>? Slots);
+    //and the item in each slot that a list of the player's items names, when it came (null for none named)
+    private readonly record struct ShownList(MerchantListKind Kind, MenuType Type, ushort Pursuit, IReadOnlyDictionary<byte, string>? Items);
 
     //the Hybrasyl main-menu options (server Objects/Merchant.cs, MerchantMenuItem; offered in Interfaces/IPursuitable.cs)
     private static readonly Dictionary<ushort, MerchantOption> HybrasylOptions = new()
@@ -325,6 +443,11 @@ internal sealed class MerchantFlow
         [0xFF40] = MerchantListKind.Repair
     };
 
+    private static readonly string[] GoldWords = ["gold", "coin", "coins", "money"];
+
+    //the other words of a bank's withdraw or deposit option: what it moves, and an article
+    private static readonly HashSet<string> BankOptionWords = [..GoldWords, "item", "items", "a", "an", "the", "my", "some"];
+
     //the pursuit of the Hybrasyl gold text entries (server Objects/Merchant.cs, MerchantMenuItem)
     private static readonly Dictionary<ushort, MerchantOption> HybrasylGoldEntries = new()
     {
@@ -342,17 +465,29 @@ internal sealed class MerchantFlow
             ? HybrasylOptions.TryGetValue(option.Pursuit, out var kind) ? kind : null
             : OptionKindOfText(option.Text);
 
-    /// <summary>What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no merchant list.</summary>
+    /// <summary>True for a menu type that shows a list (items, skills or spells), not a menu or a prompt.</summary>
+    public static bool IsList(MenuType type)
+        => type is MenuType.ShowItems or MenuType.ShowPlayerItems or MenuType.ShowSkills or MenuType.ShowSpells
+            or MenuType.ShowPlayerSkills or MenuType.ShowPlayerSpells;
+
+    /// <summary>
+    ///     What an option opens by the words of its text, for a server whose pursuits are not known; null when it names no
+    ///     merchant list. A withdraw or a deposit is a bank's own option only: the verb and what it moves, such as "Withdraw
+    ///     Item" or "Deposit Gold", so a script's option such as "Ask about the gold deposit" opens no bank list or gold entry.
+    ///     An option that moves all ("Withdraw all gold") asks for no amount, so it is a script's option too.
+    /// </summary>
     public static MerchantOption? OptionKindOfText(string text)
     {
         var words = new HashSet<string>(Regex.Split(text.ToLowerInvariant(), "[^a-z]+").Where(word => word.Length > 0));
         bool Has(params string[] any) => any.Any(words.Contains);
-        var gold = Has("gold", "coin", "coins", "money");
+        var gold = Has(GoldWords);
 
-        if (Has("withdraw"))
+        bool BankOption(string verb) => Has(verb) && words.All(word => (word == verb) || BankOptionWords.Contains(word));
+
+        if (BankOption("withdraw"))
             return gold ? MerchantOption.WithdrawGold : MerchantOption.Withdraw;
 
-        if (Has("deposit"))
+        if (BankOption("deposit"))
             return gold ? MerchantOption.DepositGold : MerchantOption.Deposit;
 
         if (Has("forget"))
@@ -491,17 +626,18 @@ internal readonly record struct MerchantMenuOption(string Text, ushort Pursuit);
 
 /// <summary>
 ///     A window's request: the list of <see cref="Kind" /> (a tab), or a pick on it, by name (a buy, a withdraw, a learn)
-///     or by slot (a sell, a deposit, a repair, a forget). Make one with <see cref="Show" />, <see cref="PickName" /> or
-///     <see cref="PickSlot" />.
+///     or by slot (a sell, a deposit, a repair, a forget), with the item or the ability in that slot. Make one with
+///     <see cref="Show" />, <see cref="PickName" /> or <see cref="PickSlot" />.
 /// </summary>
 internal readonly record struct MerchantRequest
 {
-    private MerchantRequest(MerchantListKind kind, string? name, byte slot, bool isPick)
+    private MerchantRequest(MerchantListKind kind, string? name, byte slot, bool isPick, string? item = null)
     {
         Kind = kind;
         Name = name;
         Slot = slot;
         IsPick = isPick;
+        Item = item;
     }
 
     public MerchantListKind Kind { get; }
@@ -512,13 +648,16 @@ internal readonly record struct MerchantRequest
     /// <summary>The slot of a pick by slot.</summary>
     public byte Slot { get; }
 
+    /// <summary>The name of the item or the ability in the slot of a pick by slot, when the player picked it; else null.</summary>
+    public string? Item { get; }
+
     public bool IsPick { get; }
 
     public static MerchantRequest Show(MerchantListKind kind) => new(kind, null, 0, false);
 
     public static MerchantRequest PickName(MerchantListKind kind, string name) => new(kind, name, 0, true);
 
-    public static MerchantRequest PickSlot(MerchantListKind kind, byte slot) => new(kind, null, slot, true);
+    public static MerchantRequest PickSlot(MerchantListKind kind, byte slot, string? item = null) => new(kind, null, slot, true, item);
 }
 
 /// <summary>The kind of a step that <see cref="MerchantFlow" /> answers.</summary>
@@ -530,21 +669,30 @@ public enum MerchantStepKind
     /// <summary>A pick by name on a catalog list: <c>SendMenuResponse(pursuit, args: [name])</c>.</summary>
     Name,
 
-    /// <summary>A pick by inventory slot: <c>SendItemMenuResponse(pursuit, slot)</c>.</summary>
+    /// <summary>A pick by inventory slot: <c>SendSlotMenuResponse(pursuit, Inventory, slot)</c>; the text is the item that must be in the slot.</summary>
     ItemSlot,
 
-    /// <summary>A pick by skill or spell slot: <c>SendMenuResponse(pursuit, slot)</c>.</summary>
+    /// <summary>A pick by skill or spell slot: <c>SendSlotMenuResponse(pursuit, book, slot)</c>; the text is the ability that must be in the slot.</summary>
     Slot
 }
 
-/// <summary>A step to send to the NPC; the sender adds the NPC.</summary>
-internal readonly record struct MerchantStep(MerchantStepKind Kind, ushort Pursuit, string? Text = null, byte SlotNumber = 0)
+/// <summary>
+///     A step to send to the NPC; the sender adds the NPC. A pick by slot names its <see cref="Panel" />: the inventory,
+///     or the skill or spell book.
+/// </summary>
+internal readonly record struct MerchantStep(
+    MerchantStepKind Kind,
+    ushort Pursuit,
+    string? Text = null,
+    byte SlotNumber = 0,
+    PanelType Panel = PanelType.Inventory)
 {
     public static MerchantStep Option(ushort pursuit, string? args) => new(MerchantStepKind.Option, pursuit, args);
 
     public static MerchantStep Name(ushort pursuit, string name) => new(MerchantStepKind.Name, pursuit, name);
 
-    public static MerchantStep ItemSlot(ushort pursuit, byte slot) => new(MerchantStepKind.ItemSlot, pursuit, SlotNumber: slot);
+    public static MerchantStep ItemSlot(ushort pursuit, byte slot, string? item = null) => new(MerchantStepKind.ItemSlot, pursuit, item, slot);
 
-    public static MerchantStep Slot(ushort pursuit, byte slot) => new(MerchantStepKind.Slot, pursuit, SlotNumber: slot);
+    public static MerchantStep Slot(ushort pursuit, PanelType book, byte slot, string? ability = null)
+        => new(MerchantStepKind.Slot, pursuit, ability, slot, book);
 }

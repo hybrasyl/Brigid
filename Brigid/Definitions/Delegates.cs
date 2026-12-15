@@ -89,9 +89,11 @@ public delegate void PostViewedHandler();
 public delegate void BoardListReceivedHandler();
 
 /// <summary>
-///     A server response message was received (submit/delete/highlight result).
+///     A server response message was received: a submit, delete or highlight result (its <paramref name="type" />), or
+///     the refusal of a view request (Hybrasyl's <see cref="DALib.Networking.Packets.Server.BoardResponseType.EndResult" /> failures, and a "No such post"
+///     post).
 /// </summary>
-public delegate void BoardResponseReceivedHandler(string message, bool success);
+public delegate void BoardResponseReceivedHandler(string message, bool success, DALib.Networking.Packets.Server.BoardResponseType type);
 
 /// <summary>
 ///     A new exchange was started.

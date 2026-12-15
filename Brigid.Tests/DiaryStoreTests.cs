@@ -136,7 +136,7 @@ public sealed class DiaryStoreTests : IDisposable
     }
 
     [Fact]
-    public void ANoteThatCannotBeReadIsNotSavedInTheSession()
+    public void ANoteThatCannotBeReadIsNotSavedUntilAReadWorks()
     {
         var note = Save(Morning, "Kept", "old");
         Store.OpenText = _ => throw new IOException("locked");
@@ -147,7 +147,7 @@ public sealed class DiaryStoreTests : IDisposable
 
         Store.OpenText = File.OpenText;
         Assert.Equal("old", Store.ReadNote(note)!.Body);
-        Assert.False(Store.SaveNote(note, new NoteText("Kept", CHARACTER, "new")));
+        Assert.True(Store.SaveNote(note, new NoteText("Kept", CHARACTER, "new")));
     }
 
     //the list reads the header of each note only for its row: a failure there does not stop a save
@@ -310,5 +310,67 @@ public sealed class DiaryStoreTests : IDisposable
 
         Assert.Equal(Root, settings.CharacterFolder);
         Assert.Equal(Path.Combine(Root, DiaryStore.NOTES_FOLDER), new DiaryStore(settings.CharacterFolder, CHARACTER).NotesFolder);
+    }
+
+    //a note written with CR LF in another editor kept the CR, so typing at the end of a line went after it
+    [Fact]
+    public void ANoteWithCrLfLineEndsHasNoCrInItsBody()
+    {
+        var text = DiaryStore.Parse("title: Plans\r\n\r\none\r\ntwo\r\n");
+
+        Assert.Equal("Plans", text.Title);
+        Assert.Equal("one\ntwo\n", text.Body);
+    }
+
+    //a note whose file is gone can be saved, which makes it again; only a file that cannot be read stops the saves
+    [Fact]
+    public void AMissingNoteCanBeSaved()
+    {
+        var note = Save(Morning, "Plans", "old");
+        File.Delete(NotePath(note));
+
+        Assert.Null(Store.ReadNote(note));
+        Assert.True(Store.CanSave(note));
+    }
+
+    //a journal that came from the legacy import and that the player deleted came back at the next init
+    [Fact]
+    public void TheLegacyImportRunsOnce()
+    {
+        var legacy = Path.Combine(Root, "legacy");
+        var player = Path.Combine(Root, "player");
+        Directory.CreateDirectory(legacy);
+        Directory.CreateDirectory(player);
+        File.WriteAllText(Path.Combine(legacy, "Angelique12090830.txt"), "lines");
+
+        LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+        Assert.True(File.Exists(Path.Combine(player, "Angelique12090830.txt")));
+        Assert.True(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
+
+        File.Delete(Path.Combine(player, "Angelique12090830.txt"));
+        LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+
+        Assert.False(File.Exists(Path.Combine(player, "Angelique12090830.txt")));
+    }
+
+    //a legacy Macro.cfg that could not be read got an empty file in its place, and the next import marked itself done
+    [Fact]
+    public void ALegacyFileThatDoesNotCopyIsTriedAgain()
+    {
+        var legacy = Path.Combine(Root, "legacy");
+        var player = Path.Combine(Root, "player");
+        Directory.CreateDirectory(legacy);
+        Directory.CreateDirectory(player);
+        var source = Path.Combine(legacy, "Macro.cfg");
+        File.WriteAllText(source, "Macro1: \"bow\"");
+
+        using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+
+        Assert.False(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
+
+        LocalPlayerSettingsRepository.ImportLegacyFiles(legacy, player);
+        Assert.Equal("Macro1: \"bow\"", File.ReadAllText(Path.Combine(player, "Macro.cfg")));
+        Assert.True(File.Exists(Path.Combine(player, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
     }
 }

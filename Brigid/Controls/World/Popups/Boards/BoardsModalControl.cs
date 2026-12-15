@@ -254,6 +254,7 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
         bool allowHighlight)
     {
         IsMail = isMail;
+        IsSending = false;
         ActiveBoardId = boardId;
         OpenedFromIndex = PendingIndexOpen;
         PendingIndexOpen = false;
@@ -300,9 +301,36 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
         Show();
     }
 
+    public bool IsOpen => Visible;
+
+    public bool IsSending
+    {
+        get;
+        private set
+        {
+            field = value;
+            SendButton.SetEnabled(!value);
+        }
+    }
+
+    public void SendStarted() => IsSending = true;
+
+    //an accepted send ends when the list shows. A close or another list ended the send already, so the modal does not
+    //wait for the list then
+    public bool SendAnswered(bool accepted)
+    {
+        if (accepted && IsSending)
+            return true;
+
+        IsSending = false;
+
+        return false;
+    }
+
     public override void Hide()
     {
         ComposePane.ClearFocus();
+        IsSending = false;
 
         //closing the modal ends the board session, which is where the legacy board-list flag was cleared —
         //otherwise a later signpost-pushed board would still offer Up back into a stale index.
@@ -315,16 +343,19 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
     ///     Removes a post from the list after the server confirms a delete. A delete confirmed while reading that
     ///     post steps back to the list, so the modal is never left showing a post that no longer exists.
     /// </summary>
-    public void RemovePost(short postId)
+    public void RemovePost(ushort boardId, short postId)
     {
-        ListPane.RemoveEntry(postId);
+        ListPane.RemoveEntry(boardId, postId);
 
-        if ((View == BoardView.Read) && (ReadPane.CurrentPostId == postId))
+        if ((View == BoardView.Read) && (BoardId == boardId) && (ReadPane.CurrentPostId == postId))
             ReturnToList();
     }
 
     /// <summary>Flips a post's highlighted flag after the server confirms.</summary>
-    public void ToggleHighlight(short postId) => ListPane.ToggleHighlight(postId);
+    public void ToggleHighlight(ushort boardId, short postId)
+    {
+        ListPane.ToggleHighlight(boardId, postId);
+    }
 
     /// <summary>The post id the read view is on — the cursor for Prev/Next.</summary>
     public short CurrentPostId => ReadPane.CurrentPostId;
@@ -359,7 +390,7 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
 
     private void Submit()
     {
-        if (!ComposePane.CanSend)
+        if (IsSending || !ComposePane.CanSend)
             return;
 
         SubmitRequested?.Invoke(IsMail ? ComposePane.Recipient : null, ComposePane.Subject, ComposePane.Body);

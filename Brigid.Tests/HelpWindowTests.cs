@@ -318,4 +318,21 @@ public sealed class HelpWindowTests : IDisposable
 
         Assert.True(window.TopicView.Block.ContentHeight > before);
     }
+
+    //a topic's text names the keys now: after a key changed, the search kept the results of the old key
+    [Fact]
+    public void TheSearchFindsTheTopicsAgainAfterAKeyChange()
+    {
+        var key = "F9";
+        var window = new HelpWindowControl([new HelpTopic("Controls", "Keys", () => $"Ignore is {key}.")]);
+        Owned.Add(window);
+        window.Search.Text = "F8";
+        window.Update(new GameTime());
+        Assert.True(window.NoMatchShown);
+
+        key = "F8";
+        window.ShowAgain();
+
+        Assert.False(window.NoMatchShown);
+    }
 }

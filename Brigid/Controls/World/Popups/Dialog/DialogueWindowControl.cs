@@ -44,9 +44,11 @@ internal sealed record DialoguePuzzle(string Title, string Text, IReadOnlyList<s
 ///         </item>
 ///     </list>
 ///     While a reply waits (<see cref="NpcDialogue.Waiting" />), &lt; and &gt; are disabled and the options take no click.
-///     Escape, X, Close and Cancel close the dialogue (<see cref="CloseRequested" />); Enter is OK in a prompt, and Next,
-///     else Close, in a text. A key that the window does not use goes on to the world screen. <see cref="Hide" /> hides the
-///     window with no close event, for a dialogue that the server ended or that another window takes.
+///     Escape, X, Close and Cancel close the dialogue (<see cref="CloseRequested" />); Enter is OK in a prompt, Enter and
+///     Space are Next, else Close, in a text, and pick the first option of a menu, as in the classic session. A prompt
+///     sends its text trimmed, and nothing when it is empty (the ID and the password both must have text), as the classic
+///     panels do. A key that the window does not use goes on to the world screen. <see cref="Hide" /> hides the window with
+///     no close event, for a dialogue that the server ended or that another window takes.
 /// </summary>
 internal sealed class DialogueWindowControl : CenteredModalPanel
 {
@@ -66,6 +68,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
     /// <summary>The height of the puzzle's image (the wireframe); the image fits in it with no change of aspect.</summary>
     public const int PUZZLE_IMAGE_H = 124;
+
+    /// <summary>The most characters of the ID and the password, as in the classic panel.</summary>
+    public const int PROTECTED_FIELD_LENGTH = 50;
 
     private readonly NpcDialogue Dialogue;
     private readonly DialogueTextView Text;
@@ -152,6 +157,20 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
     /// <summary>True while the window shows a puzzle. Internal for the tests.</summary>
     internal bool ShowsPuzzle => Puzzle is not null;
+
+    /// <summary>
+    ///     The fields of the prompt that shows, in order (the text, or the ID and the password); none while no prompt shows.
+    ///     A HUD switch moves what the player typed in them to the fields of the other window.
+    /// </summary>
+    public IReadOnlyList<UITextBox> AnswerFields
+        => !Visible || (Puzzle is not null)
+            ? []
+            : Dialogue.State switch
+            {
+                NpcDialogueState.Prompt    => [Prompt.Field],
+                NpcDialogueState.Protected => [ProtectedPrompt.IdField, ProtectedPrompt.PasswordField],
+                _                          => []
+            };
 
     /// <summary>The window gives each key that it does not use to the world screen, as the classic session does.</summary>
     protected override bool LetsKeysThrough => true;
@@ -342,6 +361,17 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             return;
         }
 
+        //Enter and Space pick the first option, as in the classic session; while a reply waits they do nothing
+        if ((Dialogue.State == NpcDialogueState.Options) && (enter || (e.Key == Keys.Space)))
+        {
+            if (!Dialogue.Waiting && (Choices.Count > 0))
+                OptionPicked?.Invoke(0);
+
+            e.Handled = true;
+
+            return;
+        }
+
         //Escape closes; every other key goes on
         base.OnKeyDown(e);
     }
@@ -418,23 +448,40 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             OptionPicked?.Invoke(index);
     }
 
+    //the text goes trimmed, and an empty answer does not go: the field stays for the player
     private void Submit()
     {
         if (Puzzle is not null)
+        {
             AnswerPuzzle();
-        else if (Dialogue.State == NpcDialogueState.Protected)
-            ProtectedSubmitted?.Invoke(ProtectedPrompt.IdField.Text, ProtectedPrompt.PasswordField.Text);
-        else if (Dialogue.State == NpcDialogueState.Prompt)
-            TextSubmitted?.Invoke(Prompt.Field.Text);
+
+            return;
+        }
+
+        if (Dialogue.State == NpcDialogueState.Protected)
+        {
+            var id = ProtectedPrompt.IdField.Text.Trim();
+            var password = ProtectedPrompt.PasswordField.Text.Trim();
+
+            if ((id.Length > 0) && (password.Length > 0))
+                ProtectedSubmitted?.Invoke(id, password);
+        } else if (Dialogue.State == NpcDialogueState.Prompt)
+        {
+            var text = Prompt.Field.Text.Trim();
+
+            if (text.Length > 0)
+                TextSubmitted?.Invoke(text);
+        }
     }
 
     /// <summary>A text field of the Dialogue window on an <see cref="InputSlotPane" />, in the theme's input roles.</summary>
-    internal static (InputSlotPane Pane, UITextBox Field) NewField(string name, bool masked = false)
+    internal static (InputSlotPane Pane, UITextBox Field) NewField(string name, bool masked = false, int maxLength = byte.MaxValue)
     {
         var field = new UITextBox
         {
             Name = name,
             IsMasked = masked,
+            MaxLength = maxLength,
             IsTabStop = true,
             FocusedBackgroundColor = DialogPalette.InputFocus
         };
@@ -478,13 +525,16 @@ internal sealed class DialoguePrompt : UIPanel
     /// <summary>The caption that shows. Internal for the tests.</summary>
     internal string CaptionText => Caption.Text;
 
-    /// <summary>Shows the caption and the epilog, and an empty field that takes <paramref name="maxLength" /> characters.</summary>
+    /// <summary>
+    ///     Shows the caption and the epilog, and a new empty field that takes <paramref name="maxLength" /> characters; 0
+    ///     takes 255, as in the classic panel.
+    /// </summary>
     public void Show(string caption, string epilog, int maxLength)
     {
         Caption.Text = caption;
         Epilog.Text = epilog;
-        Field.Text = string.Empty;
-        Field.MaxLength = Math.Max(1, maxLength);
+        Field.ResetText();
+        Field.MaxLength = maxLength > 0 ? maxLength : byte.MaxValue;
         Layout();
     }
 
@@ -524,8 +574,8 @@ internal sealed class DialogueProtectedPrompt : UIPanel
     {
         IdLabel.Text = "ID";
         PasswordLabel.Text = "Password";
-        (IdPane, IdField) = DialogueWindowControl.NewField("id");
-        (PasswordPane, PasswordField) = DialogueWindowControl.NewField("password", masked: true);
+        (IdPane, IdField) = DialogueWindowControl.NewField("id", maxLength: DialogueWindowControl.PROTECTED_FIELD_LENGTH);
+        (PasswordPane, PasswordField) = DialogueWindowControl.NewField("password", masked: true, DialogueWindowControl.PROTECTED_FIELD_LENGTH);
 
         AddChild(IdLabel);
         AddChild(IdPane);
@@ -536,11 +586,11 @@ internal sealed class DialogueProtectedPrompt : UIPanel
     public UITextBox IdField { get; }
     public UITextBox PasswordField { get; }
 
-    /// <summary>Empties both fields.</summary>
+    /// <summary>Empties both fields, as new fields: no undo to the last text, and no selection.</summary>
     public void Clear()
     {
-        IdField.Text = string.Empty;
-        PasswordField.Text = string.Empty;
+        IdField.ResetText();
+        PasswordField.ResetText();
     }
 
     public override void SetBounds(Rectangle bounds)

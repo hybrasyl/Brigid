@@ -352,6 +352,7 @@ public static class WorldState
         InvalidateChantCache();
         PlayerEntityId = 0;
         PlayerName = string.Empty;
+        IsMaster = false;
         Inventory.Clear();
         SkillBook.Clear();
         SpellBook.Clear();
@@ -853,7 +854,7 @@ public static class WorldState
                 case BoardPostPacket post:
                     if (post.PostId == 0)
                     {
-                        Board.HandleResponse("No such post.", false);
+                        Board.HandleResponse("No such post.", false, post.ResponseType);
 
                         break;
                     }
@@ -868,12 +869,13 @@ public static class WorldState
                         post.Day,
                         post.Subject,
                         post.Body,
-                        post.RefreshFlag != 0);
+                        post.RefreshFlag != 0,
+                        post.ResponseType == BoardResponseType.PublicPost);
 
                     break;
 
                 case BoardResultPacket result:
-                    Board.HandleResponse(result.Message, result.Success);
+                    Board.HandleResponse(result.Message, result.Success, result.ResponseType);
 
                     break;
             }

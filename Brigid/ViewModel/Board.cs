@@ -11,6 +11,9 @@ namespace Brigid.ViewModel;
 /// </summary>
 public sealed class Board
 {
+    /// <summary>The board id of the mailbox.</summary>
+    public const ushort MAIL_BOARD_ID = 0;
+
     private readonly List<MailEntry> PostList = [];
 
     /// <summary>
@@ -91,7 +94,7 @@ public sealed class Board
         return null;
     }
 
-    public void HandleResponse(string message, bool success) => ResponseReceived?.Invoke(message, success);
+    public void HandleResponse(string message, bool success, BoardResponseType type) => ResponseReceived?.Invoke(message, success, type);
 
     /// <summary>
     ///     Opens a new board session. Fires <see cref="SessionOpened" /> only on the closed→open transition, so a
@@ -139,6 +142,11 @@ public sealed class Board
         BoardListReceived?.Invoke();
     }
 
+    /// <summary>
+    ///     Shows a post. <paramref name="isPublic" /> is the kind that the packet gives, not the kind of the last list. A private
+    ///     post is on the mailbox, a public post on the board of the last list. The board session gives a post the board
+    ///     that its request named.
+    /// </summary>
     public void ShowPost(
         short postId,
         string author,
@@ -146,15 +154,20 @@ public sealed class Board
         int day,
         string subject,
         string message,
-        bool enablePrev)
+        bool enablePrev,
+        bool isPublic)
     {
+        var boardId = isPublic ? BoardId : MAIL_BOARD_ID;
+
         CurrentPost = new PostData(
             postId,
             author,
             month,
             day,
             subject,
-            message);
+            message,
+            boardId,
+            isPublic);
         EnablePrevButton = enablePrev;
         PostViewed?.Invoke();
     }
@@ -175,5 +188,7 @@ public sealed class Board
         int MonthOfYear,
         int DayOfMonth,
         string Subject,
-        string Message);
+        string Message,
+        ushort BoardId,
+        bool IsPublic);
 }
