@@ -63,10 +63,15 @@ public sealed class StockDoubleClickTests : IDisposable
 
     private void Click(UIElement target, float ms)
     {
-        var (x, y) = (target.ScreenX + 10, target.ScreenY + 5);
-        Dispatcher.DispatchMouseButton(Root, x, y, ms, KeyModifiers.None, MouseButton.Left, isPress: true);
-        Dispatcher.DispatchMouseButton(Root, x, y, ms, KeyModifiers.None, MouseButton.Left, isPress: false);
+        Press(target, ms);
+        Release(target, ms);
     }
+
+    private void Press(UIElement target, float ms)
+        => Dispatcher.DispatchMouseButton(Root, target.ScreenX + 10, target.ScreenY + 5, ms, KeyModifiers.None, MouseButton.Left, isPress: true);
+
+    private void Release(UIElement target, float ms)
+        => Dispatcher.DispatchMouseButton(Root, target.ScreenX + 10, target.ScreenY + 5, ms, KeyModifiers.None, MouseButton.Left, isPress: false);
 
     private static UIElement EntryAt(VaultWindowControl window, bool iconView, int index)
         => iconView ? window.Items.Slots[index] : window.Items.Rows[index];
@@ -105,6 +110,35 @@ public sealed class StockDoubleClickTests : IDisposable
 
         if (doubleClicks > 0)
             Assert.Equal([name], withdrawn);
+    }
+
+    //the list comes again while the button is down (the reply to the last withdraw): another item under the pointer at the
+    //release is not the first click of a pair, so the next click withdraws nothing; the same item with a new count is
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AListAgainDuringAPressKeepsOnlyTheSameItem(bool otherItem)
+    {
+        var window = NewVault();
+        var entries = Enumerable.Range(1, 10).Select(i => Entry($"Item {i:D2}", (uint)i + 1, "Tools")).ToArray();
+        var withdrawn = new List<string>();
+        window.WithdrawRequested += withdrawn.Add;
+        window.ShowItems(entries);
+        VaultWindowTests.SetClipRects(Root);
+        var target = window.Items.Rows[0];
+
+        Press(target, 0);
+
+        var again = entries.Select(entry => entry with { Count = entry.Count - 1 }).ToList();
+
+        if (otherItem)
+            again.RemoveAt(0);
+
+        window.ShowItems(again, keepPlace: true);
+        Release(target, 0);
+        Click(target, 100);
+
+        Assert.Equal(otherItem ? [] : new[] { "Item 01" }, withdrawn);
     }
 
     //the category changes between the two clicks with no click of its own (a key or a server reply could change it): the

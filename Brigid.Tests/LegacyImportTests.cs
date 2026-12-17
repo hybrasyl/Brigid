@@ -71,6 +71,26 @@ public sealed class LegacyImportTests : IDisposable
         Assert.Equal("Mae", Assert.Single(Settings.LoadFamily(out _)!).Name);
     }
 
+    //a read of Family.cfg that fails after the copy failed does not end the refusal of the import: when the file is then
+    //missing again in the same login, the family stays blocked
+    [Fact]
+    public void AFailedReadKeepsTheRefusalOfTheImport()
+    {
+        File.WriteAllText(Path.Combine(LegacyFolder, "Family.cfg"), "Parent|Mae\n");
+
+        using (new FileStream(Path.Combine(LegacyFolder, "Family.cfg"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder);
+
+        var family = Path.Combine(CharacterFolder, "Family.cfg");
+        Directory.CreateDirectory(family);
+        Assert.Null(Settings.LoadFamily(out _));
+        Directory.Delete(family);
+
+        Assert.Null(Settings.LoadFamily(out var missing));
+        Assert.False(missing);
+        Assert.Equal(SaveResult.Unreadable, Settings.SaveFamily([]));
+    }
+
     //a chant file whose copy failed is missing: it has no chants, and the load says so, so that the book does not read the
     //file again at each skill or spell of the login
     [Fact]

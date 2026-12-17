@@ -694,12 +694,15 @@ public sealed partial class WorldScreen
     ///     the new HUD, a toast whose click shows the System tab.
     /// </summary>
     public void ShowSaveNotice(GuardedFile file, SaveResult result)
-    {
-        var text = MenuAlerts.NotSavedLine(file, result);
+        => ShowToast(NoticeToast(MenuAlerts.NotSavedLine(file, result), MainHud.ChatBox.ShowSystemAt));
 
-        //a toast shows two lines of the notice, so the System chat tab holds all of it, and a click on the toast shows it
+    //a toast shows two lines of the notice, so the System chat tab holds all of it, and a click on the toast shows that line
+    internal static Toast NoticeToast(string text, Action<long> showLine)
+    {
+        var line = WorldState.Chat.NextSequence;
         ToastToChat(new Toast(text));
-        ShowToast(new Toast(text, Open: MainHud.ChatBox.ShowSystem, InChat: true));
+
+        return new Toast(text, Open: () => showLine(line), InChat: true);
     }
 
     //the files open at world entry, a relog (a new screen), another character or another server (see LocalFilesKey), and

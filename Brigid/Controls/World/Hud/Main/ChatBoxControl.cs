@@ -408,6 +408,13 @@ public sealed class ChatBoxControl : UIPanel
             SetCollapsed(false);
     }
 
+    /// <summary>Shows the System tab (<see cref="ShowSystem" />) with the entry of <paramref name="sequence" /> at the bottom: the line of a save notice.</summary>
+    public void ShowSystemAt(long sequence)
+    {
+        ShowSystem();
+        View.ScrollToSequence(sequence);
+    }
+
     /// <summary>Scrolls the selected tab by a wheel delta. Returns false when the box is hidden or did not move.</summary>
     public bool Scroll(int delta) => ShowsLines && View.Scroll(delta);
 

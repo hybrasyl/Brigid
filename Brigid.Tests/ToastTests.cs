@@ -598,4 +598,21 @@ public sealed class ToastToChatTests : IDisposable
         Assert.Equal("one", entry.Text);
         Assert.Equal(ChatChannel.System, entry.Channel);
     }
+
+    //the save notice: one System line with the full text, and a toast that carries InChat and opens that line
+    [Fact]
+    public void ANoticeGivesOneLineAndAToastThatOpensIt()
+    {
+        var shown = new List<long>();
+
+        var toast = WorldScreen.NoticeToast("Brigid did not save your macros", shown.Add);
+
+        Assert.Equal("Brigid did not save your macros", Assert.Single(WorldState.Chat.Entries).Text);
+        Assert.True(toast.InChat);
+        toast.Open!();
+        Assert.Equal([WorldState.Chat.FirstSequence], shown);
+
+        WorldScreen.ToastToChat(toast);
+        Assert.Single(WorldState.Chat.Entries);
+    }
 }

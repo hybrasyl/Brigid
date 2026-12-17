@@ -25,7 +25,11 @@ public sealed class SaveNoticeRoutingTests : IDisposable
         while (SaveNotices.TryTake(out _, out _)) { }
     }
 
-    public void Dispose() => Directory.Delete(Folder, true);
+    public void Dispose()
+    {
+        SaveNotices.StopForTests();
+        Directory.Delete(Folder, true);
+    }
 
     //SaveNotices hears the saves of each test class that runs beside this one, so a host keeps only the files of its folder
     private sealed class Host(string folder) : ISaveNoticeHost
@@ -90,7 +94,9 @@ public sealed class SaveNoticeRoutingTests : IDisposable
     public void TheLauncherKeepsALineForEachNotice()
     {
         using var launcher = new LauncherScreen();
-        var file = FailedSave("launcher.json");
+
+        //a name of this test: a launcher.json of another test class gives a line too
+        var file = FailedSave($"launcher-{Guid.NewGuid():N}.json");
 
         SaveNotices.ShowOn(launcher);
 

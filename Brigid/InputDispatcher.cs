@@ -40,6 +40,9 @@ public sealed class InputDispatcher : IDisposable
 
     //mouse capture state
     private UIElement? CapturedElement;
+    //the bind version of the captured element at the press: a release on an element that binds again during the press is
+    //on another entry
+    private int CapturedBinding;
     private Point MouseDownPosition;
     private MouseButton MouseDownButton;
 
@@ -784,6 +787,7 @@ public sealed class InputDispatcher : IDisposable
 
             //set capture
             CapturedElement = target;
+            CapturedBinding = BindingOf(target);
 
             MouseDownPosition = new Point(mouseX, mouseY);
             MouseDownButton = button;
@@ -846,12 +850,12 @@ public sealed class InputDispatcher : IDisposable
                 Click.Modifiers = modifiers;
                 DispatchBubble(CapturedElement, Click);
 
-                //doubleclick synthesis: two clicks of the same button on the same element, which shows the same entry
-                var binding = BindingOf(CapturedElement);
-
+                //doubleclick synthesis: two clicks of the same button on the same element, which shows the same entry.
+                //A first click keeps the binding of its press, so a click whose element bound again while the button was
+                //down is not the first click on the entry that it shows at the release
                 if ((CapturedElement == LastClickTarget)
                     && (button == LastClickButton)
-                    && (binding == LastClickBinding)
+                    && (BindingOf(CapturedElement) == LastClickBinding)
                     && ((totalMs - LastClickTime) < DOUBLE_CLICK_MS))
                 {
                     DoubleClick.Reset();
@@ -866,7 +870,7 @@ public sealed class InputDispatcher : IDisposable
                 {
                     LastClickTarget = CapturedElement;
                     LastClickButton = button;
-                    LastClickBinding = binding;
+                    LastClickBinding = CapturedBinding;
                     LastClickTime = totalMs;
                 }
             }

@@ -21,8 +21,19 @@ public static class SaveNotices
     public static void Start()
     {
         if (Interlocked.Exchange(ref Started, 1) == 0)
-            GuardedFile.NotSaved += (file, result) => Waiting.Enqueue((file, result));
+            GuardedFile.NotSaved += Collect;
     }
+
+    /// <summary>Stops the collection and drops what waits, so a later test of a save with no listener has none.</summary>
+    internal static void StopForTests()
+    {
+        if (Interlocked.Exchange(ref Started, 0) == 1)
+            GuardedFile.NotSaved -= Collect;
+
+        Waiting.Clear();
+    }
+
+    private static void Collect(GuardedFile file, SaveResult result) => Waiting.Enqueue((file, result));
 
     /// <summary>
     ///     Gives each waiting save to <paramref name="screen" /> when it shows them (<see cref="ISaveNoticeHost" />). On
