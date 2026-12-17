@@ -122,7 +122,7 @@ public sealed class LocalPlayerSettingsRepository
         Open(AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName)), server);
 
         //only pull in the old in-game-folder config if the user opted into the one-time import
-        if (importLegacy && LegacyFolderFor(DataContext.DataPath, characterName) is { } legacyDir)
+        if (importLegacy && LegacyFolderFor(AppPaths.LegacySource(DataContext.DataPath), characterName) is { } legacyDir)
             ImportLegacyCharacterFiles(legacyDir);
     }
 
@@ -195,9 +195,10 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>
     ///     True when the old in-game-folder location holds per-character config worth importing — a subdirectory of
     ///     <c>DataPath</c> containing at least one recognizable config file. Drives the one-time import offer. Null when
-    ///     the scan found none but could not read a folder (a denied <c>lost+found</c>), so the answer is not known.
+    ///     the scan found none but could not read a folder (a denied <c>lost+found</c>), so the answer is not known. A
+    ///     temporary app folder (<c>BRIGID_APP_ROOT</c>) finds none (<see cref="AppPaths.LegacySource" />).
     /// </summary>
-    public bool? HasLegacyCharacterData() => HasLegacyCharacterData(DataContext.DataPath);
+    public bool? HasLegacyCharacterData() => HasLegacyCharacterData(AppPaths.LegacySource(DataContext.DataPath));
 
     /// <summary>As <see cref="HasLegacyCharacterData()" />, in <paramref name="dataPath" />. Internal for the tests.</summary>
     /// <param name="dataPath">The game folder.</param>
@@ -347,7 +348,7 @@ public sealed class LocalPlayerSettingsRepository
             ClearReadOnly(to);
         };
 
-        return ThroughTemp.Write(target, temp => copy(source, temp), static (temp, to) => File.Move(temp, to), $"import {Path.GetFileName(source)}");
+        return ThroughTemp.Write(target, temp => copy(source, temp), ThroughTemp.MoveIfMissing, $"import {Path.GetFileName(source)}");
     }
 
     //clears the read-only attribute of a file that is there

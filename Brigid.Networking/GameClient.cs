@@ -718,6 +718,9 @@ public sealed class GameClient : IDisposable
         writer.TryWrite(wire);
     }
 
+    /// <summary>For the tests: an extension packet that the server sent.</summary>
+    internal void EnqueueExtensionForTests(IExtensionServerPacket packet) => ExtensionQueue.Enqueue(packet);
+
     /// <summary>
     ///     Moves any received extension packets into <paramref name="buffer" />, clearing it first.
     /// </summary>

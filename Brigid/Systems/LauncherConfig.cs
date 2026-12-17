@@ -202,8 +202,10 @@ public static class LauncherConfig
     ///     The pre-Erisco config location (<c>%AppData%\Brigid</c> on Windows, <c>~/.config/Brigid</c> on Unix). Read once
     ///     on first launch after the move so an existing user's server list and asset path migrate to the new home.
     /// </summary>
-    private static string LegacyFilePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Brigid", LEGACY_FILE_NAME);
+    private static string? LegacyFilePath =>
+        AppPaths.LegacySource(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)) is { } folder
+            ? Path.Combine(folder, "Brigid", LEGACY_FILE_NAME)
+            : null;
 
     //the one GuardedFile of a config path for the session
     private static GuardedFile FileAt(string path) => GuardedFile.ForSession(path, FILE_DESCRIPTION);
@@ -220,10 +222,18 @@ public static class LauncherConfig
     /// <summary>
     ///     Copies the legacy config at <paramref name="legacyPath" /> when <paramref name="path" /> is missing or empty,
     ///     then loads <paramref name="path" />. A legacy file that cannot be copied refuses the saves for the session: a
-    ///     save of the defaults would make the file, and the legacy servers would never be copied. Internal for the tests.
+    ///     save of the defaults would make the file, and the legacy servers would never be copied. With no legacy path (a
+    ///     temporary app folder, BRIGID_APP_ROOT) it loads <paramref name="path" /> only. Internal for the tests.
     /// </summary>
-    internal static void Load(string path, string legacyPath)
+    internal static void Load(string path, string? legacyPath)
     {
+        if (legacyPath is null)
+        {
+            Load(path);
+
+            return;
+        }
+
         var legacyUnread = TakesLegacyConfig(path) && !CopyLegacyConfig(legacyPath, path);
         Load(path);
 

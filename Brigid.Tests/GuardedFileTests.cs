@@ -226,6 +226,45 @@ public sealed class GuardedFileTests : IDisposable
         Assert.Equal(SaveResult.Saved, SaveText(file, "edited"));
     }
 
+    //the move of a legacy file saves only while the file is missing: a file that another client wrote after the read
+    //stays, nothing failed, so no notice is raised, and no temporary file is left
+    [Fact]
+    public void ASaveIfMissingDoesNotReplaceAFile()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions();
+        var file = FileNamed("keybinds.json");
+        var second = SaveResult.Saved;
+
+        Assert.Equal(SaveResult.Saved, file.SaveJsonIfMissing(new Dictionary<string, int> { ["first"] = 1 }, options));
+        var refusals = RefusalsDuring(() => second = file.SaveJsonIfMissing(new Dictionary<string, int> { ["second"] = 2 }, options));
+
+        Assert.Equal(SaveResult.Kept, second);
+        Assert.Empty(refusals);
+        Assert.Equal(1, file.ReadJson<Dictionary<string, int>>(options)?["first"]);
+        Assert.Equal(["keybinds.json"], Directory.GetFiles(Folder).Select(Path.GetFileName));
+    }
+
+    //a file that is there does not go away, so the move that does not replace it is tried once
+    [Fact]
+    public void AMoveIfMissingOverAFileIsNotTriedAgain()
+    {
+        var file = FileNamed("keybinds.json");
+        File.WriteAllText(file.Path, "first");
+        var moves = 0;
+
+        var result = file.Save(
+            path => File.WriteAllText(path, "second"),
+            (temp, target) =>
+            {
+                moves++;
+                ThroughTemp.MoveIfMissing(temp, target);
+            });
+
+        Assert.Equal(SaveResult.Failed, result);
+        Assert.Equal(1, moves);
+        Assert.Equal("first", File.ReadAllText(file.Path));
+    }
+
     //the JSON settings files save into the app folder, which a first start has not made yet
     [Fact]
     public void AJsonSaveMakesItsFolderAndReadsBack()

@@ -68,7 +68,6 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     private bool LobbyReady;
 
     private ChaosGame Game = null!;
-    private bool PendingWorldSwitch;
 
     //a theme choice that the next frame saves and applies (BRIG-218); the rebuild switches the screen, which must not
     //happen inside the input dispatch
@@ -149,6 +148,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         Game = game;
 
         Game.Connection.StateChanged += OnConnectionStateChanged;
+        Game.Connection.WorldEntering += OnWorldEntering;
         Game.Connection.OnError += OnConnectionError;
         Game.Connection.OnServerTableReceived += OnServerTableReceived;
         Game.Connection.OnRedirectReceived += OnRedirectReceived;
@@ -319,6 +319,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     public void UnloadContent()
     {
         Game.Connection.StateChanged -= OnConnectionStateChanged;
+        Game.Connection.WorldEntering -= OnWorldEntering;
         Game.Connection.OnError -= OnConnectionError;
         Game.Connection.OnServerTableReceived -= OnServerTableReceived;
         Game.Connection.OnRedirectReceived -= OnRedirectReceived;
@@ -331,23 +332,6 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     public void Update(GameTime gameTime)
     {
         RefreshWindowSizeLimit(gameTime);
-
-        if (PendingWorldSwitch)
-        {
-            PendingWorldSwitch = false;
-
-            if (Game.Connection.State != ConnectionState.World)
-            {
-                //connection died before world screen could be created — restart login flow
-                Game.Screens.Switch(new LobbyLoginScreen());
-
-                return;
-            }
-
-            Game.Screens.Switch(new WorldScreen());
-
-            return;
-        }
 
         //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
         //for the theme when they are made. The change waits while the lobby waits for its greeting or a panel is on the
@@ -736,7 +720,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     {
         AwaitingCharFinalize = false;
 
-        if (PendingWorldSwitch || (Game.Connection.State == ConnectionState.World))
+        if (Game.Connection.State == ConnectionState.World)
             return;
 
         Game.Connection.Disconnect();
@@ -789,7 +773,8 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
 
     private void MaybeAddLegacyImportAlert()
     {
-        //ask only until the player decides, and only when there is legacy per-character config to import
+        //ask only until the player decides, and only when there is legacy per-character config to import; a temporary app
+        //folder (BRIGID_APP_ROOT) finds none (AppPaths.LegacySource)
         if (ClientSettings.LegacyCharacterImport != ClientSettings.MigrationUndecided)
             return;
 
@@ -997,6 +982,11 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
             DataContext.ClientVersion);
     }
 
+    //the world connection is up and its first packets are in: switch now, on the game thread, before ProcessPackets
+    //dispatches them (no UI walk runs at this point). A connection that closed before this never raises it, and the
+    //lobby handles that as a lost connection.
+    private void OnWorldEntering() => Game.Screens.Switch(new WorldScreen());
+
     private void OnConnectionStateChanged(ConnectionState oldState, ConnectionState newState)
     {
         switch (newState)
@@ -1013,9 +1003,9 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
                 //the greeting (OnLoginNotice) makes the lobby ready
                 break;
 
+            //the switch to the world screen is OnWorldEntering, on the game thread before the first world packet
             case ConnectionState.World:
                 FollowingRedirect = false;
-                PendingWorldSwitch = true;
 
                 break;
 

@@ -272,7 +272,7 @@ public class UITextBox : UIElement
 
             //verify the focused text box is still effectively visible
             //(its own visible flag and all ancestors are visible)
-            if (!IsEffectivelyVisible(FocusedTextBox))
+            if (!FocusedTextBox.IsEffectivelyVisible)
             {
                 FocusedTextBox.IsFocused = false;
 
@@ -986,15 +986,6 @@ public class UITextBox : UIElement
 
         //a masked box measures one '*' for each char, so a click can land between the two halves of an emoji
         return SnapPastSurrogatePair(position);
-    }
-
-    private static bool IsEffectivelyVisible(UIElement element)
-    {
-        for (var current = element; current is not null; current = current.Parent)
-            if (!current.Visible)
-                return false;
-
-        return true;
     }
 
     /// <summary>

@@ -149,6 +149,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private short CurrentMapId;
     private string CurrentMapName = string.Empty;
 
+    /// <summary>The map that the screen shows, for the BRIG-184 test driver: its id, and true once its tiles are loaded.</summary>
+    internal (short Id, bool Loaded) MapState => (CurrentMapId, MapFile is not null);
+
     private DarknessRenderer DarknessRenderer = null!;
     private WeatherRenderer WeatherRenderer = null!;
     private OkPopupMessageControl DeleteConfirm = null!;
@@ -902,7 +905,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     public void UnloadContent()
     {
         WorldState.UserOptions.SettingToggled -= HandleSettingToggled;
-        Game.Connection.OnUserId -= HandleUserId;
         Game.Connection.OnEchoReply -= HandleEchoReply;
         Game.Connection.OnMapInfo -= HandleMapInfo;
         Game.Connection.OnMapData -= HandleMapData;

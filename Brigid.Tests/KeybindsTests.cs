@@ -1,4 +1,5 @@
 using Brigid;
+using Brigid.Data;
 using Brigid.Definitions;
 using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework.Input;
@@ -254,26 +255,26 @@ public sealed class KeybindsTests
     public void Persistence_RoundTripsOverridesOnly()
     {
         Keybinds.ResetAll();
-        var previousDataPath = GlobalSettings.DataPath;
         var tempDir = Path.Combine(Path.GetTempPath(), "brigid-keybinds-test-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
-        GlobalSettings.DataPath = tempDir;
+
+        //the folder does not exist yet: a save into a new app folder makes it
+        var file = Path.Combine(tempDir, Keybinds.FILE_NAME);
 
         try
         {
             var custom = new KeyChord(Keys.F12, ChordMods.Meta | ChordMods.Shift);
             Keybinds.SetBinding(CommandId.Editor_Paste, custom);
-            Keybinds.Save();
+            Keybinds.Save(file);
 
             //command names — not ordinals — are the JSON keys, so reordering the enum can't corrupt saved
             //files. Assert the name is on disk (a numeric-key regression would still round-trip and hide this).
-            Assert.Contains("\"Editor_Paste\"", File.ReadAllText(Path.Combine(tempDir, Keybinds.FILE_NAME)));
+            Assert.Contains("\"Editor_Paste\"", File.ReadAllText(file));
 
             //wipe in-memory overrides, then reload from disk.
             Keybinds.ResetAll();
             Assert.Equal(Keybinds.Defaults[CommandId.Editor_Paste].Chord, Keybinds.Effective(CommandId.Editor_Paste).Primary);
 
-            Keybinds.Load();
+            Keybinds.Load(file);
             Assert.Equal(custom, Keybinds.Effective(CommandId.Editor_Paste).Primary);
 
             //untouched commands remain at their defaults (overrides-only file).
@@ -281,8 +282,240 @@ public sealed class KeybindsTests
         } finally
         {
             Keybinds.ResetAll();
-            GlobalSettings.DataPath = previousDataPath;
-            Directory.Delete(tempDir, recursive: true);
+
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    //writes a keybinds file that binds Paste to Shift+F12, and resets the binds
+    private static void WriteBindsFile(string path)
+    {
+        Keybinds.SetBinding(CommandId.Editor_Paste, new KeyChord(Keys.F12, ChordMods.Shift));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Assert.Equal(SaveResult.Saved, Keybinds.Save(path));
+        Keybinds.ResetAll();
+    }
+
+    private static bool PasteIsShiftF12() => Keybinds.Effective(CommandId.Editor_Paste).Primary == new KeyChord(Keys.F12, ChordMods.Shift);
+
+    [Fact]
+    public void TheOldFileMovesWhenTheAppFolderHasNone()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-move-").FullName;
+
+        try
+        {
+            var data = Path.Combine(root, "data");
+            var legacy = Path.Combine(data, Keybinds.FILE_NAME);
+            var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+            WriteBindsFile(legacy);
+
+            Keybinds.Load(data, target);
+
+            Assert.True(PasteIsShiftF12());
+            Assert.False(File.Exists(legacy));
+
+            //the new file holds the binds
+            Keybinds.ResetAll();
+            Keybinds.Load(target);
+            Assert.True(PasteIsShiftF12());
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheAppFolderFileWinsOverTheOldFile()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-move-").FullName;
+
+        try
+        {
+            var data = Path.Combine(root, "data");
+            var legacy = Path.Combine(data, Keybinds.FILE_NAME);
+            var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+            WriteBindsFile(legacy);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, "{}");
+
+            Keybinds.Load(data, target);
+
+            Assert.False(PasteIsShiftF12());
+            Assert.True(File.Exists(legacy));
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // A copy of the old file came over read-only from a read-only old file, and each later save of the new file failed.
+    // The binds are saved to a new file now, through a temporary file.
+    [Fact]
+    public void AReadOnlyOldFileGivesANewFileThatSaves()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-move-").FullName;
+        var data = Path.Combine(root, "data");
+        var legacy = Path.Combine(data, Keybinds.FILE_NAME);
+
+        try
+        {
+            var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+            WriteBindsFile(legacy);
+            File.SetAttributes(legacy, FileAttributes.ReadOnly);
+
+            Keybinds.Load(data, target);
+
+            Assert.True(PasteIsShiftF12());
+            Assert.Equal(SaveResult.Saved, Keybinds.Save(target));
+        } finally
+        {
+            Keybinds.ResetAll();
+
+            if (File.Exists(legacy))
+                File.SetAttributes(legacy, FileAttributes.Normal);
+
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    //a target that cannot be read (a folder in its place) is not missing, so the old file does not take its place
+    [Fact]
+    public void ATargetThatCannotBeReadKeepsTheOldFile()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-move-").FullName;
+
+        try
+        {
+            var data = Path.Combine(root, "data");
+            var legacy = Path.Combine(data, Keybinds.FILE_NAME);
+            var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+            WriteBindsFile(legacy);
+            Directory.CreateDirectory(target);
+
+            Keybinds.Load(data, target);
+
+            Assert.False(PasteIsShiftF12());
+            Assert.True(File.Exists(legacy));
+            Assert.Equal(SaveResult.Unreadable, Keybinds.Save(target));
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    //an old file that could be neither moved nor copied was read in place; when that read also failed, the defaults
+    //loaded, and the first save made the new file from them, so the old binds were never read again. A read of the old
+    //file that fails now refuses the saves of the new file
+    [Fact]
+    public void AnOldFileThatCannotBeReadRefusesTheSaveOfTheNewFile()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-locked-").FullName;
+        var old = Path.Combine(root, Keybinds.FILE_NAME);
+        var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+
+        try
+        {
+            Keybinds.ResetAll();
+            File.WriteAllText(old, "{}");
+
+            using (new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.None))
+                Keybinds.Load(root, target);
+
+            Keybinds.SetBinding(CommandId.Editor_Paste, new KeyChord(Keys.F12, ChordMods.Shift));
+
+            Assert.Equal(SaveResult.Unreadable, Keybinds.Save(target));
+            Assert.False(File.Exists(target));
+
+            //the next start reads the old file, saves its binds to the new file and deletes it, which allows the saves again
+            Keybinds.Load(root, target);
+
+            Assert.Equal(SaveResult.Saved, Keybinds.Save(target));
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    //a save that the system refused (a read-only file, a folder that the player cannot change) threw out of the Options
+    //rebind and stopped the client. A folder in the place of the file makes the save fail on every platform
+    [Fact]
+    public void ASaveThatFailsDoesNotThrow()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-failed-").FullName;
+        var path = Path.Combine(root, Keybinds.FILE_NAME);
+
+        try
+        {
+            Keybinds.ResetAll();
+            Directory.CreateDirectory(path);
+
+            Keybinds.SetBinding(CommandId.Editor_Paste, new KeyChord(Keys.F12, ChordMods.Shift));
+
+            Assert.Equal(SaveResult.Failed, Keybinds.Save(path));
+            Assert.True(Directory.Exists(path));
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // A corrupt old file in a data folder that the client cannot change refused the saves of the new file at each
+    // start: its .bad copy failed, and the failed copy marked it unreadable. The old file stays now, and the new file
+    // saves.
+    [Fact]
+    public void AnOldFileThatDoesNotParseStaysAndTheNewFileSaves()
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-move-").FullName;
+
+        try
+        {
+            Keybinds.ResetAll();
+            var data = Path.Combine(root, "data");
+            var legacy = Path.Combine(data, Keybinds.FILE_NAME);
+            var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+            Directory.CreateDirectory(data);
+            File.WriteAllText(legacy, "{ broken");
+
+            Keybinds.Load(data, target);
+
+            Assert.Equal("{ broken", File.ReadAllText(legacy));
+            Assert.False(File.Exists(legacy + ".bad"));
+            Assert.False(File.Exists(target));
+            Assert.Equal(SaveResult.Saved, Keybinds.Save(target));
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("missing")]
+    public void NoOldFileMakesNoFile(string dataFolder)
+    {
+        var root = Directory.CreateTempSubdirectory("brigid-keybinds-move-").FullName;
+
+        try
+        {
+            Keybinds.ResetAll();
+            var data = dataFolder.Length == 0 ? "" : Path.Combine(root, dataFolder);
+            var target = Path.Combine(root, "app", Keybinds.FILE_NAME);
+
+            Keybinds.Load(data, target);
+
+            Assert.False(File.Exists(target));
+        } finally
+        {
+            Keybinds.ResetAll();
+            Directory.Delete(root, recursive: true);
         }
     }
 

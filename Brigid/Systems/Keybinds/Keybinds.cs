@@ -443,24 +443,101 @@ public static class Keybinds
 
     private const string FILE_DESCRIPTION = "key bindings";
 
-    private static string FilePath => Path.Combine(GlobalSettings.DataPath, FILE_NAME);
+    //the one GuardedFile of a keybinds path for the session
+    private static GuardedFile FileAt(string path) => GuardedFile.ForSession(path, FILE_DESCRIPTION);
 
     /// <summary>
-    ///     Loads overrides-only from <c>keybinds.json</c>. Missing file → pure defaults. A file that cannot be read gives
-    ///     the defaults, and its save is refused, so the defaults do not replace the player's keys; a file that does not
-    ///     parse gives the defaults and is kept as <c>keybinds.json.bad</c> (see <see cref="GuardedFile" />). Unknown
-    ///     command names (a renamed/removed <see cref="CommandId" /> or a hand-edited typo) are skipped
-    ///     per-entry so one stale key doesn't discard every valid override.
+    ///     Loads overrides-only from <see cref="AppPaths.KeybindsFile" />, after it moves a <c>keybinds.json</c> that an
+    ///     older client wrote in the game data folder (see <see cref="Load(string?, string)" />). Missing file → pure
+    ///     defaults. A file that cannot be read gives the defaults, and its save is refused, so the defaults do not replace
+    ///     the player's keys; a file that does not parse gives the defaults and is kept as <c>keybinds.json.bad</c> (see
+    ///     <see cref="GuardedFile" />). Unknown command names (a renamed/removed <see cref="CommandId" /> or a hand-edited
+    ///     typo) are skipped per-entry so one stale key doesn't discard every valid override.
     /// </summary>
-    public static void Load() => Load(FilePath);
+    public static void Load() => Load(AppPaths.LegacySource(GlobalSettings.DataPath), AppPaths.KeybindsFile);
+
+    /// <summary>
+    ///     Loads the overrides from <paramref name="target" />. When it is missing, loads the <c>keybinds.json</c> that
+    ///     clients before BRIG-184 wrote in <paramref name="dataPath" /> (the game data folder), saves it to
+    ///     <paramref name="target" /> through <see cref="GuardedFile" />, and deletes the old file. Keybinds are
+    ///     client-wide, like the other settings in <see cref="AppPaths.AppRoot" />; with two data folders, the file of the
+    ///     first one that the client opens wins. An old file that cannot be read refuses the saves of
+    ///     <paramref name="target" /> for the session: a save would make it, and the old file would never be read again.
+    ///     An old file that does not parse stays where it is, and the defaults load. An old file that cannot be deleted,
+    ///     or whose binds could not be saved to <paramref name="target" />, stays; after a later save makes
+    ///     <paramref name="target" />, it is not read again. <paramref name="dataPath" /> is null when
+    ///     <c>BRIGID_APP_ROOT</c> is set, because a temporary app folder must not take the player's file. Internal for
+    ///     the tests.
+    /// </summary>
+    internal static void Load(string? dataPath, string target)
+    {
+        Load(target);
+
+        if (!FileAt(target).WasMissing || string.IsNullOrWhiteSpace(dataPath))
+            return;
+
+        //the old file is read with no .bad copy: the data folder can be read-only, and a copy that fails marks the file
+        //unreadable, which would refuse the saves of the new file at each start
+        var legacy = Path.Combine(dataPath, FILE_NAME);
+        var old = FileAt(legacy);
+        var text = old.Read(File.ReadAllText, (string?)null);
+
+        if (old.IsUnreadable)
+        {
+            FileAt(target).RefuseSavesUntilRead(legacy);
+
+            return;
+        }
+
+        FileAt(target).EndRefusal();
+
+        if (text is null)
+            return;
+
+        if (Parse(text) is not { } loaded)
+        {
+            NoticeDebugLog.Write($"[Keybinds] the old {FILE_NAME} in {dataPath} does not parse; it stays there, and the defaults load");
+
+            return;
+        }
+
+        Apply(loaded);
+
+        //two first starts at one time, with one app folder and two data folders, both find no file: the save of the second
+        //does not replace the first, and its old file stays
+        var result = FileAt(target).SaveJsonIfMissing(Snapshot(), JsonOptions);
+
+        if (result == SaveResult.Kept)
+            NoticeDebugLog.Write($"[Keybinds] another client moved its {FILE_NAME} to {target} first; the old {FILE_NAME} in {dataPath} stays");
+        else if ((result == SaveResult.Saved) && DataDiagnostics.Try(() => File.Delete(legacy), $"delete the old {FILE_NAME} in {dataPath}"))
+            NoticeDebugLog.Write($"[Keybinds] moved {FILE_NAME} from {dataPath} to {target}");
+    }
 
     /// <summary>Loads the overrides from the file at <paramref name="path" />. Internal for the tests.</summary>
     internal static void Load(string path)
     {
         //string keys so an unknown command name can't fault the whole deserialize.
-        if (GuardedFile.ForSession(path, FILE_DESCRIPTION).ReadJson<Dictionary<string, KeyBinding>>(JsonOptions) is not { } loaded)
-            return;
+        if (FileAt(path).ReadJson<Dictionary<string, KeyBinding>>(JsonOptions) is { } loaded)
+            Apply(loaded);
+    }
 
+    //the overrides of a file, or null when it does not parse
+    private static Dictionary<string, KeyBinding>? Parse(string text)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, KeyBinding>>(text, JsonOptions);
+        } catch (JsonException ex)
+        {
+            NoticeDebugLog.Write($"[Keybinds] {FILE_NAME} does not parse: {ex.Message}");
+
+            return null;
+        }
+    }
+
+    //replaces the overrides with those of a file; a command name that the client does not know is skipped
+    private static void Apply(Dictionary<string, KeyBinding> loaded)
+    {
         var skipped = 0;
 
         using var scope = Gate.EnterScope();
@@ -479,20 +556,18 @@ public static class Keybinds
     }
 
     /// <summary>
-    ///     Writes overrides-only to <c>keybinds.json</c>. Defaults are never serialized. A failed write is logged, and
-    ///     a file whose read failed is not written.
+    ///     Writes overrides-only to <see cref="AppPaths.KeybindsFile" />. Defaults are never serialized. A failed write is
+    ///     logged, and a file whose read failed is not written.
     /// </summary>
-    public static void Save() => Save(FilePath);
+    public static void Save() => Save(AppPaths.KeybindsFile);
 
     /// <summary>Writes the overrides to the file at <paramref name="path" />. Internal for the tests.</summary>
-    internal static SaveResult Save(string path)
+    internal static SaveResult Save(string path) => FileAt(path).SaveJson(Snapshot(), JsonOptions);
+
+    private static Dictionary<CommandId, KeyBinding> Snapshot()
     {
-        Dictionary<CommandId, KeyBinding> snapshot;
-
         using (Gate.EnterScope())
-            snapshot = new Dictionary<CommandId, KeyBinding>(Overrides);
-
-        return GuardedFile.ForSession(path, FILE_DESCRIPTION).SaveJson(snapshot, JsonOptions);
+            return new Dictionary<CommandId, KeyBinding>(Overrides);
     }
 }
 
