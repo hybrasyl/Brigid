@@ -28,6 +28,9 @@ public sealed class Chat
     /// </summary>
     public long FirstSequence => AddedCount - Log.Count;
 
+    /// <summary>The sequence number that the next entry gets.</summary>
+    public long NextSequence => AddedCount;
+
     /// <summary>Adds one message to the log, and to the orange bar history when its channel shows there.</summary>
     public void Add(ChatChannel channel, string text, Color color)
     {

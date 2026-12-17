@@ -689,8 +689,21 @@ public sealed partial class WorldScreen
 
     //--- cache / persistence helpers ---
 
-    /// <summary>Shows a save that did not go through as a toast, or a System chat line on a classic HUD (<see cref="SaveNotices" />).</summary>
-    public void ShowSaveNotice(GuardedFile file, SaveResult result) => ShowToast(new Toast(MenuAlerts.NotSavedLine(file, result)));
+    /// <summary>
+    ///     Shows a save that did not go through (<see cref="SaveNotices" />): a System chat line with the full text and, on
+    ///     the new HUD, a toast whose click shows the System tab.
+    /// </summary>
+    public void ShowSaveNotice(GuardedFile file, SaveResult result)
+        => ShowToast(NoticeToast(MenuAlerts.NotSavedLine(file, result), MainHud.ChatBox.ShowSystemAt));
+
+    //a toast shows two lines of the notice, so the System chat tab holds all of it, and a click on the toast shows that line
+    internal static Toast NoticeToast(string text, Action<long> showLine)
+    {
+        var line = WorldState.Chat.NextSequence;
+        ToastToChat(new Toast(text));
+
+        return new Toast(text, Open: () => showLine(line), InChat: true);
+    }
 
     //the files open at world entry, a relog (a new screen), another character or another server (see LocalFilesKey), and
     //not at a map change: a new open makes new GuardedFiles, which forget a file that could not be read. The hotbar, the

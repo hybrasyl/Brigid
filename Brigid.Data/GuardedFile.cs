@@ -79,17 +79,19 @@ public sealed class GuardedFile
     ///     True while the last read of the file failed. A save is refused while it is true. A file can be read on one
     ///     thread and saved on another (the trust store saves on the handshake thread), so the flag is volatile.
     /// </summary>
-    public bool IsUnreadable => UnreadableFlag;
+    public bool IsUnreadable => ReadFailed || (UnreadableSource is not null);
 
-    private volatile bool UnreadableFlag;
+    //the last read of this file failed (or a corrupt file could not be kept); the next read decides again
+    private volatile bool ReadFailed;
 
     /// <summary>
     ///     The name of the file whose read failed: this file, or the file that it takes the place of
     ///     (<see cref="RefuseSavesUntilRead" />). The notice names it, because the player must close the program that
     ///     holds that file.
     /// </summary>
-    public string UnreadableFileName => UnreadableSource ?? FileName;
+    public string UnreadableFileName => ReadFailed ? FileName : UnreadableSource ?? FileName;
 
+    //the legacy file that this file waits for (RefuseSavesUntilRead): only a read of this file or EndRefusal ends it
     private volatile string? UnreadableSource;
 
     //the refusal of a save was logged since the last read
@@ -136,9 +138,14 @@ public sealed class GuardedFile
                 }
             }, $"read {FileName}");
 
-        //a read that finds no file does not end a legacy refusal: the legacy file is still not taken into this one
-        if (!(ok && missing && (UnreadableSource is not null)))
-            ClearRefusal(!ok);
+        //only a read of the file ends a legacy refusal: after a read that fails or finds no file, the legacy file is still
+        //not taken into this one
+        ReadFailed = !ok;
+
+        if (ok && !missing)
+            UnreadableSource = null;
+
+        RefusalLogged = false;
 
         WasMissing = ok && missing;
 
@@ -213,7 +220,6 @@ public sealed class GuardedFile
     /// <param name="source">The name or path of the legacy file, as the player can find it.</param>
     public void RefuseSavesUntilRead(string source)
     {
-        UnreadableFlag = true;
         UnreadableSource = source;
         DataDiagnostics.Log?.Invoke($"[data] {FileName} is not saved this session: the legacy {source} was not taken into it, and it is tried again at the next {(ReadAgainAtLogin ? "login" : "start")}");
     }
@@ -224,13 +230,9 @@ public sealed class GuardedFile
     /// </summary>
     public void EndRefusal()
     {
-        if (UnreadableSource is not null)
-            ClearRefusal(false);
-    }
+        if (UnreadableSource is null)
+            return;
 
-    private void ClearRefusal(bool unreadable)
-    {
-        UnreadableFlag = unreadable;
         UnreadableSource = null;
         RefusalLogged = false;
     }
@@ -248,7 +250,7 @@ public sealed class GuardedFile
             DataDiagnostics.Log?.Invoke($"[data] {FileName} could not be parsed ({reason}); the defaults load, and {FileName}.bad holds the file");
         else
         {
-            UnreadableFlag = true;
+            ReadFailed = true;
             DataDiagnostics.Log?.Invoke($"[data] {FileName} could not be parsed ({reason}), and no copy could be made; its save is refused");
         }
     }

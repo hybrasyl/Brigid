@@ -8,7 +8,7 @@ namespace Brigid.Systems;
 /// <summary>
 ///     The saves that did not go through (<see cref="GuardedFile.NotSaved" />) and wait to show to the player. The event
 ///     can be raised on any thread, so it waits here; <c>ChaosGame</c> gives each one to the active screen on the game
-///     loop (<see cref="ShowOn" />): a toast in the world (a System chat line on the classic HUDs), a main-menu alert in
+///     loop (<see cref="ShowOn" />): a System chat line in the world, with a toast on the new HUD, a main-menu alert in
 ///     the lobby, and a line below the panel in the launcher. <see cref="GuardedFile" /> raises one event for each file
 ///     in a session. The texts are in <c>MenuAlerts</c>.
 /// </summary>
@@ -21,8 +21,19 @@ public static class SaveNotices
     public static void Start()
     {
         if (Interlocked.Exchange(ref Started, 1) == 0)
-            GuardedFile.NotSaved += (file, result) => Waiting.Enqueue((file, result));
+            GuardedFile.NotSaved += Collect;
     }
+
+    /// <summary>Stops the collection and drops what waits, so a later test of a save with no listener has none.</summary>
+    internal static void StopForTests()
+    {
+        if (Interlocked.Exchange(ref Started, 0) == 1)
+            GuardedFile.NotSaved -= Collect;
+
+        Waiting.Clear();
+    }
+
+    private static void Collect(GuardedFile file, SaveResult result) => Waiting.Enqueue((file, result));
 
     /// <summary>
     ///     Gives each waiting save to <paramref name="screen" /> when it shows them (<see cref="ISaveNoticeHost" />). On

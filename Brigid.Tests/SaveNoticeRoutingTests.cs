@@ -25,13 +25,22 @@ public sealed class SaveNoticeRoutingTests : IDisposable
         while (SaveNotices.TryTake(out _, out _)) { }
     }
 
-    public void Dispose() => Directory.Delete(Folder, true);
+    public void Dispose()
+    {
+        SaveNotices.StopForTests();
+        Directory.Delete(Folder, true);
+    }
 
-    private sealed class Host : ISaveNoticeHost
+    //SaveNotices hears the saves of each test class that runs beside this one, so a host keeps only the files of its folder
+    private sealed class Host(string folder) : ISaveNoticeHost
     {
         public readonly List<(string FileName, SaveResult Result)> Shown = [];
 
-        public void ShowSaveNotice(GuardedFile file, SaveResult result) => Shown.Add((file.FileName, result));
+        public void ShowSaveNotice(GuardedFile file, SaveResult result)
+        {
+            if (file.Path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                Shown.Add((file.FileName, result));
+        }
     }
 
     //a save whose write fails: a folder in the place of the file
@@ -49,12 +58,15 @@ public sealed class SaveNoticeRoutingTests : IDisposable
     {
         FailedSave("brigid.cfg");
         FailedSave("launcher.json");
-        var host = new Host();
+        var host = new Host(Folder);
 
         SaveNotices.ShowOn(host);
 
         Assert.Equal([("brigid.cfg", SaveResult.Failed), ("launcher.json", SaveResult.Failed)], host.Shown);
-        Assert.False(SaveNotices.TryTake(out _, out _));
+
+        var left = new Host(Folder);
+        SaveNotices.ShowOn(left);
+        Assert.Empty(left.Shown);
     }
 
     [Fact]
@@ -64,7 +76,7 @@ public sealed class SaveNoticeRoutingTests : IDisposable
 
         SaveNotices.ShowOn(new object());
         SaveNotices.ShowOn(null);
-        var host = new Host();
+        var host = new Host(Folder);
         SaveNotices.ShowOn(host);
 
         Assert.Equal([("brigid.cfg", SaveResult.Failed)], host.Shown);
@@ -82,7 +94,9 @@ public sealed class SaveNoticeRoutingTests : IDisposable
     public void TheLauncherKeepsALineForEachNotice()
     {
         using var launcher = new LauncherScreen();
-        var file = FailedSave("launcher.json");
+
+        //a name of this test: a launcher.json of another test class gives a line too
+        var file = FailedSave($"launcher-{Guid.NewGuid():N}.json");
 
         SaveNotices.ShowOn(launcher);
 

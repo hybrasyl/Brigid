@@ -214,6 +214,28 @@ public sealed class GuardedFileTests : IDisposable
         Assert.False(File.Exists(file.Path));
     }
 
+    //a read of this file that fails keeps the legacy refusal, and the notice names this file while its read fails; a later
+    //read that finds no file names the legacy file again
+    [Fact]
+    public void AFailedReadKeepsTheLegacyRefusal()
+    {
+        var file = FileNamed("Family.cfg");
+        file.RefuseSavesUntilRead("legacy/Family.cfg");
+        Directory.CreateDirectory(file.Path);
+
+        ReadText(file);
+
+        Assert.True(file.IsUnreadable);
+        Assert.Equal("Family.cfg", file.UnreadableFileName);
+
+        Directory.Delete(file.Path);
+        ReadText(file);
+
+        Assert.True(file.IsUnreadable);
+        Assert.Equal("legacy/Family.cfg", file.UnreadableFileName);
+        Assert.Equal(SaveResult.Unreadable, SaveText(file, "defaults"));
+    }
+
     [Fact]
     public void AReadOfTheFileEndsTheRefusal()
     {

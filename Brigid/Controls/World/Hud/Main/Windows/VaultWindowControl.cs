@@ -27,7 +27,7 @@ internal sealed class VaultWindowControl : HudWindowContent
     private const int FILTER_LENGTH = 24;
 
     private readonly Func<MerchantOption, bool> CanRequest;
-    private readonly StockBrowser Browser = new("Items", "items", draggable: true, iconView: true);
+    private readonly StockBrowser Browser = new("Items", "items", draggable: true, iconView: true, keepsClickOnCount: true);
     private readonly InputSlotPane FilterPane;
     private readonly UITextBox FilterBox;
     private readonly UILabel GoldText;

@@ -102,6 +102,28 @@ internal sealed class ChatLogWindow
     }
 
     /// <summary>
+    ///     Puts the bottom of the window on the entry with <paramref name="sequence" />, with all its lines. The newest entry
+    ///     of the tab, and an entry that the log or the tab does not hold, follow the newest entry.
+    /// </summary>
+    public void ScrollToSequence(long sequence)
+    {
+        ScrollToNewest();
+
+        var index = sequence - Log.FirstSequence;
+
+        if ((index < 0) || (index >= Log.Entries.Count) || !ShownTab.Shows(Log.Entries[(int)index]))
+            return;
+
+        for (var i = (int)index + 1; i < Log.Entries.Count; i++)
+            if (ShownTab.Shows(Log.Entries[i]))
+            {
+                BottomSequence = sequence;
+
+                return;
+            }
+    }
+
+    /// <summary>
     ///     Puts the bottom of the window on the entry that has <paramref name="entriesBelow" /> entries of the window below
     ///     it, with all its lines; 0 follows the newest entry. The scroll bar of the view sets the position this way.
     /// </summary>

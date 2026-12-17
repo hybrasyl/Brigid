@@ -149,6 +149,13 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
         Dirty = true;
     }
 
+    /// <summary>Shows the entry with <paramref name="sequence" /> at the bottom (<see cref="ChatLogWindow.ScrollToSequence" />).</summary>
+    public void ScrollToSequence(long sequence)
+    {
+        Window.ScrollToSequence(sequence);
+        Dirty = true;
+    }
+
     /// <summary>Scrolls by a wheel delta: a positive delta goes to older lines. Returns false when the view did not move.</summary>
     public bool Scroll(int delta)
     {

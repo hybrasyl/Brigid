@@ -168,6 +168,48 @@ public sealed class ChatBoxControlTests : IDisposable
         Assert.True(Box.View.Window.IsAtNewest);
     }
 
+    //the toast of a save notice shows its line in the System tab, also when the player scrolled back in that tab and other
+    //lines came after it; the System key keeps the scroll position
+    [Fact]
+    public void TheToastOfANoticeShowsItsLine()
+    {
+        for (var i = 0; i < 40; i++)
+            Log.Add(ChatChannel.System, $"line {i}", Color.White);
+
+        var notice = Log.NextSequence;
+        Log.Add(ChatChannel.System, "the notice", Color.White);
+        Log.Add(ChatChannel.Say, "a say", Color.White);
+
+        for (var i = 0; i < 20; i++)
+            Log.Add(ChatChannel.System, $"after {i}", Color.White);
+
+        Box.ShowSystem();
+        Assert.True(Box.Scroll(10));
+        Box.ShowSystem();
+        Assert.False(Box.View.Window.IsAtNewest);
+
+        Box.ShowSystemAt(notice);
+
+        Assert.Equal("the notice", Shown());
+        Assert.Equal("System", Box.SelectedTabName);
+    }
+
+    //the newest entry of the tab, and an entry that the log no longer holds, follow the newest entry
+    [Fact]
+    public void AScrollToTheNewestOrALostEntryFollowsTheNewest()
+    {
+        Log.Add(ChatChannel.System, "one", Color.White);
+        var last = Log.NextSequence;
+        Log.Add(ChatChannel.System, "two", Color.White);
+        Box.Select("System");
+
+        Box.View.ScrollToSequence(last);
+        Assert.True(Box.View.Window.IsAtNewest);
+
+        Box.View.ScrollToSequence(Log.FirstSequence - 1);
+        Assert.True(Box.View.Window.IsAtNewest);
+    }
+
     [Fact]
     public void DisposeLeavesNoListenerOnTheChatLog()
     {

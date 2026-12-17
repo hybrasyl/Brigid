@@ -4,9 +4,10 @@ namespace Brigid.Systems;
 ///     A toast (BRIG-162): a short notice of an event that needs no answer. <paramref name="Text" /> is one or two lines;
 ///     <paramref name="Source" /> names the source, for its own off switch (<see cref="ClientSettings.ShowsToast" />);
 ///     <paramref name="Open" /> opens the source when the player clicks the toast; <paramref name="IconRole" /> names the
-///     icon role (<c>icon.*</c>) that shows at its left, drawn through <c>IconArt</c>.
+///     icon role (<c>icon.*</c>) that shows at its left, drawn through <c>IconArt</c>; <paramref name="InChat" /> is true
+///     when the System chat tab has the text already, so a toast that goes to that tab in place of a toast adds no line.
 /// </summary>
-internal sealed record Toast(string Text, string? Source = null, Action? Open = null, string? IconRole = null);
+internal sealed record Toast(string Text, string? Source = null, Action? Open = null, string? IconRole = null, bool InChat = false);
 
 /// <summary>The motion of a shown toast.</summary>
 internal enum ToastPhase
