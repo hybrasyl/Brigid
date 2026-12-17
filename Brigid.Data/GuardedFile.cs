@@ -16,7 +16,13 @@ public enum SaveResult
     Unreadable,
 
     /// <summary>The write failed, and the failure was logged.</summary>
-    Failed
+    Failed,
+
+    /// <summary>
+    ///     Nothing was written: a save only while the file is missing (<see cref="GuardedFile.SaveJsonIfMissing{T}" />)
+    ///     found a file that another client wrote, and that file stays. Nothing failed, so no notice is raised.
+    /// </summary>
+    Kept
 }
 
 /// <summary>
@@ -162,6 +168,14 @@ public sealed class GuardedFile
     /// <summary>Saves <paramref name="value" /> as JSON (<see cref="Save(Action{string})" />).</summary>
     public SaveResult SaveJson<T>(T value, JsonSerializerOptions options) => SaveText(JsonSerializer.Serialize(value, options));
 
+    /// <summary>
+    ///     Saves <paramref name="value" /> as JSON only while the file is missing: a file that another client wrote after the
+    ///     read stays, and the result is <see cref="SaveResult.Kept" /> (a move of a legacy file into the place of a missing
+    ///     file).
+    /// </summary>
+    public SaveResult SaveJsonIfMissing<T>(T value, JsonSerializerOptions options)
+        => SaveText(writer => writer.Write(JsonSerializer.Serialize(value, options)), ifMissing: true);
+
     /// <summary>Saves <paramref name="text" /> as the file (<see cref="SaveText(Action{TextWriter})" />).</summary>
     public SaveResult SaveText(string text) => SaveText(writer => writer.Write(text));
 
@@ -179,13 +193,15 @@ public sealed class GuardedFile
     ///     byte order mark (<see cref="ThroughTemp.FileText" />). Half an emoji is written as U+FFFD. Save a text
     ///     file through these methods, not through <see cref="Save(Action{string})" />, whose writer chooses its encoding.
     /// </summary>
-    public SaveResult SaveText(Action<TextWriter> write)
+    public SaveResult SaveText(Action<TextWriter> write) => SaveText(write, ifMissing: false);
+
+    private SaveResult SaveText(Action<TextWriter> write, bool ifMissing)
         => Save(
             path =>
             {
                 using var writer = new StreamWriter(path, false, ThroughTemp.FileText);
                 write(writer);
-            });
+            }, ifMissing ? ThroughTemp.MoveIfMissing : ThroughTemp.Replace, ifMissing);
 
     /// <summary>
     ///     Refuses each save of the file, as a failed read does: the file is missing, and the legacy file that it takes the
@@ -246,7 +262,12 @@ public sealed class GuardedFile
 
     /// <param name="write">Writes the file to the path that it is given.</param>
     /// <param name="move">Moves the written file over the target; the tests give a move that fails for a moment.</param>
-    internal SaveResult Save(Action<string> write, Action<string, string> move)
+    internal SaveResult Save(Action<string> write, Action<string, string> move) => Save(write, move, false);
+
+    /// <param name="ifMissing">
+    ///     <paramref name="move" /> does not replace a file, and a file that is there is <see cref="SaveResult.Kept" />.
+    /// </param>
+    private SaveResult Save(Action<string> write, Action<string, string> move, bool ifMissing)
     {
         if (IsUnreadable)
         {
@@ -265,8 +286,13 @@ public sealed class GuardedFile
         //two threads can save one file (the trust store saves on the game loop and on the connect task), and they share
         //the temporary file of this process, so one save at a time
         using (SaveGate.EnterScope())
+        {
             if (ThroughTemp.Write(Path, write, move, $"save {FileName}"))
                 return SaveResult.Saved;
+
+            if (ifMissing && File.Exists(Path))
+                return SaveResult.Kept;
+        }
 
         RaiseNotSaved(SaveResult.Failed);
 

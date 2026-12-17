@@ -314,8 +314,12 @@ public sealed class KeybindsTests
             Keybinds.Load(data, target);
 
             Assert.True(PasteIsShiftF12());
-            Assert.True(File.Exists(target));
             Assert.False(File.Exists(legacy));
+
+            //the new file holds the binds
+            Keybinds.ResetAll();
+            Keybinds.Load(target);
+            Assert.True(PasteIsShiftF12());
         } finally
         {
             Keybinds.ResetAll();

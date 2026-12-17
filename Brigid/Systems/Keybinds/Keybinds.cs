@@ -503,8 +503,13 @@ public static class Keybinds
 
         Apply(loaded);
 
-        if ((Save(target) == SaveResult.Saved)
-            && DataDiagnostics.Try(() => File.Delete(legacy), $"delete the old {FILE_NAME} in {dataPath}"))
+        //two first starts at one time, with one app folder and two data folders, both find no file: the save of the second
+        //does not replace the first, and its old file stays
+        var result = FileAt(target).SaveJsonIfMissing(Snapshot(), JsonOptions);
+
+        if (result == SaveResult.Kept)
+            NoticeDebugLog.Write($"[Keybinds] another client moved its {FILE_NAME} to {target} first; the old {FILE_NAME} in {dataPath} stays");
+        else if ((result == SaveResult.Saved) && DataDiagnostics.Try(() => File.Delete(legacy), $"delete the old {FILE_NAME} in {dataPath}"))
             NoticeDebugLog.Write($"[Keybinds] moved {FILE_NAME} from {dataPath} to {target}");
     }
 
@@ -557,14 +562,12 @@ public static class Keybinds
     public static void Save() => Save(AppPaths.KeybindsFile);
 
     /// <summary>Writes the overrides to the file at <paramref name="path" />. Internal for the tests.</summary>
-    internal static SaveResult Save(string path)
+    internal static SaveResult Save(string path) => FileAt(path).SaveJson(Snapshot(), JsonOptions);
+
+    private static Dictionary<CommandId, KeyBinding> Snapshot()
     {
-        Dictionary<CommandId, KeyBinding> snapshot;
-
         using (Gate.EnterScope())
-            snapshot = new Dictionary<CommandId, KeyBinding>(Overrides);
-
-        return FileAt(path).SaveJson(snapshot, JsonOptions);
+            return new Dictionary<CommandId, KeyBinding>(Overrides);
     }
 }
 

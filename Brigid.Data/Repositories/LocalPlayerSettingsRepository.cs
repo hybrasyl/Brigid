@@ -348,7 +348,7 @@ public sealed class LocalPlayerSettingsRepository
             ClearReadOnly(to);
         };
 
-        return ThroughTemp.Write(target, temp => copy(source, temp), static (temp, to) => File.Move(temp, to), $"import {Path.GetFileName(source)}");
+        return ThroughTemp.Write(target, temp => copy(source, temp), ThroughTemp.MoveIfMissing, $"import {Path.GetFileName(source)}");
     }
 
     //clears the read-only attribute of a file that is there

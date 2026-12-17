@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Reflection;
 using Brigid.Networking;
 using Brigid.Networking.Definitions;
 using DALib.Networking.Packets.Server;
 using DALib.Networking.Wire;
+using Hybrasyl.Protocol.Packets;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -51,6 +53,23 @@ public sealed class WorldEnteringTests
         manager.ProcessPackets(buffer);
 
         Assert.Equal(["entering", "map info"], order);
+    }
+
+    //the extension packets of the frame are handled after the event too: a drain before it handled them before the world
+    //screen existed
+    [Fact]
+    public void AnExtensionPacketIsHandledAfterTheEvent()
+    {
+        using var manager = new ConnectionManager();
+        List<string> order = [];
+        manager.WorldEntering += () => order.Add("entering");
+        manager.OnEchoReply += _ => order.Add("echo");
+        manager.Client.EnqueueExtensionForTests(new ClientEcho((ulong)Stopwatch.GetTimestamp()));
+
+        manager.SetStateForTest(ConnectionState.World);
+        manager.ProcessPackets([]);
+
+        Assert.Equal(["entering", "echo"], order);
     }
 
     [Theory]

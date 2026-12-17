@@ -41,11 +41,22 @@ public static class ThroughTemp
 
     internal static void Replace(string temp, string target) => File.Move(temp, target, overwrite: true);
 
+    internal static void MoveIfMissing(string temp, string target)
+    {
+        //a file that is there does not go away, so the move is not tried again
+        if (File.Exists(target))
+            throw new FileInTheWayException(target);
+
+        File.Move(temp, target);
+    }
+
+    private sealed class FileInTheWayException(string target) : IOException($"{Path.GetFileName(target)} is there already");
+
     /// <param name="path">The file to write.</param>
     /// <param name="write">Writes the temporary file that it gets.</param>
     /// <param name="move">
-    ///     Moves the temporary file over the target. The legacy import gives a move that does not replace a file; the tests
-    ///     give a move that fails for a moment.
+    ///     Moves the temporary file over the target. A move of a legacy file gives a move that does not replace a file
+    ///     (<see cref="MoveIfMissing" />); the tests give a move that fails for a moment.
     /// </param>
     /// <param name="what">The write, for the log.</param>
     internal static bool Write(string path, Action<string> write, Action<string, string> move, string what)
@@ -90,7 +101,7 @@ public static class ThroughTemp
                 move(temp, target);
 
                 return;
-            } catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && (tries < MOVE_TRIES))
+            } catch (Exception ex) when ((ex is (IOException and not FileInTheWayException) or UnauthorizedAccessException) && (tries < MOVE_TRIES))
             {
                 Thread.Sleep(MOVE_RETRY_MS);
             }
