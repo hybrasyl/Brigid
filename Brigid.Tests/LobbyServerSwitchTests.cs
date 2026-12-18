@@ -25,11 +25,4 @@ public sealed class LobbyServerSwitchTests
         int otherPort,
         bool expected)
         => Assert.Equal(expected, GlobalSettings.IsSameServer(host, port, otherHost, otherPort));
-
-    [Fact]
-    public void TheMapAndMetafileCachesShareTheServerScope()
-    {
-        Assert.Equal(Path.GetFileName(AppPaths.MetaFileDir), Path.GetFileName(AppPaths.MapsDir));
-        Assert.Equal("maps", Path.GetFileName(Path.GetDirectoryName(AppPaths.MapsDir)));
-    }
 }

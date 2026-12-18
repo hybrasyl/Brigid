@@ -676,7 +676,7 @@ public sealed class ChaosGame : Game
     //the one place that scopes the server caches (the metafile and map folders) to the lobby server
     private static void ScopeServerCaches()
     {
-        AppPaths.SetServerScope(GlobalSettings.LobbyHost);
+        AppPaths.SetServerScope(ServerEndpoint.Of(GlobalSettings.LobbyHost, GlobalSettings.LobbyPort));
         DataDiagnostics.Try(() => Directory.CreateDirectory(MetaFilePath), "create metafile dir");
     }
 
