@@ -6,18 +6,20 @@ using Brigid.Networking;
 using Brigid.Systems;
 #endregion
 
-//a temporary app folder (BRIGID_APP_ROOT, the smoke tests) keeps its own log, so the run does not touch the developer's
-//log. The log is not open yet, so a folder that cannot be made is written once the log is
-var appFolderReady = !AppPaths.IsAppRootOverridden || DataDiagnostics.Try(() => Directory.CreateDirectory(AppPaths.AppRoot), "create the app folder");
+//the log is not open yet, so a problem of the choice is written once it is. The folder migration below moves the entries
+//that the new folder does not have, so a log written there first does not stop it
+var logs = LogFolder.Choose(
+    new LogFolderPlaces(AppContext.BaseDirectory, AppPaths.AppRoot, Path.GetTempPath(), AppPaths.IsAppRootOverridden),
+    args,
+    CanWriteLog);
 
-if (AppPaths.IsAppRootOverridden && appFolderReady)
-    NoticeDebugLog.UseFolder(AppPaths.AppRoot);
-
+NoticeDebugLog.UseFolder(logs.Folder);
 NoticeDebugLog.Reset();
 NoticeDebugLog.Write("Program.Main entered");
+NoticeDebugLog.Write($"[paths] the logs are in {logs.Folder}");
 
-if (!appFolderReady)
-    NoticeDebugLog.Write($"[paths] could not create {AppPaths.AppRoot}; the log stays in the app base directory");
+if (logs.Problem is not null)
+    NoticeDebugLog.Write($"[paths] {logs.Problem}");
 
 //route data-layer IO diagnostics (best-effort file writes that are caught, never rethrown) into the notice log
 DataDiagnostics.Log = NoticeDebugLog.Write;
@@ -63,3 +65,12 @@ using var game = new ChaosGame();
 DllResolver.LogLoadedSdlModules();
 
 game.Run();
+
+static bool CanWriteLog(string folder)
+    => DataDiagnostics.Try(
+        () =>
+        {
+            Directory.CreateDirectory(folder);
+            using var log = File.Open(Path.Combine(folder, NoticeDebugLog.FILE_NAME), FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
+        },
+        "write the log");
