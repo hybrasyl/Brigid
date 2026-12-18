@@ -36,6 +36,7 @@ internal static class DriverCommands
             "paths"      => Result(Paths()),
             "tile"       => Result(Tile(context, RequiredInt(request, "x"), RequiredInt(request, "y"))),
             "orangebar"  => Result(OrangeBar()),
+            "chat"       => Result(ChatLog()),
             "find"       => Result(Find(context, RequiredString(request, "path"))),
             "alerts"     => Result(Alerts(context)),
             "click"      => Click(request, context),
@@ -52,7 +53,7 @@ internal static class DriverCommands
         yield return result;
     }
 
-    //the screen and the connection; in the world, also the map and the player's tile
+    //the screen and the connection; in the world, also the map, the player's name and the player's tile
     private static JsonObject State(DriverContext context)
     {
         var screen = context.Host.Screens.ActiveScreen;
@@ -67,6 +68,7 @@ internal static class DriverCommands
             var (id, loaded) = world.MapState;
             state["mapId"] = id;
             state["mapLoaded"] = loaded;
+            state["playerName"] = WorldState.PlayerName;
 
             if (WorldState.GetPlayerEntity() is { } player)
             {
@@ -106,6 +108,10 @@ internal static class DriverCommands
     //the text of the orange bar messages in this session, oldest first
     private static JsonObject OrangeBar()
         => new() { ["lines"] = new JsonArray(WorldState.Chat.GetOrangeBarHistory().Select(line => (JsonNode?)JsonValue.Create(line.Text)).ToArray()) };
+
+    //the text of the chat log entries, oldest first
+    private static JsonObject ChatLog()
+        => new() { ["lines"] = new JsonArray(WorldState.Chat.Entries.Select(entry => (JsonNode?)JsonValue.Create(entry.Text)).ToArray()) };
 
     private static JsonObject Find(DriverContext context, string path)
     {

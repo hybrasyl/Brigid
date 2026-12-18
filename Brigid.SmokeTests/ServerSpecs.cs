@@ -3,7 +3,7 @@ using Xunit;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     Specs 2 to 8 of BRIG-184, against the local server. Each spec makes its own character, which starts at map 137
+///     Specs 2 to 10 of BRIG-184, against the local server. Each spec makes its own character, which starts at map 137
 ///     (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are open, and 6, 4 is a warp to map 200 (Mileth
 ///     Inn Corridor 1).
 /// </summary>
@@ -198,6 +198,33 @@ public sealed class ServerSpecs(SmokeServer server)
                     TimeSpan.FromSeconds(30));
 
                 await app.LogInAsync(character, SmokeServer.START_MAP_ID);
+            });
+
+    /// <summary>
+    ///     Spec 10 (BRIG-224): a second character does not show the state of the first. The first character says a line,
+    ///     exits to the menu, and a new character logs in; its chat log does not hold the line.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task ASecondCharacterStartsWithNoStateOfTheFirst()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+
+                var line = "smoke" + Guid.NewGuid().ToString("N")[..8];
+                await app.PressAsync("Enter");
+                await app.TypeAsync(line);
+                await app.PressAsync("Enter");
+                await app.WaitForAsync(app.ChatAsync, lines => lines.Any(text => text.Contains(line)), "the line in the chat log");
+
+                await app.ExitToMenuAsync();
+                await app.PressAsync("Escape");
+                var second = await app.EnterWorldAsNewCharacterAsync();
+
+                await app.WaitForAsync(app.ChatAsync, lines => lines.Count > 0, "a chat line of the second character");
+                Assert.DoesNotContain(await app.ChatAsync(), text => text.Contains(line));
+                Assert.Equal(second.Name, (await app.StateAsync()).PlayerName);
             });
 
     private static bool IsMacrosNotSaved(string line) => line.StartsWith(MACROS_NOT_SAVED, StringComparison.Ordinal);
