@@ -1619,10 +1619,7 @@ public sealed partial class WorldScreen
             }
 
             if (IsPursuitTarget(entity, Game.Connection.AislingId))
-            {
                 Pathfinding.SetEntityTarget(entity.Id);
-                PathfindToEntity(player, entity);
-            }
 
             PendingDoubleClickEntityId = null;
             e.Handled = true;
@@ -1956,7 +1953,7 @@ public sealed partial class WorldScreen
             return;
 
         //single right-click — pathfind to ground tile
-        Pathfinding.TargetEntityId = null;
+        Pathfinding.Clear();
         PathfindToTile(player, tileX, tileY);
     }
 
@@ -2147,7 +2144,12 @@ public sealed partial class WorldScreen
         if (MapPathfinder is null || MapFile is null)
             return;
 
-        var path = Pathfinder.FindPathToEntity(
+        var blocked = GetPathfindingBlockedPoints();
+
+        if (Pathfinding.RefusedStep is { } refused)
+            blocked.Add(refused);
+
+        Pathfinding.Path = Pathfinder.FindPathToEntity(
             MapPathfinder,
             player.TileX,
             player.TileY,
@@ -2155,18 +2157,59 @@ public sealed partial class WorldScreen
             target.TileY,
             MapFile.Width,
             MapFile.Height,
-            GetPathfindingBlockedPoints(),
+            blocked,
             IsGameMaster,
             IsGameMaster ? null : IsTilePassable,
-            out var alreadyAdjacent);
+            out _);
+    }
 
-        //already adjacent: no path to walk, but keep TargetEntityId so the Update loop's auto-follow
-        //branch turns and assails next tick. Pathfinding.Clear() here would wipe the target entity
-        //that OnRootDoubleClick just set, breaking double-right-click follow on neighbors.
-        if (alreadyAdjacent)
-            Pathfinding.Path = null;
+    //a player who cannot leave the tile gets no route, so the chase waits with no line at each check
+    private void CheckChaseTarget(WorldEntity player, WorldEntity target)
+    {
+        if (Pathfinder.DirectionToward(player.TileX, player.TileY, target.TileX, target.TileY) is not { } faceDir)
+        {
+            if (CannotLeaveTile(player))
+                Pathfinding.Path = null;
+            else
+                PathfindToEntity(player, target);
+
+            return;
+        }
+
+        Pathfinding.Path = null;
+        Face(player, faceDir);
+        Game.Connection.Spacebar();
+    }
+
+    private void StepAlongPath(WorldEntity player)
+    {
+        if (Pathfinding.Path is not { Count: > 0 } path)
+            return;
+
+        var next = path.Pop();
+
+        if (Pathfinder.DirectionToward(player.TileX, player.TileY, next.X, next.Y) is not { } stepDir)
+        {
+            Pathfinding.StepBlocked();
+
+            return;
+        }
+
+        Face(player, stepDir);
+
+        if (PredictAndWalk(player, stepDir))
+            Pathfinding.StepTaken();
         else
-            Pathfinding.Path = path;
+            Pathfinding.StepBlocked(next);
+    }
+
+    private void Face(WorldEntity player, Direction direction)
+    {
+        if (player.Direction == direction)
+            return;
+
+        Game.Connection.Turn(direction);
+        player.Direction = direction;
     }
     #endregion
 
