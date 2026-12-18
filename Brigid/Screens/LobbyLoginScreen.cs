@@ -1,7 +1,6 @@
 #region
 using System.IO.Compression;
 using System.Text;
-using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
@@ -681,9 +680,6 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         }
 
         LoginForm.SetBusy(true);
-
-        //logging in...
-        WorldState.PlayerName = username;
 
         Game.Connection.Login(username, password);
     }

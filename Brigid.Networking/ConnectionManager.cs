@@ -717,6 +717,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
             return;
 
         AislingName = name;
+        LoggingIn?.Invoke(name);
 
         Client.Send(
             new Cli.LoginPacket
@@ -725,6 +726,12 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
                 Password = password
             });
     }
+
+    /// <summary>
+    ///     Raised on the thread of <see cref="Login" />, with the character name, before the login packet goes: the start
+    ///     of a character session. A world transfer does not log in again, so it does not raise it.
+    /// </summary>
+    public event Action<string>? LoggingIn;
 
     /// <summary>Fired when an item is added to the inventory pane.</summary>
     public event Action<Server.AddItemPacket>? OnAddItemToPane;
@@ -924,9 +931,6 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
         WorldEnteringRaised = false;
         MapInfo = null;
     }
-
-    /// <summary>Sets the state, for the tests of what depends on it.</summary>
-    internal void SetStateForTest(ConnectionState state) => State = state;
 
     /// <summary>
     ///     Processes queued inbound packets, driving state transitions. Call this from the game loop's Update method.
