@@ -29,6 +29,10 @@ public sealed class MapRenderer : IDisposable
     private Texture2D? MissingBgTile;
     private Texture2D? MissingFgTile;
 
+    //the tile ids that got a placeholder, so a missing tile is not looked up again in each frame
+    private readonly HashSet<int> MissedBgTiles = [];
+    private readonly HashSet<int> MissedFgTiles = [];
+
     private TextureAtlas? BgAtlas;
     private PaletteCyclingManager? CyclingManager;
     private TextureAtlas? FgAtlas;
@@ -64,6 +68,8 @@ public sealed class MapRenderer : IDisposable
         BgImageCache.Clear();
         FgTextureCache.Clear();
         FgImageCache.Clear();
+        MissedBgTiles.Clear();
+        MissedFgTiles.Clear();
 
         MissingBgTile?.Dispose();
         MissingBgTile = null;
@@ -446,6 +452,9 @@ public sealed class MapRenderer : IDisposable
         if (BgTextureCache.TryGetValue(tileId, out var cached))
             return cached;
 
+        if (MissedBgTiles.Contains(tileId))
+            return GetMissingBgTile();
+
         //consult the static_tiles pack before legacy art so that pack-only floor ids (no legacy tileset entry) and
         //pack-replaced ids resolve on the runtime fallback path too, not just during preload.
         if (AssetPackRegistry.TryGetFloorImage(tileId, out var packImage) && (packImage is not null))
@@ -462,9 +471,13 @@ public sealed class MapRenderer : IDisposable
         var palettized = DataContext.Tiles.GetBackgroundTile(tileId);
 
         if (palettized is null)
+        {
             //terminal miss: tile absent from both the static_tiles pack and the legacy tileset. Serve the shared
             //checkerboard so a referenced-but-absent floor id is a visible marker instead of a hole in the map.
+            MissedBgTiles.Add(tileId);
+
             return GetMissingBgTile();
+        }
 
         using var image = Graphics.RenderTile(palettized.Entity, palettized.Palette);
         var texture = TextureConverter.ToTexture2D(image);
@@ -477,6 +490,9 @@ public sealed class MapRenderer : IDisposable
     {
         if (FgTextureCache.TryGetValue(tileId, out var cached))
             return cached;
+
+        if (MissedFgTiles.Contains(tileId))
+            return GetMissingFgTile();
 
         //consult the static_tiles pack before legacy art so that pack-only wall ids (no legacy stc*.hpf) and
         //pack-replaced ids resolve on the runtime fallback path too — notably runtime-introduced door variants.
@@ -494,9 +510,13 @@ public sealed class MapRenderer : IDisposable
         var palettized = DataContext.Tiles.GetForegroundTile(tileId);
 
         if (palettized is null)
+        {
             //terminal miss: foreground tile absent from both the static_tiles pack and legacy hpf art. Serve the
             //shared checkerboard so a referenced-but-absent wall/object id is a visible marker instead of a gap.
+            MissedFgTiles.Add(tileId);
+
             return GetMissingFgTile();
+        }
 
         using var image = Graphics.RenderImage(palettized.Entity.Decompress(), palettized.Palette);
         var texture = TextureConverter.ToTexture2D(image);
