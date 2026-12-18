@@ -223,7 +223,8 @@ public sealed class AislingRenderer : IDisposable
     public void ClearCompositeCache()
     {
         foreach (var entry in CompositeCache.Values)
-            entry.Texture?.Dispose();
+            if (entry.Texture is not null)
+                DisposeCompositeTexture(entry.Texture);
 
         CompositeCache.Clear();
     }
