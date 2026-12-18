@@ -707,10 +707,10 @@ public sealed partial class WorldScreen
 
     //the files open at world entry, a relog (a new screen), another character or another server (see LocalFilesKey), and
     //not at a map change: a new open makes new GuardedFiles, which forget a file that could not be read. The hotbar, the
-    //pins and the level starts go in the folder of the server, which the host and its name give
+    //pins and the level starts go in the folder of the world (ServerEndpoint.WorldKey)
     private void LoadLocalFilesOnEntry(string name)
     {
-        var server = $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}";
+        var server = ServerEndpoint.Of(GlobalSettings.LobbyHost, GlobalSettings.LobbyPort).WorldKey(Game.Connection.ServerName);
         var filesKey = $"{server}/{name}";
 
         if (filesKey == LocalFilesKey)
