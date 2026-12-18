@@ -79,7 +79,23 @@ public sealed class MouseScrollEvent : MouseEvent
 
 public abstract class KeyEvent : InputEvent
 {
+    private Keys? LabelOrUnset;
+
+    /// <summary>The key at this place on the keyboard (the SDL scancode), the same on every layout.</summary>
     public Keys Key { get; set; }
+
+    /// <summary>
+    ///     The key that the layout's label names (the SDL keycode, through
+    ///     <see cref="Systems.Keybinds.KeyLabels.FromKeycode" />): Z for the key marked Z on QWERTZ, which is at the place
+    ///     of Y (BRIG-83); <see cref="Keys.None" /> for a key that has no label. <see cref="Key" /> while no label is set,
+    ///     as on QWERTY.
+    /// </summary>
+    public Keys LabelKey
+    {
+        get => LabelOrUnset ?? Key;
+        set => LabelOrUnset = value;
+    }
+
     public KeyModifiers Modifiers { get; set; }
 
     /// <summary>True for a key down that the OS repeats while the key is held, not the first press.</summary>
@@ -89,6 +105,7 @@ public abstract class KeyEvent : InputEvent
     {
         base.Reset();
         IsRepeat = false;
+        LabelOrUnset = null;
     }
 
     public bool Shift => (Modifiers & KeyModifiers.Shift) != 0;

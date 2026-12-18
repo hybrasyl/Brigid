@@ -30,8 +30,11 @@ namespace Brigid.Controls.World.Hud.Main;
 /// </remarks>
 internal sealed class HotbarControl : UIPanel
 {
-    /// <summary>The labels of the keys of the slots, from the left: the names of <see cref="Keybinds.NumberRowKeys" />.</summary>
-    public static readonly IReadOnlyList<string> KeyLabels = Keybinds.NumberRowKeys.Select(KeybindCatalog.KeyName).ToArray();
+    /// <summary>
+    ///     The label of the key of slot <paramref name="index" />, from the left: the name of its key of
+    ///     <see cref="Keybinds.NumberRowKeys" /> on the layout that is active now (BRIG-83).
+    /// </summary>
+    public static string KeyLabelOf(int index) => KeybindCatalog.Format(new KeyChord(Keybinds.NumberRowKeys[index]), KeyMatch.Position);
 
     private readonly Hotbar Model;
     private readonly HudTooltip Tooltip;
@@ -80,7 +83,7 @@ internal sealed class HotbarControl : UIPanel
 
         for (var i = 0; i < Hotbar.SLOTS; i++)
         {
-            var slot = new HotbarSlotControl(i, KeyLabels[i], Wedges, () => Model.Page);
+            var slot = new HotbarSlotControl(i, Wedges, () => Model.Page);
             slot.SetBounds(MainHudLayout.HotbarSlot(i));
             slot.UseRequested += Use;
             slot.DetailsRequested += ShowDetails;
@@ -224,7 +227,7 @@ internal sealed class HotbarControl : UIPanel
         if ((entry.Kind == HotbarKind.Item) && Model.StateOf(entry).IsGone)
             lines.Add(TooltipLine.Themed("None in the inventory", ThemeRoles.TextDisabled));
 
-        lines.Add(TooltipLine.Themed($"Key: {KeyLabels[index]}", ThemeRoles.TextDisabled));
+        lines.Add(TooltipLine.Themed($"Key: {KeyLabelOf(index)}", ThemeRoles.TextDisabled));
 
         return lines;
     }
@@ -257,7 +260,10 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     //icon too, because the renderer does not cache such a read
     private (HotbarKind Kind, ushort Sprite, DisplayColor Color)? IconKey;
 
-    public HotbarSlotControl(int index, string keyLabel, ClockWedgeCache wedges, Func<int> currentPage)
+    //the layout that the key text names (KeyLabels.Generation)
+    private int KeyTextGeneration;
+
+    public HotbarSlotControl(int index, ClockWedgeCache wedges, Func<int> currentPage)
         : base(true, showsCount: true)
     {
         Index = index;
@@ -266,7 +272,8 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
         Name = $"slot_{index}";
 
         KeyText = HudText.Label("key", ThemeRoles.Text);
-        KeyText.Text = keyLabel;
+        KeyText.Text = HotbarControl.KeyLabelOf(index);
+        KeyTextGeneration = KeyLabels.Generation;
         AddChild(KeyText);
     }
 
@@ -308,6 +315,12 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     /// <param name="iconSource">The icon of an entry in its state, read only when the icon changes.</param>
     public void Show(HotbarEntry? entry, HotbarEntryState state, Func<HotbarEntry, HotbarEntryState, IconTexture?> iconSource)
     {
+        if (KeyTextGeneration != KeyLabels.Generation)
+        {
+            KeyText.Text = HotbarControl.KeyLabelOf(Index);
+            KeyTextGeneration = KeyLabels.Generation;
+        }
+
         Entry = entry;
         State = state;
 

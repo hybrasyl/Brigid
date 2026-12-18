@@ -118,7 +118,8 @@ internal sealed class KeybindsTabControl : UIPanel
         var name = KeybindCatalog.Entry(item.Command)?.DisplayName ?? item.Command.ToString();
         var binding = Keybinds.Effective(item.Command);
         var context = Keybinds.Defaults[item.Command].Context;
-        var primary = KeybindCatalog.Format(binding.Primary);
+        var match = Keybinds.MatchOf(item.Command);
+        var primary = KeybindCatalog.Format(binding.Primary, match);
 
         //flag a slot whose chord collides with another command in the same context (only possible after a user
         //rebind — defaults never collide). The capture modal warns at set-time; this marks it in the overview.
@@ -131,7 +132,7 @@ internal sealed class KeybindsTabControl : UIPanel
 
         if (binding.Secondary is { } alt)
         {
-            secondary = KeybindCatalog.Format(alt);
+            secondary = KeybindCatalog.Format(alt, match);
             secondaryConflict = Keybinds.FindConflicts(item.Command, alt, context).Count > 0;
         } else
             secondary = "—";

@@ -183,13 +183,19 @@ public static class Keybinds
     /// </summary>
     public static bool Matches(KeyEvent e, CommandId id)
     {
-        if (e.IsRepeat && !Defaults[id].Repeats)
+        var def = Defaults[id];
+
+        if (e.IsRepeat && !def.Repeats)
             return false;
 
         var binding = Effective(id);
+        var match = def.Match;
 
-        return ChordMatches(binding.Primary, e) || (binding.Secondary is { } secondary && ChordMatches(secondary, e));
+        return ChordMatches(binding.Primary, e, match) || (binding.Secondary is { } secondary && ChordMatches(secondary, e, match));
     }
+
+    /// <summary>How the chords of <paramref name="id" /> match a key: by its place, or by its label (BRIG-83).</summary>
+    public static KeyMatch MatchOf(CommandId id) => Defaults[id].Match;
 
     /// <summary>
     ///     Whether <paramref name="e" /> is one of the mutually-exclusive Q/W/E/R toggle-panel hotkeys (Pause,
@@ -232,9 +238,12 @@ public static class Keybinds
         return ChordHeld(binding.Primary) || (binding.Secondary is { } secondary && ChordHeld(secondary));
     }
 
+    //the key of an event that a chord of the match names
+    private static Keys KeyOf(KeyEvent e, KeyMatch match) => match == KeyMatch.Label ? e.LabelKey : e.Key;
+
     //an unbound chord (no key) matches no event
-    private static bool ChordMatches(KeyChord chord, KeyEvent e) =>
-        (chord.Key != Keys.None) && (e.Key == chord.Key) && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
+    private static bool ChordMatches(KeyChord chord, KeyEvent e, KeyMatch match) =>
+        (chord.Key != Keys.None) && (KeyOf(e, match) == chord.Key) && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
 
     private static bool ChordHeld(KeyChord chord)
     {
@@ -323,11 +332,13 @@ public static class Keybinds
     ///     (the rebinder ignores pure-modifier presses and waits for a real key). Normalises the primary
     ///     modifier: a press reporting <see cref="KeyModifiers.Meta" /> (Windows Ctrl, macOS Cmd) records the
     ///     portable <see cref="ChordMods.Meta" />, while a macOS physical-Ctrl press (Ctrl without Meta) records
-    ///     literal <see cref="ChordMods.Ctrl" />. The decode counterpart to <see cref="EventForChord" />.
+    ///     literal <see cref="ChordMods.Ctrl" />. The decode counterpart to <see cref="EventForChord" />. A chord of a
+    ///     <see cref="KeyMatch.Label" /> command takes the label of the key, so it matches as it is saved (BRIG-83).
     /// </summary>
-    public static KeyChord? ChordFromEvent(KeyEvent e)
+    public static KeyChord? ChordFromEvent(KeyEvent e, KeyMatch match)
     {
-        if (e.Key == Keys.None || ModifierKeys.Contains(e.Key))
+        //a key with no label (KeyLabels.FromKeycode) gives a label command no chord
+        if (e.Key == Keys.None || ModifierKeys.Contains(e.Key) || KeyOf(e, match) is not (not Keys.None and var key))
             return null;
 
         var mods = ChordMods.None;
@@ -343,7 +354,7 @@ public static class Keybinds
         else if (e.Ctrl)
             mods |= ChordMods.Ctrl;
 
-        return new KeyChord(e.Key, mods);
+        return new KeyChord(key, mods);
     }
 
     /// <summary>
@@ -372,7 +383,8 @@ public static class Keybinds
     }
 
     //the KeyDownEvent a chord would produce on the current OS. Non-macOS collapses Meta and Ctrl onto the same
-    //physical key (both bits set), matching how InputBuffer reports a Ctrl press.
+    //physical key (both bits set), matching how InputBuffer reports a Ctrl press. Its label is its key, so the probe
+    //hits a chord of either match.
     private static KeyEvent EventForChord(KeyChord chord)
     {
         var mods = KeyModifiers.None;
@@ -586,4 +598,14 @@ public readonly record struct KeybindDefault(KeyBinding Binding, KeybindContext 
 
     /// <summary>The primary default chord (convenience for callers that don't care about the secondary).</summary>
     public KeyChord Chord => Binding.Primary;
+
+    /// <summary>
+    ///     How the command's chords match a key (BRIG-83). The text editing and read view shortcuts match the label, as
+    ///     people know Ctrl+Z, Ctrl+A and Ctrl+C by the letter. The world keys match the place (Sabrael, 2026-10-22): the
+    ///     tab row and the movement keys are places, and a letter key keeps its place on each layout. The match is the
+    ///     command's, not the chord's, so <c>keybinds.json</c> has no new field; a file saved on QWERTY means the same,
+    ///     and a text shortcut that a player rebound on another layout before BRIG-83 names the place of its key, which
+    ///     now reads as a label.
+    /// </summary>
+    public KeyMatch Match => Context is KeybindContext.TextEditing or KeybindContext.ReadView ? KeyMatch.Label : KeyMatch.Position;
 }

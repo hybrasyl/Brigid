@@ -131,17 +131,25 @@ public static class KeybindCatalog
 
     /// <summary>The key of <paramref name="command" /> as the keybinds resolve it now, or null while it has no key.</summary>
     public static string? KeyText(CommandId command)
-        => Keybinds.Effective(command) is { Primary.Key: not Microsoft.Xna.Framework.Input.Keys.None } binding ? Format(binding) : null;
+        => Keybinds.Effective(command) is { Primary.Key: not Microsoft.Xna.Framework.Input.Keys.None } binding
+            ? Format(binding, Keybinds.MatchOf(command))
+            : null;
 
     /// <summary>
     ///     Formats a binding for the chord button: the primary chord, plus <c>" / "</c> and the secondary when
     ///     the command has an alternate chord (movement's zxcv, redo's Ctrl+Y).
     /// </summary>
-    public static string Format(KeyBinding binding) =>
-        binding.Secondary is { } secondary ? $"{Format(binding.Primary)} / {Format(secondary)}" : Format(binding.Primary);
+    public static string Format(KeyBinding binding, KeyMatch match) =>
+        binding.Secondary is { } secondary
+            ? $"{Format(binding.Primary, match)} / {Format(secondary, match)}"
+            : Format(binding.Primary, match);
 
-    /// <summary>Formats one chord, e.g. <c>Ctrl+Shift+Z</c>, <c>Shift+1</c>, <c>Alt+Enter</c>, <c>Up</c>.</summary>
-    public static string Format(KeyChord chord)
+    /// <summary>
+    ///     Formats one chord, e.g. <c>Ctrl+Shift+Z</c>, <c>Shift+1</c>, <c>Alt+Enter</c>, <c>Up</c>. A chord that matches the
+    ///     place of its key names the label that the layout puts on that key, so the inventory key of QWERTY's A reads Q on
+    ///     AZERTY (BRIG-83); a chord that matches the label names its key.
+    /// </summary>
+    public static string Format(KeyChord chord, KeyMatch match)
     {
         //modifier order matches the platform convention (Ctrl, Shift, Alt); Meta renders as the primary
         //modifier's OS name so a rebind reads the way the user pressed it.
@@ -159,7 +167,7 @@ public static class KeybindCatalog
         if (chord.HasAlt)
             parts.Add("Alt");
 
-        parts.Add(KeyName(chord.Key));
+        parts.Add((match == KeyMatch.Position ? KeyLabels.NameOnLayout(chord.Key) : null) ?? KeyName(chord.Key));
 
         return string.Join("+", parts);
     }
@@ -172,17 +180,7 @@ public static class KeybindCatalog
     {
         Keys.None                 => "—",
         >= Keys.D0 and <= Keys.D9 => ((char)('0' + (key - Keys.D0))).ToString(),
-        Keys.OemMinus             => "-",
-        Keys.OemPlus              => "=",
-        Keys.OemQuestion          => "/",
-        Keys.OemTilde             => "`",
-        Keys.OemQuotes            => "'",
-        Keys.OemComma             => ",",
-        Keys.OemPeriod            => ".",
-        Keys.OemSemicolon         => ";",
-        Keys.OemOpenBrackets      => "[",
-        Keys.OemCloseBrackets     => "]",
-        Keys.OemPipe              => "\\",
+        _ when KeyLabels.TryGetPunctuation(key, out var character) => character.ToString(),
         Keys.Up                   => "Up",
         Keys.Down                 => "Down",
         Keys.Left                 => "Left",
