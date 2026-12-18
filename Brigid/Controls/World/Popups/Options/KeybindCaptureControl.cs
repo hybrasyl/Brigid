@@ -119,7 +119,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         //ChordFromEvent returns null for a bare modifier press — keep waiting for a real key rather than
         //recording Shift/Ctrl/Alt on their own.
-        if (Keybinds.ChordFromEvent(e) is { } chord)
+        if (Keybinds.ChordFromEvent(e, Keybinds.MatchOf(Command)) is { } chord)
         {
             Captured = chord;
             UpdateCapturedDisplay(chord);
@@ -131,7 +131,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
     private void UpdateCapturedDisplay(KeyChord chord)
     {
-        CapturedLabel.Text = KeybindCatalog.Format(chord);
+        CapturedLabel.Text = KeybindCatalog.Format(chord, Keybinds.MatchOf(Command));
         CapturedLabel.SetForegroundRole(ThemeRoles.TextSelected);
 
         var context = Keybinds.Defaults[Command].Context;

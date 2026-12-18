@@ -589,6 +589,7 @@ public sealed class InputDispatcher : IDisposable
 
                     KeyDown.Reset();
                     KeyDown.Key = evt.Key;
+                    KeyDown.LabelKey = evt.LabelKey;
                     KeyDown.Modifiers = evt.Modifiers;
                     KeyDown.IsRepeat = evt.IsRepeat;
                     DispatchKeyboardEvent(root, KeyDown);
@@ -607,6 +608,7 @@ public sealed class InputDispatcher : IDisposable
 
                     KeyUp.Reset();
                     KeyUp.Key = evt.Key;
+                    KeyUp.LabelKey = evt.LabelKey;
                     KeyUp.Modifiers = evt.Modifiers;
                     DispatchKeyboardEvent(root, KeyUp);
 

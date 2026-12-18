@@ -762,17 +762,17 @@ public sealed class KeybindsTests
     public void ChordFromEvent_NormalisesPrimaryModifier_AndIgnoresBareModifiers()
     {
         //Windows: Ctrl press carries both bits → records the portable Meta (Ctrl+Shift+Z = redo's primary).
-        Assert.Equal(new KeyChord(Keys.Z, ChordMods.Meta | ChordMods.Shift), Keybinds.ChordFromEvent(WinKey(Keys.Z, ctrl: true, shift: true)));
-        Assert.Equal(new KeyChord(Keys.F5), Keybinds.ChordFromEvent(WinKey(Keys.F5)));
+        Assert.Equal(new KeyChord(Keys.Z, ChordMods.Meta | ChordMods.Shift), Keybinds.ChordFromEvent(WinKey(Keys.Z, ctrl: true, shift: true), KeyMatch.Position));
+        Assert.Equal(new KeyChord(Keys.F5), Keybinds.ChordFromEvent(WinKey(Keys.F5), KeyMatch.Position));
 
         //macOS: Cmd → Meta; physical Ctrl (no Meta) → literal Ctrl.
-        Assert.Equal(new KeyChord(Keys.C, ChordMods.Meta), Keybinds.ChordFromEvent(MacKey(Keys.C, cmd: true)));
-        Assert.Equal(new KeyChord(Keys.A, ChordMods.Ctrl), Keybinds.ChordFromEvent(MacKey(Keys.A, ctrl: true)));
+        Assert.Equal(new KeyChord(Keys.C, ChordMods.Meta), Keybinds.ChordFromEvent(MacKey(Keys.C, cmd: true), KeyMatch.Position));
+        Assert.Equal(new KeyChord(Keys.A, ChordMods.Ctrl), Keybinds.ChordFromEvent(MacKey(Keys.A, ctrl: true), KeyMatch.Position));
 
         //bare modifier presses produce no chord — the capture widget keeps waiting.
-        Assert.Null(Keybinds.ChordFromEvent(new KeyDownEvent { Key = Keys.LeftControl }));
-        Assert.Null(Keybinds.ChordFromEvent(new KeyDownEvent { Key = Keys.RightShift }));
-        Assert.Null(Keybinds.ChordFromEvent(new KeyDownEvent { Key = Keys.None }));
+        Assert.Null(Keybinds.ChordFromEvent(new KeyDownEvent { Key = Keys.LeftControl }, KeyMatch.Position));
+        Assert.Null(Keybinds.ChordFromEvent(new KeyDownEvent { Key = Keys.RightShift }, KeyMatch.Position));
+        Assert.Null(Keybinds.ChordFromEvent(new KeyDownEvent { Key = Keys.None }, KeyMatch.Position));
     }
 
     [Fact]

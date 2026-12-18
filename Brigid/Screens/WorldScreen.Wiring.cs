@@ -986,7 +986,7 @@ public sealed partial class WorldScreen
             [
                 TooltipLine.Themed(WorldState.UserOptions[GROUP_OPEN_OPTION] ? "Group: open" : "Group: closed", ThemeRoles.Text),
                 TooltipLine.Themed(
-                    $"Right click or {KeybindCatalog.Format(Keybinds.Effective(CommandId.World_GroupPanel))}: Group Recruitment",
+                    $"Right click or {KeybindCatalog.Format(Keybinds.Effective(CommandId.World_GroupPanel), Keybinds.MatchOf(CommandId.World_GroupPanel))}: Group Recruitment",
                     ThemeRoles.TextDisabled)
             ]);
         windows.BindWindow(HudWindows.Screenshot, Game.RequestScreenshot);

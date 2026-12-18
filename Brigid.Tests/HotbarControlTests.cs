@@ -108,7 +108,7 @@ public class HotbarControlTests : IDisposable
                 Assert.False(parts[i].Intersects(parts[j]), $"{parts[i]} {parts[j]}");
 
         Assert.All(Enumerable.Range(0, Hotbar.SLOTS), i => Assert.Equal(new Point(MainHudLayout.HOTBAR_SLOT, MainHudLayout.HOTBAR_SLOT), MainHudLayout.HotbarSlot(i).Size));
-        Assert.Equal(HotbarControl.KeyLabels, Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
+        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS).Select(HotbarControl.KeyLabelOf), Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
         UiAssert.NamedTree(hotbar);
     }
 
@@ -460,12 +460,33 @@ public class HotbarControlTests : IDisposable
         Assert.Equal(-1, Keybinds.NumberRowIndexOf(Keys.F1));
     }
 
+    //the slots name their keys on the layout, and again when it changes (BRIG-83): QWERTZ puts ß on the key of minus
+    [Fact]
+    public void TheSlotsNameTheirKeysAgainWhenTheLayoutChanges()
+    {
+        var hotbar = NewHotbar();
+        Update(hotbar);
+        Assert.Equal("-", hotbar.SlotAt(10).KeyShown);
+
+        try
+        {
+            KeyLabels.SetLayoutForTests(key => key == Keys.OemMinus ? 0xDF : KeyLabels.UsKeycode(key));
+            Update(hotbar);
+
+            Assert.Equal("ß", hotbar.SlotAt(10).KeyShown);
+            Assert.Equal("=", hotbar.SlotAt(11).KeyShown);
+        } finally
+        {
+            KeyLabels.SetLayoutForTests(null);
+        }
+    }
+
     //one table of the number keys: the hotbar, its labels, the classic panels (slot = index + 1) and the emotes
     [Fact]
     public void TheNumberRowIsTheOneKeyTable()
     {
         Assert.Equal(Hotbar.SLOTS, Keybinds.NumberRowKeys.Length);
-        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="], HotbarControl.KeyLabels);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="], Enumerable.Range(0, Hotbar.SLOTS).Select(HotbarControl.KeyLabelOf));
         Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, true)!.Value));
         Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, false)!.Value));
         Assert.Equal(9, Keybinds.NumberRowIndexOf(Keys.D0));

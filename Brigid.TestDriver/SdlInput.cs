@@ -35,10 +35,8 @@ internal static partial class SdlInput
     //the lock keys (num, caps, scroll) that a pushed chord keeps as they are
     private const ushort KMOD_LOCKS = 0x1000 | 0x2000 | 0x8000;
 
-    private static readonly Lazy<Dictionary<Keys, int>> Scancodes = new(BuildScancodes);
-
     /// <summary>The SDL scancode of <paramref name="key" />, from the client's own map in <see cref="InputBuffer" />.</summary>
-    internal static bool TryGetScancode(Keys key, out int scancode) => Scancodes.Value.TryGetValue(key, out scancode);
+    internal static bool TryGetScancode(Keys key, out int scancode) => InputBuffer.TryGetScancode(key, out scancode);
 
     internal static void PushKey(uint windowId, int scancode, bool down, ushort mods)
     {
@@ -142,18 +140,6 @@ internal static partial class SdlInput
     {
         if (SDL_PushEvent(in MemoryMarshal.GetReference(e)) < 0)
             throw new InvalidOperationException("SDL_PushEvent refused the event");
-    }
-
-    private static Dictionary<Keys, int> BuildScancodes()
-    {
-        var map = new Dictionary<Keys, int>();
-
-        //SDL2 scancodes stop below 512
-        for (var scancode = 0; scancode < 512; scancode++)
-            if (InputBuffer.TranslateScancode(scancode) is var key and not Keys.None)
-                map.TryAdd(key, scancode);
-
-        return map;
     }
 
     //the calls that only the driver makes; the client's own calls are in Sdl
