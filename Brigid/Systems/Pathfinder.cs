@@ -12,6 +12,9 @@ namespace Brigid.Systems;
 /// </summary>
 public static class Pathfinder
 {
+    //a chase target is on the screen, so its route and a detour around it fit in this radius
+    public const int ENTITY_SEARCH_RADIUS = 24;
+
     /// <summary>
     ///     Returns the cardinal direction from one tile to an adjacent tile, or null if not adjacent.
     /// </summary>
@@ -35,7 +38,11 @@ public static class Pathfinder
     ///     target. Map dimensions are required because the external pathfinder does not bounds-check start/end and throws
     ///     <see cref="IndexOutOfRangeException" /> if either coordinate falls outside the grid. The external A* also
     ///     unconditionally accepts the end node even if it's a wall or blocked, so <paramref name="isTileWalkable" /> is
-    ///     required to filter candidate adjacent tiles — pass null to skip filtering (GM case).
+    ///     required to filter candidate adjacent tiles — pass null to skip filtering (GM case). The search stays within
+    ///     <see cref="ENTITY_SEARCH_RADIUS" /> tiles of the player: a chase searches again every 100 ms, and a search of the
+    ///     whole map for a target that walls close in takes about 20 ms on a large map (BRIG-214). The external A* gives one
+    ///     step toward its end when it finds no route; that step is no route here, so a chase with no route waits, as retail
+    ///     does, and a real route wins over it.
     /// </summary>
     public static Stack<IPoint>? FindPathToEntity(
         Chaos.Pathfinding.Pathfinder pathfinder,
@@ -111,10 +118,10 @@ public static class Pathfinder
                 {
                     BlockedPoints = blockedPoints,
                     IgnoreWalls = ignoreWalls,
-                    LimitRadius = null
+                    LimitRadius = ENTITY_SEARCH_RADIUS
                 });
 
-            if ((path.Count > 0) && (bestPath is null || (path.Count < bestPath.Count)))
+            if (EndsAt(path, adjX, adjY) && (bestPath is null || (path.Count < bestPath.Count)))
                 bestPath = path;
         }
 
@@ -161,6 +168,9 @@ public static class Pathfinder
 
         return path.Count > 0 ? path : null;
     }
+
+    private static bool EndsAt(Stack<IPoint> path, int x, int y)
+        => path.Count > 0 && path.Last() is var end && (end.X == x) && (end.Y == y);
 
     private static bool IsInGrid(int x, int y, int width, int height)
         => (x >= 0) && (x < width) && (y >= 0) && (y < height);

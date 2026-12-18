@@ -151,9 +151,9 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     Client-side prediction: sends Walk packet and immediately starts the walk animation locally without waiting for
-    ///     server confirmation. The server response reconciles position if needed.
+    ///     server confirmation. The server response reconciles position if needed. Returns false when the step is refused.
     /// </summary>
-    private void PredictAndWalk(WorldEntity player, Direction direction)
+    private bool PredictAndWalk(WorldEntity player, Direction direction)
     {
         //bounds check — don't walk off the map edge
         (var dx, var dy) = direction.ToTileOffset();
@@ -161,22 +161,18 @@ public sealed partial class WorldScreen
         var newY = player.TileY + dy;
 
         if (MapFile is null || (newX < 0) || (newY < 0) || (newX >= MapFile.Width) || (newY >= MapFile.Height))
-            return;
+            return false;
 
-        //swimming gate — retail behavior, off by default, toggled via GlobalSettings.RequireSwimmingSkill
-        if (GlobalSettings.RequireSwimmingSkill
-            && player.IsOnSwimmingTile
-            && !IsGameMaster
-            && !WorldState.SkillBook.HasSkillByName("swimming"))
+        if (CannotLeaveTile(player))
         {
             WorldState.Chat.Add(ChatChannel.System, "You need to learn how to swim.", TextColors.System);
 
-            return;
+            return false;
         }
 
         //collision check — gm bypasses all collision
         if (!IsGameMaster && !IsTilePassable(newX, newY))
-            return;
+            return false;
 
         Game.Connection.Walk(direction);
 
@@ -199,7 +195,16 @@ public sealed partial class WorldScreen
             true,
             walkFrames);
         UpdateHuds(HudOps.SetCoords, player.TileX, player.TileY);
+
+        return true;
     }
+
+    //swimming gate — retail behavior, off by default, toggled via GlobalSettings.RequireSwimmingSkill
+    private bool CannotLeaveTile(WorldEntity player)
+        => GlobalSettings.RequireSwimmingSkill
+           && player.IsOnSwimmingTile
+           && !IsGameMaster
+           && !WorldState.SkillBook.HasSkillByName("swimming");
 
     private void HandleClientWalkResponse(Direction direction, int oldX, int oldY)
     {
