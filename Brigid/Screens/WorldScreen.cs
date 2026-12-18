@@ -1002,8 +1002,10 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root?.Dispose();
         Game.AislingRenderer.ClearCompositeCache();
         Game.AislingRenderer.ClearGroupTintCache();
-        Game.CreatureRenderer.ClearTintCaches();
+        Game.AislingRenderer.ClearLayerImageCache();
+        Game.CreatureRenderer.Clear();
         Game.ItemRenderer.Clear();
+        Game.EffectRenderer.Clear();
         Overlays.Clear();
         DebugRenderer.Clear();
     }
