@@ -999,6 +999,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         DarknessRenderer.Dispose();
         WeatherRenderer.Dispose();
         SilhouetteRenderer.Dispose();
+        TileCursorTexture?.Dispose();
+        TileCursorDragTexture?.Dispose();
         Root?.Dispose();
         Game.AislingRenderer.ClearCompositeCache();
         Game.AislingRenderer.ClearGroupTintCache();
