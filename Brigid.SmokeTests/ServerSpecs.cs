@@ -171,6 +171,35 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.WaitForAsync(app.AlertsAsync, titles => titles.Contains("Offline"), "the Offline alert at the main menu", TimeSpan.FromSeconds(30));
             });
 
+    /// <summary>
+    ///     Spec 9 (BRIG-224): a login that the server refuses shows its error in the form, and the right password then
+    ///     logs in. Each login resets the world state, also a refused one.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AWrongPasswordThenTheRightOne()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                var character = await app.EnterWorldAsNewCharacterAsync();
+                await app.ExitToMenuAsync();
+
+                await app.FillAsync("login/account/name", character.Name);
+                //the field takes 8 characters, so a wrong password changes one of them
+                var wrong = character.Password[..^1] + (character.Password[^1] == '0' ? '1' : '0');
+                await app.FillAsync("login/account/password", wrong);
+                await app.ClickAsync("login/log_in");
+
+                //the form that waits shows a status line too; the refusal enables Log In again
+                await app.WaitForAsync(
+                    async () => (await app.FindAsync("login/status"), await app.FindAsync("login/log_in")),
+                    found => found.Item1 is { Shown: true, Text.Length: > 0 } && found.Item2 is { Enabled: true },
+                    "the refused login's error",
+                    TimeSpan.FromSeconds(30));
+
+                await app.LogInAsync(character, SmokeServer.START_MAP_ID);
+            });
+
     private static bool IsMacrosNotSaved(string line) => line.StartsWith(MACROS_NOT_SAVED, StringComparison.Ordinal);
 
     //the client can hold the file for a moment while it writes it
