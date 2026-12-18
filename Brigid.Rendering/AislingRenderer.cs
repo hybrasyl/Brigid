@@ -4,7 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using Brigid.Data;
 using Brigid.Data.Repositories;
 using Brigid.Rendering.Utility;
-using Microsoft.Extensions.Caching.Memory;
 using Chaos.DarkAges.Definitions;
 using DALib.Definitions;
 using DALib.Drawing;
@@ -188,8 +187,7 @@ public sealed class AislingRenderer : IDisposable
     private readonly Dictionary<int, Texture2D> SwimMaleFrameCache = [];
     private readonly Dictionary<Texture2D, Texture2D> TintedTextureCache = [];
 
-    private static readonly TimeSpan LAYER_IMAGE_CACHE_SLIDING = TimeSpan.FromSeconds(30);
-    private MemoryCache LayerImageCache = new(new MemoryCacheOptions());
+    private readonly OwnedImageCache<LayerCacheKey> LayerImageCache = new(TimeSpan.FromSeconds(30));
 
     /// <inheritdoc />
     public void Dispose()
@@ -201,7 +199,7 @@ public sealed class AislingRenderer : IDisposable
         ClearSwimCache();
         ClearCompositeCache();
         ClearTintedCache();
-        ClearLayerImageCache();
+        LayerImageCache.Dispose();
         ClearGroupTintCache();
         ClearHitTintCache();
     }
@@ -262,27 +260,7 @@ public sealed class AislingRenderer : IDisposable
     /// <summary>
     ///     Disposes all cached per-layer SKImages. Call on map change or renderer disposal.
     /// </summary>
-    /// <summary>
-    ///     Disposes all cached per-layer SKImages. Call on map change or renderer disposal.
-    /// </summary>
-    public void ClearLayerImageCache()
-    {
-        var old = LayerImageCache;
-        LayerImageCache = new MemoryCache(new MemoryCacheOptions());
-        old.Dispose();
-    }
-
-    private SKImage? TryGetCachedLayerImage(in LayerCacheKey key)
-        => LayerImageCache.TryGetValue(key, out SKImage? image) ? image : null;
-
-    private void CacheLayerImage(in LayerCacheKey key, SKImage image)
-    {
-        var options = new MemoryCacheEntryOptions()
-            .SetSlidingExpiration(LAYER_IMAGE_CACHE_SLIDING)
-            .RegisterPostEvictionCallback(static (_, value, _, _) => (value as IDisposable)?.Dispose());
-
-        LayerImageCache.Set(key, image, options);
-    }
+    public void ClearLayerImageCache() => LayerImageCache.Clear();
 
     /// <summary>
     ///     Draws an aisling at the given position. Handles composite caching, ground tinting, and highlight/group tinting.
@@ -439,8 +417,8 @@ public sealed class AislingRenderer : IDisposable
         public int ContentBottomY { get; init; }
     }
 
-    //layer image is NOT owned by this struct — lifetime is managed by LayerImageCache (LRU + sliding expiration
-    //eviction disposes). Render's finally block no longer disposes per-layer images.
+    //layer image is NOT owned by this struct — lifetime is managed by LayerImageCache (its sliding expiration
+    //and its clear dispose it). Render's finally block no longer disposes per-layer images.
     private readonly record struct LayerInfo
     {
         public SKImage Image { get; }
@@ -684,7 +662,7 @@ public sealed class AislingRenderer : IDisposable
                     emotionFrame,
                     -1);
 
-                var cachedEmotion = TryGetCachedLayerImage(in emotionKey);
+                var cachedEmotion = LayerImageCache.TryGet(in emotionKey);
 
                 if (cachedEmotion is not null)
                     layers[(int)LayerSlot.Emotion] = new LayerInfo(cachedEmotion, 'o');
@@ -696,7 +674,7 @@ public sealed class AislingRenderer : IDisposable
                     // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
                     if (image is not null)
                     {
-                        CacheLayerImage(in emotionKey, image);
+                        LayerImageCache.Set(in emotionKey, image);
                         layers[(int)LayerSlot.Emotion] = new LayerInfo(image, 'o');
                     }
                 }
@@ -1018,7 +996,7 @@ public sealed class AislingRenderer : IDisposable
             frameIndex,
             idleFallbackFrame);
 
-        var cachedImage = TryGetCachedLayerImage(in cacheKey);
+        var cachedImage = LayerImageCache.TryGet(in cacheKey);
 
         if (cachedImage is not null)
             return new LayerInfo(cachedImage, typeLetter);
@@ -1045,7 +1023,7 @@ public sealed class AislingRenderer : IDisposable
         if (image is null)
             return null;
 
-        CacheLayerImage(in cacheKey, image);
+        LayerImageCache.Set(in cacheKey, image);
 
         return new LayerInfo(image, typeLetter);
     }
@@ -1074,7 +1052,7 @@ public sealed class AislingRenderer : IDisposable
             frameIndex,
             idleFallbackFrame);
 
-        var cachedImage = TryGetCachedLayerImage(in cacheKey);
+        var cachedImage = LayerImageCache.TryGet(in cacheKey);
 
         if (cachedImage is not null)
             return new LayerInfo(cachedImage, typeLetter);
@@ -1115,7 +1093,7 @@ public sealed class AislingRenderer : IDisposable
         if (image is null)
             return null;
 
-        CacheLayerImage(in cacheKey, image);
+        LayerImageCache.Set(in cacheKey, image);
 
         return new LayerInfo(image, typeLetter);
     }
