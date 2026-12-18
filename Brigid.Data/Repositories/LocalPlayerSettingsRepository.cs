@@ -113,7 +113,7 @@ public sealed class LocalPlayerSettingsRepository
     ///     same name on different servers doesn't collide). Creates the directory and imports any legacy config from the old
     ///     in-game-folder location on first use. No empty default file is made (a missing file reads as empty), so a legacy
     ///     file that did not copy is tried again at the next import. The files that belong to one server go in a folder of
-    ///     the character folder named after <paramref name="server" /> (the host and the server name).
+    ///     the character folder named <paramref name="server" /> (<see cref="ServerEndpoint.WorldKey" />).
     /// </summary>
     public void Initialize(string characterName, string serverKey, string server, bool importLegacy)
     {
@@ -129,7 +129,7 @@ public sealed class LocalPlayerSettingsRepository
     //a new character or server reads each file of a new path again, so a file that could not be read gets another try;
     //a file whose path does not change (the character files at a world transfer) keeps its read. A new session reads
     //every file again (CloseCharacter). The files that belong to one server go in a folder of the character folder
-    //named after the server (the host and its name)
+    //named after the world (ServerEndpoint.WorldKey)
     private void Open(string directory, string server)
     {
         PlayerDirectory = directory;

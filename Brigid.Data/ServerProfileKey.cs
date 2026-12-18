@@ -72,7 +72,7 @@ public static class ServerProfileKey
 
         return IsPlainHost(form) && (form.Length <= MaxSlugLength) && !IsReservedKey(slug) && FileNames.IsSafeName(slug)
             ? slug
-            : EscapedKeyMark + EscapeHost(form);
+            : EscapedKeyMark + EscapeName(form);
     }
 
     /// <summary>
@@ -90,19 +90,19 @@ public static class ServerProfileKey
     }
 
     /// <summary>
-    ///     The host in a file name, with no two hosts in one name: <c>a</c> to <c>z</c>, <c>0</c> to <c>9</c>, <c>.</c> and
+    ///     A host or a name in a file name, with no two in one name: <c>a</c> to <c>z</c>, <c>0</c> to <c>9</c>, <c>.</c> and
     ///     <c>-</c> stay, and each other character (also <c>_</c>, and a last <c>.</c>, which Windows removes) is <c>_</c>
-    ///     and its four hex digits. Give the host in lower case; a capital letter is escaped.
+    ///     and its four hex digits. Give it in lower case; a capital letter is escaped.
     /// </summary>
-    public static string EscapeHost(string host)
+    public static string EscapeName(string name)
     {
-        var escaped = new StringBuilder(host.Length);
+        var escaped = new StringBuilder(name.Length);
 
-        for (var i = 0; i < host.Length; i++)
+        for (var i = 0; i < name.Length; i++)
         {
-            var c = host[i];
+            var c = name[i];
 
-            if (IsHostCharacter(c) && !((c == '.') && (i == host.Length - 1)))
+            if (IsHostCharacter(c) && !((c == '.') && (i == name.Length - 1)))
                 escaped.Append(c);
             else
                 escaped.Append('_').Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));

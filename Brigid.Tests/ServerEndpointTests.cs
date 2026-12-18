@@ -44,4 +44,30 @@ public sealed class ServerEndpointTests
     [InlineData("a:b\\c/d")]
     [InlineData("")]
     public void Key_IsASafeFileName(string host) => Assert.True(FileNames.IsSafeName(ServerEndpoint.Of(host, 2610).Key));
+
+    [Theory]
+    [InlineData("qa.hybrasyl.com", "Hybrasyl", "2610-qa.hybrasyl.com~hybrasyl")]
+    [InlineData("da0.kru.com", "Dark Ages", "2610-da0.kru.com~dark_0020ages")]
+    [InlineData("qa.hybrasyl.com", "", "2610-qa.hybrasyl.com")]
+    [InlineData("qa.hybrasyl.com", null, "2610-qa.hybrasyl.com")]
+    public void WorldKey_IsTheKeyAndTheWorld(string host, string? world, string expected)
+        => Assert.Equal(expected, ServerEndpoint.Of(host, 2610).WorldKey(world));
+
+    [Theory]
+    [InlineData("qa.hybrasyl.com", 2610, "Hybrasyl", "hybrasyl.attacker.example", 2610, "Hybrasyl")]
+    [InlineData("qa.hybrasyl.com", 2610, "Hybrasyl", "qa.hybrasyl.com", 2611, "Hybrasyl")]
+    [InlineData("qa.hybrasyl.com", 2610, "Hybrasyl", "qa.hybrasyl.com", 2610, "Hybrasyl Test")]
+    [InlineData("qa.hybrasyl.com", 2610, "a b", "qa.hybrasyl.com", 2610, "a_b")]
+    [InlineData("qa.hybrasyl.com", 2610, "a:b", "qa.hybrasyl.com", 2610, "ab")]
+    [InlineData("a", 2610, "b c", "a b", 2610, "c")]
+    [InlineData("qa.hybrasyl.com", 2610, null, "qa.hybrasyl.com~", 2610, null)]
+    public void WorldKey_DiffersForTwoWorlds(string host, int port, string? world, string otherHost, int otherPort, string? otherWorld)
+        => Assert.NotEqual(ServerEndpoint.Of(otherHost, otherPort).WorldKey(otherWorld), ServerEndpoint.Of(host, port).WorldKey(world));
+
+    [Theory]
+    [InlineData("../../profiles")]
+    [InlineData("con")]
+    [InlineData("World.")]
+    [InlineData("a:b\\c/d")]
+    public void WorldKey_IsASafeFileName(string world) => Assert.True(FileNames.IsSafeName(ServerEndpoint.Of("qa.hybrasyl.com", 2610).WorldKey(world)));
 }
