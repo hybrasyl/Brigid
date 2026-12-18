@@ -43,6 +43,9 @@ public sealed class CreatureRenderer : IDisposable
     //lazily on first frame request, cleared on map change.
     private readonly Dictionary<int, SKRectI> PackCreatureUnionBboxCache = [];
 
+    //the pack frames that did not load, so a bad pack entry is not decoded again in each frame
+    private readonly HashSet<(int SpriteId, int FrameIndex)> MissedPackFrames = [];
+
     //shared checkerboard frame served for any creature sprite that resolves in neither the pack nor legacy MPF.
     //Built once, reused across every missing sprite (never stored in FrameCache so map-change disposal doesn't
     //double-free it), and rebuilt lazily after Clear disposes it.
@@ -59,6 +62,7 @@ public sealed class CreatureRenderer : IDisposable
         FrameCache.DisposeAndClear();
         AverageTopOffsetCache.Clear();
         PackCreatureUnionBboxCache.Clear();
+        MissedPackFrames.Clear();
         GroundTintCache.DisposeAndClear();
         MissingCreatureFrame?.Dispose();
         MissingCreatureFrame = null;
@@ -308,7 +312,7 @@ public sealed class CreatureRenderer : IDisposable
         //from two packs never mix in one creature
         if (AssetPackRegistry.GetCreaturePackFor(spriteId) is { } pack)
         {
-            var packed = LoadPackFrame(pack, spriteId, frameIndex);
+            var packed = MissedPackFrames.Contains(key) ? null : LoadPackFrame(pack, spriteId, frameIndex);
 
             if (packed is not null)
             {
@@ -319,6 +323,8 @@ public sealed class CreatureRenderer : IDisposable
 
             //pack claims the sprite but the entry is degenerate/undecodable — serve the placeholder rather than
             //letting the entity vanish (a malformed pack shouldn't be less visible than a missing one).
+            MissedPackFrames.Add(key);
+
             return spriteId > 0 ? GetMissingCreatureFrame() : null;
         }
 
