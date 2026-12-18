@@ -168,6 +168,69 @@ public class ThemeLayoutTests
     }
 
     [Fact]
+    public void Composite_KeepsAOnePixelMiddleOfHighDensityArt()
+    {
+        //29 by 29 art with a slice of 14 and a 1 px middle, at density 4 and 1x: the reduced image is 8 px, and the two
+        //scaled insets took all of it
+        using var source = BorderedFrame(29, 2);
+        var part = new UiThemePart("frame.png", new SKRectI(14, 14, 14, 14), UiThemeFit.Stretch, false);
+
+        using var composite = ThemeArt.Composite(part, source, 60, 40, 0.25f, 0.25f);
+        using var pixels = SKBitmap.FromImage(composite);
+
+        Assert.Equal(SKColors.Gray, pixels.GetPixel(30, 20));
+        Assert.NotEqual(0, pixels.GetPixel(30, 0).Alpha);
+        Assert.NotEqual(0, pixels.GetPixel(0, 20).Alpha);
+    }
+
+    [Fact]
+    public void Composite_DrawsTheEdgesOfAOnePixelMiddleFromTheMiddle()
+    {
+        //the same art with a corner of its own colour at each corner and a grey 1 px middle: the edges and the centre
+        //show the middle, not the art of a corner
+        using var source = Quadrants(29, 14);
+        var part = new UiThemePart("frame.png", new SKRectI(14, 14, 14, 14), UiThemeFit.Stretch, false);
+
+        using var composite = ThemeArt.Composite(part, source, 60, 40, 0.25f, 0.25f);
+        using var pixels = SKBitmap.FromImage(composite);
+
+        Assert.Equal(SKColors.Red, pixels.GetPixel(0, 0));
+        Assert.Equal(SKColors.Yellow, pixels.GetPixel(59, 39));
+        Assert.Equal(SKColors.Gray, pixels.GetPixel(30, 1));
+        Assert.Equal(SKColors.Gray, pixels.GetPixel(30, 38));
+        Assert.Equal(SKColors.Gray, pixels.GetPixel(1, 20));
+        Assert.Equal(SKColors.Gray, pixels.GetPixel(58, 20));
+        Assert.Equal(SKColors.Gray, pixels.GetPixel(30, 20));
+    }
+
+    [Fact]
+    public void Composite_KeepsTheMiddleForEachCornerSizeAndDensity()
+    {
+        //the sweep of the card: a 1 px middle and corners of 2 to 32 px, at densities 4 and 8, at 1x and 2x
+        var holes = new List<string>();
+
+        for (var corner = 2; corner <= 32; corner++)
+        {
+            using var source = BorderedFrame((corner * 2) + 1, 1);
+            var part = new UiThemePart("frame.png", new SKRectI(corner, corner, corner, corner), UiThemeFit.Stretch, false);
+
+            foreach (var density in new[] { 4f, 8f })
+                foreach (var passScale in new[] { 1f, 2f })
+                {
+                    var artScale = passScale / density;
+
+                    using var composite = ThemeArt.Composite(part, source, 64, 48, artScale, artScale);
+                    using var pixels = SKBitmap.FromImage(composite);
+
+                    if (pixels.GetPixel(32, 24).Alpha == 0)
+                        holes.Add($"corner {corner}, density {density}, {passScale}x");
+                }
+        }
+
+        Assert.Empty(holes);
+    }
+
+    [Fact]
     public void Composite_AtArtScaleKeepsTheCornerSize()
     {
         using var source = Quadrants(30, 10);
@@ -294,6 +357,16 @@ public class ThemeLayoutTests
         var part = new UiThemePart("frame.png", new SKRectI(10, 10, 10, 10), UiThemeFit.Stretch, false);
 
         Assert.Null(ThemeArt.Composite(part, source, 70000, 70000, 1f, 1f));
+    }
+
+    //a grey frame with a red border of the given width, the usual shape of a frame part
+    private static SKImage BorderedFrame(int size, int border)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
+        bitmap.Erase(SKColors.Red);
+        bitmap.Erase(SKColors.Gray, new SKRectI(border, border, size - border, size - border));
+
+        return SKImage.FromBitmap(bitmap);
     }
 
     //a square image with a solid corner block of each colour and a grey cross between them
