@@ -19,6 +19,7 @@ using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 using Chaos.Geometry.Abstractions.Definitions;
+using DALib.Data;
 using DALib.Drawing;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
@@ -1325,6 +1326,8 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
+        var changed = false;
+
         foreach (var door in args.Doors)
         {
             if (door.X >= MapFile.Width || door.Y >= MapFile.Height)
@@ -1334,32 +1337,31 @@ public sealed partial class WorldScreen
             //done before the sprite swap so the cache reflects packet truth even if DoorTable is a no-op.
             KnownDoorClosedState[(door.X, door.Y)] = door.Closed;
 
-            var tile = MapFile.Tiles[door.X, door.Y];
-
-            if (door.Closed)
-            {
-                //restore closed tile: find the open tile currently set and swap it back
-                var closedLeft = DoorTable.GetClosedTileId(tile.LeftForeground);
-                var closedRight = DoorTable.GetClosedTileId(tile.RightForeground);
-
-                if (closedLeft.HasValue)
-                    tile.LeftForeground = closedLeft.Value;
-
-                if (closedRight.HasValue)
-                    tile.RightForeground = closedRight.Value;
-            } else
-            {
-                //open door: find the closed tile and swap to open
-                var openLeft = DoorTable.GetOpenTileId(tile.LeftForeground);
-                var openRight = DoorTable.GetOpenTileId(tile.RightForeground);
-
-                if (openLeft.HasValue)
-                    tile.LeftForeground = openLeft.Value;
-
-                if (openRight.HasValue)
-                    tile.RightForeground = openRight.Value;
-            }
+            changed |= SetDoorTile(MapFile.Tiles[door.X, door.Y], door.Closed);
         }
+
+        //the route grid is made from the walls of the map (BuildPathfinder), so a door that opens or closes after the
+        //map loaded makes it again: else a route never goes through a door that opened (BRIG-214)
+        if (changed && MapPreloaded)
+            (MapPathfinder, MapWaterTiles) = BuildPathfinder(MapFile);
+    }
+
+    /// <summary>
+    ///     Gives the foregrounds of <paramref name="tile" /> the closed or the open door tile of <see cref="DoorTable" />.
+    ///     True when a foreground changed.
+    /// </summary>
+    internal static bool SetDoorTile(MapTile tile, bool closed)
+    {
+        var left = closed ? DoorTable.GetClosedTileId(tile.LeftForeground) : DoorTable.GetOpenTileId(tile.LeftForeground);
+        var right = closed ? DoorTable.GetClosedTileId(tile.RightForeground) : DoorTable.GetOpenTileId(tile.RightForeground);
+
+        if (left.HasValue)
+            tile.LeftForeground = left.Value;
+
+        if (right.HasValue)
+            tile.RightForeground = right.Value;
+
+        return left.HasValue || right.HasValue;
     }
 
     private void HandleMapChangePending()

@@ -90,6 +90,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private readonly Dictionary<(int X, int Y), bool> KnownDoorClosedState = [];
     private readonly EntityOverlayManager Overlays = new();
     private readonly PathfindingState Pathfinding = new();
+    private ScreenPathWorld PathWorld => field ??= new ScreenPathWorld(this);
     //count of Walk packets we've sent that the server has not yet acknowledged via ClientWalkResponse.
     //the server emits one ack per Walk in FIFO order over the same TCP stream, and we never send a walk
     //the server would reject (the local walkability check in PredictAndWalk gates outbound traffic).

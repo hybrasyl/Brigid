@@ -245,19 +245,7 @@ public sealed partial class WorldScreen
         if (!movementHandled && player is not null && player.IsAtRest)
         {
             var target = Pathfinding.TargetEntityId is { } targetId ? WorldState.GetEntity(targetId) : null;
-
-            switch (Pathfinding.TakeRestAction(target is not null))
-            {
-                case PathRestAction.CheckTarget when target is not null:
-                    CheckChaseTarget(player, target);
-                    StepAlongPath(player);
-
-                    break;
-                case PathRestAction.Step:
-                    StepAlongPath(player);
-
-                    break;
-            }
+            PathWalker.AtRest(Pathfinding, PathWorld, target is null ? null : (target.TileX, target.TileY));
         }
 
         //camera follows player's visual position (tile + walk interpolation offset)

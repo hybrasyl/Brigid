@@ -132,22 +132,28 @@ public sealed class PathfindingStateTests
     }
 
     [Fact]
-    public void AChaseRemembersItsRefusedStepUntilAStepGoes()
+    public void AChaseRemembersItsRefusedStepWhileTheTileIsRefused()
     {
         var state = Chase();
         var refused = new Point(4, 5);
 
         state.StepBlocked(refused);
-
-        Assert.Equal(refused, state.RefusedStep);
-
         state.StepBlocked();
+        state.ForgetRefusalIfPassable((_, _) => false);
 
-        Assert.Equal(refused, state.RefusedStep);
+        Assert.Equal([(4, 5)], state.RefusedSteps);
+    }
 
-        state.StepTaken();
+    [Fact]
+    public void AChaseForgetsOnlyTheRefusedStepsWhoseTileIsPassableAgain()
+    {
+        var state = Chase();
+        state.StepBlocked(new Point(4, 5));
+        state.StepBlocked(new Point(6, 7));
 
-        Assert.Null(state.RefusedStep);
+        state.ForgetRefusalIfPassable((x, y) => (x, y) == (4, 5));
+
+        Assert.Equal([(6, 7)], state.RefusedSteps);
     }
 
     [Fact]
@@ -158,7 +164,7 @@ public sealed class PathfindingStateTests
 
         state.SetEntityTarget(TARGET_ID + 1);
 
-        Assert.Null(state.RefusedStep);
+        Assert.Empty(state.RefusedSteps);
     }
 
     [Fact]
@@ -168,7 +174,7 @@ public sealed class PathfindingStateTests
 
         state.StepBlocked(new Point(1, 0));
 
-        Assert.Null(state.RefusedStep);
+        Assert.Empty(state.RefusedSteps);
     }
 
     [Fact]

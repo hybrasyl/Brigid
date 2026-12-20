@@ -18,11 +18,16 @@ public sealed class PathfindingState
     public float RetargetTimer;
     public uint? TargetEntityId;
 
+    private readonly HashSet<(int X, int Y)> Refused = [];
+
     /// <summary>
-    ///     The tile of the last step of a chase that the client refused, until a step goes. The next search of the chase
-    ///     goes around it, because the map grid can take a tile that the step check refuses.
+    ///     The tiles of the steps of a chase that the client refused, each until a check finds that the step check takes it
+    ///     again (<see cref="ForgetRefusalIfPassable" />: a door opened, a creature moved). Each search of the chase goes
+    ///     around them, because the map grid can take a tile that the step check refuses, so a chase finishes a detour
+    ///     while the shorter way stays closed, and does not go back to a way that was refused when the detour is refused
+    ///     too.
     /// </summary>
-    public IPoint? RefusedStep { get; private set; }
+    public IReadOnlyCollection<(int X, int Y)> RefusedSteps => Refused;
 
     public bool HasPath => Path is { Count: > 0 };
     public bool HasTarget => TargetEntityId.HasValue;
@@ -32,7 +37,7 @@ public sealed class PathfindingState
         Path = null;
         TargetEntityId = null;
         RetargetTimer = 0;
-        RefusedStep = null;
+        Refused.Clear();
     }
 
     /// <summary>
@@ -43,7 +48,7 @@ public sealed class PathfindingState
         Path = null;
         TargetEntityId = entityId;
         RetargetTimer = CHECK_INTERVAL_MS;
-        RefusedStep = null;
+        Refused.Clear();
     }
 
     public void Tick(float elapsedMs)
@@ -92,10 +97,20 @@ public sealed class PathfindingState
         }
 
         Path = null;
-        RefusedStep = refused ?? RefusedStep;
+
+        if (refused is not null)
+            Refused.Add((refused.X, refused.Y));
     }
 
-    public void StepTaken() => RefusedStep = null;
+    /// <summary>
+    ///     At a check of the chase: forgets each refused step whose tile <paramref name="isPassable" /> takes now, so the
+    ///     next search can go through it again.
+    /// </summary>
+    public void ForgetRefusalIfPassable(Func<int, int, bool> isPassable)
+    {
+        if (Refused.Count > 0)
+            Refused.RemoveWhere(tile => isPassable(tile.X, tile.Y));
+    }
 }
 
 public enum PathRestAction

@@ -23,6 +23,7 @@ using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
+using Chaos.Geometry.Abstractions;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -2115,11 +2116,16 @@ public sealed partial class WorldScreen
             ? dx > 0 ? Direction.Right : Direction.Left
             : dy > 0 ? Direction.Down : Direction.Up;
 
-        if (player.Direction != direction)
-        {
-            Game.Connection.Turn(direction);
-            player.Direction = direction;
-        }
+        Face(player, direction);
+    }
+
+    private void Face(WorldEntity player, Direction direction)
+    {
+        if (player.Direction == direction)
+            return;
+
+        Game.Connection.Turn(direction);
+        player.Direction = direction;
     }
 
     private void PathfindToTile(WorldEntity player, int tileX, int tileY)
@@ -2139,77 +2145,47 @@ public sealed partial class WorldScreen
             IsGameMaster);
     }
 
-    private void PathfindToEntity(WorldEntity player, WorldEntity target)
+    //the world of PathWalker: the screen's map, its step check and its connection; PathWalker runs only while the
+    //player shows and is at rest
+    private sealed class ScreenPathWorld(WorldScreen screen) : IPathWorld
     {
-        if (MapPathfinder is null || MapFile is null)
-            return;
+        private static WorldEntity Player => WorldState.GetPlayerEntity()!;
 
-        var blocked = GetPathfindingBlockedPoints();
+        public (int X, int Y) PlayerTile => (Player.TileX, Player.TileY);
 
-        if (Pathfinding.RefusedStep is { } refused)
-            blocked.Add(refused);
+        public bool CannotLeaveTile => screen.CannotLeaveTile(Player);
 
-        Pathfinding.Path = Pathfinder.FindPathToEntity(
-            MapPathfinder,
-            player.TileX,
-            player.TileY,
-            target.TileX,
-            target.TileY,
-            MapFile.Width,
-            MapFile.Height,
-            blocked,
-            IsGameMaster,
-            IsGameMaster ? null : IsTilePassable,
-            out _);
-    }
+        public bool IsStepPassable(int x, int y) => screen.IsGameMaster || screen.IsTilePassable(x, y);
 
-    //a player who cannot leave the tile gets no route, so the chase waits with no line at each check
-    private void CheckChaseTarget(WorldEntity player, WorldEntity target)
-    {
-        if (Pathfinder.DirectionToward(player.TileX, player.TileY, target.TileX, target.TileY) is not { } faceDir)
+        public Stack<IPoint>? FindRouteToTarget(int targetX, int targetY, IReadOnlyCollection<(int X, int Y)> avoid)
         {
-            if (CannotLeaveTile(player))
-                Pathfinding.Path = null;
-            else
-                PathfindToEntity(player, target);
+            if (screen.MapPathfinder is null || screen.MapFile is not { } map)
+                return null;
 
-            return;
+            var blocked = screen.GetPathfindingBlockedPoints();
+
+            foreach (var (x, y) in avoid)
+                blocked.Add(new Chaos.Geometry.Point(x, y));
+
+            return Pathfinder.FindPathToEntity(
+                screen.MapPathfinder,
+                Player.TileX,
+                Player.TileY,
+                targetX,
+                targetY,
+                map.Width,
+                map.Height,
+                blocked,
+                screen.IsGameMaster,
+                IsStepPassable,
+                out _);
         }
 
-        Pathfinding.Path = null;
-        Face(player, faceDir);
-        Game.Connection.Spacebar();
-    }
+        public void Face(Direction direction) => screen.Face(Player, direction);
 
-    private void StepAlongPath(WorldEntity player)
-    {
-        if (Pathfinding.Path is not { Count: > 0 } path)
-            return;
+        public bool TryWalk(Direction direction) => screen.PredictAndWalk(Player, direction);
 
-        var next = path.Pop();
-
-        if (Pathfinder.DirectionToward(player.TileX, player.TileY, next.X, next.Y) is not { } stepDir)
-        {
-            Pathfinding.StepBlocked();
-
-            return;
-        }
-
-        Face(player, stepDir);
-
-        if (PredictAndWalk(player, stepDir))
-            Pathfinding.StepTaken();
-        else
-            Pathfinding.StepBlocked(next);
-    }
-
-    private void Face(WorldEntity player, Direction direction)
-    {
-        if (player.Direction == direction)
-            return;
-
-        Game.Connection.Turn(direction);
-        player.Direction = direction;
+        public void Assail() => screen.Game.Connection.Spacebar();
     }
     #endregion
 
