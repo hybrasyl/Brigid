@@ -43,7 +43,7 @@ public sealed class ServerCacheFolderTests : IDisposable
         Write(Path.Combine(Root, "maps", "lod500.map"));
         Write(Path.Combine(Root, "maps", "kru", "lod500.map"));
 
-        var removed = AppPaths.RemoveLegacyServerCaches();
+        var removed = AppPaths.RemoveLegacyServerCachesIn(Root);
 
         Assert.Equal(["metafile", "maps"], removed);
         Assert.False(Directory.Exists(Path.Combine(Root, "metafile")));
@@ -67,11 +67,25 @@ public sealed class ServerCacheFolderTests : IDisposable
 
         Write(Path.Combine(Root, "metafile", "kru", "ItemInfo0"));
 
-        AppPaths.RemoveLegacyServerCaches();
+        AppPaths.RemoveLegacyServerCachesIn(Root);
 
         Assert.All(kept, file => Assert.True(File.Exists(file), file));
     }
 
     [Fact]
-    public void RemoveLegacyServerCaches_DoesNothingWhenTheOldRootsAreGone() => Assert.Empty(AppPaths.RemoveLegacyServerCaches());
+    public void RemoveLegacyServerCaches_DoesNothingWhenTheOldRootsAreGone() => Assert.Empty(AppPaths.RemoveLegacyServerCachesIn(Root));
+
+    //BRIGID_APP_ROOT is the player's choice: a Dark Ages folder has maps/ and metafile/ of its own
+    [Fact]
+    public void RemoveLegacyServerCaches_DeletesNothing_WhileTheAppRootIsOverridden()
+    {
+        var kept = new[] { Path.Combine(Root, "metafile", "SClass1"), Path.Combine(Root, "maps", "lod500.map") };
+
+        foreach (var file in kept)
+            Write(file);
+
+        Assert.True(AppPaths.IsAppRootOverridden);
+        Assert.Empty(AppPaths.RemoveLegacyServerCaches());
+        Assert.All(kept, file => Assert.True(File.Exists(file), file));
+    }
 }

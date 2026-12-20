@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Brigid.Data;
@@ -23,6 +24,18 @@ public static class ServerProfileKey
 
     //the first character of a key that is not the slug of a plain host; a slug never has it
     private const char EscapedKeyMark = '~';
+
+    /// <summary>
+    ///     The longest folder name that a key gives (<see cref="Bounded" />). Each character of a key is one byte, and a
+    ///     file system takes 255 bytes in a name.
+    /// </summary>
+    internal const int MaxKeyLength = 120;
+
+    //the character before the hash of a key that was cut; an escaped name and a key never have it
+    private const char CutKeyMark = '=';
+
+    //the hex digits of the hash after a cut key
+    private const int CutHashLength = 16;
 
     /// <summary>
     ///     True when the host belongs to retail Dark Ages (KRU-operated: <c>kru.com</c> or any <c>*.kru.com</c>), in its
@@ -72,7 +85,23 @@ public static class ServerProfileKey
 
         return IsPlainHost(form) && (form.Length <= MaxSlugLength) && !IsReservedKey(slug) && FileNames.IsSafeName(slug)
             ? slug
-            : EscapedKeyMark + EscapeName(form);
+            : Bounded(EscapedKeyMark + EscapeName(form));
+    }
+
+    /// <summary>
+    ///     <paramref name="key" />, or for a key longer than <see cref="MaxKeyLength" /> its start, <c>=</c> and 16 hex
+    ///     digits of its SHA-256 hash, <see cref="MaxKeyLength" /> characters in all. A long host or world name thus
+    ///     gives a folder name that a file system takes. No key that is not cut has <c>=</c>, so a cut key is never the
+    ///     key of another name.
+    /// </summary>
+    internal static string Bounded(string key)
+    {
+        if (key.Length <= MaxKeyLength)
+            return key;
+
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)), 0, CutHashLength / 2);
+
+        return key[..(MaxKeyLength - CutHashLength - 1)] + CutKeyMark + hash;
     }
 
     /// <summary>

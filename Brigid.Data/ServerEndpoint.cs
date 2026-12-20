@@ -24,16 +24,19 @@ public sealed record ServerEndpoint
     /// <summary>
     ///     The folder name of the endpoint: the port, <c>-</c> and the <see cref="ServerProfileKey.EscapeName" /> form of the
     ///     host, so two endpoints never have one key. With the port first, the key is never a Windows device name
-    ///     (<see cref="FileNames.IsSafeName" />).
+    ///     (<see cref="FileNames.IsSafeName" />). A long key is cut (<see cref="ServerProfileKey.Bounded" />).
     /// </summary>
-    public string Key => Port.ToString(CultureInfo.InvariantCulture) + "-" + ServerProfileKey.EscapeName(Host);
+    public string Key => ServerProfileKey.Bounded(Port.ToString(CultureInfo.InvariantCulture) + "-" + ServerProfileKey.EscapeName(Host));
 
     /// <summary>
     ///     The folder name of one world of the endpoint, which the player picks from the lobby's list: the
     ///     <see cref="Key" />, <c>~</c> and the <see cref="ServerProfileKey.EscapeName" /> form of the world name in lower
     ///     case, or the key alone with no name. A key has no <c>~</c>, so two worlds never have one folder, and a world of
-    ///     one endpoint never has the folder of another endpoint, whatever name its server sends (BRIG-58).
+    ///     one endpoint never has the folder of another endpoint, whatever name its server sends (BRIG-58). A long key is
+    ///     cut (<see cref="ServerProfileKey.Bounded" />).
     /// </summary>
     public string WorldKey(string? world)
-        => string.IsNullOrEmpty(world) ? Key : Key + "~" + ServerProfileKey.EscapeName(world.ToLowerInvariant());
+        => string.IsNullOrEmpty(world)
+            ? Key
+            : ServerProfileKey.Bounded(Key + "~" + ServerProfileKey.EscapeName(world.ToLowerInvariant()));
 }

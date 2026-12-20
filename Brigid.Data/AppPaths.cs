@@ -265,14 +265,20 @@ public static class AppPaths
     ///     Deletes the cache roots of the clients before BRIG-58 (<c>{AppRoot}/metafile</c> and <c>{AppRoot}/maps</c>), whose
     ///     folders other servers could write. The caches are disposable, and each server sends its files again. A folder
     ///     that cannot be deleted is logged and stays, and the client does not read it. Returns the folders it deleted.
+    ///     While <c>BRIGID_APP_ROOT</c> is set it deletes nothing: that folder is the player's choice, and its
+    ///     <c>maps</c> and <c>metafile</c> folders can be another program's (a Dark Ages folder has both).
     /// </summary>
     public static IReadOnlyList<string> RemoveLegacyServerCaches()
+        => IsAppRootOverridden ? [] : RemoveLegacyServerCachesIn(AppRoot);
+
+    /// <summary>Deletes the cache roots of the clients before BRIG-58 in <paramref name="root" />, for the tests.</summary>
+    internal static IReadOnlyList<string> RemoveLegacyServerCachesIn(string root)
     {
         var removed = new List<string>();
 
         foreach (var name in LegacyServerCacheFolders)
         {
-            var folder = Path.Combine(AppRoot, name);
+            var folder = Path.Combine(root, name);
 
             if (Directory.Exists(folder) && DataDiagnostics.Try(() => Directory.Delete(folder, recursive: true), $"delete the old {name} cache"))
                 removed.Add(name);

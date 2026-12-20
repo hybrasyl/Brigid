@@ -104,4 +104,43 @@ public class ServerProfileKeyTests
     [InlineData("da0.kru.com", "Dark Ages", false)]
     public void IsHybrasyl_StillReadsTheNameForTheBehaviour(string host, string? serverName, bool expected)
         => Assert.Equal(expected, ServerProfileKey.IsHybrasyl(host, serverName));
+
+    //a plain host keeps the slug of the earlier clients, hyphens too, so its files stay where they are
+    [Fact]
+    public void Resolve_KeepsTheEarlierSlugOfAHostWithAHyphen()
+        => Assert.Equal("play-test_example_org", ServerProfileKey.Resolve("play-test.example.org", null));
+
+    [Fact]
+    public void Resolve_OfALongEscapedHost_IsAtMostTheLimit_AndASafeFileName()
+    {
+        var key = ServerProfileKey.Resolve(new string('a', 200) + "_b.example.org", null);
+
+        Assert.Equal(ServerProfileKey.MaxKeyLength, key.Length);
+        Assert.True(FileNames.IsSafeName(key));
+    }
+
+    [Fact]
+    public void Bounded_KeepsAKeyOfTheLimitOrLess()
+    {
+        foreach (var key in new[] { "", "2610-qa.hybrasyl.com", new string('a', ServerProfileKey.MaxKeyLength) })
+            Assert.Equal(key, ServerProfileKey.Bounded(key));
+    }
+
+    [Fact]
+    public void Bounded_CutsALongerKey_ToTheLimit_AndKeepsItsStart()
+    {
+        var key = new string('a', ServerProfileKey.MaxKeyLength + 1);
+        var cut = ServerProfileKey.Bounded(key);
+
+        Assert.Equal(ServerProfileKey.MaxKeyLength, cut.Length);
+        Assert.Matches("^a+=[0-9a-f]{16}$", cut);
+    }
+
+    [Fact]
+    public void Bounded_GivesTwoLongKeysThatStartAlike_TwoNames()
+    {
+        var start = new string('a', 200);
+
+        Assert.NotEqual(ServerProfileKey.Bounded(start + "x"), ServerProfileKey.Bounded(start + "y"));
+    }
 }

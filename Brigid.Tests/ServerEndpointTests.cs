@@ -70,4 +70,27 @@ public sealed class ServerEndpointTests
     [InlineData("World.")]
     [InlineData("a:b\\c/d")]
     public void WorldKey_IsASafeFileName(string world) => Assert.True(FileNames.IsSafeName(ServerEndpoint.Of("qa.hybrasyl.com", 2610).WorldKey(world)));
+
+    //a host of 253 characters, the longest DNS name, and a world name of 48 Korean letters, which escape to five characters each
+    private static readonly string LongHost = string.Join('.', Enumerable.Repeat(new string('a', 62), 4)) + ".b";
+    private static readonly string KoreanWorld = new('\uD55C', 48);
+
+    [Fact]
+    public void Key_OfALongHost_IsAtMostTheLimit_AndASafeFileName()
+    {
+        var key = ServerEndpoint.Of(LongHost, 2610).Key;
+
+        Assert.Equal(253, LongHost.Length);
+        Assert.Equal(ServerProfileKey.MaxKeyLength, key.Length);
+        Assert.True(FileNames.IsSafeName(key));
+    }
+
+    [Fact]
+    public void WorldKey_OfALongWorldName_IsAtMostTheLimit_AndASafeFileName()
+    {
+        var key = ServerEndpoint.Of("play.example.org", 2610).WorldKey(KoreanWorld);
+
+        Assert.Equal(ServerProfileKey.MaxKeyLength, key.Length);
+        Assert.True(FileNames.IsSafeName(key));
+    }
 }
