@@ -35,6 +35,8 @@ public class ThemeLayoutTests
 
         Assert.Equal(9, patches.Count);
         Assert.Equal(4, patches.Count(p => p.IsCorner));
+        Assert.Equal([false, true, false, false, true, false, false, true, false], patches.Select(p => p.RepeatsX));
+        Assert.Equal([false, false, false, true, true, true, false, false, false], patches.Select(p => p.RepeatsY));
 
         //top left corner
         Assert.Equal(new SKRect(0, 0, 10, 20), patches[0].Source);
@@ -230,6 +232,81 @@ public class ThemeLayoutTests
         Assert.Empty(holes);
     }
 
+    //review of #94: with a slice of 0 on each side the one piece is the whole image, and its subset is the image itself,
+    //so the draw disposed the image that the source cache holds, and the next draw of the role crashed
+    [Theory]
+    [InlineData(1f, false)]
+    [InlineData(1f, true)]
+    [InlineData(0.25f, false)]
+    [InlineData(0.25f, true)]
+    public void Composite_WithASliceOfZero_KeepsTheSourceImage(float artScale, bool tile)
+    {
+        using var source = BorderedFrame(32, 2);
+        var part = new UiThemePart("frame.png", new SKRectI(0, 0, 0, 0), UiThemeFit.Stretch, tile);
+
+        ThemeArt.Composite(part, source, 60, 40, artScale, artScale)?.Dispose();
+
+        Assert.NotEqual(IntPtr.Zero, source.Handle);
+
+        using var second = ThemeArt.Composite(part, source, 30, 20, artScale, artScale);
+
+        Assert.NotNull(second);
+    }
+
+    //review of #94: a tiled edge repeated across its width at the art scale, so a fractional inset (7 px at 0.25 is 1.75
+    //px in a 2 px band) showed the top of the next tile at the bottom of the band, and a seam where the edge met its corner;
+    //an enlarged edge clamps across its width, else the linear sample of its last line takes in its first line
+    [Theory]
+    [InlineData(0.25f, false)]
+    [InlineData(0.375f, false)]
+    [InlineData(0.5f, false)]
+    [InlineData(0.25f, true)]
+    [InlineData(0.375f, true)]
+    [InlineData(0.5f, true)]
+    [InlineData(1.5f, false)]
+    [InlineData(2f, true)]
+    public void Composite_ATiledEdgeMatchesItsCornerAcrossItsWidth(float artScale, bool leftEdge)
+    {
+        using var source = BandedFrame(leftEdge);
+        var part = new UiThemePart("frame.png", new SKRectI(7, 7, 7, 7), UiThemeFit.Stretch, true);
+
+        using var composite = ThemeArt.Composite(part, source, 60, 40, artScale, artScale);
+        using var pixels = SKBitmap.FromImage(composite);
+
+        for (var across = 0; across < (int)MathF.Round(7 * artScale); across++)
+        {
+            var corner = leftEdge ? pixels.GetPixel(across, 0).Red : pixels.GetPixel(0, across).Red;
+            var edge = leftEdge ? pixels.GetPixel(across, 20).Red : pixels.GetPixel(30, across).Red;
+
+            Assert.InRange(edge, corner - 1, corner + 1);
+        }
+    }
+
+    //review of #94: a nearest draw that enlarges on one axis and shrinks a little on the other (a window that is not 4:3,
+    //where the inset rounds up to a draw of 1:1) sampled the corner linear and the tiled edge nearest, so the two did not
+    //match where they meet; both now take the sampler of the art scale on each axis
+    [Fact]
+    public void Composite_ATiledEdgeSamplesAsItsCornerDoes()
+    {
+        using var source = StripedBand();
+        var part = new UiThemePart("frame.png", new SKRectI(7, 7, 7, 7), UiThemeFit.Stretch, true);
+
+        using var composite = ThemeArt.Composite(part, source, 120, 40, 2f, 0.95f, UiThemeFilter.Nearest);
+        using var pixels = SKBitmap.FromImage(composite);
+
+        Assert.Equal(HasBlend(pixels, 0, 14), HasBlend(pixels, 14, 106));
+    }
+
+    //true when a pixel of row 3 from x to the end is between black and white: a linear sample of the stripes
+    private static bool HasBlend(SKBitmap pixels, int x, int end)
+    {
+        for (; x < end; x++)
+            if (pixels.GetPixel(x, 3).Red is > 10 and < 245)
+                return true;
+
+        return false;
+    }
+
     [Fact]
     public void Composite_AtArtScaleKeepsTheCornerSize()
     {
@@ -357,6 +434,30 @@ public class ThemeLayoutTests
         var part = new UiThemePart("frame.png", new SKRectI(10, 10, 10, 10), UiThemeFit.Stretch, false);
 
         Assert.Null(ThemeArt.Composite(part, source, 70000, 70000, 1f, 1f));
+    }
+
+    //28 by 28 and grey, with a band on one side to the inset of 7: a white outer line, then black, so the band shows each
+    //line of the border across its width; the top side, or the left side
+    private static SKImage BandedFrame(bool left)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(28, 28, SKColorType.Rgba8888, SKAlphaType.Premul));
+        bitmap.Erase(SKColors.Gray);
+        bitmap.Erase(SKColors.Black, left ? new SKRectI(0, 0, 7, 28) : new SKRectI(0, 0, 28, 7));
+        bitmap.Erase(SKColors.White, left ? new SKRectI(0, 0, 1, 28) : new SKRectI(0, 0, 28, 1));
+
+        return SKImage.FromBitmap(bitmap);
+    }
+
+    //28 by 28 and grey, with a top band to the inset of 7 of black and white columns, one pixel each
+    private static SKImage StripedBand()
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(28, 28, SKColorType.Rgba8888, SKAlphaType.Premul));
+        bitmap.Erase(SKColors.Gray);
+
+        for (var x = 0; x < 28; x++)
+            bitmap.Erase(x % 2 == 0 ? SKColors.Black : SKColors.White, new SKRectI(x, 0, x + 1, 7));
+
+        return SKImage.FromBitmap(bitmap);
     }
 
     //a grey frame with a red border of the given width, the usual shape of a frame part

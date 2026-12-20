@@ -388,10 +388,13 @@ public static class ThemeArt
             //each piece is cut from the art before any reduction, and is reduced on its own: a linear sample across a slice
             //line, at the reduction or at the draw, would blend in the neighbouring piece and show a seam, and the rounded
             //insets of a reduced image can take all of a middle that is narrower than the density
-            using var piece = image.Subset(SKRectI.Round(patch.Source));
+            var piece = image.Subset(SKRectI.Round(patch.Source));
 
             if (piece is null)
                 continue;
+
+            //the subset of the whole image is the image itself, which the source cache holds (a slice of 0 on each side)
+            using var ownedPiece = ReferenceEquals(piece, image) ? null : piece;
 
             var drawScaleX = patch.Destination.Width / patch.Source.Width;
             var drawScaleY = patch.Destination.Height / patch.Source.Height;
@@ -416,23 +419,28 @@ public static class ThemeArt
                 continue;
             }
 
-            //an edge or the centre of a tiled part repeats its piece at the art scale, starting at the piece's top left. In a
-            //window that is not 4:3 the scale can shrink on one axis and enlarge on the other: the piece then shrinks on its
-            //axis first and repeats 1:1 on it, so the nearest sampler repeats no column (the period is in whole pixels)
-            using var reducedTile = Reduce(piece, artScaleX, artScaleY, out var reducedScaleX, out var reducedScaleY);
+            //an edge or the centre of a tiled part repeats its piece at the art scale along each axis that it repeats on,
+            //starting at the piece's top left. Across its width an edge scales to its rounded inset, as its corners do, and
+            //clamps, and it samples as they do: at the art scale a fractional inset showed a part of the next tile there, and a
+            //seam at the corner. In a window that is not 4:3 the scale can shrink on one axis and enlarge on the other: the
+            //piece then shrinks on its axis first and repeats 1:1 on it, so the nearest sampler repeats no column (the period
+            //is in whole pixels)
+            var axisScaleX = patch.RepeatsX ? artScaleX : drawScaleX;
+            var axisScaleY = patch.RepeatsY ? artScaleY : drawScaleY;
+            using var reducedTile = Reduce(piece, axisScaleX, axisScaleY, out var reducedScaleX, out var reducedScaleY);
             var tilePiece = reducedTile ?? piece;
-            var tileScaleX = artScaleX / reducedScaleX;
-            var tileScaleY = artScaleY / reducedScaleY;
-            var samplingScaleX = Math.Min(artScaleX, tileScaleX);
-            var samplingScaleY = Math.Min(artScaleY, tileScaleY);
+            var tileScaleX = axisScaleX / reducedScaleX;
+            var tileScaleY = axisScaleY / reducedScaleY;
+            var samplingScaleX = Math.Min(artScaleX, axisScaleX);
+            var samplingScaleY = Math.Min(artScaleY, axisScaleY);
             using var shrunk = ShrinkOneAxis(tilePiece, filter, samplingScaleX, samplingScaleY, tileScaleX, tileScaleY);
             var tileImage = shrunk ?? tilePiece;
             var matrix = SKMatrix.CreateScale(tileImage.Width == tilePiece.Width ? tileScaleX : 1f, tileImage.Height == tilePiece.Height ? tileScaleY : 1f)
                                  .PostConcat(SKMatrix.CreateTranslation(patch.Destination.Left, patch.Destination.Top));
 
             using var shader = tileImage.ToShader(
-                SKShaderTileMode.Repeat,
-                SKShaderTileMode.Repeat,
+                patch.RepeatsX ? SKShaderTileMode.Repeat : SKShaderTileMode.Clamp,
+                patch.RepeatsY ? SKShaderTileMode.Repeat : SKShaderTileMode.Clamp,
                 shrunk is null ? SamplingFor(filter, samplingScaleX, samplingScaleY) : NearestSampling,
                 matrix);
             using var tilePaint = new SKPaint();
