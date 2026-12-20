@@ -94,7 +94,8 @@ Brigid keeps its settings, caches and asset packs in one folder for each user:
 | Platform | Folder |
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\Erisco\Brigid` |
-| macOS and Linux | `~/.config/Erisco/Brigid` |
+| macOS | `~/Library/Application Support/Erisco/Brigid` |
+| Linux | `~/.config/Erisco/Brigid` |
 
 ## Asset packs and themes
 
@@ -204,7 +205,9 @@ In the other cases, the start rule of [First run](#first-run) applies. `notice-d
 
 ### Debug log
 
-Brigid writes `notice-debug.log` and the `crashLogs/` folder in the folder of the executable. When it cannot write there, as in an installed build, it writes them to the settings folder: `%LOCALAPPDATA%\Erisco\Brigid` on Windows, `~/.config/Erisco/Brigid` on macOS and Linux. The macOS app always uses the settings folder. Start Brigid with `--debug-log` to use the settings folder in each case. The second line of the log names the folder.
+Brigid writes `notice-debug.log` and the `crashLogs/` folder in the folder of the executable. When it cannot write there, as in an installed build, it writes them to the settings folder: `%LOCALAPPDATA%\Erisco\Brigid` on Windows, `~/Library/Application Support/Erisco/Brigid` on macOS, `~/.config/Erisco/Brigid` on Linux. The macOS app always uses the settings folder. Start Brigid with `--debug-log` to use the settings folder in each case. The second line of the log names the folder.
+
+The log names each packet that Brigid sends by its opcode and its length only, so it holds no password or login key.
 
 Attach `notice-debug.log`, and a crash log if there is one, to a bug report.
 

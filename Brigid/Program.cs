@@ -9,14 +9,14 @@ using Brigid.Systems;
 //the log is not open yet, so a problem of the choice is written once it is. The folder migration below moves the entries
 //that the new folder does not have, so a log written there first does not stop it
 var logs = LogFolder.Choose(
-    new LogFolderPlaces(AppContext.BaseDirectory, AppPaths.AppRoot, Path.GetTempPath(), AppPaths.IsAppRootOverridden),
+    new LogFolderPlaces(AppContext.BaseDirectory, AppPaths.AppRoot, LogFolder.MakeTempFolder, AppPaths.IsAppRootOverridden),
     args,
-    CanWriteLog);
+    LogFolder.CanWrite);
 
 NoticeDebugLog.UseFolder(logs.Folder);
 NoticeDebugLog.Reset();
 NoticeDebugLog.Write("Program.Main entered");
-NoticeDebugLog.Write($"[paths] the logs are in {logs.Folder}");
+NoticeDebugLog.Write(logs.Folder is null ? "[paths] the log goes to stdout only" : $"[paths] the logs are in {logs.Folder}");
 
 if (logs.Problem is not null)
     NoticeDebugLog.Write($"[paths] {logs.Problem}");
@@ -65,12 +65,3 @@ using var game = new ChaosGame();
 DllResolver.LogLoadedSdlModules();
 
 game.Run();
-
-static bool CanWriteLog(string folder)
-    => DataDiagnostics.Try(
-        () =>
-        {
-            Directory.CreateDirectory(folder);
-            using var log = File.Open(Path.Combine(folder, NoticeDebugLog.FILE_NAME), FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
-        },
-        "write the log");

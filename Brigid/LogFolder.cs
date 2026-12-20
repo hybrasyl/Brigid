@@ -1,10 +1,17 @@
+using Brigid.Data;
+using Brigid.Networking;
+
 namespace Brigid;
 
-/// <summary>The folders that <see cref="LogFolder.Choose" /> picks from.</summary>
-internal readonly record struct LogFolderPlaces(string BaseDirectory, string AppRoot, string TempDirectory, bool AppRootOverridden);
+/// <summary>
+///     The folders that <see cref="LogFolder.Choose" /> picks from. <paramref name="MakeTempFolder" /> makes a new folder
+///     of this user in the temporary folder and gives its path, or null when it cannot; the choice calls it only when the
+///     other folders cannot take the log.
+/// </summary>
+internal readonly record struct LogFolderPlaces(string BaseDirectory, string AppRoot, Func<string?> MakeTempFolder, bool AppRootOverridden);
 
-/// <summary>The folder of the logs, and the problem to write in the log, or null.</summary>
-internal readonly record struct LogFolderChoice(string Folder, string? Problem);
+/// <summary>The folder of the logs, or null for stdout only, and the problem to write in the log, or null.</summary>
+internal readonly record struct LogFolderChoice(string? Folder, string? Problem);
 
 /// <summary>
 ///     The folder of <c>notice-debug.log</c> and the crash logs (BRIG-88). The logs go beside the executable, as dev builds
@@ -18,9 +25,10 @@ internal static class LogFolder
 
     /// <summary>
     ///     The first folder that is not in a macOS app bundle and where <paramref name="canWrite" /> can write the log: the
-    ///     folder beside the executable, then the app folder, then the temporary folder. <c>--debug-log</c> (in any case)
-    ///     and <c>BRIGID_APP_ROOT</c>, which gives a temporary app folder its own logs, start at the app folder. When no
-    ///     folder can take the log, the temporary folder stays the choice, and the problem names the folders tried.
+    ///     folder beside the executable, then the app folder, then a new folder of this user in the temporary folder, so
+    ///     that no other user can read the log or block it. <c>--debug-log</c> (in any case) and <c>BRIGID_APP_ROOT</c>,
+    ///     which gives a temporary app folder its own logs, start at the app folder. When no folder can take the log, the
+    ///     log goes to stdout only, and the problem names the folders tried.
     /// </summary>
     public static LogFolderChoice Choose(LogFolderPlaces places, IEnumerable<string> args, Func<string, bool> canWrite)
     {
@@ -35,12 +43,49 @@ internal static class LogFolder
 
         var tried = appFolderAsked ? places.AppRoot : $"{places.BaseDirectory} or {places.AppRoot}";
 
-        return TakesLog(places.TempDirectory, canWrite)
-            ? new LogFolderChoice(places.TempDirectory, $"could not write the log in {tried}")
-            : new LogFolderChoice(places.TempDirectory, $"could not write the log in {tried} or {places.TempDirectory}");
+        var temp = places.MakeTempFolder();
+
+        if (temp is not null && TakesLog(temp, canWrite))
+            return new LogFolderChoice(temp, $"could not write the log in {tried}");
+
+        return new LogFolderChoice(null, $"could not write the log in {tried} or {temp ?? "make a temporary folder"}; the log goes to stdout only");
     }
 
+    //the bundle check goes first: the probe of canWrite writes in the folder, and a write in a bundle breaks its signature
     private static bool TakesLog(string folder, Func<string, bool> canWrite) => !IsInAppBundle(folder) && canWrite(folder);
+
+    /// <summary>
+    ///     True when the log and the crash logs can be written in <paramref name="folder" />, which it makes. It opens the
+    ///     log with the share of <see cref="File.AppendAllText(string, string?)" />, so a log that another program holds
+    ///     for a write fails here too, and it makes a new file in the folder, as a crash log is, and deletes it.
+    /// </summary>
+    internal static bool CanWrite(string folder)
+        => DataDiagnostics.Try(
+            () =>
+            {
+                Directory.CreateDirectory(folder);
+                using var log = File.Open(Path.Combine(folder, NoticeDebugLog.FILE_NAME), FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+                using var entry = new FileStream(
+                    Path.Combine(folder, $"{NoticeDebugLog.FILE_NAME}.{Environment.ProcessId}.probe"),
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    1,
+                    FileOptions.DeleteOnClose);
+            },
+            "write the log");
+
+    /// <summary>
+    ///     A new folder in the temporary folder that only this user can open (<see cref="Directory.CreateTempSubdirectory" />
+    ///     makes it with mode 700 on Unix), or null when it cannot be made.
+    /// </summary>
+    internal static string? MakeTempFolder()
+    {
+        string? folder = null;
+        DataDiagnostics.Try(() => folder = Directory.CreateTempSubdirectory("brigid-").FullName, "make a temporary log folder");
+
+        return folder;
+    }
 
     /// <summary>True when <paramref name="folder" /> is in the <c>Contents</c> folder of a <c>.app</c> bundle.</summary>
     internal static bool IsInAppBundle(string folder)
