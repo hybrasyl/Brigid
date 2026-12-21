@@ -457,12 +457,14 @@ public sealed class MapRenderer : IDisposable
         if (BgTextureCache.TryGetValue(tileId, out var cached))
             return cached;
 
-        if (MissedBgTiles.Contains(tileId))
+        if (MissedBgTiles.IsWaiting(tileId))
             return GetMissingBgTile();
 
         //consult the static_tiles pack before legacy art so that pack-only floor ids (no legacy tileset entry) and
         //pack-replaced ids resolve on the runtime fallback path too, not just during preload.
-        if (AssetPackRegistry.TryGetFloorImage(tileId, out var packImage) && (packImage is not null))
+        AssetPackRegistry.ReadFloorImage(tileId, out var packImage);
+
+        if (packImage is not null)
         {
             using (packImage)
             {
@@ -496,12 +498,14 @@ public sealed class MapRenderer : IDisposable
         if (FgTextureCache.TryGetValue(tileId, out var cached))
             return cached;
 
-        if (MissedFgTiles.Contains(tileId))
+        if (MissedFgTiles.IsWaiting(tileId))
             return GetMissingFgTile();
 
         //consult the static_tiles pack before legacy art so that pack-only wall ids (no legacy stc*.hpf) and
         //pack-replaced ids resolve on the runtime fallback path too — notably runtime-introduced door variants.
-        if (AssetPackRegistry.TryGetWallImage(tileId, out var packImage) && (packImage is not null))
+        AssetPackRegistry.ReadWallImage(tileId, out var packImage);
+
+        if (packImage is not null)
         {
             using (packImage)
             {
@@ -677,7 +681,9 @@ public sealed class MapRenderer : IDisposable
                 if (bgTileData.ContainsKey(tileId) && bgLookup.Table.GetCyclingEntries(bgLookup.Table.GetPaletteNumber(tileId + 1)) is not null)
                     continue;
 
-                if (AssetPackRegistry.TryGetFloorImage(tileId, out var packImage) && (packImage is not null))
+                AssetPackRegistry.ReadFloorImage(tileId, out var packImage);
+
+                if (packImage is not null)
                 {
                     BgImageCache[tileId] = packImage;
                     bgTileData.Remove(tileId);
@@ -691,7 +697,9 @@ public sealed class MapRenderer : IDisposable
                 if (compressedFgData.ContainsKey(tileId) && fgLookup.Table.GetCyclingEntries(fgLookup.Table.GetPaletteNumber(tileId + 1)) is not null)
                     continue;
 
-                if (AssetPackRegistry.TryGetWallImage(tileId, out var packImage) && (packImage is not null))
+                AssetPackRegistry.ReadWallImage(tileId, out var packImage);
+
+                if (packImage is not null)
                 {
                     FgImageCache[tileId] = packImage;
                     compressedFgData.Remove(tileId);

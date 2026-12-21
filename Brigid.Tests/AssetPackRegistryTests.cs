@@ -5,6 +5,7 @@ using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using SkiaSharp;
 using Xunit;
+using static Brigid.Tests.TestPacks;
 #endregion
 
 namespace Brigid.Tests;
@@ -24,49 +25,6 @@ public sealed class AssetPackRegistryTests : IDisposable
 
     public void Dispose() => AssetPackRegistry.ResetForTest();
 
-    private static byte[] Png(SKColor color, int size = 2)
-    {
-        using var bitmap = new SKBitmap(size, size);
-        bitmap.Erase(color);
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-
-        return data.ToArray();
-    }
-
-    private static void Register(string contentType, string packId, Dictionary<string, byte[]> entries, AssetPackManifest? manifest = null)
-    {
-        var stream = new MemoryStream();
-
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
-            foreach ((var name, var bytes) in entries)
-            {
-                using var entry = zip.CreateEntry(name).Open();
-                entry.Write(bytes);
-            }
-
-        stream.Position = 0;
-
-        manifest ??= new AssetPackManifest { SchemaVersion = 1, PackId = packId, ContentType = contentType };
-
-        Assert.True(AssetPackRegistry.RegisterForTest(new ZipArchive(stream, ZipArchiveMode.Read), manifest));
-    }
-
-    private static AssetPackManifest Manifest(string contentType, string packId, int priority)
-        => new() { SchemaVersion = 1, PackId = packId, ContentType = contentType, Priority = priority };
-
-    private static SKColor ColorOf(SKImage? image)
-    {
-        Assert.NotNull(image);
-
-        using (image)
-        {
-            using var bitmap = SKBitmap.FromImage(image);
-
-            return bitmap.GetPixel(0, 0);
-        }
-    }
-
     public static TheoryData<string, string, string> ImageLookups()
         => new()
         {
@@ -80,17 +38,17 @@ public sealed class AssetPackRegistryTests : IDisposable
             { "town_maps", "town_00001.png", "town" }
         };
 
-    private static bool Lookup(string kind, out SKImage? image)
+    private static PackRead Lookup(string kind, out SKImage? image)
         => kind switch
         {
-            "icon"   => AssetPackRegistry.TryGetIconImage("skill", 1, out image),
-            "badge"  => AssetPackRegistry.TryGetBadgeImage(1, out image),
-            "floor"  => AssetPackRegistry.TryGetFloorImage(1, out image),
-            "wall"   => AssetPackRegistry.TryGetWallImage(1, out image),
-            "legend" => AssetPackRegistry.TryGetLegendMarkImage(1, out image),
-            "ui"     => AssetPackRegistry.TryGetUiSprite("x.epf", 0, out image),
-            "field"  => AssetPackRegistry.TryGetFieldImage("field001", out image),
-            "town"   => AssetPackRegistry.TryGetTownMapImage(1, out image),
+            "icon"   => AssetPackRegistry.ReadIconImage("skill", 1, out image),
+            "badge"  => AssetPackRegistry.ReadBadgeImage(1, out image),
+            "floor"  => AssetPackRegistry.ReadFloorImage(1, out image),
+            "wall"   => AssetPackRegistry.ReadWallImage(1, out image),
+            "legend" => AssetPackRegistry.ReadLegendMarkImage(1, out image),
+            "ui"     => AssetPackRegistry.ReadUiSprite("x.epf", 0, out image),
+            "field"  => AssetPackRegistry.ReadFieldImage("field001", out image),
+            "town"   => AssetPackRegistry.ReadTownMapImage(1, out image),
             _        => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
@@ -101,7 +59,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register(contentType, "first", new() { [entry] = Png(First) });
         Register(contentType, "second", new() { [entry] = Png(Second) });
 
-        Assert.True(Lookup(kind, out var image));
+        Assert.Equal(PackRead.Found, Lookup(kind, out var image));
         Assert.Equal(First, ColorOf(image));
     }
 
@@ -112,7 +70,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register(contentType, "first", new() { ["unrelated.png"] = Png(First) });
         Register(contentType, "second", new() { [entry] = Png(Second) });
 
-        Assert.True(Lookup(kind, out var image));
+        Assert.Equal(PackRead.Found, Lookup(kind, out var image));
         Assert.Equal(Second, ColorOf(image));
     }
 
@@ -123,7 +81,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register(contentType, "first", new() { [entry] = "not a png"u8.ToArray() });
         Register(contentType, "second", new() { [entry] = Png(Second) });
 
-        Assert.True(Lookup(kind, out var image));
+        Assert.Equal(PackRead.Found, Lookup(kind, out var image));
         Assert.Equal(Second, ColorOf(image));
     }
 
@@ -133,7 +91,7 @@ public sealed class AssetPackRegistryTests : IDisposable
     {
         Register(contentType, "first", new() { ["unrelated.png"] = Png(First) });
 
-        Assert.False(Lookup(kind, out var image));
+        Assert.Equal(PackRead.Missing, Lookup(kind, out var image));
         Assert.Null(image);
     }
 
@@ -156,7 +114,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register("npc_portraits", "first", new() { ["inn.png"] = Png(First) }, PortraitManifest("first", 4));
         Register("npc_portraits", "second", new() { ["inn.png"] = Png(Second) }, PortraitManifest("second", 2));
 
-        Assert.True(AssetPackRegistry.TryGetNpcIllustration("inn.spf", out var image));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadNpcIllustration("inn.spf", out var image));
         Assert.Equal(Second, ColorOf(image));
     }
 
@@ -209,7 +167,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register("ability_icons", "first", new() { ["skill0001.png"] = Png(First) });
         Register("ability_icons", "second", new() { ["skill0001.png"] = Png(Second) }, Manifest("ability_icons", "second", 500));
 
-        Assert.True(AssetPackRegistry.TryGetIconImage("skill", 1, out var image));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadIconImage("skill", 1, out var image));
         Assert.Equal(Second, ColorOf(image));
     }
 
@@ -219,7 +177,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register("ability_icons", "first", new() { ["skill0001.png"] = Png(First) }, Manifest("ability_icons", "first", 50));
         Register("ability_icons", "second", new() { ["skill0001.png"] = Png(Second) });
 
-        Assert.True(AssetPackRegistry.TryGetIconImage("skill", 1, out var image));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadIconImage("skill", 1, out var image));
         Assert.Equal(Second, ColorOf(image));
     }
 
@@ -230,7 +188,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register("ability_icons", "first", new() { ["skill0001.png"] = Png(First) }, Manifest("ability_icons", "first", 150));
         Register("ability_icons", "second", new() { ["skill0001.png"] = Png(Second) }, Manifest("ability_icons", "second", 150));
 
-        Assert.True(AssetPackRegistry.TryGetIconImage("skill", 1, out var image));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadIconImage("skill", 1, out var image));
         Assert.Equal(First, ColorOf(image));
     }
 
@@ -285,7 +243,7 @@ public sealed class AssetPackRegistryTests : IDisposable
         Register("ability_icons", "high", new() { ["skill0002.png"] = Png(Second) }, Manifest("ability_icons", "high", 300));
         Register("ability_icons", "middle", new() { ["skill0001.png"] = Png(Second) });
 
-        Assert.True(AssetPackRegistry.TryGetIconImage("skill", 1, out var image));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadIconImage("skill", 1, out var image));
         Assert.Equal(Second, ColorOf(image));
     }
 

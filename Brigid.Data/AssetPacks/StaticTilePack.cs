@@ -7,7 +7,7 @@ namespace Brigid.Data.AssetPacks;
 
 /// <summary>
 ///     A static-tile asset pack backed by a <c>.datf</c> ZIP archive. Exposes per-tile-ID lookup for two namespaces:
-///     <see cref="TryGetFloorImage" /> for background (floor) tiles and <see cref="TryGetWallImage" /> for
+///     <see cref="ReadFloorImage" /> for background (floor) tiles and <see cref="ReadWallImage" /> for
 ///     foreground (wall) tiles. Filename conventions: <c>floor{tileId:D5}.png</c> and <c>wall{tileId:D5}.png</c> at the
 ///     archive root, where <c>tileId</c> is the value stored in <c>MapTile.Background</c> / <c>LeftForeground</c> /
 ///     <c>RightForeground</c> directly (no offset).
@@ -22,14 +22,14 @@ public sealed class StaticTilePack : AssetPack
         : base(archive, manifest) { }
 
     /// <summary>
-    ///     Attempts to decode the PNG for the given background (floor) tile ID. Returns false if the entry isn't
-    ///     present, decode fails, or the entry is malformed — caller falls back to legacy tileset.
+    ///     Decodes the PNG for the given background (floor) tile ID. When it is not <see cref="PackRead.Found" />, the
+    ///     caller falls back to the legacy tileset.
     /// </summary>
-    public bool TryGetFloorImage(int tileId, out SKImage? image) => TryGetImage($"floor{tileId:D5}.png", out image);
+    public PackRead ReadFloorImage(int tileId, out SKImage? image) => ReadImage($"floor{tileId:D5}.png", out image);
 
     /// <summary>
-    ///     Attempts to decode the PNG for the given foreground (wall) tile ID. Returns false if the entry isn't
-    ///     present, decode fails, or the entry is malformed — caller falls back to legacy <c>stc{tileId:D5}.hpf</c>.
+    ///     Decodes the PNG for the given foreground (wall) tile ID. When it is not <see cref="PackRead.Found" />, the
+    ///     caller falls back to the legacy <c>stc{tileId:D5}.hpf</c>.
     /// </summary>
-    public bool TryGetWallImage(int tileId, out SKImage? image) => TryGetImage($"wall{tileId:D5}.png", out image);
+    public PackRead ReadWallImage(int tileId, out SKImage? image) => ReadImage($"wall{tileId:D5}.png", out image);
 }

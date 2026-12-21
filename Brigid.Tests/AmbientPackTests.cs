@@ -97,43 +97,43 @@ public class AmbientPackTests
     }
 
     [Fact]
-    public void TryGetAmbientBytes_FindsAnEntryByItsAmbientId()
+    public void ReadAmbientBytes_FindsAnEntryByItsAmbientId()
     {
         using var pack = BuildPack("{}", "amb_0001.wav", "amb_7.mp3");
 
-        Assert.True(pack.TryGetAmbientBytes(1, out var one));
+        Assert.Equal(PackRead.Found, pack.ReadAmbientBytes(1, out var one));
         Assert.Equal("amb_0001.wav", Encoding.ASCII.GetString(one!));
-        Assert.True(pack.TryGetAmbientBytes(7, out _));
-        Assert.False(pack.TryGetAmbientBytes(2, out _));
+        Assert.Equal(PackRead.Found, pack.ReadAmbientBytes(7, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadAmbientBytes(2, out _));
     }
 
     [Fact]
-    public void TryGetAmbientBytes_IgnoresOtherPrefixesExtensionsAndFolders()
+    public void ReadAmbientBytes_IgnoresOtherPrefixesExtensionsAndFolders()
     {
         using var pack = BuildPack("{}", "sfx_1.wav", "amb_2.mus", "beds/amb_3.wav");
 
-        Assert.False(pack.TryGetAmbientBytes(1, out _));
-        Assert.False(pack.TryGetAmbientBytes(2, out _));
-        Assert.False(pack.TryGetAmbientBytes(3, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadAmbientBytes(1, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadAmbientBytes(2, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadAmbientBytes(3, out _));
     }
 
     [Fact]
-    public void TryGetAmbientBytes_IgnoresTheCaseOfTheEntryName()
+    public void ReadAmbientBytes_IgnoresTheCaseOfTheEntryName()
     {
         using var pack = BuildPack("{}", "AMB_0003.WAV");
 
-        Assert.True(pack.TryGetAmbientBytes(3, out _));
+        Assert.Equal(PackRead.Found, pack.ReadAmbientBytes(3, out _));
     }
 
     [Fact]
-    public void TryGetAmbientBytes_HasNoBytesForAnIdOutsideOneTo255()
+    public void ReadAmbientBytes_HasNoBytesForAnIdOutsideOneTo255()
     {
         using var pack = BuildPack("{}", "amb_0.wav", "amb_255.wav", "amb_256.wav");
 
-        Assert.False(pack.TryGetAmbientBytes(0, out _));
-        Assert.True(pack.TryGetAmbientBytes(255, out _));
-        Assert.False(pack.TryGetAmbientBytes(256, out _));
-        Assert.False(pack.TryGetAmbientBytes(-1, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadAmbientBytes(0, out _));
+        Assert.Equal(PackRead.Found, pack.ReadAmbientBytes(255, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadAmbientBytes(256, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadAmbientBytes(-1, out _));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class AmbientPackTests
         using var nullCovers = BuildPack("null", "amb_1.wav");
 
         Assert.True(nullEntry.Loops(1));
-        Assert.True(nullEntry.TryGetAmbientBytes(1, out _));
+        Assert.Equal(PackRead.Found, nullEntry.ReadAmbientBytes(1, out _));
         Assert.True(nullCovers.Loops(1));
     }
 

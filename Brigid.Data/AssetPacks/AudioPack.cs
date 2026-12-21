@@ -67,16 +67,16 @@ public abstract class AudioPack : AssetPack
     public override IEnumerable<string> CoverageKeys => IdToEntry.Keys.Select(id => id.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
-    ///     Returns the raw bytes of the audio entry for <paramref name="id" />, or false if this pack has no entry for
-    ///     it (or the entry failed to read). Caller hands the bytes to SDL_mixer.
+    ///     Reads the raw bytes of the audio entry for <paramref name="id" />, which the caller gives to SDL_mixer. An id
+    ///     that this pack has no entry for is <see cref="PackRead.Missing" />.
     /// </summary>
-    protected bool TryGetAudioBytes(int id, out byte[]? bytes)
+    protected PackRead ReadAudioBytes(int id, out byte[]? bytes)
     {
         bytes = null;
 
         if (!IdToEntry.TryGetValue(id, out var entryName))
-            return false;
+            return PackRead.Missing;
 
-        return TryGetEntryBytes(entryName, out bytes);
+        return ReadEntry(entryName, out bytes);
     }
 }

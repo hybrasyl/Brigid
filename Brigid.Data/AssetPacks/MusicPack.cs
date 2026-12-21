@@ -6,7 +6,7 @@ namespace Brigid.Data.AssetPacks;
 
 /// <summary>
 ///     A background-music asset pack backed by a <c>.datf</c> ZIP archive. Exposes per-id lookup via
-///     <see cref="TryGetMusicBytes" />. Filename convention: <c>music_{id}.{ext}</c> at the archive root, where
+///     <see cref="ReadMusicBytes" />. Filename convention: <c>music_{id}.{ext}</c> at the archive root, where
 ///     <c>{id}</c> is the integer music id (the value the server sends in <c>SoundArgs.Sound</c> when
 ///     <c>IsMusic</c> is true) and <c>{ext}</c> is one of <c>ogg</c>/<c>mp3</c>/<c>wav</c>/<c>flac</c>/<c>mus</c>.
 ///     A present id replaces the legacy loose <c>{DataPath}/music/{id}.mus</c>; an id with no legacy counterpart is a
@@ -28,5 +28,5 @@ public sealed class MusicPack : AudioPack
     ///     undecoded file; the caller streams them through SDL_mixer and must keep the buffer pinned for the life of
     ///     playback.
     /// </summary>
-    public bool TryGetMusicBytes(int musicId, out byte[]? bytes) => TryGetAudioBytes(musicId, out bytes);
+    public PackRead ReadMusicBytes(int musicId, out byte[]? bytes) => ReadAudioBytes(musicId, out bytes);
 }

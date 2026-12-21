@@ -103,11 +103,15 @@ public sealed class UiComponentRepository : RepositoryBase
             images[i] = Graphics.RenderImage(epf[i], palette);
 
         for (var i = 0; i < images.Length; i++)
-            if (AssetPackRegistry.TryGetUiSprite(fileName, i, out var overrideImage) && (overrideImage is not null))
-            {
-                images[i].Dispose();
-                images[i] = overrideImage;
-            }
+        {
+            AssetPackRegistry.ReadUiSprite(fileName, i, out var overrideImage);
+
+            if (overrideImage is null)
+                continue;
+
+            images[i].Dispose();
+            images[i] = overrideImage;
+        }
 
         return images;
     }
@@ -290,7 +294,9 @@ public sealed class UiComponentRepository : RepositoryBase
     /// </summary>
     public SKImage? GetSpfImage(string fileName, int frameIndex = 0)
     {
-        if (AssetPackRegistry.TryGetUiSprite(fileName, frameIndex, out var overrideImage) && (overrideImage is not null))
+        AssetPackRegistry.ReadUiSprite(fileName, frameIndex, out var overrideImage);
+
+        if (overrideImage is not null)
             return overrideImage;
 
         var spf = GetOrCreateOrNull($"SPF_{fileName}", () => LoadSpfFile(fileName));
@@ -372,10 +378,14 @@ public sealed class UiComponentRepository : RepositoryBase
         //since the prefab control file references images by stem only — whichever extension the artist
         //packaged determines the lookup. every pack is asked for the .epf name before any pack is asked for the
         //.spf name, the same order as the legacy lookup below
-        if (AssetPackRegistry.TryGetUiSprite(epfName, frameIndex, out var overrideImage) && (overrideImage is not null))
+        AssetPackRegistry.ReadUiSprite(epfName, frameIndex, out var overrideImage);
+
+        if (overrideImage is not null)
             return overrideImage;
 
-        if (AssetPackRegistry.TryGetUiSprite(spfName, frameIndex, out overrideImage) && (overrideImage is not null))
+        AssetPackRegistry.ReadUiSprite(spfName, frameIndex, out overrideImage);
+
+        if (overrideImage is not null)
             return overrideImage;
 
         //legacy: try epf first, then spf

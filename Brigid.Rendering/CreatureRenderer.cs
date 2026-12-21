@@ -329,7 +329,7 @@ public sealed class CreatureRenderer : IDisposable
         //from two packs never mix in one creature
         if (AssetPackRegistry.GetCreaturePackFor(spriteId) is { } pack)
         {
-            var packed = MissedPackFrames.Contains(key) ? null : LoadPackFrame(pack, spriteId, frameIndex);
+            var packed = MissedPackFrames.IsWaiting(key) ? null : LoadPackFrame(pack, spriteId, frameIndex);
 
             if (packed is not null)
             {
@@ -401,7 +401,7 @@ public sealed class CreatureRenderer : IDisposable
 
         if (!PackCreatureUnionBboxCache.TryGetValue(spriteId, out var unionBbox))
         {
-            if (MissedPackCreatures.Contains(spriteId))
+            if (MissedPackCreatures.IsWaiting(spriteId))
                 return null;
 
             unionBbox = ComputePackUnionBbox(pack, spriteId, pairCount);
@@ -416,7 +416,7 @@ public sealed class CreatureRenderer : IDisposable
             PackCreatureUnionBboxCache[spriteId] = unionBbox;
         }
 
-        if (!pack.TryGetFrame(spriteId, frameIndex, out var image) || image is null)
+        if ((pack.ReadFrame(spriteId, frameIndex, out var image) != PackRead.Found) || image is null)
             return null;
 
         using (image)
@@ -455,7 +455,7 @@ public sealed class CreatureRenderer : IDisposable
 
         for (var i = 0; i < pairCount; i++)
         {
-            if (!pack.TryGetFrame(spriteId, i, out var image) || image is null)
+            if ((pack.ReadFrame(spriteId, i, out var image) != PackRead.Found) || image is null)
             {
                 allRead = false;
 

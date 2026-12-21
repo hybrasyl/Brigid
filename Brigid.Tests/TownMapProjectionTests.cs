@@ -158,19 +158,19 @@ public sealed class TownMapProjectionTests : IDisposable
         Register("first", """{ "505": { "projection": { "origin": [1, 2], "tile": [4, 2] } }, "600": { "projection": { "origin": [7, 7], "tile": [6, 3] } } }""", 505);
         Register("second", """{ "505": { "projection": { "origin": [9, 9], "tile": [8, 4] } }, "600": { "projection": { "origin": [5, 5], "tile": [2, 1] } } }""", 505, 600, 700);
 
-        Assert.True(AssetPackRegistry.TryGetTownMap(505, out var image, out var projection));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadTownMap(505, out var image, out var projection));
         image!.Dispose();
         Assert.Equal(TownMapProjection.Declared(1, 2, 4, 2), projection);
 
-        Assert.True(AssetPackRegistry.TryGetTownMap(600, out image, out projection));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadTownMap(600, out image, out projection));
         image!.Dispose();
         Assert.Equal(TownMapProjection.Declared(5, 5, 2, 1), projection);
 
-        Assert.True(AssetPackRegistry.TryGetTownMap(700, out image, out projection));
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadTownMap(700, out image, out projection));
         image!.Dispose();
         Assert.Null(projection);
 
-        Assert.False(AssetPackRegistry.TryGetTownMap(800, out image, out projection));
+        Assert.Equal(PackRead.Missing, AssetPackRegistry.ReadTownMap(800, out image, out projection));
         Assert.Null(image);
     }
 

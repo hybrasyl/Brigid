@@ -9,7 +9,7 @@ namespace Brigid.Data.AssetPacks;
 
 /// <summary>
 ///     A town-map asset pack backed by a <c>.datf</c> ZIP archive. Exposes per-map-number lookup via
-///     <see cref="TryGetTownMapImage" />. Filename convention: <c>town_{mapId:D5}.png</c> at the archive root, where
+///     <see cref="ReadTownMapImage" />. Filename convention: <c>town_{mapId:D5}.png</c> at the archive root, where
 ///     <c>mapId</c> is the numeric map identifier the client tracks as <c>CurrentMapId</c>.
 ///     <para>
 ///     Each entry is a complete, pre-composited town-map panel (background frame, stylized art, and name baked into a
@@ -85,17 +85,17 @@ public sealed class TownMapPack : AssetPack
     }
 
     /// <summary>
-    ///     Attempts to decode the full-panel PNG for the given map ID. Returns false if the ID is non-positive, the
-    ///     entry isn't present, decode fails, or the entry is malformed — caller falls back to the legacy
-    ///     <c>national.dat</c> town-map composite.
+    ///     Decodes the full-panel PNG for the given map ID. A map ID that is not positive is <see cref="PackRead.Missing" />.
+    ///     When it is not <see cref="PackRead.Found" />, the caller falls back to the legacy <c>national.dat</c> town-map
+    ///     composite.
     /// </summary>
-    public bool TryGetTownMapImage(short mapId, out SKImage? image)
+    public PackRead ReadTownMapImage(short mapId, out SKImage? image)
     {
         image = null;
 
         if (mapId <= 0)
-            return false;
+            return PackRead.Missing;
 
-        return TryGetImage($"town_{mapId:D5}.png", out image);
+        return ReadImage($"town_{mapId:D5}.png", out image);
     }
 }

@@ -70,29 +70,32 @@ public sealed class NpcPortraitPack : AssetPack
     /// <summary>
     ///     Attempts to decode the portrait PNG for the given <paramref name="portraitKey" />. The key is the literal
     ///     value pulled from NPCIllust at runtime — e.g. <c>"inn.spf"</c> for Cotilde, <c>"Gobalt"</c> for Gobalt.
-    ///     Whitespace on the input is trimmed; lookup is case-insensitive. Returns false if the key isn't in the
-    ///     manifest, the PNG is missing or unreadable, the decoded image's size doesn't match
-    ///     <see cref="Dimensions" />, or the pack was constructed with invalid dimensions.
+    ///     Whitespace on the input is trimmed; lookup is case-insensitive. <see cref="PackRead.Unreadable" /> when the
+    ///     PNG cannot be read now; <see cref="PackRead.Missing" /> when the key is not in the manifest, the PNG is not in
+    ///     the archive or does not decode, the decoded image's size does not match <see cref="Dimensions" />, or the
+    ///     pack was constructed with invalid dimensions.
     /// </summary>
     /// <param name="portraitKey">Literal NPCIllust value (matches the XML <c>Portrait</c> attribute verbatim).</param>
     /// <param name="image">Decoded image on success. Caller owns disposal.</param>
-    public bool TryGetIllustration(string portraitKey, out SKImage? image)
+    public PackRead ReadIllustration(string portraitKey, out SKImage? image)
     {
         image = null;
 
         if (Dimensions.Width == 0)
-            return false;
+            return PackRead.Missing;
 
         if (string.IsNullOrEmpty(portraitKey))
-            return false;
+            return PackRead.Missing;
 
         var key = portraitKey.Trim();
 
         if (!Lookup.TryGetValue(key, out var entryName))
-            return false;
+            return PackRead.Missing;
 
-        if (!TryGetImage(entryName, out image) || image is null)
-            return false;
+        var read = ReadImage(entryName, out image);
+
+        if ((read != PackRead.Found) || image is null)
+            return read;
 
         if ((image.Width != Dimensions.Width) || (image.Height != Dimensions.Height))
         {
@@ -100,9 +103,9 @@ public sealed class NpcPortraitPack : AssetPack
             image.Dispose();
             image = null;
 
-            return false;
+            return PackRead.Missing;
         }
 
-        return true;
+        return PackRead.Found;
     }
 }

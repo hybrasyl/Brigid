@@ -47,7 +47,9 @@ public sealed class TownMapImage : IDisposable
     /// </summary>
     public static TownMapImage? Load(short mapId, int mapWidth, int mapHeight)
     {
-        if (AssetPackRegistry.TryGetTownMap(mapId, out var image, out var declared) && image is not null)
+        AssetPackRegistry.ReadTownMap(mapId, out var image, out var declared);
+
+        if (image is not null)
             return new TownMapImage(image, declared ?? TownMapProjection.Default(mapWidth, mapHeight, image.Width, image.Height), true);
 
         return LoadLegacy(mapId);

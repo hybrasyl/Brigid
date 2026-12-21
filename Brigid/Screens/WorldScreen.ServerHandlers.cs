@@ -686,7 +686,9 @@ public sealed partial class WorldScreen
 
         var portraitKey = filenames[variant];
 
-        if (AssetPackRegistry.TryGetNpcIllustration(portraitKey, out var packImage) && packImage is not null)
+        AssetPackRegistry.ReadNpcIllustration(portraitKey, out var packImage);
+
+        if (packImage is not null)
             using (packImage)
                 return TextureConverter.ToTexture2D(packImage);
 

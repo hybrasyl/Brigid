@@ -188,7 +188,7 @@ public static class ThemeArt
         if (ReferenceEquals(FontsAppliedFor, applied))
             return;
 
-        if (pack is not null && pack.TryGetFontBytes(ThemeRoles.TitleFont, out var bytes) && bytes is not null)
+        if (pack is not null && (pack.ReadFontBytes(ThemeRoles.TitleFont, out var bytes) == PackRead.Found) && bytes is not null)
         {
             if (!FontEngine.Instance.SetDisplayFont(bytes))
             {
@@ -313,7 +313,7 @@ public static class ThemeArt
         if (Sources.TryGetValue(role, out var source))
             return source;
 
-        source = pack.TryGetPartImage(role, out var part, out var image) ? new SourcePart(part!, image!) : null;
+        source = pack.ReadPartImage(role, out var part, out var image) == PackRead.Found ? new SourcePart(part!, image!) : null;
         Sources[role] = source;
 
         return source;

@@ -541,7 +541,7 @@ public sealed class SoundSystem : IDisposable
         //decodes wins
         foreach (var pack in AssetPackRegistry.SfxPacks)
         {
-            if (!pack.TryGetSfxBytes(soundId, out var packBytes) || (packBytes is not { Length: > 0 }))
+            if ((pack.ReadSfxBytes(soundId, out var packBytes) != PackRead.Found) || (packBytes is not { Length: > 0 }))
                 continue;
 
             var packChunk = LoadChunkFromBytes(packBytes);
@@ -580,7 +580,7 @@ public sealed class SoundSystem : IDisposable
     {
         var pack = AmbientPackFor(ambientId);
 
-        if ((pack is null) || !pack.TryGetAmbientBytes(ambientId, out var bytes) || (bytes is null))
+        if ((pack is null) || (pack.ReadAmbientBytes(ambientId, out var bytes) != PackRead.Found) || (bytes is null))
             return nint.Zero;
 
         if (bytes.Length == 0)
@@ -694,7 +694,7 @@ public sealed class SoundSystem : IDisposable
         //wins
         foreach (var pack in AssetPackRegistry.MusicPacks)
         {
-            if (!pack.TryGetMusicBytes(musicId, out var bytes) || (bytes is not { Length: > 0 }))
+            if ((pack.ReadMusicBytes(musicId, out var bytes) != PackRead.Found) || (bytes is not { Length: > 0 }))
                 continue;
 
             //SDL streams from this memory for the life of playback, so keep it pinned until Mix_FreeMusic

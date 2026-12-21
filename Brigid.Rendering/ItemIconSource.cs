@@ -40,7 +40,7 @@ public static class ItemIconSource
     {
         image = null!;
 
-        if (!pack.HasItem(spriteId) || !pack.TryGetItemImage(spriteId, out var decoded) || (decoded is null))
+        if (!pack.HasItem(spriteId) || (pack.ReadItemImage(spriteId, out var decoded) != PackRead.Found) || (decoded is null))
             return false;
 
         image = DyeFromPack(pack, spriteId, decoded, color);
