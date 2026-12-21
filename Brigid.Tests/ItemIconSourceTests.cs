@@ -86,7 +86,7 @@ public sealed class ItemIconSourceTests : IDisposable
     {
         RegisterItems("modern", new() { ["item20001.png"] = Png(SKColors.Red) });
 
-        var loaded = ItemIconSource.Load(ITEM_FLAG | 20001, 0);
+        var loaded = ItemIconSource.Load(ITEM_FLAG | 20001, 0, out _);
 
         Assert.NotNull(loaded);
         Assert.True(loaded.Value.IsFromPack);
@@ -100,7 +100,7 @@ public sealed class ItemIconSourceTests : IDisposable
         RegisterItems("broken", new() { ["item20001.png"] = "not a png"u8.ToArray() });
         RegisterItems("good", new() { ["item20001.png"] = Png(SKColors.Blue) });
 
-        var loaded = ItemIconSource.Load(20001, 0);
+        var loaded = ItemIconSource.Load(20001, 0, out _);
 
         Assert.NotNull(loaded);
         Assert.Equal(SKColors.Blue, ColorOf(loaded.Value));
@@ -112,7 +112,7 @@ public sealed class ItemIconSourceTests : IDisposable
         RegisterItems("other", new() { ["item20002.png"] = Png(SKColors.Red) });
         RegisterItems("good", new() { ["item20001.png"] = Png(SKColors.Blue) });
 
-        Assert.Equal(SKColors.Blue, ColorOf(ItemIconSource.Load(20001, 0)!.Value));
+        Assert.Equal(SKColors.Blue, ColorOf(ItemIconSource.Load(20001, 0, out _)!.Value));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class ItemIconSourceTests : IDisposable
         RegisterItems("broken", new() { ["item00005.png"] = "not a png"u8.ToArray() }, dyeable: [5]);
         RegisterItems("good", new() { ["item00005.png"] = Png(ramp) }, noDye: [5]);
 
-        Assert.Equal(ramp, ColorOf(ItemIconSource.Load(5, 30)!.Value));
+        Assert.Equal(ramp, ColorOf(ItemIconSource.Load(5, 30, out _)!.Value));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class ItemIconSourceTests : IDisposable
         RegisterItems("first", new() { ["item20001.png"] = Png(SKColors.Red) });
         RegisterItems("second", new() { ["item20001.png"] = Png(SKColors.Blue) });
 
-        Assert.Equal(SKColors.Red, ColorOf(ItemIconSource.Load(20001, 0)!.Value));
+        Assert.Equal(SKColors.Red, ColorOf(ItemIconSource.Load(20001, 0, out _)!.Value));
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class ItemIconSourceTests : IDisposable
     {
         RegisterItems("modern", new() { ["item20001.png"] = Png(new SKColor(0x8F, 0x5B, 0xA3)) }, dyeable: [20001]);
 
-        var loaded = ItemIconSource.Load(20001, 5);
+        var loaded = ItemIconSource.Load(20001, 5, out _);
 
         Assert.NotNull(loaded);
         Assert.Equal(new SKColor(0x8F, 0x5B, 0xA3), ColorOf(loaded.Value));
@@ -153,7 +153,66 @@ public sealed class ItemIconSourceTests : IDisposable
     {
         RegisterItems("modern", new() { ["item20001.png"] = Png(SKColors.Red) });
 
-        Assert.Null(ItemIconSource.Load(0, 0));
-        Assert.Null(ItemIconSource.Load(ITEM_FLAG, 0));
+        Assert.Null(ItemIconSource.Load(0, 0, out _));
+        Assert.Null(ItemIconSource.Load(ITEM_FLAG, 0, out _));
+    }
+
+    [Fact]
+    public void AHigherPackThatCannotRead_GivesUnreadable_WithTheLowerPacksImage()
+    {
+        var higher = TestPacks.Register(
+            "item_icons",
+            "higher",
+            new() { ["item20001.png"] = Png(SKColors.Red) },
+            TestPacks.Manifest("item_icons", "higher", 200));
+        RegisterItems("lower", new() { ["item20001.png"] = Png(SKColors.Blue) });
+
+        higher.Failure = static () => new IOException("the disk is gone");
+
+        var loaded = ItemIconSource.Load(20001, 0, out var read);
+        Assert.Equal(PackRead.Unreadable, read);
+        Assert.Equal(SKColors.Blue, ColorOf(loaded!.Value));
+
+        higher.Failure = null;
+
+        loaded = ItemIconSource.Load(20001, 0, out read);
+        Assert.Equal(PackRead.Found, read);
+        Assert.Equal(SKColors.Red, ColorOf(loaded!.Value));
+    }
+
+    [Fact]
+    public void AnItemWithNoPackEntry_IsMissing()
+    {
+        RegisterItems("modern", new() { ["item20001.png"] = Png(SKColors.Red) });
+
+        Assert.Equal(PackRead.Missing, ItemIconSource.ReadFromPacks(20002, 0, out var image));
+        Assert.Null(image);
+    }
+
+    [Fact]
+    public void AnItemPackReadThatFailsOneTime_GivesThePackArtThroughTheCache_AfterTheRetryTime()
+    {
+        var now = 1_000L;
+        var stream = TestPacks.Register("item_icons", "modern", new() { ["item20001.png"] = Png(SKColors.Red) });
+        using var cache = new PackArtCache<int, SKImage>(
+            static (int sprite, out SKImage? image) =>
+            {
+                var read = ItemIconSource.ReadFromPacks(sprite, 0, out var loaded);
+                image = loaded?.Image;
+
+                return read;
+            },
+            static _ => null,
+            static image => image.Dispose(),
+            () => now);
+
+        stream.Failure = static () => new IOException("the disk is gone");
+        Assert.Null(cache.Get(20001));
+
+        stream.Failure = null;
+        Assert.Null(cache.Get(20001));
+
+        now += MissedKeys<int>.RETRY_MS;
+        Assert.Equal(32, cache.Get(20001)?.Width);
     }
 }

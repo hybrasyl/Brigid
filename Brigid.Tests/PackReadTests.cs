@@ -22,7 +22,6 @@ public sealed class PackReadTests : IDisposable
     private static readonly SKColor First = SKColors.Red;
     private static readonly SKColor Second = SKColors.Blue;
 
-    private const uint LOCAL_HEADER = 0x04034b50;
     private const uint CENTRAL_HEADER = 0x02014b50;
 
     public PackReadTests() => AssetPackRegistry.ResetForTest();
@@ -291,17 +290,4 @@ public sealed class PackReadTests : IDisposable
     //the uncompressed size of the first entry in the central directory, which is the size that the archive gives
     private static void SetDeclaredSize(byte[] buffer, uint size)
         => BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(SignatureOffset(buffer, CENTRAL_HEADER, 0) + 24), size);
-
-    private static long LocalHeaderOffset(byte[] buffer, int index) => SignatureOffset(buffer, LOCAL_HEADER, index);
-
-    private static int SignatureOffset(byte[] buffer, uint signature, int index)
-    {
-        var left = index;
-
-        for (var at = 0; at <= buffer.Length - 4; at++)
-            if ((BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(at)) == signature) && (left-- == 0))
-                return at;
-
-        throw new InvalidOperationException($"no header {index} with signature {signature:X8}");
-    }
 }

@@ -1,4 +1,5 @@
 #region
+using System.Buffers.Binary;
 using System.IO.Compression;
 using Brigid.Data.AssetPacks;
 using SkiaSharp;
@@ -63,6 +64,23 @@ internal static class TestPacks
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
 
         return data.ToArray();
+    }
+
+    public const uint LOCAL_HEADER = 0x04034b50;
+
+    /// <summary>The offset of local header <paramref name="index" /> (from 0) in an archive, for <see cref="FlakyStream.FailFrom" />.</summary>
+    public static long LocalHeaderOffset(byte[] buffer, int index) => SignatureOffset(buffer, LOCAL_HEADER, index);
+
+    /// <summary>The offset of the record <paramref name="index" /> (from 0) whose signature is <paramref name="signature" />.</summary>
+    public static int SignatureOffset(byte[] buffer, uint signature, int index)
+    {
+        var left = index;
+
+        for (var at = 0; at <= buffer.Length - 4; at++)
+            if ((BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(at)) == signature) && (left-- == 0))
+                return at;
+
+        throw new InvalidOperationException($"no header {index} with signature {signature:X8}");
     }
 
     /// <summary>The colour of the top left pixel of <paramref name="image" />, which it disposes.</summary>

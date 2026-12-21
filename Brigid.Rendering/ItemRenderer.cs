@@ -18,9 +18,13 @@ public sealed class ItemRenderer : IDisposable
     //ground tile so a referenced-but-absent item sprite is a visible marker instead of an invisible pickup.
     private const int MISSING_ITEM_SIZE = 28;
 
-    private readonly Dictionary<(int SpriteId, byte Color), ItemSprite?> SpriteCache = [];
+    //the pack sprite, else the legacy sprite, else null (the placeholder). A sprite whose pack read was unreadable
+    //reads again after its retry time, with no map change
+    private readonly PackArtCache<(int SpriteId, byte Color), ItemSprite> SpriteCache
+        = new(ReadPackSprite, LegacySprite, static sprite => sprite.Texture.Dispose());
 
     //keyed by (source sprite texture, paint height, packed argb) — gndattr water-tile tint applied to the lower portion of the sprite. Cleared on map change.
+    //the tint of a sprite that the pack art replaced stays until then, with the replaced sprite
     private readonly Dictionary<(Texture2D Source, int PaintHeight, uint PackedColor), Texture2D> GroundTintCache = [];
 
     //shared checkerboard sprite served for any item present in neither the pack nor legacy EPF. Not stored in
@@ -34,9 +38,6 @@ public sealed class ItemRenderer : IDisposable
     /// </summary>
     public void Clear()
     {
-        foreach (var sprite in SpriteCache.Values)
-            sprite?.Texture.Dispose();
-
         SpriteCache.Clear();
         GroundTintCache.DisposeAndClear();
         MissingItemSprite?.Texture.Dispose();
@@ -50,7 +51,7 @@ public sealed class ItemRenderer : IDisposable
     private ItemSprite GetMissingItemSprite()
     {
         if (MissingItemSprite is not null)
-            return MissingItemSprite.Value;
+            return MissingItemSprite;
 
         var texture = ImageUtil.BuildMissingPlaceholder(TextureConverter.Device, MISSING_ITEM_SIZE, MISSING_ITEM_SIZE);
         var sprite = new ItemSprite(texture, 0, 0);
@@ -77,16 +78,16 @@ public sealed class ItemRenderer : IDisposable
         if (sprite is null)
             return;
 
-        var texture = sprite.Value.Texture;
+        var texture = sprite.Texture;
 
-        var contentWidth = texture.Width - sprite.Value.FrameLeft;
-        var contentHeight = texture.Height - sprite.Value.FrameTop;
+        var contentWidth = texture.Width - sprite.FrameLeft;
+        var contentHeight = texture.Height - sprite.FrameTop;
 
         //integer division: odd content dimensions (e.g. gold piles 23x15, 30x17) would otherwise produce
         //fractional draw positions; with PointClamp + premultiplied alpha that drops the boundary row at the
         //rasterization edge.
-        var contentCenterX = sprite.Value.FrameLeft + contentWidth / 2;
-        var contentCenterY = sprite.Value.FrameTop + contentHeight / 2;
+        var contentCenterX = sprite.FrameLeft + contentWidth / 2;
+        var contentCenterY = sprite.FrameTop + contentHeight / 2;
         var drawX = tileCenterX - contentCenterX;
         var drawY = tileCenterY - contentCenterY;
         var screenPos = camera.WorldToScreen(new Vector2(drawX, drawY));
@@ -125,41 +126,44 @@ public sealed class ItemRenderer : IDisposable
     public ItemSprite? GetSprite(int sprite, byte color = 0)
     {
         var spriteId = ItemSpriteIds.ToSpriteId(sprite);
-        var key = (spriteId, color);
 
-        if (!SpriteCache.TryGetValue(key, out var cachedSprite))
-        {
-            cachedSprite = Load(spriteId, color);
-
-            //memoize the load, misses included — a cached null means "absent from both sources", so the expensive
-            //legacy lookup runs at most once per (id, color) rather than every frame the missing item is on screen.
-            SpriteCache[key] = cachedSprite;
-        }
+        //the cache keeps a null too, so a sprite that no source has is not looked up in each frame that it shows
+        if (SpriteCache.Get((spriteId, color)) is { } cachedSprite)
+            return cachedSprite;
 
         //terminal miss: serve the shared placeholder (never itself cached, so it can't be double-freed) so a
         //referenced-but-absent item id is a visible marker rather than an invisible ground pickup. spriteId 0 stays
         //null — it is the "no sprite" sentinel, not a missing asset.
-        if (cachedSprite is null && spriteId > 0)
-            return GetMissingItemSprite();
-
-        return cachedSprite;
+        return spriteId > 0 ? GetMissingItemSprite() : null;
     }
 
-    private static ItemSprite? Load(int spriteId, byte color)
+    private static PackRead ReadPackSprite((int SpriteId, byte Color) key, out ItemSprite? sprite)
     {
-        if (ItemIconSource.Load(spriteId, color) is not { } loaded)
+        var read = ItemIconSource.ReadFromPacks(key.SpriteId, key.Color, out var image);
+        sprite = SpriteOf(image);
+
+        return read;
+    }
+
+    private static ItemSprite? LegacySprite((int SpriteId, byte Color) key) => SpriteOf(ItemIconSource.LoadFromLegacy(key.SpriteId, key.Color));
+
+    private static ItemSprite? SpriteOf(ItemImage? loaded)
+    {
+        if (loaded is not { } image)
             return null;
 
-        using var image = loaded.Image;
-        var texture = TextureConverter.ToTexture2D(image);
+        using (image.Image)
+        {
+            var texture = TextureConverter.ToTexture2D(image.Image);
 
-        //a pack PNG is tightly cropped (offsets 0); a legacy frame keeps its Left/Top padding
-        return new ItemSprite(texture, loaded.FrameLeft, loaded.FrameTop);
+            //a pack PNG is tightly cropped (offsets 0); a legacy frame keeps its Left/Top padding
+            return new ItemSprite(texture, image.FrameLeft, image.FrameTop);
+        }
     }
 
     /// <summary>
     ///     A ground item sprite texture with its EPF frame's Left/Top transparent padding offsets, used to compute visual
     ///     content bounds for tile-centered drawing.
     /// </summary>
-    public readonly record struct ItemSprite(Texture2D Texture, int FrameLeft, int FrameTop);
+    public sealed record ItemSprite(Texture2D Texture, int FrameLeft, int FrameTop);
 }

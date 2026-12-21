@@ -642,8 +642,10 @@ public sealed partial class WorldScreen
 
                 var frame = RenderCreaturePortrait(creatureSpriteId);
 
-                if (frame is not null)
-                    host.SetPortrait(frame.Value);
+                //the host asks for the frame again while it shows, so the pack art that reads after the placeholder, a
+                //new crop and the frame after a map change show in an open dialogue
+                if (frame is { } shown)
+                    host.SetPortrait(shown, () => RenderCreaturePortrait(creatureSpriteId));
                 else
                     host.SetPortrait(null, false);
 

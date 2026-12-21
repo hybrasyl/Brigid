@@ -375,7 +375,7 @@ public sealed class UiRenderer : IDisposable
         if (Cache.TryGetValue(key, out var cached))
             return ItemIcon(cached, PackIconKeys.Contains(key));
 
-        if (ItemIconSource.Load(spriteId, (byte)color) is not { } loaded)
+        if (ItemIconSource.Load(spriteId, (byte)color, out _) is not { } loaded)
             return IconTexture.Legacy(MissingTexture);
 
         CachedTexture2D texture;

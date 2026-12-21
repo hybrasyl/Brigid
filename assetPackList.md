@@ -424,7 +424,9 @@ const string STAND_INFIX = "/stand/";
 - Manifest fields read: **none**.
 
 **Offsets are computed, never declared.** `CreatureRenderer.LoadPackFrame` derives the anchor from
-`ComputePackUnionBbox(pack, spriteId, pairCount)`, cached in `PackCreatureUnionBboxCache`.
+the union box of the creature's frames (`PackCreatureCrops`, one box for each creature). A frame
+that cannot be read at the first use leaves the box short; it is read again after a wait, and when
+it grows the box, the creature's other frames are cut again to the new box.
 `GetAnimInfo` synthesizes static animation info via `SynthesizeStaticAnimInfo(pairCount)`, and
 `GetAverageTopOffset` for pack creatures is simply the decoded image height (bottom-center anchor).
 
