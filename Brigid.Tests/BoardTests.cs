@@ -1,5 +1,6 @@
 #region
 using Brigid.ViewModel;
+using DALib.Networking.Packets.Server;
 using Xunit;
 #endregion
 
@@ -29,6 +30,22 @@ public sealed class BoardTests
         //a public post is on the board of the last list
         Post(board, isPublic: true);
         Assert.Equal((3, true), ((int)board.CurrentPost!.Value.BoardId, board.CurrentPost.Value.IsPublic));
+    }
+
+    //BRIG-224: a board list that came after the board window closed opened no session, so a close kept it, and a world
+    //transfer took it to the next server, where a board of the same id showed this server's name
+    [Fact]
+    public void CloseSession_WithNoSession_ForgetsALateBoardList()
+    {
+        var board = new Board();
+        var closed = 0;
+        board.SessionClosed += () => closed++;
+        board.ShowBoardList([new BoardListEntry(3, "First Server Board")]);
+
+        board.CloseSession();
+
+        Assert.Null(board.GetBoardName(3));
+        Assert.Equal(0, closed);
     }
 
     [Fact]

@@ -90,6 +90,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private readonly Dictionary<(int X, int Y), bool> KnownDoorClosedState = [];
     private readonly EntityOverlayManager Overlays = new();
     private readonly PathfindingState Pathfinding = new();
+    private ScreenPathWorld PathWorld => field ??= new ScreenPathWorld(this);
     //count of Walk packets we've sent that the server has not yet acknowledged via ClientWalkResponse.
     //the server emits one ack per Walk in FIFO order over the same TCP stream, and we never send a walk
     //the server would reject (the local walkability check in PredictAndWalk gates outbound traffic).
@@ -999,11 +1000,15 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         DarknessRenderer.Dispose();
         WeatherRenderer.Dispose();
         SilhouetteRenderer.Dispose();
+        TileCursorTexture?.Dispose();
+        TileCursorDragTexture?.Dispose();
         Root?.Dispose();
         Game.AislingRenderer.ClearCompositeCache();
         Game.AislingRenderer.ClearGroupTintCache();
-        Game.CreatureRenderer.ClearTintCaches();
+        Game.AislingRenderer.ClearLayerImageCache();
+        Game.CreatureRenderer.Clear();
         Game.ItemRenderer.Clear();
+        Game.EffectRenderer.Clear();
         Overlays.Clear();
         DebugRenderer.Clear();
     }

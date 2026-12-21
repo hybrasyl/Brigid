@@ -3,7 +3,7 @@ using Xunit;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     Specs 2 to 8 of BRIG-184, against the local server. Each spec makes its own character, which starts at map 137
+///     Specs 2 to 10 of BRIG-184, against the local server. Each spec makes its own character, which starts at map 137
 ///     (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are open, and 6, 4 is a warp to map 200 (Mileth
 ///     Inn Corridor 1).
 /// </summary>
@@ -169,6 +169,63 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.ClickAsync("DisconnectPopup/ok");
                 await app.WaitForScreenAsync("LobbyLoginScreen");
                 await app.WaitForAsync(app.AlertsAsync, titles => titles.Contains("Offline"), "the Offline alert at the main menu", TimeSpan.FromSeconds(30));
+            });
+
+    /// <summary>
+    ///     Spec 9 (BRIG-224): a login that the server refuses shows its error in the form, and the right password, at
+    ///     once, then logs in. Each login resets the world state, also a refused one.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AWrongPasswordThenTheRightOne()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                var character = await app.EnterWorldAsNewCharacterAsync();
+                await app.ExitToMenuAsync();
+
+                await app.FillAsync("login/account/name", character.Name);
+                //the field takes 8 characters, so a wrong password changes one of them
+                var wrong = character.Password[..^1] + (character.Password[^1] == '0' ? '1' : '0');
+                await app.FillAsync("login/account/password", wrong);
+                await app.ClickAsync("login/log_in");
+
+                //the form that waits shows a status line too; the refusal shows the server's text and enables Log In again
+                await app.WaitForAsync(
+                    async () => (await app.FindAsync("login/status"), await app.FindAsync("login/log_in")),
+                    found => found.Item1 is { Shown: true, Text: { } text } && text.Contains("Incorrect password") && found.Item2 is { Enabled: true },
+                    "the refused login's error",
+                    TimeSpan.FromSeconds(30));
+
+                //at once: the server drops a login within 1 s of the last one, so the client holds it (LoginSends)
+                await app.LogInAsync(character, SmokeServer.START_MAP_ID);
+            });
+
+    /// <summary>
+    ///     Spec 10 (BRIG-224): a second character does not show the state of the first. The first character says a line,
+    ///     exits to the menu, and a new character logs in; its chat log does not hold the line.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task ASecondCharacterStartsWithNoStateOfTheFirst()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+
+                var line = "smoke" + Guid.NewGuid().ToString("N")[..8];
+                await app.PressAsync("Enter");
+                await app.TypeAsync(line);
+                await app.PressAsync("Enter");
+                await app.WaitForAsync(app.ChatAsync, lines => lines.Any(text => text.Contains(line)), "the line in the chat log");
+
+                await app.ExitToMenuAsync();
+                await app.PressAsync("Escape");
+                var second = await app.EnterWorldAsNewCharacterAsync();
+
+                await app.WaitForAsync(app.ChatAsync, lines => lines.Count > 0, "a chat line of the second character");
+                Assert.DoesNotContain(await app.ChatAsync(), text => text.Contains(line));
+                Assert.Equal(second.Name, (await app.StateAsync()).PlayerName);
             });
 
     private static bool IsMacrosNotSaved(string line) => line.StartsWith(MACROS_NOT_SAVED, StringComparison.Ordinal);

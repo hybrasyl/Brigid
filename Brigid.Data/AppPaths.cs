@@ -228,36 +228,68 @@ public static class AppPaths
     public static string DevModulesDir => Path.Combine(AppRoot, "devmodules");
 
     /// <summary>
-    ///     Key scoping the server-pushed caches (metafiles and maps), set when the connection target is known via
-    ///     <see cref="SetServerScope" />, and again when Config picks another server. Defaults to a neutral bucket so a
-    ///     path read before that never lands at the cache root.
+    ///     The folder of the server caches (metafiles and maps): the <see cref="ServerEndpoint.Key" /> of the lobby server,
+    ///     which <see cref="SetServerScope" /> sets at the asset load and at each change of the lobby server. Before that,
+    ///     a neutral folder, so a path read early never lands at the root of the caches.
     /// </summary>
-    private static string ServerScope = "default";
+    private const string DEFAULT_SERVER_SCOPE = "default";
+
+    private static string ServerScope = DEFAULT_SERVER_SCOPE;
+
+    //the cache roots of the clients before BRIG-58: one scope for every host whose name contained "hybrasyl", and no port
+    private static readonly string[] LegacyServerCacheFolders = ["metafile", "maps"];
 
     /// <summary>
-    ///     Scopes the server-pushed caches to the server being connected to. Metafiles are server-specific content
-    ///     shipped under identical filenames — retail and Hybrasyl both send <c>SClass1</c>, <c>ItemInfo0</c>, … with
-    ///     different contents — so a shared cache lets one server's catalog answer for another's until the next
-    ///     checksum sync overwrites it. Routed through <see cref="ServerProfileKey" />, the single home for
-    ///     "which server is this".
+    ///     Gives the server caches the folder of <paramref name="endpoint" />. A server sends its metafiles and maps under
+    ///     names that every server uses (<c>ItemInfo0</c>, <c>lod500.map</c>), and the cache checks are checksums that the
+    ///     server sends, so a cache that two servers share lets one server put data in the cache of the other (BRIG-58).
     /// </summary>
-    public static void SetServerScope(string? host, string? serverName = null)
-        => ServerScope = ServerProfileKey.Resolve(host, serverName);
+    public static void SetServerScope(ServerEndpoint endpoint) => ServerScope = endpoint.Key;
+
+    /// <summary>Gives the server caches the neutral folder of the start again, for the tests.</summary>
+    internal static void ResetServerScopeForTests() => ServerScope = DEFAULT_SERVER_SCOPE;
+
+    //{AppRoot}/servers: the server caches, one folder for each lobby endpoint
+    private static string ServersDir => Path.Combine(AppRoot, "servers");
 
     /// <summary>
-    ///     <c>{AppRoot}/metafile/{serverKey}</c> — cache of server-sent metafiles (disposable). <see cref="MetaFileSync" />
-    ///     writes a file only when the client requested it and its CRC-32 matches the checksum in the data packet.
+    ///     <c>{AppRoot}/servers/{endpoint}/metafile</c> — cache of server-sent metafiles (disposable).
+    ///     <see cref="MetaFileSync" /> writes a file only when the client requested it and its CRC-32 matches the checksum in
+    ///     the data packet.
     /// </summary>
-    public static string MetaFileDir => Path.Combine(AppRoot, "metafile", ServerScope);
+    public static string MetaFileDir => Path.Combine(ServersDir, ServerScope, "metafile");
 
     /// <summary>
-    ///     <c>{AppRoot}/maps/{serverKey}</c> — cache of downloaded map files (disposable). Scoped by the server key
-    ///     (<see cref="ServerProfileKey" />), because retail and Hybrasyl send different maps under one map number
-    ///     (BRIG-105). The key ignores the port, and every host whose name contains "hybrasyl" has one key, so those
-    ///     share a folder; the size and CRC check of <see cref="MapCache.TryLoad" /> keeps a wrong map from loading.
-    ///     The files of the old flat <c>maps</c> folder are not read again.
+    ///     <c>{AppRoot}/servers/{endpoint}/maps</c> — cache of downloaded map files (disposable), in the folder of the
+    ///     lobby endpoint with its metafiles.
     /// </summary>
-    public static string MapsDir => Path.Combine(AppRoot, "maps", ServerScope);
+    public static string MapsDir => Path.Combine(ServersDir, ServerScope, "maps");
+
+    /// <summary>
+    ///     Deletes the cache roots of the clients before BRIG-58 (<c>{AppRoot}/metafile</c> and <c>{AppRoot}/maps</c>), whose
+    ///     folders other servers could write. The caches are disposable, and each server sends its files again. A folder
+    ///     that cannot be deleted is logged and stays, and the client does not read it. Returns the folders it deleted.
+    ///     While <c>BRIGID_APP_ROOT</c> is set it deletes nothing: that folder is the player's choice, and its
+    ///     <c>maps</c> and <c>metafile</c> folders can be another program's (a Dark Ages folder has both).
+    /// </summary>
+    public static IReadOnlyList<string> RemoveLegacyServerCaches()
+        => IsAppRootOverridden ? [] : RemoveLegacyServerCachesIn(AppRoot);
+
+    /// <summary>Deletes the cache roots of the clients before BRIG-58 in <paramref name="root" />, for the tests.</summary>
+    internal static IReadOnlyList<string> RemoveLegacyServerCachesIn(string root)
+    {
+        var removed = new List<string>();
+
+        foreach (var name in LegacyServerCacheFolders)
+        {
+            var folder = Path.Combine(root, name);
+
+            if (Directory.Exists(folder) && DataDiagnostics.Try(() => Directory.Delete(folder, recursive: true), $"delete the old {name} cache"))
+                removed.Add(name);
+        }
+
+        return removed;
+    }
 
     /// <summary>The per-character config directory for a server profile: <c>{ProfilesDir}/{serverKey}/{character}</c>.</summary>
     public static string ProfileDir(string serverKey, string character) => Path.Combine(ProfilesDir, serverKey, character);

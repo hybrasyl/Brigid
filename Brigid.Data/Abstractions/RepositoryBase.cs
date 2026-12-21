@@ -50,6 +50,20 @@ public abstract class RepositoryBase
         return factory() is { } value ? Add(key, value) : null;
     }
 
+    //zero-alloc cache hit path of GetOrCreateOrNull, as the GetOrCreate overloads with a state
+    protected T? GetOrCreateOrNull<T, TState>(string key, TState state, Func<TState, T?> factory) where T : class
+    {
+        if (Cache.TryGetValue(key, out T? cached) && cached is not null)
+            return cached;
+
+        using var scope = CacheLock.EnterScope();
+
+        if (Cache.TryGetValue(key, out cached) && cached is not null)
+            return cached;
+
+        return factory(state) is { } value ? Add(key, value) : null;
+    }
+
     protected virtual T GetOrCreate<T>(int key, Func<T> factory)
     {
         if (Cache.TryGetValue(key, out T? cached))

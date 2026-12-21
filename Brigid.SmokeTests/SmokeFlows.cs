@@ -167,10 +167,11 @@ public static class SmokeFlows
         await app.WaitForShownAsync("login/account/name");
     }
 
-    /// <summary>Clicks a text box and types <paramref name="text" /> into it.</summary>
+    /// <summary>Clicks a text box and types <paramref name="text" /> in place of its text (a refused login keeps the name).</summary>
     public static async Task FillAsync(this BrigidApp app, string path, string text)
     {
         await app.ClickAsync(path);
+        await app.PressAsync("A", "meta");
         await app.TypeAsync(text);
     }
 }

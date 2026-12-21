@@ -19,6 +19,7 @@ using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 using Chaos.Geometry.Abstractions.Definitions;
+using DALib.Data;
 using DALib.Drawing;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
@@ -151,9 +152,9 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     Client-side prediction: sends Walk packet and immediately starts the walk animation locally without waiting for
-    ///     server confirmation. The server response reconciles position if needed.
+    ///     server confirmation. The server response reconciles position if needed. Returns false when the step is refused.
     /// </summary>
-    private void PredictAndWalk(WorldEntity player, Direction direction)
+    private bool PredictAndWalk(WorldEntity player, Direction direction)
     {
         //bounds check — don't walk off the map edge
         (var dx, var dy) = direction.ToTileOffset();
@@ -161,22 +162,18 @@ public sealed partial class WorldScreen
         var newY = player.TileY + dy;
 
         if (MapFile is null || (newX < 0) || (newY < 0) || (newX >= MapFile.Width) || (newY >= MapFile.Height))
-            return;
+            return false;
 
-        //swimming gate — retail behavior, off by default, toggled via GlobalSettings.RequireSwimmingSkill
-        if (GlobalSettings.RequireSwimmingSkill
-            && player.IsOnSwimmingTile
-            && !IsGameMaster
-            && !WorldState.SkillBook.HasSkillByName("swimming"))
+        if (CannotLeaveTile(player))
         {
             WorldState.Chat.Add(ChatChannel.System, "You need to learn how to swim.", TextColors.System);
 
-            return;
+            return false;
         }
 
         //collision check — gm bypasses all collision
         if (!IsGameMaster && !IsTilePassable(newX, newY))
-            return;
+            return false;
 
         Game.Connection.Walk(direction);
 
@@ -199,7 +196,16 @@ public sealed partial class WorldScreen
             true,
             walkFrames);
         UpdateHuds(HudOps.SetCoords, player.TileX, player.TileY);
+
+        return true;
     }
+
+    //swimming gate — retail behavior, off by default, toggled via GlobalSettings.RequireSwimmingSkill
+    private bool CannotLeaveTile(WorldEntity player)
+        => GlobalSettings.RequireSwimmingSkill
+           && player.IsOnSwimmingTile
+           && !IsGameMaster
+           && !WorldState.SkillBook.HasSkillByName("swimming");
 
     private void HandleClientWalkResponse(Direction direction, int oldX, int oldY)
     {
@@ -777,9 +783,10 @@ public sealed partial class WorldScreen
     {
         requests.Reset();
 
-        if (board.IsSessionOpen)
-            board.CloseSession();
-        else
+        var wasOpen = board.IsSessionOpen;
+        board.CloseSession();
+
+        if (!wasOpen)
             closeBoardWindows();
     }
 
@@ -1320,6 +1327,8 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
+        var changed = false;
+
         foreach (var door in args.Doors)
         {
             if (door.X >= MapFile.Width || door.Y >= MapFile.Height)
@@ -1329,32 +1338,31 @@ public sealed partial class WorldScreen
             //done before the sprite swap so the cache reflects packet truth even if DoorTable is a no-op.
             KnownDoorClosedState[(door.X, door.Y)] = door.Closed;
 
-            var tile = MapFile.Tiles[door.X, door.Y];
-
-            if (door.Closed)
-            {
-                //restore closed tile: find the open tile currently set and swap it back
-                var closedLeft = DoorTable.GetClosedTileId(tile.LeftForeground);
-                var closedRight = DoorTable.GetClosedTileId(tile.RightForeground);
-
-                if (closedLeft.HasValue)
-                    tile.LeftForeground = closedLeft.Value;
-
-                if (closedRight.HasValue)
-                    tile.RightForeground = closedRight.Value;
-            } else
-            {
-                //open door: find the closed tile and swap to open
-                var openLeft = DoorTable.GetOpenTileId(tile.LeftForeground);
-                var openRight = DoorTable.GetOpenTileId(tile.RightForeground);
-
-                if (openLeft.HasValue)
-                    tile.LeftForeground = openLeft.Value;
-
-                if (openRight.HasValue)
-                    tile.RightForeground = openRight.Value;
-            }
+            changed |= SetDoorTile(MapFile.Tiles[door.X, door.Y], door.Closed);
         }
+
+        //the route grid is made from the walls of the map (BuildPathfinder), so a door that opens or closes after the
+        //map loaded makes it again: else a route never goes through a door that opened (BRIG-214)
+        if (changed && MapPreloaded)
+            (MapPathfinder, MapWaterTiles) = BuildPathfinder(MapFile);
+    }
+
+    /// <summary>
+    ///     Gives the foregrounds of <paramref name="tile" /> the closed or the open door tile of <see cref="DoorTable" />.
+    ///     True when a foreground changed.
+    /// </summary>
+    internal static bool SetDoorTile(MapTile tile, bool closed)
+    {
+        var left = closed ? DoorTable.GetClosedTileId(tile.LeftForeground) : DoorTable.GetOpenTileId(tile.LeftForeground);
+        var right = closed ? DoorTable.GetClosedTileId(tile.RightForeground) : DoorTable.GetOpenTileId(tile.RightForeground);
+
+        if (left.HasValue)
+            tile.LeftForeground = left.Value;
+
+        if (right.HasValue)
+            tile.RightForeground = right.Value;
+
+        return left.HasValue || right.HasValue;
     }
 
     private void HandleMapChangePending()

@@ -41,7 +41,18 @@ public sealed class CreatureRenderer : IDisposable
     //across all of this creature's pair-master frames. Every frame is cropped to this same rect so the anchor stays
     //stable across frames (preserves relative position when phase 2 introduces multi-frame animation). Computed
     //lazily on first frame request, cleared on map change.
-    private readonly Dictionary<int, SKRectI> PackCreatureUnionBboxCache = [];
+    private readonly Dictionary<int, (SKRectI Box, bool AllRead)> PackCreatureUnionBboxCache = [];
+
+    //the pack frames that did not load, so a bad pack entry is not decoded again in each frame
+    private readonly MissedKeys<(int SpriteId, int FrameIndex)> MissedPackFrames = new();
+
+    //the pack creatures with an empty union bbox (no frame read, or no visible pixel), so the frames of the creature
+    //are decoded once for each retry of the creature, not once for each retry of each frame
+    private readonly MissedKeys<int> MissedPackCreatures = new();
+
+    //the frames that a grown union bbox replaced: a deferred batch can still hold their textures, so they are disposed
+    //at the next clear
+    private readonly List<SpriteFrame> RetiredFrames = [];
 
     //shared checkerboard frame served for any creature sprite that resolves in neither the pack nor legacy MPF.
     //Built once, reused across every missing sprite (never stored in FrameCache so map-change disposal doesn't
@@ -59,6 +70,13 @@ public sealed class CreatureRenderer : IDisposable
         FrameCache.DisposeAndClear();
         AverageTopOffsetCache.Clear();
         PackCreatureUnionBboxCache.Clear();
+        MissedPackFrames.Clear();
+        MissedPackCreatures.Clear();
+
+        foreach (var frame in RetiredFrames)
+            frame.Dispose();
+
+        RetiredFrames.Clear();
         GroundTintCache.DisposeAndClear();
         MissingCreatureFrame?.Dispose();
         MissingCreatureFrame = null;
@@ -194,7 +212,10 @@ public sealed class CreatureRenderer : IDisposable
                 return 0;
 
             var height = packTexture.Height;
-            AverageTopOffsetCache[spriteId] = height;
+
+            //the placeholder of a pack frame that missed is not cached: the frame can read at its retry
+            if (packTexture != MissingCreatureFrame?.Texture)
+                AverageTopOffsetCache[spriteId] = height;
 
             return height;
         }
@@ -308,7 +329,7 @@ public sealed class CreatureRenderer : IDisposable
         //from two packs never mix in one creature
         if (AssetPackRegistry.GetCreaturePackFor(spriteId) is { } pack)
         {
-            var packed = LoadPackFrame(pack, spriteId, frameIndex);
+            var packed = MissedPackFrames.Contains(key) ? null : LoadPackFrame(pack, spriteId, frameIndex);
 
             if (packed is not null)
             {
@@ -319,6 +340,8 @@ public sealed class CreatureRenderer : IDisposable
 
             //pack claims the sprite but the entry is degenerate/undecodable — serve the placeholder rather than
             //letting the entity vanish (a malformed pack shouldn't be less visible than a missing one).
+            MissedPackFrames.Add(key);
+
             return spriteId > 0 ? GetMissingCreatureFrame() : null;
         }
 
@@ -378,10 +401,17 @@ public sealed class CreatureRenderer : IDisposable
 
         if (!PackCreatureUnionBboxCache.TryGetValue(spriteId, out var unionBbox))
         {
+            if (MissedPackCreatures.Contains(spriteId))
+                return null;
+
             unionBbox = ComputePackUnionBbox(pack, spriteId, pairCount);
 
-            if (unionBbox.IsEmpty)
+            if (unionBbox.Box.IsEmpty)
+            {
+                MissedPackCreatures.Add(spriteId);
+
                 return null;
+            }
 
             PackCreatureUnionBboxCache[spriteId] = unionBbox;
         }
@@ -391,7 +421,10 @@ public sealed class CreatureRenderer : IDisposable
 
         using (image)
         {
-            using var cropped = image.Subset(unionBbox);
+            if (!unionBbox.AllRead)
+                unionBbox = GrowForLateFrame(spriteId, unionBbox, FindAlphaBoundingBox(image));
+
+            using var cropped = CropTo(image, unionBbox.Box);
 
             if (cropped is null)
                 return null;
@@ -408,11 +441,13 @@ public sealed class CreatureRenderer : IDisposable
     }
 
     /// <summary>
-    ///     Computes the union of all pair-master frame bboxes for a pack-served creature. Returns an empty rect if
-    ///     no frame contains any visible pixels (a degenerate, fully-transparent pack entry).
+    ///     Computes the union of all pair-master frame bboxes for a pack-served creature. The box is an empty rect if
+    ///     no frame contains any visible pixels (a degenerate, fully-transparent pack entry). <c>AllRead</c> is false
+    ///     when a frame could not be read, because the box then does not contain that frame.
     /// </summary>
-    private static SKRectI ComputePackUnionBbox(CreaturePack pack, int spriteId, int pairCount)
+    internal static (SKRectI Box, bool AllRead) ComputePackUnionBbox(CreaturePack pack, int spriteId, int pairCount)
     {
+        var allRead = true;
         var minX = int.MaxValue;
         var minY = int.MaxValue;
         var maxX = int.MinValue;
@@ -421,7 +456,11 @@ public sealed class CreatureRenderer : IDisposable
         for (var i = 0; i < pairCount; i++)
         {
             if (!pack.TryGetFrame(spriteId, i, out var image) || image is null)
+            {
+                allRead = false;
+
                 continue;
+            }
 
             using (image)
             {
@@ -445,10 +484,62 @@ public sealed class CreatureRenderer : IDisposable
         }
 
         if (maxX <= minX)
-            return SKRectI.Empty;
+            return (SKRectI.Empty, allRead);
 
-        return new SKRectI(minX, minY, maxX, maxY);
+        return (new SKRectI(minX, minY, maxX, maxY), allRead);
     }
+
+    /// <summary>
+    ///     A frame of a creature whose union bbox does not contain every frame can read at its retry. When its pixels
+    ///     are outside the box, the box grows to hold them, and the frames of the old box decode again, so every frame
+    ///     of the creature has one crop and one anchor.
+    /// </summary>
+    private (SKRectI Box, bool AllRead) GrowForLateFrame(int spriteId, (SKRectI Box, bool AllRead) unionBbox, SKRectI frameBox)
+    {
+        var grown = GrowBox(unionBbox.Box, frameBox);
+
+        if (grown == unionBbox.Box)
+            return unionBbox;
+
+        unionBbox = (grown, false);
+        PackCreatureUnionBboxCache[spriteId] = unionBbox;
+        AverageTopOffsetCache.Remove(spriteId);
+
+        foreach (var key in FrameCache.Keys.Where(key => key.SpriteId == spriteId).ToList())
+        {
+            RetiredFrames.Add(FrameCache[key]);
+            FrameCache.Remove(key);
+        }
+
+        return unionBbox;
+    }
+
+    /// <summary>
+    ///     Crops a pack frame to the union bbox of its creature. The frames of a creature can have different sizes, so
+    ///     the box can go past a smaller frame; the part outside it is transparent, and every frame keeps the size and
+    ///     the anchor of the box.
+    /// </summary>
+    internal static SKImage? CropTo(SKImage image, SKRectI box)
+    {
+        if ((box.Right <= image.Width) && (box.Bottom <= image.Height))
+            return image.Subset(box);
+
+        using var surface = SKSurface.Create(new SKImageInfo(box.Width, box.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+
+        if (surface is null)
+            return null;
+
+        surface.Canvas.Clear(SKColors.Transparent);
+        surface.Canvas.DrawImage(image, -box.Left, -box.Top);
+
+        return surface.Snapshot();
+    }
+
+    /// <summary>
+    ///     The union bbox grown to hold the visible pixels of a frame. A frame with no visible pixel keeps the box.
+    /// </summary>
+    internal static SKRectI GrowBox(SKRectI unionBox, SKRectI frameBox)
+        => frameBox.IsEmpty ? unionBox : SKRectI.Union(unionBox, frameBox);
 
     /// <summary>
     ///     Scans a decoded <see cref="SKImage" /> for the tightest rectangle containing every pixel with non-zero

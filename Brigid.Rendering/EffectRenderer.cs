@@ -13,7 +13,8 @@ namespace Brigid.Rendering;
 
 /// <summary>
 ///     Renders and caches spell/effect animations. Supports both EFA (self-contained animation) and EPF (frame-sequence
-///     driven) effect formats. Call <see cref="Clear" /> on map change to evict cached textures.
+///     driven) effect formats. The world screen calls <see cref="Clear" /> at its unload, not at a map change, because a
+///     large effect is slow to render again.
 /// </summary>
 /// <remarks>
 ///     The EffectTable (effect.tbl) determines the format: an entry of [0] indicates EFA; otherwise the entry lists EPF
@@ -31,7 +32,7 @@ public sealed class EffectRenderer : IDisposable
     public void Dispose() => Clear();
 
     /// <summary>
-    ///     Disposes all cached animations. Call on map change.
+    ///     Disposes all cached animations.
     /// </summary>
     public void Clear()
     {

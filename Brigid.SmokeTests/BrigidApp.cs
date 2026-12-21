@@ -13,7 +13,7 @@ public sealed record ControlInfo(string Path, string Type, bool Shown, bool Enab
 ///     The state of the client: the type name of the active screen and the connection state. In the world, also the map
 ///     id, whether its tiles are loaded, and the player's tile; outside the world those are null.
 /// </summary>
-public sealed record ClientState(string? Screen, string Connection, int? MapId, bool? MapLoaded, int? PlayerX, int? PlayerY);
+public sealed record ClientState(string? Screen, string Connection, int? MapId, bool? MapLoaded, int? PlayerX, int? PlayerY, string? PlayerName);
 
 /// <summary>The virtual point at the centre of a world tile, and whether that point is in the map viewport.</summary>
 public sealed record TilePoint(int X, int Y, bool InViewport);
@@ -226,7 +226,8 @@ public sealed class BrigidApp : IAsyncDisposable
             state["mapId"]?.GetValue<int>(),
             state["mapLoaded"]?.GetValue<bool>(),
             state["playerX"]?.GetValue<int>(),
-            state["playerY"]?.GetValue<int>());
+            state["playerY"]?.GetValue<int>(),
+            state["playerName"]?.GetValue<string>());
     }
 
     /// <summary>The client's own app folder, as the client resolves it.</summary>
@@ -259,6 +260,10 @@ public sealed class BrigidApp : IAsyncDisposable
     /// <summary>The text of the orange bar messages in this session, oldest first.</summary>
     public async Task<IReadOnlyList<string>> OrangeBarAsync()
         => (await SendAsync("orangebar"))["lines"]!.AsArray().Select(line => line!.GetValue<string>()).ToList();
+
+    /// <summary>The text of the chat log entries, oldest first.</summary>
+    public async Task<IReadOnlyList<string>> ChatAsync()
+        => (await SendAsync("chat"))["lines"]!.AsArray().Select(line => line!.GetValue<string>()).ToList();
 
     /// <summary>The control at <paramref name="path" /> (see the driver's locator), or null.</summary>
     public async Task<ControlInfo?> FindAsync(string path)

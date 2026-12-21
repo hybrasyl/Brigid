@@ -5,9 +5,7 @@ using Brigid.Models;
 using Brigid.Networking.Definitions;
 using Brigid.Systems;
 using Brigid.ViewModel;
-using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
-using Pathfinder = Brigid.Systems.Pathfinder;
 #endregion
 
 namespace Brigid.Screens;
@@ -242,88 +240,13 @@ public sealed partial class WorldScreen
             movementHandled = true;
         }
 
-        //execute next pathfinding step when player becomes idle
+        Pathfinding.Tick(elapsedMs);
+
         if (!movementHandled && player is not null && player.IsAtRest)
         {
-            if (Pathfinding.Path is { Count: > 0 })
-            {
-                //if chasing an entity that no longer exists, stop
-                if (Pathfinding.TargetEntityId.HasValue && WorldState.GetEntity(Pathfinding.TargetEntityId.Value) is null)
-                    Pathfinding.Clear();
-                else
-                {
-                    var nextPoint = Pathfinding.Path.Pop();
-                    var dx = nextPoint.X - player.TileX;
-                    var dy = nextPoint.Y - player.TileY;
-
-                    var pathDir = (dx, dy) switch
-                    {
-                        (0, -1) => Direction.Up,
-                        (1, 0)  => Direction.Right,
-                        (0, 1)  => Direction.Down,
-                        (-1, 0) => Direction.Left,
-                        _       => (Direction?)null
-                    };
-
-                    if (pathDir.HasValue)
-                    {
-                        if (player.Direction != pathDir.Value)
-                        {
-                            Game.Connection.Turn(pathDir.Value);
-                            player.Direction = pathDir.Value;
-                        }
-
-                        PredictAndWalk(player, pathDir.Value);
-                    } else
-                        Pathfinding.Clear();
-                }
-            } else if (Pathfinding.TargetEntityId.HasValue)
-            {
-                //path exhausted with entity target — check if adjacent and assail, or re-pathfind
-                var target = WorldState.GetEntity(Pathfinding.TargetEntityId.Value);
-
-                if (target is null)
-                    Pathfinding.Clear();
-                else if (Pathfinder.IsAdjacent(
-                             player.TileX,
-                             player.TileY,
-                             target.TileX,
-                             target.TileY))
-                {
-                    //adjacent — turn toward target and assail
-                    var faceDir = Pathfinder.DirectionToward(
-                        player.TileX,
-                        player.TileY,
-                        target.TileX,
-                        target.TileY);
-
-                    if (faceDir.HasValue && (player.Direction != faceDir.Value))
-                    {
-                        Game.Connection.Turn(faceDir.Value);
-                        player.Direction = faceDir.Value;
-                    }
-
-                    Game.Connection.Spacebar();
-                } else
-                {
-                    //entity moved — re-pathfind on 100ms timer
-                    Pathfinding.RetargetTimer += elapsedMs;
-
-                    if (Pathfinding.RetargetTimer >= 100f)
-                    {
-                        Pathfinding.RetargetTimer = 0;
-                        PathfindToEntity(player, target);
-
-                        if (Pathfinding.Path is null)
-                            Pathfinding.Clear();
-                    }
-                }
-            }
+            var target = Pathfinding.TargetEntityId is { } targetId ? WorldState.GetEntity(targetId) : null;
+            PathWalker.AtRest(Pathfinding, PathWorld, target is null ? null : (target.TileX, target.TileY));
         }
-
-        //tick re-pathfind timer while walking toward an entity target
-        if (Pathfinding.TargetEntityId.HasValue && player is not null && (player.AnimState == EntityAnimState.Walking))
-            Pathfinding.RetargetTimer += elapsedMs;
 
         //camera follows player's visual position (tile + walk interpolation offset)
         FollowPlayerCamera();

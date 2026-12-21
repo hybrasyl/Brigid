@@ -113,23 +113,38 @@ public sealed class LocalPlayerSettingsRepository
     ///     same name on different servers doesn't collide). Creates the directory and imports any legacy config from the old
     ///     in-game-folder location on first use. No empty default file is made (a missing file reads as empty), so a legacy
     ///     file that did not copy is tried again at the next import. The files that belong to one server go in a folder of
-    ///     the character folder named after <paramref name="server" /> (the host and the server name).
+    ///     the character folder named <paramref name="server" /> (<see cref="ServerEndpoint.WorldKey" />). Only the retail
+    ///     profile imports (<see cref="ImportsLegacyInto" />).
     /// </summary>
+    //the character name is server-supplied — sanitize it before it becomes a path segment so a hostile/odd name
+    //can't escape the profiles root. The legacy import still reads the raw-named legacy folder as its source.
     public void Initialize(string characterName, string serverKey, string server, bool importLegacy)
-    {
-        //the character name is server-supplied — sanitize it before it becomes a path segment so a hostile/odd name
-        //can't escape the profiles root. The legacy import still reads the raw-named legacy folder as its source.
-        Open(AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName)), server);
+        => OpenAndImport(
+            AppPaths.ProfileDir(serverKey, FileNames.ToSafeName(characterName)),
+            server,
+            serverKey,
+            importLegacy ? LegacyFolderFor(AppPaths.LegacySource(DataContext.DataPath), characterName) : null);
 
-        //only pull in the old in-game-folder config if the user opted into the one-time import
-        if (importLegacy && LegacyFolderFor(AppPaths.LegacySource(DataContext.DataPath), characterName) is { } legacyDir)
+    /// <summary>
+    ///     True when the profile of <paramref name="serverKey" /> takes the legacy import. The legacy folders are the
+    ///     retail client's, and only retail servers use them, so only the retail profile takes them. A character of
+    ///     the same name on another server then never gets the files of the retail character, and its portrait and
+    ///     profile text never go to that server.
+    /// </summary>
+    internal static bool ImportsLegacyInto(string serverKey) => serverKey == ServerProfileKey.RetailKey;
+
+    private void OpenAndImport(string folder, string server, string serverKey, string? legacyDir)
+    {
+        Open(folder, server);
+
+        if (legacyDir is not null && ImportsLegacyInto(serverKey))
             ImportLegacyCharacterFiles(legacyDir);
     }
 
     //a new character or server reads each file of a new path again, so a file that could not be read gets another try;
     //a file whose path does not change (the character files at a world transfer) keeps its read. A new session reads
     //every file again (CloseCharacter). The files that belong to one server go in a folder of the character folder
-    //named after the server (the host and its name)
+    //named after the world (ServerEndpoint.WorldKey)
     private void Open(string directory, string server)
     {
         PlayerDirectory = directory;
@@ -186,11 +201,8 @@ public sealed class LocalPlayerSettingsRepository
     internal void UseFolderForTests(string folder, string server = "test.example Test") => Open(folder, server);
 
     /// <summary>Opens <paramref name="folder" /> as <see cref="Initialize" /> does, with the import from <paramref name="legacyDir" />.</summary>
-    internal void OpenWithImportForTests(string folder, string legacyDir)
-    {
-        Open(folder, "test.example Test");
-        ImportLegacyCharacterFiles(legacyDir);
-    }
+    internal void OpenWithImportForTests(string folder, string legacyDir, string serverKey = ServerProfileKey.RetailKey)
+        => OpenAndImport(folder, "test.example Test", serverKey, legacyDir);
 
     /// <summary>
     ///     True when the old in-game-folder location holds per-character config worth importing — a subdirectory of

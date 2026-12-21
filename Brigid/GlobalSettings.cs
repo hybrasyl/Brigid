@@ -285,15 +285,18 @@ public static class GlobalSettings
     ///     True when <paramref name="host" /> and <paramref name="port" /> name the lobby server that the client uses
     ///     now.
     /// </summary>
-    public static bool IsLobbyServer(string host, int port) => IsSameServer(host, port, LobbyHost, LobbyPort);
+    public static bool IsLobbyServer(string host, int port) => ServerEndpoint.Of(host, port) == LobbyEndpoint;
+
+    /// <summary>The lobby server as a <see cref="ServerEndpoint" />: the folder of its caches and of its world files (BRIG-58).</summary>
+    internal static ServerEndpoint LobbyEndpoint => ServerEndpoint.Of(LobbyHost, LobbyPort);
 
     /// <summary>
-    ///     True when two endpoints name the same server. A host name compares in its <see cref="ServerProfileKey.HostForm" />,
-    ///     with no letter case.
+    ///     True when two endpoints name the same server: the same <see cref="ServerEndpoint" /> (the host in its
+    ///     <see cref="ServerProfileKey.HostForm" />, with no letter case, and the port), so the server is the same when its
+    ///     cache folder is the same.
     /// </summary>
     internal static bool IsSameServer(string host, int port, string otherHost, int otherPort)
-        => (port == otherPort)
-           && string.Equals(ServerProfileKey.HostForm(host), ServerProfileKey.HostForm(otherHost), StringComparison.OrdinalIgnoreCase);
+        => ServerEndpoint.Of(host, port) == ServerEndpoint.Of(otherHost, otherPort);
 
     /// <summary>
     ///     Makes <paramref name="host" />:<paramref name="port" /> the lobby server. Returns false, and changes

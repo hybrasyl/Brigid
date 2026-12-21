@@ -23,6 +23,7 @@ using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
+using Chaos.Geometry.Abstractions;
 using Chaos.Geometry.Abstractions.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -705,18 +706,25 @@ public sealed partial class WorldScreen
         return new Toast(text, Open: () => showLine(line), InChat: true);
     }
 
+    /// <summary>
+    ///     Where the character files of the lobby server go: the profile key (<see cref="ServerProfileKey.Resolve" />, the
+    ///     host that the player picked) and the folder of the world in the character folder
+    ///     (<see cref="ServerEndpoint.WorldKey" />, the lobby endpoint and the world name), BRIG-58.
+    /// </summary>
+    internal static (string ProfileKey, string World) LocalFilesPlace(string? serverName)
+        => (ServerProfileKey.Resolve(GlobalSettings.LobbyHost, serverName), GlobalSettings.LobbyEndpoint.WorldKey(serverName));
+
     //the files open at world entry, a relog (a new screen), another character or another server (see LocalFilesKey), and
     //not at a map change: a new open makes new GuardedFiles, which forget a file that could not be read. The hotbar, the
-    //pins and the level starts go in the folder of the server, which the host and its name give
+    //pins and the level starts go in the folder of the world (ServerEndpoint.WorldKey)
     private void LoadLocalFilesOnEntry(string name)
     {
-        var server = $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}";
+        var (serverKey, server) = LocalFilesPlace(Game.Connection.ServerName);
         var filesKey = $"{server}/{name}";
 
         if (filesKey == LocalFilesKey)
             return;
 
-        var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
         var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
         var folder = DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.CharacterFolder : null;
         DataContext.LocalPlayerSettings.Initialize(name, serverKey, server, importLegacy);
@@ -1619,10 +1627,7 @@ public sealed partial class WorldScreen
             }
 
             if (IsPursuitTarget(entity, Game.Connection.AislingId))
-            {
                 Pathfinding.SetEntityTarget(entity.Id);
-                PathfindToEntity(player, entity);
-            }
 
             PendingDoubleClickEntityId = null;
             e.Handled = true;
@@ -1956,7 +1961,7 @@ public sealed partial class WorldScreen
             return;
 
         //single right-click — pathfind to ground tile
-        Pathfinding.TargetEntityId = null;
+        Pathfinding.Clear();
         PathfindToTile(player, tileX, tileY);
     }
 
@@ -2118,11 +2123,16 @@ public sealed partial class WorldScreen
             ? dx > 0 ? Direction.Right : Direction.Left
             : dy > 0 ? Direction.Down : Direction.Up;
 
-        if (player.Direction != direction)
-        {
-            Game.Connection.Turn(direction);
-            player.Direction = direction;
-        }
+        Face(player, direction);
+    }
+
+    private void Face(WorldEntity player, Direction direction)
+    {
+        if (player.Direction == direction)
+            return;
+
+        Game.Connection.Turn(direction);
+        player.Direction = direction;
     }
 
     private void PathfindToTile(WorldEntity player, int tileX, int tileY)
@@ -2142,31 +2152,47 @@ public sealed partial class WorldScreen
             IsGameMaster);
     }
 
-    private void PathfindToEntity(WorldEntity player, WorldEntity target)
+    //the world of PathWalker: the screen's map, its step check and its connection; PathWalker runs only while the
+    //player shows and is at rest
+    private sealed class ScreenPathWorld(WorldScreen screen) : IPathWorld
     {
-        if (MapPathfinder is null || MapFile is null)
-            return;
+        private static WorldEntity Player => WorldState.GetPlayerEntity()!;
 
-        var path = Pathfinder.FindPathToEntity(
-            MapPathfinder,
-            player.TileX,
-            player.TileY,
-            target.TileX,
-            target.TileY,
-            MapFile.Width,
-            MapFile.Height,
-            GetPathfindingBlockedPoints(),
-            IsGameMaster,
-            IsGameMaster ? null : IsTilePassable,
-            out var alreadyAdjacent);
+        public (int X, int Y) PlayerTile => (Player.TileX, Player.TileY);
 
-        //already adjacent: no path to walk, but keep TargetEntityId so the Update loop's auto-follow
-        //branch turns and assails next tick. Pathfinding.Clear() here would wipe the target entity
-        //that OnRootDoubleClick just set, breaking double-right-click follow on neighbors.
-        if (alreadyAdjacent)
-            Pathfinding.Path = null;
-        else
-            Pathfinding.Path = path;
+        public bool CannotLeaveTile => screen.CannotLeaveTile(Player);
+
+        public bool IsStepPassable(int x, int y) => screen.IsGameMaster || screen.IsTilePassable(x, y);
+
+        public Stack<IPoint>? FindRouteToTarget(int targetX, int targetY, IReadOnlyCollection<(int X, int Y)> avoid)
+        {
+            if (screen.MapPathfinder is null || screen.MapFile is not { } map)
+                return null;
+
+            var blocked = screen.GetPathfindingBlockedPoints();
+
+            foreach (var (x, y) in avoid)
+                blocked.Add(new Chaos.Geometry.Point(x, y));
+
+            return Pathfinder.FindPathToEntity(
+                screen.MapPathfinder,
+                Player.TileX,
+                Player.TileY,
+                targetX,
+                targetY,
+                map.Width,
+                map.Height,
+                blocked,
+                screen.IsGameMaster,
+                IsStepPassable,
+                out _);
+        }
+
+        public void Face(Direction direction) => screen.Face(Player, direction);
+
+        public bool TryWalk(Direction direction) => screen.PredictAndWalk(Player, direction);
+
+        public void Assail() => screen.Game.Connection.Spacebar();
     }
     #endregion
 

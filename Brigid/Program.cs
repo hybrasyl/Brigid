@@ -49,6 +49,9 @@ System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
 //before anything reads AppPaths.AppRoot: GlobalSettings, the launcher config and the client settings
 AppPaths.MigrateLegacyVendorFolder();
 
+if (AppPaths.RemoveLegacyServerCaches() is { Count: > 0 } removedCaches)
+    NoticeDebugLog.Write($"[paths] deleted the old server caches: {string.Join(", ", removedCaches)}");
+
 //must run before ChaosGame constructs its GraphicsDeviceManager (which initializes SDL and creates the window)
 Sdl.SDL_SetHint(Sdl.SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
 Sdl.SDL_SetHint(Sdl.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
