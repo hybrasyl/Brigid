@@ -21,7 +21,7 @@ public sealed class TextButton : ButtonBase
 
     //when non-Regular (e.g. FontStyle.Icon for the ↺ reset glyph), the label is drawn by this control through the
     //styled TextRenderer path instead of the plain UILabel, so the glyph resolves to the symbol face. See Draw.
-    private readonly FontStyle LabelStyle;
+    internal FontStyle LabelStyle { get; }
 
     //optional accent for the label (e.g. a conflict warning); null = the default white/disabled behavior.
     private Color? TextColorOverride;

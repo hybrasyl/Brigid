@@ -36,8 +36,9 @@ public sealed class FontEngine : ITextMeasurer
     public const int MIN_AUTOFIT_SIZE = 8;
 
     /// <summary>
-    ///     Global default letter-spacing (tracking) in virtual px, applied to all text in both measurement and draw so
-    ///     layout stays consistent. Negative tightens. Per-call <c>characterSpacing</c> (e.g. shrink-to-fit) stacks on top.
+    ///     Default letter-spacing (tracking) in virtual px of a face, applied to all its text in both measurement and draw
+    ///     so layout stays consistent. Negative tightens. A face can set its own (<see cref="FaceDef.Tracking" />).
+    ///     Per-call <c>characterSpacing</c> (e.g. shrink-to-fit) stacks on top.
     /// </summary>
     public const float DEFAULT_TRACKING = -1f;
 
@@ -63,10 +64,19 @@ public sealed class FontEngine : ITextMeasurer
             Italic: "AnonymousPro-Italic.ttf",
             BoldItalic: "AnonymousPro-BoldItalic.ttf"),
         //IsIcon marks the face FontStyle.Icon resolves to. Keep Iosevka here: it carries the UI symbol glyphs the
-        //other faces lack (e.g. the ↺ keybind-reset glyph). Do NOT remove or swap this for a face without those
-        //glyphs, or FontStyle.Icon text renders blank.
+        //other faces lack (e.g. the ↺ keybind-reset glyph), so FontStyle.Icon draws them with this face's own metrics.
+        //The other faces get the same glyphs from it as a fallback (FallbackFonts).
         new("Iosevka Mono", "IosevkaCharonMono-Regular.ttf", IsIcon: true),
-        new("Comic Shanns Mono", "ComicShannsMono-Regular.ttf")
+        new("Comic Shanns Mono", "ComicShannsMono-Regular.ttf"),
+        //a pixel font: sharp at 15 px, its UiSize, where one font pixel is one screen pixel. Each glyph keeps one font
+        //pixel of gap in its advance, and the default tracking takes that pixel away, so the letters would touch.
+        new("Pixelzone", "Pixelzone-Regular.ttf", Tracking: 0f),
+        new(
+            "Ubuntu Mono",
+            "UbuntuMono-Regular.ttf",
+            Bold: "UbuntuMono-Bold.ttf",
+            Italic: "UbuntuMono-Italic.ttf",
+            BoldItalic: "UbuntuMono-BoldItalic.ttf")
     ];
 
     //the regular file FontStyle.Icon resolves to, or null when no face is marked IsIcon. Exposed so the glyph-coverage
@@ -74,11 +84,22 @@ public sealed class FontEngine : ITextMeasurer
     //under IsIcon.
     internal static string? IconFaceFile => FaceDefs.FirstOrDefault(static d => d.IsIcon)?.File;
 
-    //optional fallback faces for codepoints the primaries lack (CJK, emoji), added to every face. Loaded if
-    //present. NotoEmoji is the MONOCHROME variable font (glyf outlines, default instance) — FontStashSharp's
-    //rasterizer cannot read color tables (CBDT/COLR), so emoji render as line art tinted with the text color.
-    private static readonly string[] FallbackFonts =
+    /// <summary>The index of the selectable face named <paramref name="name" />, or -1.</summary>
+    internal int IndexOfFont(string name) => Array.FindIndex(Faces, face => face.Name == name);
+
+    //every file of every selectable face, the style variants too, for the glyph-coverage test
+    internal static IEnumerable<string> FaceFiles =>
+        FaceDefs.SelectMany(static d => new[] { d.File, d.Bold, d.Italic, d.BoldItalic }).OfType<string>();
+
+    //fallback faces for codepoints the primaries lack, added to every face in this order. Loaded if present. Noto Sans
+    //Mono and Iosevka ship, and come first: a face can lack a symbol of the client's own text (Comic Shanns has no ·,
+    //and only Iosevka has ✓ and ↺). NotoEmoji is the MONOCHROME variable font (glyf outlines, default instance) —
+    //FontStashSharp's rasterizer cannot read color tables (CBDT/COLR), so emoji render as line art tinted with the
+    //text color.
+    internal static readonly string[] FallbackFonts =
     [
+        "NotoSansMono-Regular.ttf",
+        "IosevkaCharonMono-Regular.ttf",
         "NotoSansCJK-Regular.ttf",
         "NotoSansKR-Regular.ttf",
         "NotoEmoji-Regular.ttf"
@@ -159,21 +180,28 @@ public sealed class FontEngine : ITextMeasurer
     {
         var dir = Path.Combine(AppContext.BaseDirectory, FONTS_DIR);
 
+        var sources = new SharedFontSources();
+
         var settings = new FontSystemSettings
         {
             //match the premultiplied-alpha SpriteBatch pipeline the UI pass uses
-            GlyphRenderResult = GlyphRenderResult.Premultiplied
+            GlyphRenderResult = GlyphRenderResult.Premultiplied,
+            FontLoader = sources
         };
 
-        //load CJK fallback bytes once, shared across every face's FontSystem
-        var fallbackBytes = new List<byte[]>();
+        //read and parse each fallback once; every face's FontSystem gets the same source
+        var fallbacks = new List<(string File, byte[] Bytes)>();
 
         foreach (var fallback in FallbackFonts)
         {
             var path = Path.Combine(dir, fallback);
 
-            if (File.Exists(path))
-                fallbackBytes.Add(File.ReadAllBytes(path));
+            if (!File.Exists(path))
+                continue;
+
+            var bytes = File.ReadAllBytes(path);
+            sources.Share(bytes);
+            fallbacks.Add((fallback, bytes));
         }
 
         var faces = new List<Face>();
@@ -187,7 +215,7 @@ public sealed class FontEngine : ITextMeasurer
             if (!File.Exists(path))
                 continue;
 
-            var face = new Face(def.Name, LoadSystem(path));
+            var face = new Face(def.Name, LoadSystem(path), def.Tracking);
 
             //optional style variants — a missing file leaves the slot null and GetFont falls back to regular
             face.SetVariant(FontStyle.Bold, TryLoadSystem(def.Bold));
@@ -212,8 +240,10 @@ public sealed class FontEngine : ITextMeasurer
             var system = new FontSystem(settings);
             system.AddFont(File.ReadAllBytes(fontPath));
 
-            foreach (var bytes in fallbackBytes)
-                system.AddFont(bytes);
+            //a face is not its own fallback: a glyph that it lacks is not in the same file either
+            foreach (var (file, bytes) in fallbacks)
+                if (!file.Equals(Path.GetFileName(fontPath), StringComparison.OrdinalIgnoreCase))
+                    system.AddFont(bytes);
 
             return system;
         }
@@ -236,10 +266,10 @@ public sealed class FontEngine : ITextMeasurer
         IconIndex = iconIndex;
         ActiveIndex = Math.Clamp(initialIndex, 0, Faces.Length - 1);
         Settings = settings;
-        FallbackBytes = [.. fallbackBytes];
+        FallbackBytes = [.. fallbacks.Select(static fallback => fallback.Bytes)];
 
         var displayPath = Path.Combine(dir, DISPLAY_FONT_FILE);
-        ShippedDisplayFace = File.Exists(displayPath) ? new Face("Display", LoadSystem(displayPath)) : null;
+        ShippedDisplayFace = File.Exists(displayPath) ? new Face("Display", LoadSystem(displayPath), DEFAULT_TRACKING) : null;
         DisplayFace = ShippedDisplayFace;
     }
 
@@ -305,7 +335,7 @@ public sealed class FontEngine : ITextMeasurer
         foreach (var bytes in FallbackBytes)
             system.AddFont(bytes);
 
-        DisplayFace = new Face("Theme display", system);
+        DisplayFace = new Face("Theme display", system, DEFAULT_TRACKING);
         RetireThemeDisplay(system);
         Generation++;
 
@@ -379,14 +409,13 @@ public sealed class FontEngine : ITextMeasurer
     ///     characters of the active face fit within <paramref name="availableWidth" />. Returns
     ///     <see cref="MIN_AUTOFIT_SIZE" /> when even that overflows, so a caller always gets a usable size.
     ///     <para>
-    ///         The UI faces are monospace and their advances land on whole pixels, so the fit is exact and the size
-    ///         ladder is coarse — several adjacent sizes routinely share one advance width, and there is no size
-    ///         between the steps. Callers wanting slack should widen <paramref name="availableWidth" /> rather than
+    ///         The size ladder is coarse — several adjacent sizes routinely share one advance width, and there is no
+    ///         size between the steps. Callers wanting slack should widen <paramref name="availableWidth" /> rather than
     ///         expect a fractional size.
     ///     </para>
     ///     <para>
-    ///         Probes with 'M' so a proportional face (none ship today) would be measured at its widest glyph and
-    ///         therefore under- rather than over-estimate the fit. Measures through <see cref="MeasureWidth(string,
+    ///         Probes with 'M' so a proportional face (Pixelzone) is measured at its widest glyph and therefore under-
+    ///         rather than over-estimates the fit. Measures through <see cref="MeasureWidth(string,
     ///         int, FontStyle)" /> so the answer is in the same space, tracking and layout scale included, that the
     ///         wrap and draw paths use — a fit computed any other way can disagree with where text actually breaks.
     ///     </para>
@@ -417,8 +446,9 @@ public sealed class FontEngine : ITextMeasurer
 
     /// <summary>
     ///     As <see cref="MeasureWidth(string, int, FontStyle)" />, with <paramref name="extraSpacing" /> stacked on top
-    ///     of <see cref="DEFAULT_TRACKING" />. Pass <c>-DEFAULT_TRACKING</c> to measure at the faces' natural advances —
-    ///     what autofit needs, since the default tracking is what pushes glyph ink into collision.
+    ///     of the face's tracking (<see cref="TrackingOf" />). Pass <c>-DEFAULT_TRACKING</c> to measure at the natural
+    ///     advances of the faces with the default tracking — what autofit needs, since the default tracking is what
+    ///     pushes glyph ink into collision.
     /// </summary>
     public int MeasureWidth(string text, int size, FontStyle style, float extraSpacing)
         => (int)MathF.Round(MeasureWidthExact(text, size, style, extraSpacing));
@@ -439,18 +469,24 @@ public sealed class FontEngine : ITextMeasurer
 
         if ((LayoutScaleX == 1f) && (LayoutScaleY == 1f))
             return face.GetFont(faceStyle, size)
-                       .MeasureString(sanitized, characterSpacing: DEFAULT_TRACKING + extraSpacing)
+                       .MeasureString(sanitized, characterSpacing: face.Tracking + extraSpacing)
                        .X;
 
         //mirror the native draw: measure at the native pixel size with native-scaled tracking, then divide back into
         //virtual space. This is what makes the measured width equal the drawn width glyph-for-glyph.
         var nativeSize = Math.Max(1, (int)MathF.Round(size * LayoutScaleY));
         var nativeWidth = face.GetFont(faceStyle, nativeSize)
-                              .MeasureString(sanitized, characterSpacing: (DEFAULT_TRACKING + extraSpacing) * LayoutScaleX)
+                              .MeasureString(sanitized, characterSpacing: (face.Tracking + extraSpacing) * LayoutScaleX)
                               .X;
 
         return nativeWidth / LayoutScaleX;
     }
+
+    /// <summary>
+    ///     The tracking in virtual px that <paramref name="style" /> draws with: the tracking of the face that it resolves
+    ///     to. A sum of single-glyph widths adds it between the glyphs.
+    /// </summary>
+    public float TrackingOf(FontStyle style = FontStyle.Regular) => Resolve(style).Face.Tracking;
 
     /// <summary>The line height in virtual px of <paramref name="style" /> at pixel size <paramref name="size" />.</summary>
     public int GetLineHeight(int size, FontStyle style = FontStyle.Regular)
@@ -562,7 +598,7 @@ public sealed class FontEngine : ITextMeasurer
         if (NativeScaleX == 1f && NativeScaleY == 1f)
         {
             face.GetFont(style, size)
-                .DrawText(Renderer, sanitized, position, color, 0f, Vector2.Zero, null, 0f, characterSpacing + DEFAULT_TRACKING);
+                .DrawText(Renderer, sanitized, position, color, 0f, Vector2.Zero, null, 0f, characterSpacing + face.Tracking);
 
             return;
         }
@@ -582,7 +618,7 @@ public sealed class FontEngine : ITextMeasurer
                 Vector2.Zero,
                 new Vector2(1f / NativeScaleX, 1f / NativeScaleY),
                 0f,
-                (characterSpacing + DEFAULT_TRACKING) * NativeScaleX);
+                (characterSpacing + face.Tracking) * NativeScaleX);
     }
 
     /// <summary>
@@ -675,7 +711,7 @@ public sealed class FontEngine : ITextMeasurer
 
     private DynamicSpriteFont GetFont(int size) => Faces[ActiveIndex].GetFont(FontStyle.Regular, size);
 
-    /// <summary>A face definition: display name, regular file, and optional style-variant files.</summary>
+    /// <summary>A face definition: display name, regular file, optional style-variant files, and its tracking.</summary>
     private sealed record FaceDef(
         string Name,
         string File,
@@ -683,7 +719,8 @@ public sealed class FontEngine : ITextMeasurer
         string? Italic = null,
         string? BoldItalic = null,
         bool IsMono = false,
-        bool IsIcon = false);
+        bool IsIcon = false,
+        float Tracking = DEFAULT_TRACKING);
 
     /// <summary>
     ///     A selectable UI face: a FontSystem per loaded style variant, a per-(style, size) glyph cache, and a
@@ -701,6 +738,9 @@ public sealed class FontEngine : ITextMeasurer
         //to fit a fixed-width area, and a smaller glyph needs a larger offset to sit on the same visual band.
         private readonly Dictionary<int, int> VerticalOffsets = [];
         public readonly string Name;
+
+        //the letter-spacing in virtual px of every draw and measurement of this face, under the per-call spacing
+        public readonly float Tracking;
 
         private readonly Dictionary<int, int> InkHeights = [];
 
@@ -757,9 +797,10 @@ public sealed class FontEngine : ITextMeasurer
                         : (int)MathF.Round((TextRenderer.CHAR_HEIGHT - GetFont(FontStyle.Regular, px).LineHeight) / 2f);
                 });
 
-        public Face(string name, FontSystem regular)
+        public Face(string name, FontSystem regular, float tracking)
         {
             Name = name;
+            Tracking = tracking;
             Variants[(int)FontStyle.Regular] = regular;
         }
 

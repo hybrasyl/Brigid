@@ -194,14 +194,14 @@ public abstract class CenteredModalPanel : FramePanel
 
     /// <summary>
     ///     Adds a square button at the right end of the title row, at the left of the buttons that are there. For
-    ///     <see cref="ModalFrame.TitleRow" /> only.
+    ///     <see cref="ModalFrame.TitleRow" /> only. A symbol that the UI faces lack takes <see cref="FontStyle.Icon" />.
     /// </summary>
-    protected TextButton AddTitleButton(string text, ClickedHandler onClick, string name)
+    protected TextButton AddTitleButton(string text, ClickedHandler onClick, string name, FontStyle labelStyle = FontStyle.Regular)
     {
         if (!TitleRow)
             throw new InvalidOperationException("Only the title-row look has title buttons.");
 
-        var button = new TextButton(text, TitleRowSizes.BUTTON, TitleRowSizes.BUTTON)
+        var button = new TextButton(text, TitleRowSizes.BUTTON, TitleRowSizes.BUTTON, labelStyle)
         {
             Name = name,
             Y = CloseButton.Y

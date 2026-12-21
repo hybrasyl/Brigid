@@ -34,8 +34,9 @@ internal sealed class NoteEditorModal : TooltipModal
         IsModal = true;
         SetContentHeight(FIELD_H);
 
-        //the title row's buttons go from the right: ✓, then D at its left, which a name entry hides
-        AddTitleButton("✓", Save, "save").TooltipLines = ButtonTooltip.Text("Save");
+        //the title row's buttons go from the right: ✓, then D at its left, which a name entry hides. Most faces lack ✓:
+        //a line whose first glyph is a fallback's takes that font's ascent, so it draws in the icon face, as ↺ does
+        AddTitleButton("✓", Save, "save", FontStyle.Icon).TooltipLines = ButtonTooltip.Text("Save");
         DeleteButton = AddTitleButton("D", Delete, "delete");
         DeleteButton.TooltipLines = ButtonTooltip.Text("Delete the note");
 

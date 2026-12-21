@@ -158,7 +158,7 @@ public class UILabel : UIElement
     }
 
     /// <summary>
-    ///     Persistent letter-spacing stacked on the global default tracking. Set to <c>-FontEngine.DEFAULT_TRACKING</c>
+    ///     Persistent letter-spacing stacked on the face's tracking. Set to <c>-FontEngine.DEFAULT_TRACKING</c>
     ///     to draw at the face's natural advances, which is what autofit-sized text wants — see
     ///     <see cref="TextElement.CharacterSpacing" />.
     /// </summary>
