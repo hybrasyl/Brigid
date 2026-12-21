@@ -679,7 +679,7 @@ public sealed class GameClient : IDisposable
             //ordinals stay monotonic and the queue's FIFO order is the ordinal order the pump writes in.
             var wire = Codec.EncodeClient(packet, Crypto);
 
-            NoticeDebugLog.Write($"outbound opcode=0x{packet.Opcode:X2} len={wire.Length} hex={HexPreview(wire.Span)}");
+            NoticeDebugLog.Write(OutboundLine(packet.Opcode, wire.Length));
 
             writer.TryWrite(wire.ToArray());
         }
@@ -712,8 +712,7 @@ public sealed class GameClient : IDisposable
         //logged like its retail counterpart, with the wider opcode field spelled out: an extension
         //opcode is a u16, so 0x0100 and retail's 0x01 are different packets that would otherwise print
         //alike in a log where both framings appear interleaved.
-        NoticeDebugLog.Write(
-            $"outbound extension opcode=0x{packet.Opcode:X4} dialect=0x{(byte)channel.Dialect:X2} len={wire.Length} hex={HexPreview(wire)}");
+        NoticeDebugLog.Write(OutboundExtensionLine(packet.Opcode, (byte)channel.Dialect, wire.Length));
 
         writer.TryWrite(wire);
     }
@@ -1225,13 +1224,16 @@ public sealed class GameClient : IDisposable
         }
     }
 
-    private static string HexPreview(ReadOnlySpan<byte> wire)
-    {
-        //first 64 bytes is enough to identify any packet we'd want to inspect; longer frames get truncated.
-        var preview = Math.Min(wire.Length, 64);
+    /// <summary>
+    ///     The log line of an outbound packet: the opcode and the length only. The bytes are not logged: the join packet
+    ///     carries the key, and the login and password packets are encrypted with it, and players attach the log to a
+    ///     public bug report (BRIG-88).
+    /// </summary>
+    private static string OutboundLine(byte opcode, int length) => $"outbound opcode=0x{opcode:X2} len={length}";
 
-        return Convert.ToHexString(wire[..preview]);
-    }
+    /// <summary>The log line of an outbound extension packet, with no bytes, as <see cref="OutboundLine" />.</summary>
+    private static string OutboundExtensionLine(ushort opcode, byte dialect, int length)
+        => $"outbound extension opcode=0x{opcode:X4} dialect=0x{dialect:X2} len={length}";
 
     //outer frame: [0xAA marker][u16-BE body length]. Mirrors DALib's internal WireFrame constants, which are not public.
     private const byte WireFrameMarker = 0xAA;

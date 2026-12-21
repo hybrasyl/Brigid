@@ -2,8 +2,8 @@ namespace Brigid.Data;
 
 /// <summary>
 ///     Resolves the per-user, writable application-data locations Brigid owns, following the house standard shared by
-///     the Erisco toolset: <c>%LOCALAPPDATA%\Erisco\&lt;appname&gt;</c> on Windows and <c>~/.config/Erisco/&lt;appname&gt;</c>
-///     on macOS/Linux. These are deliberately <em>separate</em> from the retail Dark Ages <c>.dat</c> install
+///     the Erisco toolset: <c>%LOCALAPPDATA%\Erisco\&lt;appname&gt;</c> on Windows, <c>~/Library/Application Support/Erisco/&lt;appname&gt;</c>
+///     on macOS and <c>~/.config/Erisco/&lt;appname&gt;</c> on Linux. These are deliberately <em>separate</em> from the retail Dark Ages <c>.dat</c> install
 ///     (<see cref="DataContext.DataPath" />): they hold Brigid-owned content (modern <c>.datf</c> asset packs) and the
 ///     launcher config, neither of which should be coupled to whichever game-data folder the user points at.
 /// </summary>
@@ -52,10 +52,14 @@ public static class AppPaths
         => string.IsNullOrWhiteSpace(value) ? null : Path.GetFullPath(value.Trim());
 
     /// <summary>
-    ///     <c>%LOCALAPPDATA%\Erisco</c> on Windows; <c>~/.config/Erisco</c> on macOS/Linux. The platform split is
-    ///     deliberate: .NET maps <see cref="Environment.SpecialFolder.LocalApplicationData" /> to <c>~/.local/share</c>
-    ///     on Unix, but the standard targets <c>~/.config</c>, which is <see cref="Environment.SpecialFolder.ApplicationData" />
-    ///     there. On Windows that same enum is roaming <c>%APPDATA%</c>, so we use <c>LocalApplicationData</c> instead.
+    ///     <c>%LOCALAPPDATA%\Erisco</c> on Windows; <c>~/Library/Application Support/Erisco</c> on macOS;
+    ///     <c>~/.config/Erisco</c> (or <c>$XDG_CONFIG_HOME/Erisco</c>) on Linux. The platform split is deliberate: .NET maps
+    ///     <see cref="Environment.SpecialFolder.LocalApplicationData" /> to <c>~/.local/share</c> on Linux, but the standard
+    ///     targets <c>~/.config</c>, which is <see cref="Environment.SpecialFolder.ApplicationData" /> there. On Windows that
+    ///     same enum is roaming <c>%APPDATA%</c>, so we use <c>LocalApplicationData</c> instead. Since .NET 8 both give
+    ///     <c>~/Library/Application Support</c> on macOS. The path is read with
+    ///     <see cref="Environment.SpecialFolderOption.DoNotVerify" />: without it, .NET gives an empty path for a folder that
+    ///     does not exist yet (a Linux account with no <c>~/.config</c>), and every setting would go to the install folder.
     /// </summary>
     public static string VendorRoot => Path.Combine(VendorBaseDirectory, VENDOR);
 
@@ -67,7 +71,7 @@ public static class AppPaths
                 ? Environment.SpecialFolder.LocalApplicationData
                 : Environment.SpecialFolder.ApplicationData;
 
-            var baseDir = Environment.GetFolderPath(special);
+            var baseDir = Environment.GetFolderPath(special, Environment.SpecialFolderOption.DoNotVerify);
 
             //GetFolderPath returns "" when the special folder is undefined (stripped-env / service contexts, or
             //Unix with HOME unset). Path.Combine("", VENDOR) would yield a CWD-relative "Erisco" that scatters

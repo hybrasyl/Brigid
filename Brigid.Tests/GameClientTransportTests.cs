@@ -100,6 +100,45 @@ public class GameClientTransportTests
     }
 
     /// <summary>
+    ///     BRIG-88: players attach the log to a public bug report, so an outbound packet is logged by its opcode and its
+    ///     length only. The join packet carries the key that encrypts the login and password packets after it.
+    /// </summary>
+    [Fact]
+    public async Task Send_LogsTheOpcodeAndTheLength_AndNoBytesOfThePacket()
+    {
+        byte[] key = [0x5A, 0xC3, 0x9E, 0x71, 0x2B, 0xD4, 0x66, 0x18, 0xF0];
+        const string NAME = "logsecretname";
+
+        using var log = new LogCapture();
+        using var listener = new LoopbackListener();
+        using var client = new GameClient();
+
+        client.ResetCrypto();
+        await client.ConnectAsync("127.0.0.1", listener.Port);
+
+        var accepted = await listener.AcceptAsync();
+
+        client.Send(
+            new ClientJoinPacket
+            {
+                EncryptionSeed = 3,
+                EncryptionKey = key,
+                Name = NAME,
+                RedirectId = 7
+            });
+
+        _ = await ReadClientPacketsAsync(accepted, 1);
+
+        var text = log.Text;
+        var line = Assert.Single(text.Split(Environment.NewLine), entry => entry.Contains("outbound opcode=0x10"));
+
+        Assert.Matches(@"^\[[^\]]+\] outbound opcode=0x10 len=\d+$", line);
+        Assert.DoesNotContain(Convert.ToHexString(key), text);
+        Assert.DoesNotContain(Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(NAME)), text);
+        Assert.DoesNotContain(NAME, text);
+    }
+
+    /// <summary>
     ///     A send issued after disconnect is dropped rather than faulting on the disposed stream —
     ///     the race the send queue is completed to close.
     /// </summary>

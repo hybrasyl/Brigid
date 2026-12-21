@@ -187,7 +187,8 @@ public static class LauncherConfig
     public static string? LoadNotice { get; private set; }
 
     /// <summary>
-    ///     <c>%LOCALAPPDATA%\Erisco\Brigid</c> (Windows), <c>~/.config/Erisco/Brigid</c> (Linux/macOS) via
+    ///     <c>%LOCALAPPDATA%\Erisco\Brigid</c> (Windows), <c>~/Library/Application Support/Erisco/Brigid</c> (macOS),
+    ///     <c>~/.config/Erisco/Brigid</c> (Linux) via
     ///     <see cref="AppPaths" /> — the user-writable, cross-platform home shared by the Erisco toolset. Must live
     ///     <em>outside</em> the asset path because it is what tells the client where the asset path is.
     /// </summary>

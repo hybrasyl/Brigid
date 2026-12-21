@@ -4,24 +4,37 @@ namespace Brigid.Networking;
 // Writes to notice-debug.log in the app base directory (or the folder that UseFolder gives) and also to stdout.
 public static class NoticeDebugLog
 {
-    private const string FILE_NAME = "notice-debug.log";
+    public const string FILE_NAME = "notice-debug.log";
     private static readonly Lock WriteLock = new();
-    private static string LogPath = Path.Combine(AppContext.BaseDirectory, FILE_NAME);
+    private static string? CurrentFolder = AppContext.BaseDirectory;
+
+    /// <summary>The folder of the log, or null when the log goes to stdout only. The crash logs go in it too.</summary>
+    public static string? Folder
+    {
+        get
+        {
+            using var scope = WriteLock.EnterScope();
+
+            return CurrentFolder;
+        }
+    }
 
     /// <summary>
-    ///     Writes the log in <paramref name="folder" /> in place of the app base directory. <c>Program</c> calls it before
-    ///     the first line when <c>BRIGID_APP_ROOT</c> is set, so a smoke run does not write over the developer's own log.
+    ///     Writes the log in <paramref name="folder" /> in place of the app base directory, or to stdout only when it is
+    ///     null. <c>Program</c> calls it before the first line with the folder that <c>LogFolder</c> chooses (BRIG-88).
     /// </summary>
-    public static void UseFolder(string folder)
+    public static void UseFolder(string? folder)
     {
         using var scope = WriteLock.EnterScope();
-        LogPath = Path.Combine(folder, FILE_NAME);
+        CurrentFolder = folder;
     }
 
     public static void Reset()
     {
         using var scope = WriteLock.EnterScope();
-        try { File.WriteAllText(LogPath, string.Empty); } catch { }
+
+        if (CurrentFolder is { } folder)
+            try { File.WriteAllText(Path.Combine(folder, FILE_NAME), string.Empty); } catch { }
     }
 
     public static void Write(string message)
@@ -30,6 +43,8 @@ public static class NoticeDebugLog
 
         using var scope = WriteLock.EnterScope();
         Console.Write(line);
-        try { File.AppendAllText(LogPath, line); } catch { }
+
+        if (CurrentFolder is { } folder)
+            try { File.AppendAllText(Path.Combine(folder, FILE_NAME), line); } catch { }
     }
 }

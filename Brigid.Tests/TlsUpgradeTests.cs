@@ -279,6 +279,36 @@ public class TlsUpgradeTests
     }
 
     /// <summary>
+    ///     BRIG-88: an outbound extension packet is logged by its opcode, its dialect and its length only, as a retail
+    ///     packet is, because players attach the log to a public bug report.
+    /// </summary>
+    [TlsServerFact]
+    public async Task ExtensionSend_LogsTheOpcodeAndTheLength_AndNoBytesOfThePacket()
+    {
+        using var log = new LogCapture();
+        using var certificate = CreateSelfSignedCertificate();
+        using var server = new TlsLoopbackServer(certificate, CapabilityMarker.Current, echo: true);
+        using var client = new GameClient
+        {
+            TlsOptions = host => TlsConfig.ClientOptions(host, AcceptOnly(certificate), X509RevocationMode.NoCheck)
+        };
+
+        client.ResetCrypto();
+        await client.ConnectAsync("localhost", server.Port, true, "localhost").WaitAsync(TimeSpan.FromMilliseconds(TIMEOUT_MS));
+
+        const ulong TOKEN = 0x5AC3_9E71_2BD4_6618UL;
+        client.SendExtension(new ClientEcho(TOKEN));
+        _ = await DrainOneExtensionAsync(client);
+
+        var text = log.Text;
+        var line = Assert.Single(text.Split(Environment.NewLine), entry => entry.Contains("outbound extension"));
+
+        Assert.Matches(@"^\[[^\]]+\] outbound extension opcode=0x[0-9A-F]{4} dialect=0x[0-9A-F]{2} len=\d+$", line);
+        Assert.DoesNotContain("5AC39E712BD46618", text);
+        Assert.DoesNotContain("1866D42B719EC35A", text);
+    }
+
+    /// <summary>
     ///     No dialect, no extension frame. The send is refused rather than encoded against a default
     ///     dialect, which would put a frame on the wire that the peer's router hands to a codec it never
     ///     built — a decode error on a live connection.
