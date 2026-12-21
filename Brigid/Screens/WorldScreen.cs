@@ -29,7 +29,6 @@ using Chaos.Geometry.Abstractions.Definitions;
 using DALib.Data;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Pathfinder = Chaos.Pathfinding.Pathfinder;
 #endregion
 
 namespace Brigid.Screens;
@@ -87,7 +86,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //Brigid.Definitions.DoorTable is an imperfect oracle — some entries have their (closed, open)
     //columns reversed relative to reality — so the server's explicit flag is the only reliable source for
     //the Alt+right-click context menu's Open/Close label.
-    private readonly Dictionary<(int X, int Y), bool> KnownDoorClosedState = [];
+    private readonly DoorStates Doors = new();
     private readonly EntityOverlayManager Overlays = new();
     private readonly PathfindingState Pathfinding = new();
     private ScreenPathWorld PathWorld => field ??= new ScreenPathWorld(this);
@@ -201,10 +200,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private PauseMenuControl PauseMenu = null!;
     private MapFile? MapFile;
     private MapLoadingBar MapLoading = null!;
-    private Pathfinder? MapPathfinder;
     private bool MapPreloaded;
-    private List<IPoint> MapWaterTiles = [];
     private MapRenderer MapRenderer = null!;
+    private readonly RouteGrid Routes = new(BuildRouteGrid);
 
     //overlay panels (rendered on top of hud)
     private PaperControl Notepad = null!;

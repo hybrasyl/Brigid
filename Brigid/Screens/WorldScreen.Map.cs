@@ -71,10 +71,10 @@ public sealed partial class WorldScreen
 
         //the route grid is the old map's until the preload makes the new one; a route on it reads past the edge of a
         //smaller grid, so no route is made while the new map loads
-        MapPathfinder = null;
-        MapWaterTiles = [];
+        Routes.Clear();
         MapDataIncomplete = false;
         MapRows = null;
+        Doors.Clear();
         CurrentMapId = (short)args.MapId;
         CurrentMapCheckSum = args.Checksum;
         CurrentMapFlags = (MapFlags)args.Flags;
@@ -233,13 +233,15 @@ public sealed partial class WorldScreen
 
         if (!MapPreloaded)
         {
+            Doors.Apply(MapFile);
+
             MapRenderer.PreloadMapTiles(
                 Device,
                 MapFile,
                 MapLoading.SetProgress,
                 static id => DoorTable.GetVariants((ushort)id).Select(static v => (int)v));
             TabMapRenderer.Generate(Device, MapFile);
-            (MapPathfinder, MapWaterTiles) = BuildPathfinder(MapFile);
+            Routes.Load(MapFile);
             MapPreloaded = true;
         }
 
@@ -248,7 +250,7 @@ public sealed partial class WorldScreen
         Game.GcRequested = true;
     }
 
-    private static (Pathfinder Pathfinder, List<IPoint> WaterTiles) BuildPathfinder(MapFile mapFile)
+    private static (Pathfinder Search, List<IPoint> WaterTiles) BuildRouteGrid(MapFile mapFile)
     {
         var gndAttrs = DataContext.Tiles.GroundAttributes;
         var walls = new List<IPoint>();
@@ -289,7 +291,7 @@ public sealed partial class WorldScreen
         var blocked = WorldState.GetBlockedPoints();
 
         if (GlobalSettings.RequireSwimmingSkill && !WorldState.SkillBook.HasSkillByName("swimming"))
-            blocked.AddRange(MapWaterTiles);
+            blocked.AddRange(Routes.WaterTiles);
 
         return blocked;
     }
