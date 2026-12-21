@@ -33,6 +33,7 @@ internal sealed class KeybindsTabControl : UIPanel
     private readonly record struct Row(bool IsHeader, string Header, CommandId Command);
 
     private readonly VirtualizedListView<Row, KeybindRowView> List;
+    private readonly KeyLabelStamp KeysNamed = new();
 
     /// <summary>Raised when a command's chord field is clicked (the host arms chord capture for that slot).</summary>
     public event Action<CommandId, ChordSlot>? ChordActivated;
@@ -141,7 +142,22 @@ internal sealed class KeybindsTabControl : UIPanel
     }
 
     /// <summary>Repaints the visible rows, re-reading each command's current chord (call when the tab is shown).</summary>
-    public void Refresh() => List.Refresh();
+    public void Refresh()
+    {
+        KeysNamed.Mark();
+        List.Refresh();
+    }
+
+    internal void BindRowsNow() => List.BindRowsNow();
+
+    public override void Update(GameTime gameTime)
+    {
+        //a change of the keyboard layout names the keys again
+        if (KeysNamed.Changed)
+            Refresh();
+
+        base.Update(gameTime);
+    }
 
     /// <summary>
     ///     A pooled row that renders either a section header (a single spanning label) or a command

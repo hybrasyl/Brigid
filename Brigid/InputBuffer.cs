@@ -30,7 +30,8 @@ public static class InputBuffer
     //  live state (held / tracked across frames, updated by the SDL watcher)
     //─────────────────────────────────────────────────────────────────────────────
 
-    private static readonly HashSet<Keys> HeldKeys = [];
+    //each held key and the label of its press
+    private static readonly Dictionary<Keys, Keys> HeldKeys = [];
 
     //the first scancode of each key: the main Enter and minus keys, not the numpad keys that map to them
     private static readonly Lazy<FrozenDictionary<Keys, int>> Scancodes = new(BuildScancodes);
@@ -137,7 +138,7 @@ public static class InputBuffer
     /// <summary>
     ///     Returns true if the key is currently held down (event-tracked, not polled).
     /// </summary>
-    public static bool IsKeyHeld(Keys key) => HeldKeys.Contains(key);
+    public static bool IsKeyHeld(Keys key) => HeldKeys.ContainsKey(key);
 
     /// <summary>
     ///     Returns true if the key had a rising edge (was pressed) during this frame. OS
@@ -390,13 +391,17 @@ public static class InputBuffer
         //KEYDOWN(Shift) lands in a different frame.
         var sdlMods = (uint)(ushort)Marshal.ReadInt16(sdlEvent, Sdl.KEYBOARDEVENT_MOD_OFFSET);
         var mods = TranslateSdlMods(sdlMods);
-        var label = KeyLabels.FromKeycode(Marshal.ReadInt32(sdlEvent, Sdl.KEYBOARDEVENT_SYM_OFFSET), key);
+
+        //a key that the player holds gives one press and then the OS repeats; a slot key uses its slot once a press
+        var repeat = isDown && (Marshal.ReadByte(sdlEvent, Sdl.KEYBOARDEVENT_REPEAT_OFFSET) != 0);
+
+        //the repeats and the release keep the label of the press, so a change of layout does not turn a held undo into a redo
+        if ((isDown && !repeat) || !HeldKeys.TryGetValue(key, out var label))
+            label = KeyLabels.FromKeycode(Marshal.ReadInt32(sdlEvent, Sdl.KEYBOARDEVENT_SYM_OFFSET), key);
 
         if (isDown)
         {
-            //a key that the player holds gives one press and then the OS repeats; a slot key uses its slot once a press
-            var repeat = Marshal.ReadByte(sdlEvent, Sdl.KEYBOARDEVENT_REPEAT_OFFSET) != 0;
-            HeldKeys.Add(key);
+            HeldKeys[key] = label;
             PendingEvents.Add(BufferedInputEvent.ForKeyDown(key, mods, label) with { IsRepeat = repeat });
         } else
         {
@@ -622,6 +627,7 @@ public static class InputBuffer
         97  => Keys.NumPad9,
         98  => Keys.NumPad0,
         99  => Keys.Decimal,
+        100 => Keys.OemBackslash, //the ISO key between the left Shift and Z
         224 => Keys.LeftControl,
         225 => Keys.LeftShift,
         226 => Keys.LeftAlt,

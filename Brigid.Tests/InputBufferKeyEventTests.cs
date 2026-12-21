@@ -70,6 +70,36 @@ public class InputBufferKeyEventTests
             Assert.Equal(Keys.Z, up.LabelKey);
         });
 
+    //the player holds undo on the key marked Z of QWERTZ, and the layout changes to QWERTY, where that key is Y (redo)
+    [Fact]
+    public void AHeldKeyKeepsTheLabelOfItsPress()
+        => WithKeyEvent(SCANCODE_Y, 'z', 0, sdlEvent =>
+        {
+            Marshal.WriteInt32(sdlEvent, Sdl.KEYBOARDEVENT_SYM_OFFSET, 'y');
+            Marshal.WriteByte(sdlEvent, Sdl.KEYBOARDEVENT_REPEAT_OFFSET, 1);
+            InputBuffer.HandleKeyEvent(sdlEvent, isDown: true);
+            Assert.Equal(Keys.Z, InputBuffer.PendingForTests[^1].LabelKey);
+
+            InputBuffer.HandleKeyEvent(sdlEvent, isDown: false);
+            Assert.Equal(Keys.Z, InputBuffer.PendingForTests[^1].LabelKey);
+
+            //the next press takes the new layout
+            Marshal.WriteByte(sdlEvent, Sdl.KEYBOARDEVENT_REPEAT_OFFSET, 0);
+            InputBuffer.HandleKeyEvent(sdlEvent, isDown: true);
+            Assert.Equal(Keys.Y, InputBuffer.PendingForTests[^1].LabelKey);
+        });
+
+    //a press whose release did not arrive does not give its label to the next press
+    [Fact]
+    public void APressTakesItsOwnLabelWhileTheKeyIsHeld()
+        => WithKeyEvent(SCANCODE_Y, 'z', 0, sdlEvent =>
+        {
+            Marshal.WriteInt32(sdlEvent, Sdl.KEYBOARDEVENT_SYM_OFFSET, 'y');
+            InputBuffer.HandleKeyEvent(sdlEvent, isDown: true);
+
+            Assert.Equal(Keys.Y, InputBuffer.PendingForTests[^1].LabelKey);
+        });
+
     //a change of the keyboard layout tells the hosts that keep the name of a key
     [Fact]
     public void AKeymapChangeChangesTheLayoutGeneration()

@@ -56,20 +56,21 @@ public static class KeyLabels
     ///     The label key of an SDL <paramref name="keycode" /> of the key at <paramref name="position" />. A keycode outside
     ///     the label set takes the position, as a shortcut on a Cyrillic layout uses the QWERTY place of its letter; when
     ///     the letter of that place is on another key of the layout, that key has the label, and this key has none
-    ///     (<see cref="Keys.None" />), so the shortcut does not fire from two keys.
+    ///     (<see cref="Keys.None" />), so the shortcut does not fire from two keys. A keypad key is not a place of the
+    ///     layout, so it always keeps its key: the keypad's minus is a minus on QWERTZ too. The ISO key, which a US keyboard
+    ///     does not have, keeps its key while the US place of its character has no label: UK has the backslash on it, and #
+    ///     at the US place of the backslash, and a shortcut can be on each of the two.
     /// </summary>
     public static Keys FromKeycode(int keycode, Keys position)
     {
         //no keycode: a key event that the test driver pushes
-        if (keycode == 0)
+        if ((keycode == 0) || keycode is >= Sdl.SDLK_KEYPAD_FIRST and <= Sdl.SDLK_KEYPAD_LAST)
             return position;
 
-        if (LabelOf(keycode) is { } label)
+        if (LabelAt(position, keycode) is { } label)
             return label;
 
-        var letter = UsKeycode(position);
-
-        return (letter != 0) && PositionOf(letter) is var place && (place != Keys.None) && (place != position) ? Keys.None : position;
+        return IsOnAnotherKey(position) ? Keys.None : position;
     }
 
     /// <summary>The US unshifted character of a punctuation key, the name that the keybinds show for it.</summary>
@@ -77,12 +78,13 @@ public static class KeyLabels
 
     /// <summary>
     ///     The name of the key at <paramref name="position" /> on the layout that is active now: its label, else the
-    ///     character that the layout puts on it, else null for the name of the place. The number row keeps its digit,
-    ///     because a layout such as AZERTY puts a symbol on the key and the digit under Shift.
+    ///     character that the layout puts on it, else null for the name of the place. A key of the number row keeps its
+    ///     digit, because a layout such as AZERTY puts a symbol on the key and the digit under Shift, but not when the
+    ///     layout puts the digit on another key: Hungarian has 0 at the left of 1, and Ö at the place of 0.
     /// </summary>
     public static string? NameOnLayout(Keys position)
     {
-        if (position is >= Keys.D0 and <= Keys.D9)
+        if (position is >= Keys.D0 and <= Keys.D9 && !IsOnAnotherKey(position))
             return null;
 
         var keycode = KeycodeAt(position);
@@ -92,6 +94,17 @@ public static class KeyLabels
 
         return IsPrintable(keycode) ? char.ConvertFromUtf32(keycode).ToUpperInvariant() : null;
     }
+
+    /// <summary>
+    ///     The name of the key that a text shortcut on <paramref name="label" /> is on, or null for the name of the label. A
+    ///     label that no key of the layout has stands for its place (<see cref="FromKeycode" />), so the shortcut takes the
+    ///     name of that place: Ö on QWERTZ, not the semicolon. A place with a label of its own is the key of that label. A
+    ///     letter keeps its name, because a Cyrillic keyboard has the Latin letters on its keys too.
+    /// </summary>
+    public static string? NameOfLabel(Keys label)
+        => label is (>= Keys.A and <= Keys.Z) || (PositionOf(UsKeycode(label)) != Keys.None) || LabelAt(label, KeycodeAt(label)) is not null
+            ? null
+            : NameOnLayout(label);
 
     /// <summary>Reads the keys from SDL's keymap, which follows a change of layout while the client runs.</summary>
     public static void UseSdlLayout() =>
@@ -117,6 +130,17 @@ public static class KeyLabels
         _                         => PunctuationCharacters.TryGetValue(position, out var character) ? character : 0
     };
 
+    //the label of the key at a place. The ISO key has none while the US place of its punctuation character has none (UK),
+    //because the shortcut of that label is on the key at that place
+    private static Keys? LabelAt(Keys position, int keycode)
+    {
+        var isSecondKey = (position == Keys.OemBackslash)
+                          && PunctuationKeys.TryGetValue(keycode, out var usPlace)
+                          && LabelOf(KeycodeAt(usPlace)) is null;
+
+        return isSecondKey ? null : LabelOf(keycode);
+    }
+
     private static Keys? LabelOf(int keycode) => keycode switch
     {
         >= 'a' and <= 'z' => Keys.A + (keycode - 'a'),
@@ -124,18 +148,30 @@ public static class KeyLabels
         _                 => PunctuationKeys.TryGetValue(keycode, out var key) ? key : null
     };
 
-    //the place of the key that gives the keycode on the layout, or none
+    //whether the layout puts the US character of a place on another key, and not on its own
+    private static bool IsOnAnotherKey(Keys position)
+    {
+        var keycode = UsKeycode(position);
+
+        return (KeycodeAt(position) != keycode) && (PositionOf(keycode) != Keys.None);
+    }
+
+    //the place of the key that has the keycode as its label on the layout, or none; a key with no character has the
+    //keycode 0
     private static Keys PositionOf(int keycode)
     {
+        if (keycode == 0)
+            return Keys.None;
+
         foreach (var key in InputBuffer.ScancodeKeys)
-            if (KeycodeAt(key) == keycode)
+            if ((KeycodeAt(key) == keycode) && LabelAt(key, keycode) is not null)
                 return key;
 
         return Keys.None;
     }
 
-    //a character that a key shows: not a control character, not a surrogate, and not a key with no character (whose
-    //keycode has the scancode mask, 1 << 30, so it is past the last Unicode scalar)
+    //a character that a key shows: not a control character, not a surrogate, and not a key with no character
+    //(Sdl.SDLK_SCANCODE_MASK)
     private static bool IsPrintable(int keycode) =>
         keycode is (> 0x20 and < 0x7F) or (>= 0xA0 and < 0xD800) or (> 0xDFFF and < 0x110000);
 }

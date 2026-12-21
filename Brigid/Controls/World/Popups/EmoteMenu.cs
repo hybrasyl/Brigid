@@ -3,6 +3,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Systems.Keybinds;
 using Chaos.DarkAges.Definitions;
+using Microsoft.Xna.Framework;
 #endregion
 
 namespace Brigid.Controls.World.Popups;
@@ -18,6 +19,10 @@ public sealed class EmoteMenu : PopupMenu
     private UIElement? Anchor;
     private Action<BodyAnimation>? Play;
 
+    //the group whose emotes show with their keys, or null while the groups show
+    private EmoteGroup? GroupShown;
+    private readonly KeyLabelStamp KeysNamed = new();
+
     public EmoteMenu()
         : base(EmoteKeys.NumberKeys.Length) => Name = "emote_menu";
 
@@ -26,14 +31,29 @@ public sealed class EmoteMenu : PopupMenu
     {
         Anchor = anchor;
         Play = play;
+        GroupShown = null;
         ShowAbove("Emotes", EmoteKeys.Groups.Select(group => (group.Name, (Action)(() => ShowEmotes(group)))).ToList());
     }
 
     //the emotes of a group, with the key of each; the menu hides before it runs a pick, so it opens again here
     private void ShowEmotes(EmoteGroup group)
-        => ShowAbove(
+    {
+        GroupShown = group;
+        KeysNamed.Mark();
+
+        ShowAbove(
             group.Name,
             group.Emotes.Select((emote, index) => ($"{EmoteKeys.NameOf(emote)}   {EmoteKeys.KeyTextOf(group, index)}", (Action)(() => Play?.Invoke(emote)))).ToList());
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        //a change of the keyboard layout names the keys of the open menu again
+        if (Visible && GroupShown is { } group && KeysNamed.Changed)
+            ShowEmotes(group);
+
+        base.Update(gameTime);
+    }
 
     private void ShowAbove(string title, IReadOnlyList<(string Label, Action Callback)> entries)
     {

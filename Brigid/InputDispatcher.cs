@@ -16,10 +16,11 @@ public sealed class InputDispatcher : IDisposable
     //last element is the "top" (active keyboard target).
     private readonly List<UIPanel> ControlStack = [];
 
-    //the selectable text that the last left press went to: it copies its selection also where no panel takes the keys
+    //the selectable text that the last left press went to: it takes the copy and select all keys also where no panel takes
+    //the keys
     private UILabel? PressedText;
 
-    //the control stack at that press: a panel that came on the stack after it takes the copy key
+    //the control stack at that press: a panel that came on the stack after it takes the copy and select all keys
     private UIPanel[] PressedTextStack = [];
 
     //focus active before each panel pushed onto the stack. lets RemoveControl restore
@@ -533,6 +534,7 @@ public sealed class InputDispatcher : IDisposable
     internal void DispatchEvents(UIPanel root, ReadOnlySpan<BufferedInputEvent> events, float totalMs)
     {
         var suppressNextTextInput = false;
+        var silentKey = Keys.None;
         DispatchedKeys.Clear();
 
         for (var i = 0; i < events.Length; i++)
@@ -583,7 +585,11 @@ public sealed class InputDispatcher : IDisposable
                     //DispatchedKeys is reset per-key on KeyUp so genuine re-presses
                     //inside the same frame still dispatch.
                     if (!DispatchedKeys.Add(evt.Key))
+                    {
+                        suppressNextTextInput = evt.Key == silentKey;
+
                         break;
+                    }
 
                     var focusBefore = ExplicitFocusElement;
 
@@ -596,8 +602,13 @@ public sealed class InputDispatcher : IDisposable
 
                     //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
                     //the field of the other HUD). The flag covers only the text input of this key: a key with no text
-                    //input (Tab, Enter, Escape) must not drop the character of the next key
-                    suppressNextTextInput = (ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore);
+                    //input (Tab, Enter, Escape) must not drop the character of the next key. A key that is a text command
+                    //(a player can bind a letter) does not type its letter too
+                    suppressNextTextInput = KeyDown.IsTextCommand
+                                            || ((ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore));
+
+                    //the repeats of the key in this frame type nothing too
+                    silentKey = suppressNextTextInput ? evt.Key : Keys.None;
 
                     break;
                 }
@@ -605,6 +616,11 @@ public sealed class InputDispatcher : IDisposable
                 case BufferedInputKind.KeyUp:
                 {
                     DispatchedKeys.Remove(evt.Key);
+
+                    //the text input of a key comes before its release, so a later one is not of this key (an IME, or a key
+                    //that InputBuffer does not map)
+                    if (evt.Key == silentKey)
+                        suppressNextTextInput = false;
 
                     KeyUp.Reset();
                     KeyUp.Key = evt.Key;
@@ -1014,17 +1030,18 @@ public sealed class InputDispatcher : IDisposable
             //explicit focus is no longer visible — clear it
             ClearExplicitFocus();
 
-        //phase 1.75: the copy key copies the selection of the text that the last left press went to. A window of the new
-        //HUD is not on the stack, so its text gets no keys in phase 2. A focused text box owns the copy key, also with no
+        //phase 1.75: the copy and select all keys go to the text that the last left press went to. A window of the new HUD
+        //is not on the stack, so its text gets no keys in phase 2. A focused text box owns the two keys, also with no
         //selection, so an old selection of a text is not copied over the clipboard. A panel that came on the stack after
-        //the press and does not hold the text takes the key, so the selection of a text behind a popup is not copied in
-        //place of its own
+        //the press and does not hold the text takes the keys, so the selection of a text behind a popup is not copied in
+        //place of its own. With no selection, a panel that holds the text gets the keys in phase 2, because it can give them
+        //to another of its texts (the body of a post, not its subject)
         if (e is KeyDownEvent key
             && ExplicitFocusElement is not UITextBox
-            && PressedText is { HasSelection: true } text
-            && (TopControl is not { } top || PressedTextStack.Contains(top) || top.Holds(text))
+            && PressedText is { } text
+            && (TopControl is not { } top || (top.Holds(text) ? text.HasSelection : PressedTextStack.Contains(top)))
             && IsEffectivelyVisible(text)
-            && text.TryCopy(key))
+            && text.TryHandleReadCommand(key))
             return;
 
         //phase 2: stack dispatch with bubbling

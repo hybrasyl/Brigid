@@ -19,6 +19,16 @@ internal static partial class Sdl
     public const uint MOUSEBUTTONUP = 0x402;
     public const uint MOUSEWHEEL = 0x403;
 
+    /// <summary>
+    ///     The bit of the keycode of a key with no character of its own (an arrow, a keypad key), which is
+    ///     its scancode with this bit.
+    /// </summary>
+    public const int SDLK_SCANCODE_MASK = 1 << 30;
+
+    //the keypad keys that InputBuffer maps: divide (scancode 84) to the decimal point (scancode 99)
+    public const int SDLK_KEYPAD_FIRST = SDLK_SCANCODE_MASK | 84;
+    public const int SDLK_KEYPAD_LAST = SDLK_SCANCODE_MASK | 99;
+
     public const byte BUTTON_LEFT = 1;
     public const byte BUTTON_RIGHT = 3;
 

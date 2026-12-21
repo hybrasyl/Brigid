@@ -260,8 +260,7 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     //icon too, because the renderer does not cache such a read
     private (HotbarKind Kind, ushort Sprite, DisplayColor Color)? IconKey;
 
-    //the layout that the key text names (KeyLabels.Generation)
-    private int KeyTextGeneration;
+    private readonly KeyLabelStamp KeysNamed = new();
 
     public HotbarSlotControl(int index, ClockWedgeCache wedges, Func<int> currentPage)
         : base(true, showsCount: true)
@@ -273,7 +272,6 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
 
         KeyText = HudText.Label("key", ThemeRoles.Text);
         KeyText.Text = HotbarControl.KeyLabelOf(index);
-        KeyTextGeneration = KeyLabels.Generation;
         AddChild(KeyText);
     }
 
@@ -315,10 +313,10 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     /// <param name="iconSource">The icon of an entry in its state, read only when the icon changes.</param>
     public void Show(HotbarEntry? entry, HotbarEntryState state, Func<HotbarEntry, HotbarEntryState, IconTexture?> iconSource)
     {
-        if (KeyTextGeneration != KeyLabels.Generation)
+        if (KeysNamed.Changed)
         {
             KeyText.Text = HotbarControl.KeyLabelOf(Index);
-            KeyTextGeneration = KeyLabels.Generation;
+            KeysNamed.Mark();
         }
 
         Entry = entry;

@@ -114,7 +114,20 @@ public abstract class KeyEvent : InputEvent
     public bool Meta => (Modifiers & KeyModifiers.Meta) != 0;
 }
 
-public sealed class KeyDownEvent : KeyEvent;
+public sealed class KeyDownEvent : KeyEvent
+{
+    /// <summary>
+    ///     True when the key is a command of the text box that took it, so the text input of the same key does not type: a
+    ///     player can bind a letter to a text command.
+    /// </summary>
+    public bool IsTextCommand { get; set; }
+
+    public override void Reset()
+    {
+        base.Reset();
+        IsTextCommand = false;
+    }
+}
 
 public sealed class KeyUpEvent : KeyEvent;
 

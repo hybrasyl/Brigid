@@ -1,0 +1,150 @@
+using Brigid.Controls.Components;
+using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Controls.World.Popups;
+using Brigid.Controls.World.Popups.Options;
+using Brigid.Definitions;
+using Brigid.Rendering;
+using Brigid.Systems;
+using Brigid.Systems.Keybinds;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using Xunit;
+
+namespace Brigid.Tests;
+
+// An open display that names keys names them again when the player changes the keyboard layout (BRIG-83).
+[Collection("FontEngine")]
+public sealed class KeyNameDisplayTests : IDisposable
+{
+    private readonly List<UIElement> Owned = [];
+
+    public KeyNameDisplayTests()
+    {
+        FontEngine.Initialize(0);
+        Keybinds.ResetAll();
+    }
+
+    public void Dispose()
+    {
+        KeyLabels.SetLayoutForTests(null);
+
+        foreach (var owned in Owned)
+            owned.Dispose();
+    }
+
+    private T Own<T>(T element) where T : UIElement
+    {
+        Owned.Add(element);
+
+        return element;
+    }
+
+    //Y and Z change places, and the key of minus shows ß
+    private static void ChangeToQwertz()
+        => KeyLabels.SetLayoutForTests(
+            key => key switch
+            {
+                Keys.Y        => 'z',
+                Keys.Z        => 'y',
+                Keys.OemMinus => 0xDF,
+                _             => KeyLabels.UsKeycode(key)
+            });
+
+    private static IEnumerable<UIElement> All(UIElement element)
+        => element is UIPanel panel ? panel.Children.SelectMany(All).Prepend(element) : [element];
+
+    private static List<string> TextsOf(UIElement element)
+        => All(element).OfType<UILabel>().Where(label => label.Visible).Select(label => label.Text).ToList();
+
+    [Fact]
+    public void TheEmoteMenuNamesItsKeysAgain()
+    {
+        var root = Own(new UIPanel { Name = "root", Width = 640, Height = 480 });
+        var anchor = new UIPanel { Name = "anchor", X = 100, Y = 400, Width = 20, Height = 16 };
+        var menu = new EmoteMenu();
+        root.AddChild(anchor);
+        root.AddChild(menu);
+
+        menu.ShowGroups(anchor, _ => { });
+        menu.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
+        menu.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+        Assert.Contains(TextsOf(menu), text => text.EndsWith("Ctrl+-", StringComparison.Ordinal));
+
+        ChangeToQwertz();
+        menu.Update(new GameTime());
+
+        Assert.True(menu.Visible);
+        Assert.Contains(TextsOf(menu), text => text.EndsWith("Ctrl+ß", StringComparison.Ordinal));
+
+        //the groups name no key of the layout, so they stay
+        menu.Hide();
+        menu.ShowGroups(anchor, _ => { });
+        KeyLabels.SetLayoutForTests(null);
+        menu.Update(new GameTime());
+        Assert.Contains("Emotes", TextsOf(menu));
+    }
+
+    [Fact]
+    public void TheCapturedKeyIsNamedAgain()
+    {
+        var capture = Own(new KeybindCaptureControl());
+        capture.Show(CommandId.World_GroupPanel, ChordSlot.Primary);
+        capture.OnKeyDown(new KeyDownEvent { Key = Keys.Z });
+        Assert.Contains("Z", TextsOf(capture));
+
+        ChangeToQwertz();
+        capture.Update(new GameTime());
+
+        Assert.Contains("Y", TextsOf(capture));
+        Assert.DoesNotContain("Z", TextsOf(capture));
+        capture.Hide();
+    }
+
+    [Fact]
+    public void TheKeybindRowsNameTheirKeysAgain()
+    {
+        var tab = Own(new KeybindsTabControl(new Rectangle(0, 0, 400, 2000)));
+        tab.BindRowsNow();
+        var before = ButtonTexts(tab);
+
+        ChangeToQwertz();
+        tab.Update(new GameTime());
+        tab.BindRowsNow();
+        var after = ButtonTexts(tab);
+
+        //the group key (the place of Y) and the alternate of a step to the left (the place of Z) change their names
+        Assert.Equal(before.Count(text => text == "Y"), after.Count(text => text == "Z"));
+        Assert.Equal(before.Count(text => text == "Z"), after.Count(text => text == "Y"));
+        Assert.Contains("Y", before);
+        Assert.NotEqual(before, after);
+    }
+
+    private static List<string> ButtonTexts(UIElement element) => All(element).OfType<Controls.Generic.TextButton>().Select(button => button.Text).ToList();
+
+    [Fact]
+    public void TheHelpTopicNamesItsKeysAgainAtThePlaceOfTheReader()
+    {
+        var topic = new HelpTopic(
+            "Controls",
+            "Keys",
+            () => string.Join("\n\n", Enumerable.Repeat($"Group is {KeybindCatalog.KeyText(CommandId.World_GroupPanel)}.", 60)));
+
+        var window = Own(new HelpWindowControl([topic]));
+        window.SetBounds(new Rectangle(0, 0, 500, 200));
+        window.ShowAgain();
+        window.TopicView.ScrollByKey(Keys.PageDown);
+        var place = window.TopicView.ScrollY;
+        Assert.True(place > 0);
+
+        window.Search.Text = "Group is Z";
+        window.Update(new GameTime());
+        Assert.True(window.NoMatchShown);
+
+        ChangeToQwertz();
+        window.Update(new GameTime());
+
+        Assert.False(window.NoMatchShown);
+        Assert.Contains(window.TopicView.Block.Layout!.Spans, span => span.Text.Contains('Z'));
+        Assert.Equal(place, window.TopicView.ScrollY);
+    }
+}

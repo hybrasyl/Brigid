@@ -3,6 +3,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
@@ -30,6 +31,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
     private CommandId Command;
     private ChordSlot Slot;
     private KeyChord? Captured;
+    private readonly KeyLabelStamp KeysNamed = new();
 
     /// <summary>Raised when the user commits a captured chord (command, slot, chord). Never raised on cancel.</summary>
     public event Action<CommandId, ChordSlot, KeyChord>? Committed;
@@ -129,8 +131,18 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
         e.Handled = true;
     }
 
+    public override void Update(GameTime gameTime)
+    {
+        //a change of the keyboard layout names the captured key again
+        if (KeysNamed.Changed && Captured is { } chord)
+            UpdateCapturedDisplay(chord);
+
+        base.Update(gameTime);
+    }
+
     private void UpdateCapturedDisplay(KeyChord chord)
     {
+        KeysNamed.Mark();
         CapturedLabel.Text = KeybindCatalog.Format(chord, Keybinds.MatchOf(Command));
         CapturedLabel.SetForegroundRole(ThemeRoles.TextSelected);
 

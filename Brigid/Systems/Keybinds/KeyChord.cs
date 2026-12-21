@@ -36,6 +36,9 @@ public enum ChordMods
 /// </summary>
 public readonly record struct KeyChord(Keys Key, ChordMods Mods = ChordMods.None)
 {
+    /// <summary>False for a chord with no key, which matches no event.</summary>
+    [JsonIgnore] public bool IsBound => Key != Keys.None;
+
     [JsonIgnore] public bool HasShift => (Mods & ChordMods.Shift) != 0;
     [JsonIgnore] public bool HasAlt => (Mods & ChordMods.Alt) != 0;
     [JsonIgnore] public bool HasMeta => (Mods & ChordMods.Meta) != 0;
@@ -48,7 +51,11 @@ public readonly record struct KeyChord(Keys Key, ChordMods Mods = ChordMods.None
 ///     Ctrl+Shift+Z <i>and</i> Ctrl+Y), and the rebinding UI (Track C) exposes both. A command matches if the
 ///     event hits <b>either</b> chord.
 /// </summary>
-public readonly record struct KeyBinding(KeyChord Primary, KeyChord? Secondary = null);
+public readonly record struct KeyBinding(KeyChord Primary, KeyChord? Secondary = null)
+{
+    /// <summary>False for a binding with no key in either chord.</summary>
+    [JsonIgnore] public bool IsBound => Primary.IsBound || Secondary is { IsBound: true };
+}
 
 /// <summary>
 ///     Which chord of a <see cref="KeyBinding" /> a rebind targets. The Keybinds tab shows a

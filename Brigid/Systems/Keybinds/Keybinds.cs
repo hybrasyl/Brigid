@@ -243,7 +243,7 @@ public static class Keybinds
 
     //an unbound chord (no key) matches no event
     private static bool ChordMatches(KeyChord chord, KeyEvent e, KeyMatch match) =>
-        (chord.Key != Keys.None) && (KeyOf(e, match) == chord.Key) && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
+        chord.IsBound && (KeyOf(e, match) == chord.Key) && ModsMatch(chord, e.Shift, e.Alt, e.Ctrl, e.Meta);
 
     private static bool ChordHeld(KeyChord chord)
     {
