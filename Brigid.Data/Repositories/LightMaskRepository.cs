@@ -43,11 +43,28 @@ public sealed class LightMaskRepository : RepositoryBase
 
         var frame = epf[0];
 
+        return FromFrame(epfName, frame.Data, frame.PixelWidth, frame.PixelHeight);
+    }
+
+    /// <summary>
+    ///     The mask of a frame. The darkness pass reads <paramref name="width" /> × <paramref name="height" /> pixels with no
+    ///     check, so a frame with fewer pixels than its size says gives an empty mask, which lights nothing. The mask is
+    ///     not null, so the cache keeps it, and the frame is read and logged once. Internal for the tests.
+    /// </summary>
+    internal static LightMask FromFrame(string epfName, byte[] pixels, int width, int height)
+    {
+        if ((width <= 0) || (height <= 0) || (pixels.Length < (long)width * height))
+        {
+            DataDiagnostics.Log?.Invoke($"[light] {epfName}.epf: {pixels.Length} pixels for a frame of {width} x {height}; the lantern gives no light");
+
+            return new LightMask { Pixels = [], Width = 0, Height = 0 };
+        }
+
         return new LightMask
         {
-            Pixels = frame.Data,
-            Width = frame.PixelWidth,
-            Height = frame.PixelHeight
+            Pixels = pixels,
+            Width = width,
+            Height = height
         };
     }
 }

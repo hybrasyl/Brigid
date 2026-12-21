@@ -29,9 +29,9 @@ public sealed class MapRenderer : IDisposable
     private Texture2D? MissingBgTile;
     private Texture2D? MissingFgTile;
 
-    //the tile ids that got a placeholder, so a missing tile is not looked up again in each frame
-    private readonly HashSet<int> MissedBgTiles = [];
-    private readonly HashSet<int> MissedFgTiles = [];
+    //the tile ids that got a placeholder, so a missing tile is not looked up again in each frame, only after its retry time
+    private readonly MissedKeys<int> MissedBgTiles = new();
+    private readonly MissedKeys<int> MissedFgTiles = new();
 
     private TextureAtlas? BgAtlas;
     private PaletteCyclingManager? CyclingManager;
@@ -45,12 +45,7 @@ public sealed class MapRenderer : IDisposable
 
     public void Dispose()
     {
-        BgAtlas?.Dispose();
-        BgAtlas = null;
-        FgAtlas?.Dispose();
-        FgAtlas = null;
-        CyclingManager?.Dispose();
-        CyclingManager = null;
+        DisposeAtlases();
 
         foreach (var texture in BgTextureCache.Values)
             texture.Dispose();
@@ -86,6 +81,16 @@ public sealed class MapRenderer : IDisposable
     //GetOrCreateFgTexture for IsRenderedTileIndex ids. Half-tile wide, full-tile tall so it bottom-aligns like a wall.
     private Texture2D GetMissingFgTile()
         => MissingFgTile ??= ImageUtil.BuildMissingPlaceholder(TextureConverter.Device, CONSTANTS.HALF_TILE_WIDTH, CONSTANTS.HALF_TILE_HEIGHT * 2);
+
+    private void DisposeAtlases()
+    {
+        BgAtlas?.Dispose();
+        BgAtlas = null;
+        FgAtlas?.Dispose();
+        FgAtlas = null;
+        CyclingManager?.Dispose();
+        CyclingManager = null;
+    }
 
     private void BuildBgAtlas(GraphicsDevice device)
     {
@@ -560,6 +565,9 @@ public sealed class MapRenderer : IDisposable
         Action<float>? onProgress = null,
         Func<int, IEnumerable<int>>? expandFgVariants = null)
     {
+        //a refresh of the same map preloads it again into this renderer, which still holds the atlases of the first load
+        DisposeAtlases();
+
         var uniqueBgTileIds = new HashSet<int>();
         var uniqueFgTileIds = new HashSet<int>();
 
