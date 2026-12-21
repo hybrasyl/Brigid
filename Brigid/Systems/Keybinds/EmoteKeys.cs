@@ -63,7 +63,7 @@ public static partial class EmoteKeys
     }
 
     /// <summary>The key of emote <paramref name="index" /> of <paramref name="group" />, for example <c>Ctrl+Alt+3</c>.</summary>
-    public static string KeyTextOf(EmoteGroup group, int index) => KeybindCatalog.Format(new KeyChord(NumberKeys[index], group.Mods));
+    public static string KeyTextOf(EmoteGroup group, int index) => KeybindCatalog.Format(new KeyChord(NumberKeys[index], group.Mods), KeyMatch.Position);
 
     /// <summary>The name of an emote: the words of its name, for example "Blow Kiss".</summary>
     public static string NameOf(BodyAnimation emote) => WordStart().Replace(emote.ToString(), " $1");

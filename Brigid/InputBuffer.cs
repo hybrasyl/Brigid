@@ -1,5 +1,7 @@
 #region
+using System.Collections.Frozen;
 using System.Runtime.InteropServices;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
@@ -28,7 +30,11 @@ public static class InputBuffer
     //  live state (held / tracked across frames, updated by the SDL watcher)
     //─────────────────────────────────────────────────────────────────────────────
 
-    private static readonly HashSet<Keys> HeldKeys = [];
+    //each held key and the label of its press
+    private static readonly Dictionary<Keys, Keys> HeldKeys = [];
+
+    //the first scancode of each key: the main Enter and minus keys, not the numpad keys that map to them
+    private static readonly Lazy<FrozenDictionary<Keys, int>> Scancodes = new(BuildScancodes);
     private static int RawMouseX;
     private static int RawMouseY;
     private static float VirtualScaleX = 1f;
@@ -132,7 +138,7 @@ public static class InputBuffer
     /// <summary>
     ///     Returns true if the key is currently held down (event-tracked, not polled).
     /// </summary>
-    public static bool IsKeyHeld(Keys key) => HeldKeys.Contains(key);
+    public static bool IsKeyHeld(Keys key) => HeldKeys.ContainsKey(key);
 
     /// <summary>
     ///     Returns true if the key had a rising edge (was pressed) during this frame. OS
@@ -204,6 +210,7 @@ public static class InputBuffer
         SdlEventWatch = OnSdlEvent;
         SdlEventWatchPtr = Marshal.GetFunctionPointerForDelegate(SdlEventWatch);
         Sdl.SDL_AddEventWatch(SdlEventWatchPtr, nint.Zero);
+        KeyLabels.UseSdlLayout();
         Initialized = true;
     }
 
@@ -333,7 +340,7 @@ public static class InputBuffer
     //on the main thread, in the exact order the OS posted events — that shared
     //ordering is what lets the dispatcher later reconstruct per-event modifier state
     //and preserve the true temporal relationship between keyboard and mouse input.
-    private static int OnSdlEvent(nint userdata, nint sdlEvent)
+    internal static int OnSdlEvent(nint userdata, nint sdlEvent)
     {
         var eventType = (uint)Marshal.ReadInt32(sdlEvent);
 
@@ -360,6 +367,11 @@ public static class InputBuffer
                 HandleMouseWheelEvent(sdlEvent);
 
                 break;
+
+            case Sdl.KEYMAPCHANGED:
+                KeyLabels.LayoutChanged();
+
+                break;
         }
 
         return 1;
@@ -380,16 +392,21 @@ public static class InputBuffer
         var sdlMods = (uint)(ushort)Marshal.ReadInt16(sdlEvent, Sdl.KEYBOARDEVENT_MOD_OFFSET);
         var mods = TranslateSdlMods(sdlMods);
 
+        //a key that the player holds gives one press and then the OS repeats; a slot key uses its slot once a press
+        var repeat = isDown && (Marshal.ReadByte(sdlEvent, Sdl.KEYBOARDEVENT_REPEAT_OFFSET) != 0);
+
+        //the repeats and the release keep the label of the press, so a change of layout does not turn a held undo into a redo
+        if ((isDown && !repeat) || !HeldKeys.TryGetValue(key, out var label))
+            label = KeyLabels.FromKeycode(Marshal.ReadInt32(sdlEvent, Sdl.KEYBOARDEVENT_SYM_OFFSET), key);
+
         if (isDown)
         {
-            //a key that the player holds gives one press and then the OS repeats; a slot key uses its slot once a press
-            var repeat = Marshal.ReadByte(sdlEvent, Sdl.KEYBOARDEVENT_REPEAT_OFFSET) != 0;
-            HeldKeys.Add(key);
-            PendingEvents.Add(BufferedInputEvent.ForKeyDown(key, mods) with { IsRepeat = repeat });
+            HeldKeys[key] = label;
+            PendingEvents.Add(BufferedInputEvent.ForKeyDown(key, mods, label) with { IsRepeat = repeat });
         } else
         {
             HeldKeys.Remove(key);
-            PendingEvents.Add(BufferedInputEvent.ForKeyUp(key, mods));
+            PendingEvents.Add(BufferedInputEvent.ForKeyUp(key, mods, label));
         }
     }
 
@@ -493,7 +510,25 @@ public static class InputBuffer
     //maps SDL_Scancode values to MonoGame Keys. Numpad minus is normalized to the main
     //minus and numpad Enter to main Enter so hotkeys don't care which one the user hits;
     //the numpad digits stay NumPad0 to NumPad9. Scancodes are physical-key positions, so hotkey behavior is
-    //stable across keyboard layouts.
+    //stable across keyboard layouts; the label of a key comes from its keycode (KeyLabels, BRIG-83).
+    /// <summary>The SDL scancode of <paramref name="key" />, the reverse of <see cref="TranslateScancode" />.</summary>
+    internal static bool TryGetScancode(Keys key, out int scancode) => Scancodes.Value.TryGetValue(key, out scancode);
+
+    /// <summary>Each key that a scancode gives.</summary>
+    internal static IEnumerable<Keys> ScancodeKeys => Scancodes.Value.Keys;
+
+    private static FrozenDictionary<Keys, int> BuildScancodes()
+    {
+        var map = new Dictionary<Keys, int>();
+
+        //SDL2 scancodes stop below 512
+        for (var scancode = 0; scancode < 512; scancode++)
+            if (TranslateScancode(scancode) is var key and not Keys.None)
+                map.TryAdd(key, scancode);
+
+        return map.ToFrozenDictionary();
+    }
+
     /// <summary>The key of an SDL scancode, or <see cref="Keys.None" />. Internal for the BRIG-184 test driver.</summary>
     internal static Keys TranslateScancode(int scancode) => scancode switch
     {
@@ -592,6 +627,7 @@ public static class InputBuffer
         97  => Keys.NumPad9,
         98  => Keys.NumPad0,
         99  => Keys.Decimal,
+        100 => Keys.OemBackslash, //the ISO key between the left Shift and Z
         224 => Keys.LeftControl,
         225 => Keys.LeftShift,
         226 => Keys.LeftAlt,
@@ -635,13 +671,17 @@ public readonly record struct BufferedInputEvent(
     /// <summary>True for a key down that the OS repeats while the key is held, not the first press.</summary>
     public bool IsRepeat { get; init; }
 
+    /// <summary>The key that the layout's label of a key event names (see <see cref="KeyEvent.LabelKey" />).</summary>
+    public Keys LabelKey { get; init; } = Key;
+
     /// <summary>
     ///     The text of a text input: one Unicode scalar, one char or both halves of a surrogate pair (an emoji).
     ///     <see cref="Character" /> is its first char. Null for the other kinds.
     /// </summary>
     public string? Text { get; init; }
 
-    public static BufferedInputEvent ForKeyDown(Keys key, KeyModifiers modifiers)
+    /// <summary>A key down. <paramref name="label" /> is the key that its layout label names; null is the key itself.</summary>
+    public static BufferedInputEvent ForKeyDown(Keys key, KeyModifiers modifiers, Keys? label = null)
         => new(
             BufferedInputKind.KeyDown,
             key,
@@ -651,9 +691,10 @@ public readonly record struct BufferedInputEvent(
             0,
             0,
             0,
-            modifiers);
+            modifiers) { LabelKey = label ?? key };
 
-    public static BufferedInputEvent ForKeyUp(Keys key, KeyModifiers modifiers)
+    /// <summary>A key up. <paramref name="label" /> is the key that its layout label names; null is the key itself.</summary>
+    public static BufferedInputEvent ForKeyUp(Keys key, KeyModifiers modifiers, Keys? label = null)
         => new(
             BufferedInputKind.KeyUp,
             key,
@@ -663,7 +704,7 @@ public readonly record struct BufferedInputEvent(
             0,
             0,
             0,
-            modifiers);
+            modifiers) { LabelKey = label ?? key };
 
     public static BufferedInputEvent ForTextInput(string scalar)
         => new(

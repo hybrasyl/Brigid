@@ -110,20 +110,20 @@ public sealed class KeybindCatalogTests
     [InlineData(Keys.PageUp, ChordMods.None, "Page Up")]
     [InlineData(Keys.Space, ChordMods.None, "Space")]
     public void Format_Chord_ReadsLikeThePress(Keys key, ChordMods mods, string expected) =>
-        Assert.Equal(expected, Format(new KeyChord(key, mods)));
+        Assert.Equal(expected, Format(new KeyChord(key, mods), KeyMatch.Position));
 
     [Fact]
     public void Format_MetaChord_UsesPlatformPrimaryModifierName()
     {
         //Meta renders as the OS primary modifier: Cmd on macOS, Ctrl elsewhere.
         var expected = OperatingSystem.IsMacOS() ? "Cmd+C" : "Ctrl+C";
-        Assert.Equal(expected, Format(new KeyChord(Keys.C, ChordMods.Meta)));
+        Assert.Equal(expected, Format(new KeyChord(Keys.C, ChordMods.Meta), KeyMatch.Label));
     }
 
     [Fact]
     public void Format_TwoChordBinding_ShowsBothSeparatedBySlash()
     {
         //movement is arrow (primary) / zxcv (secondary).
-        Assert.Equal("Up / C", Format(Keybinds.Defaults[CommandId.Move_Up].Binding));
+        Assert.Equal("Up / C", Format(Keybinds.Defaults[CommandId.Move_Up].Binding, KeyMatch.Position));
     }
 }

@@ -1487,7 +1487,12 @@ public class UITextBox : UIElement
     //matching the pre-migration behaviour.
     private bool TryHandleEditorCommand(KeyDownEvent e)
     {
-        switch (Keybinds.Resolve(e, KeybindContext.TextEditing))
+        var command = Keybinds.Resolve(e, KeybindContext.TextEditing);
+
+        //also when the command has nothing to do (a cut with no selection), so a letter of a command never types
+        e.IsTextCommand = command is not null;
+
+        switch (command)
         {
             case CommandId.Editor_SelectAll when IsSelectable:
                 SelectAll();

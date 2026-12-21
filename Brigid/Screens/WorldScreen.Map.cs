@@ -215,7 +215,7 @@ public sealed partial class WorldScreen
     ///     refresh key that the player has now, so a rebound key shows (BRIG-28).
     /// </summary>
     internal static string IncompleteMapMessage(KeyChord refresh)
-        => $"The map did not load completely. Press {KeybindCatalog.Format(refresh)} to load it again.";
+        => $"The map did not load completely. Press {KeybindCatalog.Format(refresh, Keybinds.MatchOf(CommandId.World_Refresh))} to load it again.";
 
     private void HandleMapLoadComplete()
     {

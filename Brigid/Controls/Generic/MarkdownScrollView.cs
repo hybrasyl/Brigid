@@ -55,10 +55,15 @@ public sealed class MarkdownScrollView : UIPanel
     /// <summary>Raised after each new layout of the text, when the scroll range is current.</summary>
     public event Action? LaidOut;
 
-    /// <summary>Shows <paramref name="markdown" /> from its top.</summary>
-    public void SetMarkdown(string markdown)
+    /// <summary>
+    ///     Shows <paramref name="markdown" /> from its top, or at the place where the reader is when
+    ///     <paramref name="toTop" /> is false (a change in the same text).
+    /// </summary>
+    public void SetMarkdown(string markdown, bool toTop = true)
     {
-        Scroll.ScrollToStart();
+        if (toTop)
+            Scroll.ScrollToStart();
+
         Block.SetMarkdown(markdown);
     }
 

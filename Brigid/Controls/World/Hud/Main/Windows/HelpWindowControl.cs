@@ -35,6 +35,7 @@ internal sealed class HelpWindowControl : HudWindowContent
     private VirtualizedListView<HelpRow, HudTextRow<HelpRow>>? List;
     private string SearchShown = string.Empty;
     private IReadOnlyList<HelpRow> Shown = [];
+    private readonly KeyLabelStamp KeysNamed = new();
 
     public HelpWindowControl(IReadOnlyList<HelpTopic> topics)
     {
@@ -88,10 +89,14 @@ internal sealed class HelpWindowControl : HudWindowContent
     ///     The panel opened, or a key changed: the selected topic shows again from its top, made now, and the search finds
     ///     the topics again, because a topic's text names the keys now.
     /// </summary>
-    public void ShowAgain()
+    public void ShowAgain() => NameKeysAgain(toTop: true);
+
+    private void NameKeysAgain(bool toTop)
     {
+        KeysNamed.Mark();
+
         if (Selected is { } topic)
-            Viewer.SetMarkdown(topic.Text());
+            Viewer.SetMarkdown(topic.Text(), toTop);
 
         RefreshRows();
     }
@@ -133,6 +138,10 @@ internal sealed class HelpWindowControl : HudWindowContent
     {
         if (!string.Equals(SearchShown, SearchBox.Text, StringComparison.Ordinal))
             ApplySearch();
+
+        //a change of the keyboard layout names the keys again, and the reader keeps the place in the topic
+        if (KeysNamed.Changed)
+            NameKeysAgain(toTop: false);
 
         base.Update(gameTime);
     }

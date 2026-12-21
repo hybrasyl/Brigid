@@ -14,9 +14,20 @@ internal static partial class Sdl
     public const uint KEYDOWN = 0x300;
     public const uint KEYUP = 0x301;
     public const uint TEXTINPUT = 0x303;
+    public const uint KEYMAPCHANGED = 0x304;
     public const uint MOUSEBUTTONDOWN = 0x401;
     public const uint MOUSEBUTTONUP = 0x402;
     public const uint MOUSEWHEEL = 0x403;
+
+    /// <summary>
+    ///     The bit of the keycode of a key with no character of its own (an arrow, a keypad key), which is
+    ///     its scancode with this bit.
+    /// </summary>
+    public const int SDLK_SCANCODE_MASK = 1 << 30;
+
+    //the keypad keys that InputBuffer maps: divide (scancode 84) to the decimal point (scancode 99)
+    public const int SDLK_KEYPAD_FIRST = SDLK_SCANCODE_MASK | 84;
+    public const int SDLK_KEYPAD_LAST = SDLK_SCANCODE_MASK | 99;
 
     public const byte BUTTON_LEFT = 1;
     public const byte BUTTON_RIGHT = 3;
@@ -39,6 +50,7 @@ internal static partial class Sdl
     //  → SDL_Keysym { scancode(4) at 16, sym(4) at 20, mod(2) at 24, unused(4) }
     public const int KEYBOARDEVENT_REPEAT_OFFSET = 13;
     public const int KEYBOARDEVENT_SCANCODE_OFFSET = 16;
+    public const int KEYBOARDEVENT_SYM_OFFSET = 20;
     public const int KEYBOARDEVENT_MOD_OFFSET = 24;
 
     //SDL_TextInputEvent field offsets:
@@ -69,6 +81,11 @@ internal static partial class Sdl
     [LibraryImport("SDL2")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial uint SDL_GetModState();
+
+    //the keycode of a scancode on the keyboard layout that is active now (BRIG-83)
+    [LibraryImport("SDL2")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int SDL_GetKeyFromScancode(int scancode);
 
     //forces SDL to drain the OS event queue and update its internal input state.
     //safe to call multiple times per frame — each OS event is only processed once.

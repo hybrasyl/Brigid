@@ -70,6 +70,61 @@ public sealed class ReadTextCopyTests
         }
     }
 
+    //a text of a window that is not on the control stack (a journal) takes the select all key too
+    [Fact]
+    public void TheSelectAllKeySelectsTheTextThatThePressWentTo()
+    {
+        var (root, text) = NewText();
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+
+        var before = Chord(Keys.A);
+        dispatcher.DispatchKeyboardEvent(root, before);
+        Assert.False(before.Handled);
+
+        Press(dispatcher, root, 5, 5);
+        var selectAll = Chord(Keys.A);
+        dispatcher.DispatchKeyboardEvent(root, selectAll);
+
+        Assert.True(selectAll.Handled);
+        Assert.True(text.HasSelection);
+
+        //the A of the world stays the world's
+        var inventory = new KeyDownEvent { Key = Keys.A };
+        dispatcher.DispatchKeyboardEvent(root, inventory);
+        Assert.False(inventory.Handled);
+    }
+
+    //the Boards modal gives the select all key to the body of a post, also when the last press went to the subject
+    [Fact]
+    public void APanelThatHoldsTheTextGetsTheSelectAllKeyItself()
+    {
+        var root = new UIPanel { Name = "root", Width = 300, Height = 60 };
+        var modal = new KeyPanel { Name = "modal", Width = 300, Height = 60 };
+        var text = new UILabel { Name = "text", Width = 200, Height = 14, IsSelectable = true, Text = "subject" };
+        root.AddChild(modal);
+        modal.AddChild(text);
+
+        var updateClip = typeof(UIElement).GetMethod("UpdateClipRect", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        updateClip.Invoke(root, null);
+        updateClip.Invoke(modal, null);
+        updateClip.Invoke(text, null);
+
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        dispatcher.PushControl(modal);
+        Press(dispatcher, root, 5, 5);
+        dispatcher.DispatchKeyboardEvent(root, Chord(Keys.A));
+
+        Assert.Equal([Keys.A], modal.Downs);
+        Assert.False(text.HasSelection);
+    }
+
+    private sealed class KeyPanel : UIPanel
+    {
+        public readonly List<Keys> Downs = [];
+
+        public override void OnKeyDown(KeyDownEvent e) => Downs.Add(e.Key);
+    }
+
     [Fact]
     public void NewContentHasNoSelectionOfTheLastContent()
     {

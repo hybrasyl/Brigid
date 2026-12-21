@@ -299,17 +299,22 @@ public sealed class VirtualizedListView<TItem, TRow> : UIPanel
         if (!Visible)
             return;
 
-        if (Dirty)
-        {
-            RebindRows();
-            Dirty = false;
-        }
-
+        BindRowsNow();
         base.Draw(spriteBatch);
     }
 
-    /// <summary>Binds the rows now, as the next draw does. Internal for the tests, which do not draw.</summary>
-    internal void BindRowsNow() => RebindRows();
+    /// <summary>
+    ///     Binds the rows when something changed since the last bind. The draw calls it; internal for the tests, which do
+    ///     not draw.
+    /// </summary>
+    internal void BindRowsNow()
+    {
+        if (!Dirty)
+            return;
+
+        RebindRows();
+        Dirty = false;
+    }
 
     private void RebindRows()
     {

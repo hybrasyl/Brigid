@@ -800,9 +800,12 @@ public class UILabel : UIElement
         }
     }
 
-    //resolves the read-only view commands (copy, select-all) through the keybind registry. Returns true when a
-    //command was handled; false otherwise (including a failed guard) so OnKeyDown falls through to caret nav.
-    private bool TryHandleReadCommand(KeyDownEvent e)
+    /// <summary>
+    ///     Resolves the read-only view commands (copy, select all) through the keybind registry. Returns true when a command
+    ///     was handled, and false otherwise (a copy with no selection too), so that <see cref="OnKeyDown" /> goes on to the
+    ///     caret keys. The input dispatcher also calls it for the text that the last left press went to.
+    /// </summary>
+    internal bool TryHandleReadCommand(KeyDownEvent e)
     {
         switch (Keybinds.Resolve(e, KeybindContext.ReadView))
         {
@@ -821,20 +824,6 @@ public class UILabel : UIElement
             default:
                 return false;
         }
-    }
-
-    /// <summary>
-    ///     Copies the selection when <paramref name="e" /> is the copy command and text is selected; the input dispatcher
-    ///     calls it for the text that the last left press went to. Returns true when it copied.
-    /// </summary>
-    internal bool TryCopy(KeyDownEvent e)
-    {
-        if ((Keybinds.Resolve(e, KeybindContext.ReadView) != CommandId.Read_Copy) || !CopySelection())
-            return false;
-
-        e.Handled = true;
-
-        return true;
     }
 
     //the selection to the clipboard, with no colour codes; false with no selection
