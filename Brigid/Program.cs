@@ -6,20 +6,25 @@ using Brigid.Networking;
 using Brigid.Systems;
 #endregion
 
-//the log is not open yet, so a problem of the choice is written once it is. The folder migration below moves the entries
-//that the new folder does not have, so a log written there first does not stop it
+//nothing is logged before UseFolder, because the log would go beside the executable; a problem of the choice is written after it.
+//The folder migration below moves the entries that the new folder does not have, so a log written there first does not stop it
 var logs = LogFolder.Choose(
-    new LogFolderPlaces(AppContext.BaseDirectory, AppPaths.AppRoot, LogFolder.MakeTempFolder, AppPaths.IsAppRootOverridden),
+    new LogFolderPlaces(AppContext.BaseDirectory, AppPaths.AppRoot, Path.GetTempPath(), LogFolder.MakeTempFolder, AppPaths.IsAppRootOverridden),
     args,
-    LogFolder.CanWrite);
+    LogFolder.TryStartLog);
+
+//before the first line of this start
+var oldLog = LogFolder.OldLogBesideTheExecutable(AppContext.BaseDirectory, logs.Folder);
 
 NoticeDebugLog.UseFolder(logs.Folder);
-NoticeDebugLog.Reset();
 NoticeDebugLog.Write("Program.Main entered");
 NoticeDebugLog.Write(logs.Folder is null ? "[paths] the log goes to stdout only" : $"[paths] the logs are in {logs.Folder}");
 
 if (logs.Problem is not null)
     NoticeDebugLog.Write($"[paths] {logs.Problem}");
+
+if (oldLog is not null)
+    NoticeDebugLog.Write($"[paths] {oldLog} is the log of another start; do not attach it to a bug report");
 
 //route data-layer IO diagnostics (best-effort file writes that are caught, never rethrown) into the notice log
 DataDiagnostics.Log = NoticeDebugLog.Write;
