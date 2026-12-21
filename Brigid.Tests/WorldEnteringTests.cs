@@ -25,7 +25,7 @@ public sealed class WorldEnteringTests
         manager.WorldEntering += () => raised++;
         List<IServerPacket> buffer = [];
 
-        manager.SetStateForTest(ConnectionState.World);
+        manager.SetStateForTests(ConnectionState.World);
         manager.ProcessPackets(buffer);
         manager.ProcessPackets(buffer);
 
@@ -49,7 +49,7 @@ public sealed class WorldEnteringTests
         manager.OnMapInfo += _ => order.Add("map info");
         List<IServerPacket> buffer = [new MapInfoPacket { MapId = 137, Name = "a room", Width = 30, Height = 20, Flags = default, Checksum = default }];
 
-        manager.SetStateForTest(ConnectionState.World);
+        manager.SetStateForTests(ConnectionState.World);
         manager.ProcessPackets(buffer);
 
         Assert.Equal(["entering", "map info"], order);
@@ -66,7 +66,7 @@ public sealed class WorldEnteringTests
         manager.OnEchoReply += _ => order.Add("echo");
         manager.Client.EnqueueExtensionForTests(new ClientEcho((ulong)Stopwatch.GetTimestamp()));
 
-        manager.SetStateForTest(ConnectionState.World);
+        manager.SetStateForTests(ConnectionState.World);
         manager.ProcessPackets([]);
 
         Assert.Equal(["entering", "echo"], order);
@@ -83,7 +83,7 @@ public sealed class WorldEnteringTests
         var raised = 0;
         manager.WorldEntering += () => raised++;
 
-        manager.SetStateForTest(state);
+        manager.SetStateForTests(state);
         manager.ProcessPackets([]);
 
         Assert.Equal(0, raised);

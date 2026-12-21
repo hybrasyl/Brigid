@@ -344,6 +344,18 @@ public static class WorldState
     }
 
     /// <summary>
+    ///     The start of a login (<see cref="ConnectionManager.LoggingIn" />): the state of the last character goes, then
+    ///     <paramref name="name" /> is the player's name. The world screen's unload also resets the state, but a connection
+    ///     that closes during the world entry makes no world screen, and the world packets that came before the close
+    ///     still fill the state (BRIG-224).
+    /// </summary>
+    private static void BeginLogin(string name)
+    {
+        ResetAll();
+        PlayerName = name;
+    }
+
+    /// <summary>
     ///     Resets all character-specific state. Call on logout / character switch before any new character data arrives.
     /// </summary>
     public static void ResetAll()
@@ -745,6 +757,7 @@ public static class WorldState
     public static void SubscribeTo(ConnectionManager connection)
     {
         //state that world entry sets belongs here, not in the world screen, as the entity tracking does
+        connection.LoggingIn += BeginLogin;
         connection.OnUserId += id => PlayerEntityId = id;
 
         connection.OnAddSkillToPane += args =>
