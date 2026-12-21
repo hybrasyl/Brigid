@@ -5,8 +5,15 @@ using SkiaSharp;
 
 namespace Brigid.Rendering;
 
-/// <summary>One piece of a nine-slice draw: the source rectangle in the art and the destination rectangle in the output.</summary>
-internal readonly record struct SlicePatch(SKRect Source, SKRect Destination, bool IsCorner);
+/// <summary>
+///     One piece of a nine-slice draw: the source rectangle in the art and the destination rectangle in the output.
+///     <paramref name="RepeatsX" /> is true for the pieces of the middle column (the top and bottom edges and the centre),
+///     which a tiled part repeats across, and <paramref name="RepeatsY" /> for the pieces of the middle row.
+/// </summary>
+internal readonly record struct SlicePatch(SKRect Source, SKRect Destination, bool RepeatsX, bool RepeatsY)
+{
+    public bool IsCorner => !RepeatsX && !RepeatsY;
+}
 
 /// <summary>
 ///     Pure geometry for theme art: snapping a logical rectangle to native pixels, the nine pieces of a nine-slice part,
@@ -118,7 +125,7 @@ internal static class ThemeLayout
                 if ((source.Width <= 0) || (source.Height <= 0) || (destination.Width <= 0) || (destination.Height <= 0))
                     continue;
 
-                patches.Add(new SlicePatch(source, destination, (row != 1) && (column != 1)));
+                patches.Add(new SlicePatch(source, destination, column == 1, row == 1));
             }
 
         return patches;
