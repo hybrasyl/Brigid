@@ -174,6 +174,9 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     //the NPC replies that wait for their turn, so that Hybrasyl does not drop them
     private readonly PacedSends Paced;
 
+    //the login server's requests that wait for their turn, so that Hybrasyl does not drop them
+    private readonly LoginSends LoginPaced;
+
     //the number of the world entries; the state setter can run on another thread than the game loop
     private int WorldEntries;
 
@@ -182,10 +185,14 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
 
     public ConnectionManager() : this(null) { }
 
-    /// <param name="clock">The time in milliseconds of the NPC replies (<see cref="PacedSends" />); null for a monotonic clock. Internal for the tests.</param>
+    /// <param name="clock">
+    ///     The time in milliseconds of the NPC replies (<see cref="PacedSends" />) and the login server's requests
+    ///     (<see cref="LoginSends" />); null for a monotonic clock. Internal for the tests.
+    /// </param>
     internal ConnectionManager(Func<long>? clock)
     {
         Paced = new PacedSends(SendIfWorld, clock);
+        LoginPaced = new LoginSends(SendIfLogin, clock);
         Client = new GameClient();
         Client.OnDisconnected += HandleDisconnected;
         IndexHandlers();
@@ -200,6 +207,26 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
             return;
 
         Client.Send(packet);
+    }
+
+    /// <summary>The number of login server requests that wait for their turn. Internal for the tests.</summary>
+    internal int LoginPacedCountForTests => LoginPaced.Count;
+
+    private void SendIfLogin(IClientPacket packet)
+    {
+        if (State != ConnectionState.Login)
+            return;
+
+        Client.Send(packet);
+    }
+
+    //a request that the login server throttles goes when its turn comes (LoginSends)
+    private void SendToLogin(IClientPacket packet)
+    {
+        if (State != ConnectionState.Login)
+            return;
+
+        LoginPaced.Send(packet, Client.CurrentConnection);
     }
 
     //an NPC reply goes when its turn comes (PacedSends); one that waits when the world ends does not go. A reply that
@@ -230,10 +257,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     /// </summary>
     public void ChangePassword(string name, string currentPassword, string newPassword)
     {
-        if (State != ConnectionState.Login)
-            return;
-
-        Client.Send(
+        SendToLogin(
             new Cli.ChangePasswordPacket
             {
                 Name = name,
@@ -358,28 +382,20 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     ///     Sends the finalized character creation request (appearance choices) to the login server.
     /// </summary>
     public void CreateCharFinalize(byte hairStyle, Gender gender, DisplayColor hairColor)
-    {
-        if (State != ConnectionState.Login)
-            return;
-
-        Client.Send(
+        => SendIfLogin(
             new Cli.CreateCharFinalizePacket
             {
                 HairStyle = hairStyle,
                 Gender = ToDalibGender(gender),
                 HairColor = (byte)hairColor
             });
-    }
 
     /// <summary>
     ///     Sends the initial character creation request (name and password) to the login server.
     /// </summary>
     public void CreateCharInitial(string name, string password)
     {
-        if (State != ConnectionState.Login)
-            return;
-
-        Client.Send(
+        SendToLogin(
             new Cli.CreateCharRequestPacket
             {
                 Name = name,
@@ -719,7 +735,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
         AislingName = name;
         LoggingIn?.Invoke(name);
 
-        Client.Send(
+        SendToLogin(
             new Cli.LoginPacket
             {
                 Name = name,
@@ -948,6 +964,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
         }
 
         Paced.Flush(world);
+        LoginPaced.Flush(Client.CurrentConnection);
         Client.DrainPackets(buffer);
 
         //after the drain: a world packet in the buffer means the state was World before it, so the world screen exists
@@ -1026,13 +1043,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     /// <summary>
     ///     Requests the homepage URL from the login server.
     /// </summary>
-    public void RequestHomepage()
-    {
-        if (State != ConnectionState.Login)
-            return;
-
-        Client.Send(new Cli.RequestHomepagePacket());
-    }
+    public void RequestHomepage() => SendIfLogin(new Cli.RequestHomepagePacket());
 
     /// <summary>
     ///     Requests tile data for the current map from the server.
@@ -1048,13 +1059,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     /// <summary>
     ///     Requests the full login notice (EULA) from the login server.
     /// </summary>
-    public void RequestNotice()
-    {
-        if (State != ConnectionState.Login)
-            return;
-
-        Client.Send(new Cli.RequestNotificationPacket());
-    }
+    public void RequestNotice() => SendIfLogin(new Cli.RequestNotificationPacket());
 
     /// <summary>
     ///     Sends a refresh request (F5).

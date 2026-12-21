@@ -172,8 +172,8 @@ public sealed class ServerSpecs(SmokeServer server)
             });
 
     /// <summary>
-    ///     Spec 9 (BRIG-224): a login that the server refuses shows its error in the form, and the right password then
-    ///     logs in. Each login resets the world state, also a refused one.
+    ///     Spec 9 (BRIG-224): a login that the server refuses shows its error in the form, and the right password, at
+    ///     once, then logs in. Each login resets the world state, also a refused one.
     /// </summary>
     [ServerSmokeFact]
     public Task AWrongPasswordThenTheRightOne()
@@ -190,13 +190,14 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.FillAsync("login/account/password", wrong);
                 await app.ClickAsync("login/log_in");
 
-                //the form that waits shows a status line too; the refusal enables Log In again
+                //the form that waits shows a status line too; the refusal shows the server's text and enables Log In again
                 await app.WaitForAsync(
                     async () => (await app.FindAsync("login/status"), await app.FindAsync("login/log_in")),
-                    found => found.Item1 is { Shown: true, Text.Length: > 0 } && found.Item2 is { Enabled: true },
+                    found => found.Item1 is { Shown: true, Text: { } text } && text.Contains("Incorrect password") && found.Item2 is { Enabled: true },
                     "the refused login's error",
                     TimeSpan.FromSeconds(30));
 
+                //at once: the server drops a login within 1 s of the last one, so the client holds it (LoginSends)
                 await app.LogInAsync(character, SmokeServer.START_MAP_ID);
             });
 

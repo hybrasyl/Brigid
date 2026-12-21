@@ -66,15 +66,17 @@ public sealed class Board
     }
 
     /// <summary>
-    ///     Closes the board session and resets all state.
+    ///     Closes the board session and resets all state, also with no session: a board list that comes after the window
+    ///     closed opens no session, and the next server or character can have a board of the same id.
     /// </summary>
     public void CloseSession()
     {
+        Clear();
+
         if (!IsSessionOpen)
             return;
 
         IsSessionOpen = false;
-        Clear();
         SessionClosed?.Invoke();
     }
 

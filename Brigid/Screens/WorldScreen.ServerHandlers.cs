@@ -777,9 +777,10 @@ public sealed partial class WorldScreen
     {
         requests.Reset();
 
-        if (board.IsSessionOpen)
-            board.CloseSession();
-        else
+        var wasOpen = board.IsSessionOpen;
+        board.CloseSession();
+
+        if (!wasOpen)
             closeBoardWindows();
     }
 

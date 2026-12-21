@@ -42,4 +42,19 @@ public sealed class WorldEntryStateTests : IDisposable
         Assert.Null(WorldState.Inventory.GetSlot(3).Name);
         Assert.Equal("Other", WorldState.PlayerName);
     }
+
+    //BRIG-224: a board list that came after the board window closed has no session to close, so its boards stayed over
+    //the reset, and a board of the same id on the next server showed the first server's name
+    [Fact]
+    public void ResetAll_ForgetsABoardListWithNoSession()
+    {
+        WorldState.Board.ShowBoardList([new BoardListEntry(3, "First Server Board")]);
+
+        Assert.False(WorldState.Board.IsSessionOpen);
+        Assert.Equal("First Server Board", WorldState.Board.GetBoardName(3));
+
+        WorldState.ResetAll();
+
+        Assert.Null(WorldState.Board.GetBoardName(3));
+    }
 }
