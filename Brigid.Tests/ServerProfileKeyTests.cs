@@ -136,6 +136,11 @@ public class ServerProfileKeyTests
         Assert.Matches("^a+=[0-9a-f]{16}$", cut);
     }
 
+    //the cut and the hash are in the names of folders on disk, so a change of either loses the player's folder
+    [Fact]
+    public void Bounded_GivesTheNameThatIsOnDisk()
+        => Assert.Equal(new string('a', 103) + "=e9615320128cc7a3", ServerProfileKey.Bounded(new string('a', 121)));
+
     [Fact]
     public void Bounded_GivesTwoLongKeysThatStartAlike_TwoNames()
     {
