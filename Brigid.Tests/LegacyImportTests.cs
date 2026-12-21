@@ -1,6 +1,7 @@
 using Brigid.Data;
 using Brigid.Data.Repositories;
 using Brigid.Screens;
+using Brigid.Systems;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -164,6 +165,28 @@ public sealed class LegacyImportTests : IDisposable
     [InlineData(null, LobbyLoginScreen.LegacyImportStep.Wait)]
     public void AScanThatIsNotKnownSavesNoDecision(bool? hasLegacyData, LobbyLoginScreen.LegacyImportStep step)
         => Assert.Equal(step, LobbyLoginScreen.LegacyImportStepFor(hasLegacyData));
+
+    //BRIG-58: the legacy folders are the retail client's. A character of the same name on another server got the files
+    //of the retail character, and sent its portrait and profile text to that server
+    [Theory]
+    [InlineData(ServerProfileKey.HybrasylKey)]
+    [InlineData("2610-play.example.org")]
+    public void AProfileThatIsNotRetail_ImportsNothing(string serverKey)
+    {
+        Settings.OpenWithImportForTests(CharacterFolder, LegacyFolder, serverKey);
+
+        Assert.False(File.Exists(Path.Combine(CharacterFolder, "Macro.cfg")));
+        Assert.False(File.Exists(Path.Combine(CharacterFolder, LocalPlayerSettingsRepository.LEGACY_IMPORT_DONE_FILE)));
+    }
+
+    [Theory]
+    [InlineData(ClientSettings.MigrationUndecided, false, true, true)]
+    [InlineData(ClientSettings.MigrationUndecided, false, false, false)]
+    [InlineData(ClientSettings.MigrationUndecided, true, true, false)]
+    [InlineData(ClientSettings.MigrationImport, false, true, false)]
+    [InlineData(ClientSettings.MigrationSkip, false, true, false)]
+    public void TheLobbyOffersTheImport_OnlyOnARetailLobby_UntilThePlayerDecides(int decision, bool scanNotKnown, bool retailLobby, bool scans)
+        => Assert.Equal(scans, LobbyLoginScreen.ScansForLegacyImport(decision, scanNotKnown, retailLobby));
 
     //with a full disk, the copy left a cut file, and the next login took it as imported
     [Fact]

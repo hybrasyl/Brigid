@@ -771,12 +771,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     {
         //ask only until the player decides, and only when there is legacy per-character config to import; a temporary app
         //folder (BRIGID_APP_ROOT) finds none (AppPaths.LegacySource)
-        if (ClientSettings.LegacyCharacterImport != ClientSettings.MigrationUndecided)
-            return;
-
-        //a scan that could not read a folder is not done again in this session: a folder that is always denied (a
-        //lost+found) would scan and log at each lobby
-        if (LegacyScanNotKnown)
+        if (!ScansForLegacyImport(ClientSettings.LegacyCharacterImport, LegacyScanNotKnown, GlobalSettings.IsCursed))
             return;
 
         switch (LegacyImportStepFor(DataContext.LocalPlayerSettings.HasLegacyCharacterData()))
@@ -815,6 +810,15 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         /// <summary>A folder could not be read, so it is not known: record no decision, and look again at the next start.</summary>
         Wait
     }
+
+    /// <summary>
+    ///     True when the lobby scans for legacy character data to offer the import: until the player decides, not again in
+    ///     a session after a scan that could not read a folder (a folder that is always denied, a <c>lost+found</c>, would
+    ///     scan and log at each lobby), and only on a retail lobby, because only the retail profile imports
+    ///     (<c>LocalPlayerSettingsRepository.ImportsLegacyInto</c>). Internal for the tests.
+    /// </summary>
+    internal static bool ScansForLegacyImport(int decision, bool scanNotKnown, bool retailLobby)
+        => (decision == ClientSettings.MigrationUndecided) && !scanNotKnown && retailLobby;
 
     /// <summary>The step for a result of <c>HasLegacyCharacterData</c>. Internal for the tests.</summary>
     internal static LegacyImportStep LegacyImportStepFor(bool? hasLegacyData)

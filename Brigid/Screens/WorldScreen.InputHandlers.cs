@@ -706,18 +706,25 @@ public sealed partial class WorldScreen
         return new Toast(text, Open: () => showLine(line), InChat: true);
     }
 
+    /// <summary>
+    ///     Where the character files of the lobby server go: the profile key (<see cref="ServerProfileKey.Resolve" />, the
+    ///     host that the player picked) and the folder of the world in the character folder
+    ///     (<see cref="ServerEndpoint.WorldKey" />, the lobby endpoint and the world name), BRIG-58.
+    /// </summary>
+    internal static (string ProfileKey, string World) LocalFilesPlace(string? serverName)
+        => (ServerProfileKey.Resolve(GlobalSettings.LobbyHost, serverName), GlobalSettings.LobbyEndpoint.WorldKey(serverName));
+
     //the files open at world entry, a relog (a new screen), another character or another server (see LocalFilesKey), and
     //not at a map change: a new open makes new GuardedFiles, which forget a file that could not be read. The hotbar, the
-    //pins and the level starts go in the folder of the server, which the host and its name give
+    //pins and the level starts go in the folder of the world (ServerEndpoint.WorldKey)
     private void LoadLocalFilesOnEntry(string name)
     {
-        var server = $"{GlobalSettings.LobbyHost} {Game.Connection.ServerName}";
+        var (serverKey, server) = LocalFilesPlace(Game.Connection.ServerName);
         var filesKey = $"{server}/{name}";
 
         if (filesKey == LocalFilesKey)
             return;
 
-        var serverKey = ServerProfileKey.Resolve(GlobalSettings.LobbyHost, Game.Connection.ServerName);
         var importLegacy = ClientSettings.LegacyCharacterImport == ClientSettings.MigrationImport;
         var folder = DataContext.LocalPlayerSettings.IsInitialized ? DataContext.LocalPlayerSettings.CharacterFolder : null;
         DataContext.LocalPlayerSettings.Initialize(name, serverKey, server, importLegacy);
