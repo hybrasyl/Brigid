@@ -68,6 +68,11 @@ public sealed partial class WorldScreen
             args.Height,
             args.Checksum);
         MapPreloaded = false;
+
+        //the route grid is the old map's until the preload makes the new one; a route on it reads past the edge of a
+        //smaller grid, so no route is made while the new map loads
+        MapPathfinder = null;
+        MapWaterTiles = [];
         MapDataIncomplete = false;
         MapRows = null;
         CurrentMapId = (short)args.MapId;
