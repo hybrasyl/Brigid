@@ -68,6 +68,7 @@ internal sealed class BoardSession
     private readonly Func<bool> IsGameMaster;
     private readonly Action<BoardSend> SendPacket;
     private readonly List<BoardRequest> Waiting = [];
+    private readonly List<IBoardView> Views = [];
 
     //the delete that waits for the player's OK
     private (IBoardView View, BoardSend Packet)? ArmedDelete;
@@ -96,6 +97,8 @@ internal sealed class BoardSession
     /// <summary>Sends the requests of <paramref name="view" />.</summary>
     public void Wire(IBoardView view)
     {
+        Views.Add(view);
+
         view.BoardSelected += boardId => AskList(view, boardId, short.MaxValue);
         view.PostSelected += postId => Ask(view, new BoardSend(BoardRequestType.ViewPost, view.BoardId, postId, Controls: BoardControls.RequestPost));
 
@@ -145,6 +148,16 @@ internal sealed class BoardSession
             Drop(request);
 
         ArmedDelete = null;
+    }
+
+    /// <summary>
+    ///     A world transfer, after the views closed: each view, also the one of the HUD that does not show, forgets the
+    ///     boards and the posts of the last server. A close before this keeps the form that shows with its board.
+    /// </summary>
+    public void ForgetLists()
+    {
+        foreach (var view in Views)
+            view.ForgetLists();
     }
 
     private void Submit(IBoardView view, string? recipient, string subject, string body)

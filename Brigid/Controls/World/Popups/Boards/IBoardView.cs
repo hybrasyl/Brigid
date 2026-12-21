@@ -56,6 +56,12 @@ internal interface IBoardView
     /// <summary>Adds a scroll-back page to the post list.</summary>
     void AppendPosts(List<MailEntry> posts);
 
+    /// <summary>
+    ///     Forgets the boards and the posts that the view holds, after the client left their server: the rows take a click
+    ///     before the first list of the next server comes, and a post of the last server is another post there.
+    /// </summary>
+    void ForgetLists();
+
     /// <summary>Clears the paging request without a page (the reply came after the player left the list).</summary>
     void CancelPaging();
 

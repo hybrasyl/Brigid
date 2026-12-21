@@ -777,7 +777,7 @@ public sealed partial class WorldScreen
     ///     this server. A send that waits counts as refused, so its form is kept, and the board windows close, so the form
     ///     that shows is kept too: the close of the session closes them (<paramref name="closeBoardWindows" /> is its
     ///     handler), and with no session they close here. The Mail window keeps a post for its world server, so the post
-    ///     does not open on a board of the next server with the same id.
+    ///     does not open on a board of the next server with the same id. Then the views forget the lists of this server.
     /// </summary>
     internal static void EndBoardsAtTransfer(BoardSession requests, Board board, Action closeBoardWindows)
     {
@@ -788,6 +788,8 @@ public sealed partial class WorldScreen
 
         if (!wasOpen)
             closeBoardWindows();
+
+        requests.ForgetLists();
     }
 
     private void HandleBoardListReceived() => BoardRequests.OnBoardList();

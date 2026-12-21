@@ -470,6 +470,13 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
 
     public void AppendPosts(List<MailEntry> posts) => ListPane.AppendEntries(posts);
 
+    public void ForgetLists()
+    {
+        Boxes = [Inbox, NoOutbox];
+        BoxList?.SetItems(Boxes);
+        ListPane.Clear();
+    }
+
     public void CancelPaging() => ListPane.CancelPaging();
 
     /// <summary>Shows a post; a post that R in the list asked for opens its reply.</summary>
