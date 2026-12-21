@@ -59,7 +59,8 @@ public sealed class LightingSystem
 
             var pixelMask = DataContext.LightMasks.Get(entity.LanternSize);
 
-            if (pixelMask is null)
+            //a mask that lights nothing must not reveal the tiles of the tab map either
+            if (pixelMask is not { Lights: true })
                 continue;
 
             var tileOffsets = GetTileOffsets(entity.LanternSize, entity.Direction);

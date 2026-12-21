@@ -999,11 +999,15 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         DarknessRenderer.Dispose();
         WeatherRenderer.Dispose();
         SilhouetteRenderer.Dispose();
+        TileCursorTexture?.Dispose();
+        TileCursorDragTexture?.Dispose();
         Root?.Dispose();
         Game.AislingRenderer.ClearCompositeCache();
         Game.AislingRenderer.ClearGroupTintCache();
-        Game.CreatureRenderer.ClearTintCaches();
+        Game.AislingRenderer.ClearLayerImageCache();
+        Game.CreatureRenderer.Clear();
         Game.ItemRenderer.Clear();
+        Game.EffectRenderer.Clear();
         Overlays.Clear();
         DebugRenderer.Clear();
     }
