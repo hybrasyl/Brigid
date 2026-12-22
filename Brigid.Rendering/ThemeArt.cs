@@ -219,12 +219,10 @@ public static class ThemeArt
         byte[]? bytes = null;
         var read = pack?.ReadFontBytes(ThemeRoles.TitleFont, out bytes) ?? PackRead.Missing;
 
+        FontMisses.Note(ThemeRoles.TitleFont, read);
+
         if (read == PackRead.Unreadable)
-        {
             DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack!.Manifest.PackId}': font '{ThemeRoles.TitleFont}' cannot be read now; using the shipped face");
-            FontMisses.Add(ThemeRoles.TitleFont);
-        } else
-            FontMisses.Remove(ThemeRoles.TitleFont);
 
         if ((read == PackRead.Found) && bytes is not null)
         {

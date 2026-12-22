@@ -70,7 +70,7 @@ public abstract class AudioPack : AssetPack
     ///     Reads the raw bytes of the audio entry for <paramref name="id" />, which the caller gives to SDL_mixer. An id
     ///     that this pack has no entry for is <see cref="PackRead.Missing" />.
     /// </summary>
-    protected PackRead ReadAudioBytes(int id, out byte[]? bytes)
+    public virtual PackRead ReadBytes(int id, out byte[]? bytes)
     {
         bytes = null;
 
@@ -78,5 +78,29 @@ public abstract class AudioPack : AssetPack
             return PackRead.Missing;
 
         return ReadEntry(entryName, out bytes);
+    }
+
+    /// <summary>
+    ///     Asks each pack in order for the entry of <paramref name="id" />, and gives the first entry that
+    ///     <paramref name="take" /> takes (BRIG-227). An empty entry and an entry that <paramref name="take" /> refuses (one
+    ///     that does not decode) are bad at each read, so they count as <see cref="PackRead.Missing" />, and the next pack is
+    ///     asked. The result is the result of the walk (<see cref="PackWalk" />).
+    /// </summary>
+    public static PackRead ReadFirst(IEnumerable<AudioPack> packs, int id, Func<byte[], bool> take)
+    {
+        var walk = new PackWalk();
+
+        foreach (var pack in packs)
+        {
+            var result = pack.ReadBytes(id, out var bytes);
+
+            if ((result == PackRead.Found) && ((bytes is not { Length: > 0 }) || !take(bytes)))
+                result = PackRead.Missing;
+
+            if (walk.Take(result))
+                return walk.Found;
+        }
+
+        return walk.NotFound;
     }
 }

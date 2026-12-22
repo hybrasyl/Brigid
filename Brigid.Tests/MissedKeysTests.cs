@@ -148,4 +148,20 @@ public sealed class MissedKeysTests
 
         Assert.True(keys.IsDue(7));
     }
+
+    [Fact]
+    public void Note_AddsAnUnreadableRead_AndRemovesEachOtherRead()
+    {
+        var keys = NewKeys();
+
+        keys.Note(7, PackRead.Unreadable);
+        Assert.True(keys.IsWaiting(7));
+
+        keys.Note(7, PackRead.Found);
+        Assert.Equal(0, keys.Count);
+
+        keys.Note(7, PackRead.Unreadable);
+        keys.Note(7, PackRead.Missing);
+        Assert.Equal(0, keys.Count);
+    }
 }

@@ -95,7 +95,7 @@ internal sealed class MapWindowControl : HudWindowContent
             MissedMaps.Clear();
             (View.Image, var read) = load();
             ShownMap = map;
-            NoteRead(map, read);
+            MissedMaps.Note(map, read);
         }
         else if (MissedMaps.IsDue(map))
             LoadAgain(map);
@@ -103,19 +103,11 @@ internal sealed class MapWindowControl : HudWindowContent
         ShowImage();
     }
 
-    private void NoteRead((int Id, int Width, int Height) map, PackRead read)
-    {
-        if (read == PackRead.Unreadable)
-            MissedMaps.Add(map);
-        else
-            MissedMaps.Remove(map);
-    }
-
     //a load gives the art: an image from the pack replaces the image, and a lower pack's image replaces only the legacy one
     private void LoadAgain((int Id, int Width, int Height) map)
     {
         var (image, read) = LoadShown!();
-        NoteRead(map, read);
+        MissedMaps.Note(map, read);
 
         if (image is null)
             return;

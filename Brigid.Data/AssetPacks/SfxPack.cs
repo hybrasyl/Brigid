@@ -27,5 +27,5 @@ public sealed class SfxPack : AudioPack
     ///     Attempts to read the sound-effect bytes for the given <paramref name="soundId" />. The returned bytes are
     ///     the raw undecoded file; the caller decodes them once via SDL_mixer and caches the chunk.
     /// </summary>
-    public PackRead ReadSfxBytes(int soundId, out byte[]? bytes) => ReadAudioBytes(soundId, out bytes);
+    public PackRead ReadSfxBytes(int soundId, out byte[]? bytes) => ReadBytes(soundId, out bytes);
 }

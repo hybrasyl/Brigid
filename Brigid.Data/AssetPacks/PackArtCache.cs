@@ -69,9 +69,7 @@ public sealed class PackArtCache<TKey, TValue>(
         }
 
         Values[key] = (value ?? fallback(key), value is not null);
-
-        if (result == PackRead.Unreadable)
-            Missed.Add(key);
+        Missed.Note(key, result);
     }
 
     /// <summary>
@@ -90,9 +88,7 @@ public sealed class PackArtCache<TKey, TValue>(
             value = fallback(key);
 
         Values[key] = (value, fromPack);
-
-        if (result == PackRead.Unreadable)
-            Missed.Add(key);
+        Missed.Note(key, result);
 
         return value;
     }
@@ -115,17 +111,13 @@ public sealed class PackArtCache<TKey, TValue>(
     private TValue? ReadAgain(TKey key, (TValue? Value, bool FromPack) entry)
     {
         var result = read(key, out var value);
-
-        if (result == PackRead.Unreadable)
-            Missed.Add(key);
-        else
-            Missed.Remove(key);
+        Missed.Note(key, result);
 
         if (value is null)
             return entry.Value;
 
         //a later pack's art again, while the value is that art already: the new value never showed
-        if ((result != PackRead.Found) && entry.FromPack)
+        if (!PackWalk.Replaces(result, fromPack: true, entry.FromPack))
         {
             release(value);
 

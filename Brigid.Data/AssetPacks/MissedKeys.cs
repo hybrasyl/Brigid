@@ -57,6 +57,18 @@ public sealed class MissedKeys<TKey>(Func<long>? clock = null, IEqualityComparer
     /// <summary>Forgets <paramref name="key" />: its read gave the art, or a result that does not change.</summary>
     public void Remove(TKey key) => Missed.Remove(key);
 
+    /// <summary>
+    ///     Keeps the result of a read of <paramref name="key" />: <see cref="Add" /> for <see cref="PackRead.Unreadable" />,
+    ///     because that read can succeed later, and <see cref="Remove" /> for each other result.
+    /// </summary>
+    public void Note(TKey key, PackRead read)
+    {
+        if (read == PackRead.Unreadable)
+            Add(key);
+        else
+            Remove(key);
+    }
+
     /// <summary>Forgets every key, for example at a map change, when the cache that kept the fallbacks clears.</summary>
     public void Clear() => Missed.Clear();
 }

@@ -60,11 +60,14 @@ public sealed class AmbientPack : AudioPack
     ///     the raw undecoded file; the caller decodes them once via SDL_mixer. An id outside 1 to
     ///     <see cref="MAX_AMBIENT_ID" /> is <see cref="PackRead.Missing" />, also when the archive has an entry for it.
     /// </summary>
-    public PackRead ReadAmbientBytes(int ambientId, out byte[]? bytes)
+    public PackRead ReadAmbientBytes(int ambientId, out byte[]? bytes) => ReadBytes(ambientId, out bytes);
+
+    /// <inheritdoc />
+    public override PackRead ReadBytes(int id, out byte[]? bytes)
     {
         bytes = null;
 
-        return ambientId is >= 1 and <= MAX_AMBIENT_ID ? ReadAudioBytes(ambientId, out bytes) : PackRead.Missing;
+        return id is >= 1 and <= MAX_AMBIENT_ID ? base.ReadBytes(id, out bytes) : PackRead.Missing;
     }
 
     /// <summary>

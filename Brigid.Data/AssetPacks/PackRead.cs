@@ -62,4 +62,13 @@ public struct PackWalk
 
     /// <summary>The result when no pack gave the entry.</summary>
     public readonly PackRead NotFound => UnreadableBefore ? PackRead.Unreadable : PackRead.Missing;
+
+    /// <summary>
+    ///     True when the art of a read again takes the place of the art that a cache keeps: a pack gave the new art
+    ///     (<paramref name="fromPack" />), and either the first pack gave it (<paramref name="read" /> is
+    ///     <see cref="PackRead.Found" />) or the kept art is the fallback (<paramref name="keptFromPack" /> is false). A
+    ///     lower pack's art does not take the place of art from a pack, because it is that art again.
+    /// </summary>
+    public static bool Replaces(PackRead read, bool fromPack, bool keptFromPack)
+        => fromPack && ((read == PackRead.Found) || !keptFromPack);
 }

@@ -28,5 +28,5 @@ public sealed class MusicPack : AudioPack
     ///     undecoded file; the caller streams them through SDL_mixer and must keep the buffer pinned for the life of
     ///     playback.
     /// </summary>
-    public PackRead ReadMusicBytes(int musicId, out byte[]? bytes) => ReadAudioBytes(musicId, out bytes);
+    public PackRead ReadMusicBytes(int musicId, out byte[]? bytes) => ReadBytes(musicId, out bytes);
 }
