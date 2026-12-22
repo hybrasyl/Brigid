@@ -79,24 +79,6 @@ public class ShippedFontsTests
         Assert.Null(source.GetGlyphId(0xE000));
     }
 
-    [Fact]
-    public void IconFont_CoversResetGlyph()
-    {
-        //FontStyle.Icon exists because the UI faces lack the symbol glyphs, notably the keybind reset glyph ↺ (U+21BA).
-        //Resolve the face the same way FontEngine does rather than naming a file, so moving IsIcon to a face without
-        //the glyph fails here instead of silently blanking the reset button — the bug this face selection fixes.
-        var iconFile = FontEngine.IconFaceFile;
-
-        Assert.NotNull(iconFile);
-
-        var system = new FontSystem();
-        system.AddFont(File.ReadAllBytes(Path.Combine(FontsDir(), iconFile)));
-
-        var width = system.GetFont(15).MeasureString("↺").X;
-
-        Assert.True(width > 0, $"{iconFile} (the IsIcon face) does not cover U+21BA (the ↺ reset glyph)");
-    }
-
     /// <summary>
     ///     The symbols that the client's own text shows. Each face, or a fallback after it, must have each one: Comic
     ///     Shanns has no ·, and only Iosevka has ↺ and ✓, so the save button of the note editor showed no text.

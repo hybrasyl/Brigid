@@ -18,8 +18,11 @@ internal sealed class SharedFontSources : IFontLoader
     private readonly StbTrueTypeSharpLoader Loader = new(new StbTrueTypeSharpSettings());
     private readonly Dictionary<byte[], IFontSource> Shared = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The source of the last <see cref="Load" />, so the engine knows the sources of each FontSystem in order.</summary>
+    public IFontSource? LastLoaded { get; private set; }
+
     public IFontSource Load(byte[] data)
-        => Shared.TryGetValue(data, out var source) ? source : Loader.Load(data);
+        => LastLoaded = Shared.TryGetValue(data, out var source) ? source : Loader.Load(data);
 
     /// <summary>Parses <paramref name="data" /> now, so each later <see cref="Load" /> of this array gets one source.</summary>
     public void Share(byte[] data) => Shared.TryAdd(data, new KeptSource(Loader.Load(data)));

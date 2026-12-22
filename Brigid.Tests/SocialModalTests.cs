@@ -117,9 +117,6 @@ public sealed class SocialModalTests : IDisposable
 
         editor.EditNote("old", Day, note => saved = note);
         Assert.True(editor.DeleteShown);
-
-        //most faces lack ✓, and a line that starts with a fallback's glyph takes that font's ascent
-        Assert.Equal(FontStyle.Icon, editor.FindChild<Brigid.Controls.Generic.TextButton>("save")!.LabelStyle);
         Assert.Equal("old", editor.Field.Text);
 
         editor.Field.Text = " new note ";

@@ -63,10 +63,8 @@ public sealed class FontEngine : ITextMeasurer
             Bold: "AnonymousPro-Bold.ttf",
             Italic: "AnonymousPro-Italic.ttf",
             BoldItalic: "AnonymousPro-BoldItalic.ttf"),
-        //IsIcon marks the face FontStyle.Icon resolves to. Keep Iosevka here: it carries the UI symbol glyphs the
-        //other faces lack (e.g. the ↺ keybind-reset glyph), so FontStyle.Icon draws them with this face's own metrics.
-        //The other faces get the same glyphs from it as a fallback (FallbackFonts).
-        new("Iosevka Mono", "IosevkaCharonMono-Regular.ttf", IsIcon: true),
+        //Iosevka has the UI symbols that the other faces lack (↺, ✓); every face takes them from it (FallbackFonts)
+        new("Iosevka Mono", "IosevkaCharonMono-Regular.ttf"),
         new("Comic Shanns Mono", "ComicShannsMono-Regular.ttf"),
         //a pixel font: sharp at 15 px, its UiSize, where one font pixel is one screen pixel. Each glyph keeps one font
         //pixel of gap in its advance, and the default tracking takes that pixel away, so the letters would touch.
@@ -81,11 +79,6 @@ public sealed class FontEngine : ITextMeasurer
         //touch. It has no bold file.
         new("Xanh Mono", "XanhMono-Regular.ttf", Italic: "XanhMono-Italic.ttf", Tracking: 0f)
     ];
-
-    //the regular file FontStyle.Icon resolves to, or null when no face is marked IsIcon. Exposed so the glyph-coverage
-    //test follows the same selection the engine does, instead of hard-coding a filename that could drift out from
-    //under IsIcon.
-    internal static string? IconFaceFile => FaceDefs.FirstOrDefault(static d => d.IsIcon)?.File;
 
     /// <summary>The index of the selectable face named <paramref name="name" />, or -1.</summary>
     internal int IndexOfFont(string name) => Array.FindIndex(Faces, face => face.Name == name);
@@ -114,10 +107,8 @@ public sealed class FontEngine : ITextMeasurer
     //index of the FontStyle.Mono face in Faces, or -1 when not loaded (Mono then falls back to the active face)
     private readonly int MonoIndex;
 
-    //index of the FontStyle.Icon face in Faces, or -1 when not loaded (Icon then falls back to the active face)
-    private readonly int IconIndex;
-
     private readonly FontSystemSettings Settings;
+    private readonly SharedFontSources Sources;
     private readonly byte[][] FallbackBytes;
 
     //the shipped display face, and the one in use: the shipped face, or a theme's replacement. Null when the shipped
@@ -209,7 +200,6 @@ public sealed class FontEngine : ITextMeasurer
 
         var faces = new List<Face>();
         var monoIndex = -1;
-        var iconIndex = -1;
 
         foreach (var def in FaceDefs)
         {
@@ -230,28 +220,25 @@ public sealed class FontEngine : ITextMeasurer
             if (def.IsMono && (monoIndex < 0))
                 monoIndex = faces.Count;
 
-            if (def.IsIcon && (iconIndex < 0))
-                iconIndex = faces.Count;
-
             faces.Add(face);
         }
 
         //a face whose file is also a fallback takes the bytes that the fallback read, so the file is parsed once
-        FontSystem LoadSystem(string file)
+        FontChain LoadSystem(string file)
         {
-            var system = new FontSystem(settings);
+            var chain = new FontChain(settings, sources);
             var own = fallbacks.FirstOrDefault(fallback => fallback.File == file).Bytes;
-            system.AddFont(own ?? File.ReadAllBytes(Path.Combine(dir, file)));
+            chain.AddFont(own ?? File.ReadAllBytes(Path.Combine(dir, file)));
 
             //a face is not its own fallback: a glyph that it lacks is not in the same file either
             foreach (var (fallbackFile, bytes) in fallbacks)
                 if (fallbackFile != file)
-                    system.AddFont(bytes);
+                    chain.AddFont(bytes);
 
-            return system;
+            return chain;
         }
 
-        FontSystem? TryLoadSystem(string? file)
+        FontChain? TryLoadSystem(string? file)
             => (file is not null) && File.Exists(Path.Combine(dir, file)) ? LoadSystem(file) : null;
 
         if (faces.Count == 0)
@@ -259,9 +246,9 @@ public sealed class FontEngine : ITextMeasurer
 
         Faces = [.. faces];
         MonoIndex = monoIndex;
-        IconIndex = iconIndex;
         ActiveIndex = Math.Clamp(initialIndex, 0, Faces.Length - 1);
         Settings = settings;
+        Sources = sources;
         FallbackBytes = [.. fallbacks.Select(static fallback => fallback.Bytes)];
 
         ShippedDisplayFace = TryLoadSystem(DISPLAY_FONT_FILE) is { } display ? new Face("Display", display) : null;
@@ -303,13 +290,14 @@ public sealed class FontEngine : ITextMeasurer
             return false;
         }
 
-        var system = new FontSystem(Settings);
+        var chain = new FontChain(Settings, Sources);
+        var system = chain.System;
 
         //the bytes come from a pack, not from the client. The parser reports a damaged table only as a plain
         //Exception ("stbtt_InitFont failed"), so that is what is caught, around the parse alone.
         try
         {
-            system.AddFont(fontBytes);
+            chain.AddFont(fontBytes);
         } catch (Exception ex)
         {
             system.Dispose();
@@ -328,9 +316,9 @@ public sealed class FontEngine : ITextMeasurer
         }
 
         foreach (var bytes in FallbackBytes)
-            system.AddFont(bytes);
+            chain.AddFont(bytes);
 
-        DisplayFace = new Face("Theme display", system);
+        DisplayFace = new Face("Theme display", chain);
         RetireThemeDisplay(system);
         Generation++;
 
@@ -592,7 +580,16 @@ public sealed class FontEngine : ITextMeasurer
         if (NativeScaleX == 1f && NativeScaleY == 1f)
         {
             face.GetFont(style, size)
-                .DrawText(Renderer, sanitized, position, color, 0f, Vector2.Zero, null, 0f, characterSpacing + face.Tracking);
+                .DrawText(
+                    Renderer,
+                    sanitized,
+                    PenOf(face, style, size, sanitized, position, 1f),
+                    color,
+                    0f,
+                    Vector2.Zero,
+                    null,
+                    0f,
+                    characterSpacing + face.Tracking);
 
             return;
         }
@@ -606,7 +603,7 @@ public sealed class FontEngine : ITextMeasurer
             .DrawText(
                 Renderer,
                 sanitized,
-                position,
+                PenOf(face, style, nativeSize, sanitized, position, NativeScaleY),
                 color,
                 0f,
                 Vector2.Zero,
@@ -615,12 +612,27 @@ public sealed class FontEngine : ITextMeasurer
                 (characterSpacing + face.Tracking) * NativeScaleX);
     }
 
+    //the pen of a line drawn at fontSize, which the pass scales down by scaleY: the position, moved onto the face's
+    //baseline when the first glyph comes from a fallback
+    private static Vector2 PenOf(Face face, FontStyle style, int fontSize, string text, Vector2 position, float scaleY)
+        => new(position.X, position.Y + (face.BaselineShift(style, fontSize, text) / scaleY));
+
+    //the top of the ink of text in the active face at size, as the draw at a pass scale places it; for the tests
+    internal float InkTopAsDrawn(string text, int size, float scale)
+    {
+        var face = Faces[ActiveIndex];
+        var fontSize = scale == 1f ? size : Math.Max(1, (int)MathF.Round(size * scale));
+        var pen = PenOf(face, FontStyle.Regular, fontSize, text, Vector2.Zero, scale);
+
+        return pen.Y + (face.GetFont(FontStyle.Regular, fontSize).TextBounds(text, Vector2.Zero).Y / scale);
+    }
+
     /// <summary>
-    ///     Resolves a style to the face and face-local style to render with: <see cref="FontStyle.Icon" /> selects the
-    ///     dedicated symbol face and <see cref="FontStyle.Mono" /> the dedicated monospace face (each falling back to the
-    ///     active face when its face isn't loaded; Icon wins when both are set); everything else selects the active face.
-    ///     The Mono/Icon flags are masked off the returned style, so <see cref="Face" /> only ever sees
-    ///     Regular/Bold/Italic/BoldItalic — missing variants there fall back to the face's regular file.
+    ///     Resolves a style to the face and face-local style to render with: <see cref="FontStyle.Display" /> selects the
+    ///     display face and <see cref="FontStyle.Mono" /> the dedicated monospace face (each falling back to the active
+    ///     face when its face isn't loaded); everything else selects the active face. The Mono/Display flags are masked
+    ///     off the returned style, so <see cref="Face" /> only ever sees Regular/Bold/Italic/BoldItalic — missing
+    ///     variants there fall back to the face's regular file.
     /// </summary>
     private (Face Face, FontStyle Style) Resolve(FontStyle style)
     {
@@ -628,14 +640,12 @@ public sealed class FontEngine : ITextMeasurer
 
         if (((style & FontStyle.Display) != 0) && DisplayFace is not null)
             face = DisplayFace;
-        else if (((style & FontStyle.Icon) != 0) && (IconIndex >= 0))
-            face = Faces[IconIndex];
         else if (((style & FontStyle.Mono) != 0) && (MonoIndex >= 0))
             face = Faces[MonoIndex];
         else
             face = Faces[ActiveIndex];
 
-        return (face, style & ~(FontStyle.Mono | FontStyle.Icon | FontStyle.Display));
+        return (face, style & ~(FontStyle.Mono | FontStyle.Display));
     }
 
     /// <summary>
@@ -713,7 +723,6 @@ public sealed class FontEngine : ITextMeasurer
         string? Italic = null,
         string? BoldItalic = null,
         bool IsMono = false,
-        bool IsIcon = false,
         float Tracking = DEFAULT_TRACKING);
 
     /// <summary>
@@ -726,7 +735,7 @@ public sealed class FontEngine : ITextMeasurer
 
         //indexed by FontStyle value, which Resolve masks to Regular..BoldItalic (0..3) before any Face call —
         //the Mono flag never reaches here. The Regular slot is always populated (set in the constructor).
-        private readonly FontSystem?[] Variants = new FontSystem?[4];
+        private readonly FontChain?[] Variants = new FontChain?[4];
 
         //band-centering offset per pixel size. Sizes other than RENDER_SIZE arrive when a caller autofits text down
         //to fit a fixed-width area, and a smaller glyph needs a larger offset to sit on the same visual band.
@@ -791,28 +800,91 @@ public sealed class FontEngine : ITextMeasurer
                         : (int)MathF.Round((TextRenderer.CHAR_HEIGHT - GetFont(FontStyle.Regular, px).LineHeight) / 2f);
                 });
 
-        public Face(string name, FontSystem regular, float tracking = DEFAULT_TRACKING)
+        public Face(string name, FontChain regular, float tracking = DEFAULT_TRACKING)
         {
             Name = name;
             Tracking = tracking;
             Variants[(int)FontStyle.Regular] = regular;
         }
 
+        //normalize missing variants to Regular so fallback hits the same cache entry
+        private FontStyle Effective(FontStyle style) => Variants[(int)style] is null ? FontStyle.Regular : style;
+
         public DynamicSpriteFont GetFont(FontStyle style, int size)
         {
-            //normalize missing variants to Regular so fallback hits the same cache entry
-            var effective = Variants[(int)style] is null ? FontStyle.Regular : style;
+            var effective = Effective(style);
 
             if (!Cache.TryGetValue((effective, size), out var font))
             {
-                font = Variants[(int)effective]!.GetFont(size);
+                font = Variants[(int)effective]!.System.GetFont(size);
                 Cache[(effective, size)] = font;
             }
 
             return font;
         }
 
-        public void SetVariant(FontStyle style, FontSystem? system) => Variants[(int)style] = system;
+        /// <inheritdoc cref="FontChain.BaselineShift" />
+        public int BaselineShift(FontStyle style, int size, string text)
+            => Variants[(int)Effective(style)]!.BaselineShift(text, size);
+
+        public void SetVariant(FontStyle style, FontChain? chain) => Variants[(int)style] = chain;
+    }
+
+    /// <summary>
+    ///     A <see cref="FontSystem" /> and its font sources, in the order that it asks them for a glyph: the face's own
+    ///     file first, then the fallbacks.
+    /// </summary>
+    private sealed class FontChain(FontSystemSettings settings, SharedFontSources loader)
+    {
+        //add a font through AddFont only, so the sources stay in the order of the system
+        public readonly FontSystem System = new(settings);
+        private readonly List<IFontSource> Sources = [];
+
+        public void AddFont(byte[] bytes)
+        {
+            System.AddFont(bytes);
+            Sources.Add(loader.LastLoaded!);
+        }
+
+        /// <summary>
+        ///     FontStashSharp gives a line the ascent of the font that supplies its first glyph, so a line that starts with
+        ///     a glyph of a fallback (an emoji, ✓) moved by the difference of the two ascents. This is the move, in px at
+        ///     <paramref name="size" />, that puts the line back on the baseline of the face's own font.
+        /// </summary>
+        public int BaselineShift(string text, int size)
+        {
+            foreach (var rune in text.EnumerateRunes())
+            {
+                //as FontStashSharp does: a codepoint that no font has draws the default character
+                var source = SourceOf(rune.Value);
+
+                if ((source < 0) && System.DefaultCharacter is { } fallback)
+                    source = SourceOf(fallback);
+
+                if (source < 0)
+                    continue;
+
+                return source == 0 ? 0 : AscentOf(0, size) - AscentOf(source, size);
+            }
+
+            return 0;
+        }
+
+        private int SourceOf(int codepoint)
+        {
+            for (var i = 0; i < Sources.Count; i++)
+                if (Sources[i].GetGlyphId(codepoint) is not null)
+                    return i;
+
+            return -1;
+        }
+
+        private int AscentOf(int source, int size)
+        {
+            Sources[source].GetMetricsForSize(size, out var ascent, out _, out _);
+
+            return ascent;
+        }
     }
 
     /// <summary>
