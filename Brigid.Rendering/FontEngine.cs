@@ -213,12 +213,10 @@ public sealed class FontEngine : ITextMeasurer
 
         foreach (var def in FaceDefs)
         {
-            var path = Path.Combine(dir, def.File);
-
-            if (!File.Exists(path))
+            if (!File.Exists(Path.Combine(dir, def.File)))
                 continue;
 
-            var face = new Face(def.Name, LoadSystem(path), def.Tracking);
+            var face = new Face(def.Name, LoadSystem(def.File), def.Tracking);
 
             //optional style variants — a missing file leaves the slot null and GetFont falls back to regular
             face.SetVariant(FontStyle.Bold, TryLoadSystem(def.Bold));
@@ -238,28 +236,23 @@ public sealed class FontEngine : ITextMeasurer
             faces.Add(face);
         }
 
-        FontSystem LoadSystem(string fontPath)
+        //a face whose file is also a fallback takes the bytes that the fallback read, so the file is parsed once
+        FontSystem LoadSystem(string file)
         {
             var system = new FontSystem(settings);
-            system.AddFont(File.ReadAllBytes(fontPath));
+            var own = fallbacks.FirstOrDefault(fallback => fallback.File == file).Bytes;
+            system.AddFont(own ?? File.ReadAllBytes(Path.Combine(dir, file)));
 
             //a face is not its own fallback: a glyph that it lacks is not in the same file either
-            foreach (var (file, bytes) in fallbacks)
-                if (!file.Equals(Path.GetFileName(fontPath), StringComparison.OrdinalIgnoreCase))
+            foreach (var (fallbackFile, bytes) in fallbacks)
+                if (fallbackFile != file)
                     system.AddFont(bytes);
 
             return system;
         }
 
         FontSystem? TryLoadSystem(string? file)
-        {
-            if (file is null)
-                return null;
-
-            var fontPath = Path.Combine(dir, file);
-
-            return File.Exists(fontPath) ? LoadSystem(fontPath) : null;
-        }
+            => (file is not null) && File.Exists(Path.Combine(dir, file)) ? LoadSystem(file) : null;
 
         if (faces.Count == 0)
             throw new FileNotFoundException($"No UI fonts found in {dir}");
@@ -271,8 +264,7 @@ public sealed class FontEngine : ITextMeasurer
         Settings = settings;
         FallbackBytes = [.. fallbacks.Select(static fallback => fallback.Bytes)];
 
-        var displayPath = Path.Combine(dir, DISPLAY_FONT_FILE);
-        ShippedDisplayFace = File.Exists(displayPath) ? new Face("Display", LoadSystem(displayPath), DEFAULT_TRACKING) : null;
+        ShippedDisplayFace = TryLoadSystem(DISPLAY_FONT_FILE) is { } display ? new Face("Display", display) : null;
         DisplayFace = ShippedDisplayFace;
     }
 
@@ -338,7 +330,7 @@ public sealed class FontEngine : ITextMeasurer
         foreach (var bytes in FallbackBytes)
             system.AddFont(bytes);
 
-        DisplayFace = new Face("Theme display", system, DEFAULT_TRACKING);
+        DisplayFace = new Face("Theme display", system);
         RetireThemeDisplay(system);
         Generation++;
 
@@ -449,9 +441,8 @@ public sealed class FontEngine : ITextMeasurer
 
     /// <summary>
     ///     As <see cref="MeasureWidth(string, int, FontStyle)" />, with <paramref name="extraSpacing" /> stacked on top
-    ///     of the face's tracking (<see cref="TrackingOf" />). Pass <c>-DEFAULT_TRACKING</c> to measure at the natural
-    ///     advances of the faces with the default tracking — what autofit needs, since the default tracking is what
-    ///     pushes glyph ink into collision.
+    ///     of the face's tracking (<see cref="TrackingOf" />). Pass <c>-TrackingOf()</c> (as <c>ChatTextStyle.Spacing</c>
+    ///     does) to measure at the face's natural advances, which autofit needs.
     /// </summary>
     public int MeasureWidth(string text, int size, FontStyle style, float extraSpacing)
         => (int)MathF.Round(MeasureWidthExact(text, size, style, extraSpacing));
@@ -800,7 +791,7 @@ public sealed class FontEngine : ITextMeasurer
                         : (int)MathF.Round((TextRenderer.CHAR_HEIGHT - GetFont(FontStyle.Regular, px).LineHeight) / 2f);
                 });
 
-        public Face(string name, FontSystem regular, float tracking)
+        public Face(string name, FontSystem regular, float tracking = DEFAULT_TRACKING)
         {
             Name = name;
             Tracking = tracking;

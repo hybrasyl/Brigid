@@ -25,8 +25,8 @@ public class ChatAutofitTests
     private const int BUDGET = ChatTextStyle.BudgetChars;
 
     //how much of the available width a correctly-sized line must occupy. Advances are whole pixels, so the reachable
-    //widths are multiples of BUDGET; the best available here is 414 of 416. Anything materially below means autofit
-    //dropped a rung and is wasting a visible band down the right-hand side.
+    //widths are multiples of BUDGET; the best available here is 414 of 416. Anything materially below, at a size under
+    //the face's UiSize, means autofit dropped a rung and is wasting a visible band down the right-hand side.
     private const double MIN_FILL = 0.95;
 
     //Pixelzone is sharp only at 15 px. A chat spacing of -DEFAULT_TRACKING added 1 px to its natural advances, and the
@@ -86,14 +86,14 @@ public class ChatAutofitTests
     ///     string measurement and the draw apply between glyphs — which made every line break ~1px per character early.
     ///     Autofit is meaningless if the two disagree: it would size text against a width the wrapper never uses.
     ///     <para>
-    ///         The assertion is deliberately an <em>exact prefix</em> one, and it sweeps both spacings. Asserting
+    ///         The assertion is deliberately an <em>exact prefix</em> one, and it sweeps several spacings. Asserting
     ///         "at the full measured width, take the whole run" cannot catch a broken accumulation: the whole-string
     ///         fast path answers it without ever entering the loop. And sweeping only <see cref="ChatTextStyle.Spacing" />
     ///         cannot catch it either, because the per-glyph term is the face's tracking plus <c>extraSpacing</c>, which
     ///         at natural spacing is identically zero — the one value at which the thing under test is a no-op. Both of
     ///         those were true of the original version of this test, verified by mutation: disabling the tracking
-    ///         add-back left it green. Pixelzone's tracking is 0, so 0 is natural spacing there too, and the sweep also
-    ///         takes 1 px.
+    ///         add-back left it green. The tracking of Pixelzone and Xanh Mono is 0, so 0 is natural spacing there too,
+    ///         and the sweep also takes 1 px.
     ///     </para>
     /// </summary>
     [Fact]

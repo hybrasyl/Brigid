@@ -41,10 +41,8 @@ public sealed class TextElement
 
     /// <summary>
     ///     Persistent letter-spacing stacked on top of the face's tracking (<see cref="Rendering.FontEngine.TrackingOf" />), honoured by
-    ///     measurement, wrapping and drawing alike. Pass <c>-DEFAULT_TRACKING</c> to render at the face's natural
-    ///     advances — the default tracking is negative and, since these faces have no sidebearing slack, is what pushes
-    ///     glyph ink into its neighbour. Distinct from the per-call spacing shrink-to-fit passes to <see cref="Draw" />,
-    ///     which stacks on top of this.
+    ///     measurement, wrapping and drawing alike. Pass <c>-TrackingOf()</c> to render at the face's natural advances.
+    ///     Distinct from the per-call spacing shrink-to-fit passes to <see cref="Draw" />, which stacks on top of this.
     /// </summary>
     public float CharacterSpacing { get; set; }
 
