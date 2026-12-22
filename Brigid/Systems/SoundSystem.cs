@@ -541,7 +541,7 @@ public sealed class SoundSystem : IDisposable
         if (pack is null)
             return none;
 
-        var read = pack.ReadAmbientBytes(ambientId, out var bytes);
+        var read = pack.ReadBytes(ambientId, out var bytes);
 
         if ((read != PackRead.Found) || (bytes is null))
             return none with { Read = read };

@@ -391,8 +391,7 @@ public sealed class MapRenderer : IDisposable
 
     private bool FgSpriteContains(Camera camera, float worldX, float worldY, int tileId, int screenX, int screenY)
     {
-        if (!TryGetFgSpriteSize(tileId, out var width, out var height))
-            return false;
+        (var width, var height) = GetFgSpriteSize(tileId);
 
         //foreground is bottom-aligned at the tile (mirrors DrawSingleFgTile)
         var fgWorldY = worldY + CONSTANTS.HALF_TILE_HEIGHT * 2 - height;
@@ -402,29 +401,17 @@ public sealed class MapRenderer : IDisposable
                && (screenY < screenPos.Y + height);
     }
 
-    private bool TryGetFgSpriteSize(int tileId, out int width, out int height)
+    private (int Width, int Height) GetFgSpriteSize(int tileId)
     {
         if (CyclingManager is not null && CyclingManager.FgOverrides.TryGetValue(tileId, out var cyclingRegion))
-        {
-            width = cyclingRegion.SourceRect.Width;
-            height = cyclingRegion.SourceRect.Height;
-
-            return true;
-        }
+            return (cyclingRegion.SourceRect.Width, cyclingRegion.SourceRect.Height);
 
         if (FgAtlas is not null && FgAtlas.TryGetRegion(tileId) is { } region)
-        {
-            width = region.SourceRect.Width;
-            height = region.SourceRect.Height;
-
-            return true;
-        }
+            return (region.SourceRect.Width, region.SourceRect.Height);
 
         var texture = GetOrCreateFgTexture(tileId);
-        width = texture.Width;
-        height = texture.Height;
 
-        return true;
+        return (texture.Width, texture.Height);
     }
 
     //the static_tiles pack before legacy art, so that pack-only ids (no legacy tile) and pack-replaced ids resolve on
@@ -448,16 +435,14 @@ public sealed class MapRenderer : IDisposable
     internal static int MarginRowsFor(int pixelHeight) => (int)MathF.Ceiling(pixelHeight / (float)CONSTANTS.HALF_TILE_HEIGHT);
 
     private static PackRead ReadFloorTexture(int tileId, out Texture2D? texture)
-    {
-        var read = AssetPackRegistry.ReadFloorImage(tileId, out var image);
-        texture = TextureOf(image);
-
-        return read;
-    }
+        => PackTexture(AssetPackRegistry.ReadFloorImage(tileId, out var image), image, out texture);
 
     private static PackRead ReadWallTexture(int tileId, out Texture2D? texture)
+        => PackTexture(AssetPackRegistry.ReadWallImage(tileId, out var image), image, out texture);
+
+    //the result of a pack read, with the texture of its image
+    private static PackRead PackTexture(PackRead read, SKImage? image, out Texture2D? texture)
     {
-        var read = AssetPackRegistry.ReadWallImage(tileId, out var image);
         texture = TextureOf(image);
 
         return read;
@@ -624,9 +609,10 @@ public sealed class MapRenderer : IDisposable
         //the viewport edge.
         var maxFgHeight = 0;
 
-        //the ids whose pack read was unreadable, which the runtime path loads before the first draw
-        var unreadableBgIds = new List<int>();
-        var unreadableFgIds = new List<int>();
+        //the ids whose pack read was unreadable, with a later pack's image, which the runtime cache takes before the
+        //first draw
+        var unreadableBg = new Dictionary<int, SKImage?>();
+        var unreadableFg = new Dictionary<int, SKImage?>();
 
         //phase 2.5: static_tiles pack lookup. iterate the map-scanned primary id sets (not the legacy dict keys) so
         //that pack-only ids — tiles with no legacy tileset/hpf counterpart — are also resolved ("add"), not just
@@ -646,7 +632,7 @@ public sealed class MapRenderer : IDisposable
                 tileId => bgTable.GetCyclingEntries(bgTable.GetPaletteNumber(tileId + 1)) is not null,
                 AssetPackRegistry.ReadFloorImage,
                 BgImageCache,
-                unreadableBgIds);
+                unreadableBg);
 
             maxFgHeight = TakePackTiles(
                 primaryFgIds,
@@ -654,7 +640,7 @@ public sealed class MapRenderer : IDisposable
                 tileId => fgTable.GetCyclingEntries(fgTable.GetPaletteNumber(tileId + 1)) is not null,
                 AssetPackRegistry.ReadWallImage,
                 FgImageCache,
-                unreadableFgIds);
+                unreadableFg);
         }
 
         onProgress?.Invoke(0.4f);
@@ -690,13 +676,17 @@ public sealed class MapRenderer : IDisposable
 
         ForegroundExtraMargin = MarginRowsFor(maxFgHeight);
 
-        //the tiles that the atlas does not hold, uploaded now and not at a draw, and each wall grows the margin, so a
-        //tall wall whose base is outside the view still draws
-        foreach (var tileId in unreadableBgIds)
-            GetOrCreateBgTexture(tileId);
+        //the tiles that the atlas does not hold go in the runtime caches with the image that the walk gave, uploaded now
+        //and not at a draw, and read again at their retry time; each wall grows the margin, so a tall wall whose base is
+        //outside the view still draws
+        foreach ((var tileId, var image) in unreadableBg)
+            BgTextures.Prime(tileId, PackRead.Unreadable, TextureOf(image));
 
-        foreach (var tileId in unreadableFgIds)
+        foreach ((var tileId, var image) in unreadableFg)
+        {
+            FgTextures.Prime(tileId, PackRead.Unreadable, TextureOf(image));
             GetOrCreateFgTexture(tileId);
+        }
 
         //pre-render palette cycling variants before atlas build
         CyclingManager = new PaletteCyclingManager();
@@ -726,7 +716,8 @@ public sealed class MapRenderer : IDisposable
     ///     that <paramref name="cycles" /> keeps its legacy art. An id whose read is <see cref="PackRead.Unreadable" />
     ///     goes in neither, also with a later pack's image: the higher pack's art must win when it reads again, so the
     ///     atlas does not hold the tile, and the runtime path draws it and reads it again (BRIG-227); the id goes in
-    ///     <paramref name="unreadable" />. Gives the height of the tallest image that it puts in. Internal for the tests.
+    ///     <paramref name="unreadable" /> with the image that the walk gave (null for none), which the caller then owns.
+    ///     Gives the height of the tallest image that it puts in <paramref name="images" />. Internal for the tests.
     /// </summary>
     internal static int TakePackTiles<TLegacy>(
         IEnumerable<int> primaryIds,
@@ -734,7 +725,7 @@ public sealed class MapRenderer : IDisposable
         Func<int, bool> cycles,
         PackArtReader<int, SKImage> read,
         Dictionary<int, SKImage> images,
-        List<int> unreadable)
+        Dictionary<int, SKImage?> unreadable)
     {
         var maxHeight = 0;
 
@@ -747,9 +738,8 @@ public sealed class MapRenderer : IDisposable
 
             if (result == PackRead.Unreadable)
             {
-                image?.Dispose();
                 legacy.Remove(tileId);
-                unreadable.Add(tileId);
+                unreadable[tileId] = image;
 
                 continue;
             }

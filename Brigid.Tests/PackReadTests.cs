@@ -65,12 +65,12 @@ public sealed class PackReadTests : IDisposable
 
         stream.Failure = FailureOf(kind);
 
-        Assert.Equal(PackRead.Unreadable, pack.ReadSfxBytes(1, out var bytes));
+        Assert.Equal(PackRead.Unreadable, pack.ReadBytes(1, out var bytes));
         Assert.Null(bytes);
 
         stream.Failure = null;
 
-        Assert.Equal(PackRead.Found, pack.ReadSfxBytes(1, out bytes));
+        Assert.Equal(PackRead.Found, pack.ReadBytes(1, out bytes));
         Assert.Equal([1, 2, 3], bytes);
     }
 
@@ -98,7 +98,7 @@ public sealed class PackReadTests : IDisposable
         var pack = new SfxPack(archive, Manifest("sound_effects", "a"));
         stream.Failure = FailureOf("io");
 
-        Assert.Equal(PackRead.Missing, pack.ReadSfxBytes(1, out var bytes));
+        Assert.Equal(PackRead.Missing, pack.ReadBytes(1, out var bytes));
         Assert.Null(bytes);
     }
 
@@ -109,7 +109,7 @@ public sealed class PackReadTests : IDisposable
         (var archive, _) = Archive(new() { ["sfx_1.wav"] = data }, buffer => SetDeclaredSize(buffer, (uint)data.Length + 1));
         var pack = new SfxPack(archive, Manifest("sound_effects", "a"));
 
-        Assert.Equal(PackRead.Missing, pack.ReadSfxBytes(1, out var bytes));
+        Assert.Equal(PackRead.Missing, pack.ReadBytes(1, out var bytes));
         Assert.Null(bytes);
     }
 
@@ -208,20 +208,54 @@ public sealed class PackReadTests : IDisposable
     }
 
     [Fact]
-    public void ATheme_WhoseThemeJsonCannotBeRead_IsNotMade()
+    public void ATheme_WhoseThemeJsonCannotBeRead_IsEmpty_UntilItReadsAfterTheRetryTime()
     {
-        (var archive, var stream) = Archive(new() { [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("{}") });
+        var now = 1_000L;
+        (var archive, var stream) = Archive(new()
+        {
+            [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("""{ "parts": { "frame.panel": { "file": "p.png" } } }""")
+        });
         stream.Failure = FailureOf("io");
 
-        var thrown = Assert.Throws<IOException>(() => new UiThemePack(archive, Manifest("ui_theme", "theme")));
-        Assert.Contains("'theme'", thrown.Message);
+        using var pack = new UiThemePack(archive, Manifest("ui_theme", "theme"), () => now);
+        Assert.True(ReferenceEquals(UiTheme.Empty, pack.Theme));
+
+        stream.Failure = null;
+        Assert.False(pack.ReadThemeAgainIfDue());
+
+        now += MissedKeys<string>.RETRY_MS;
+        Assert.True(pack.ReadThemeAgainIfDue());
+        Assert.True(pack.Theme.Parts.ContainsKey("frame.panel"));
+
+        now += MissedKeys<string>.MAX_RETRY_MS;
+        Assert.False(pack.ReadThemeAgainIfDue());
     }
 
-    //the manifest reads and theme.json does not, so the registry skips the pack with a warning that names it, and
-    //disposes its archive
+    //a theme.json that the read finds with no failure is never read again
     [Fact]
-    public void Registration_SkipsATheme_WhoseThemeJsonCannotBeRead()
+    public void AThemeThatReads_IsNotReadAgain()
     {
+        var now = 1_000L;
+        (var archive, var stream) = Archive(new() { [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("{}") });
+
+        using var pack = new UiThemePack(archive, Manifest("ui_theme", "theme"), () => now);
+        var reads = stream.Reads;
+
+        now += MissedKeys<string>.MAX_RETRY_MS;
+        Assert.False(pack.ReadThemeAgainIfDue());
+        Assert.Equal(reads, stream.Reads);
+    }
+
+    //the manifest reads and theme.json does not: the pack registers, so the player's selected theme stays the active
+    //theme (with the flat look until theme.json reads), never another theme
+    [Fact]
+    public void Registration_KeepsATheme_WhoseThemeJsonCannotBeRead()
+    {
+        (var other, _) = Archive(new()
+        {
+            ["_manifest.json"] = Encoding.UTF8.GetBytes("""{ "schema_version": 1, "pack_id": "other", "content_type": "ui_theme" }"""),
+            [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("{}")
+        });
         (var archive, var stream) = Archive(new()
         {
             ["_manifest.json"] = Encoding.UTF8.GetBytes("""{ "schema_version": 1, "pack_id": "theme", "content_type": "ui_theme" }"""),
@@ -230,23 +264,62 @@ public sealed class PackReadTests : IDisposable
         stream.FailFrom = LocalHeaderOffset(stream.GetBuffer(), 1);
         stream.Failure = FailureOf("io");
 
-        var warnings = new List<string>();
-        void Collect(string line) => warnings.Add(line);
-        AssetPackRegistry.WarningLogged += Collect;
+        AssetPackRegistry.TryRegisterPack("a-other.datf", () => other);
+        AssetPackRegistry.TryRegisterPack("theme.datf", () => archive);
+        AssetPackRegistry.SelectUiTheme("theme");
 
-        try
-        {
-            AssetPackRegistry.TryRegisterPack("theme.datf", () => archive);
-        } finally
-        {
-            AssetPackRegistry.WarningLogged -= Collect;
-        }
+        var pack = AssetPackRegistry.GetUiThemePack();
+        Assert.Equal("theme", pack?.Manifest.PackId);
+        Assert.True(ReferenceEquals(UiTheme.Empty, pack!.Theme));
+    }
 
-        Assert.Empty(AssetPackRegistry.UiThemePacks);
-        var warning = Assert.Single(warnings);
-        Assert.Contains("theme.datf", warning);
-        Assert.Contains(UiThemePack.THEME_ENTRY_NAME, warning);
-        Assert.Throws<ObjectDisposedException>(() => archive.Entries);
+    //a read again that fails again waits twice as long before the next read, and the theme stays empty
+    [Fact]
+    public void ATheme_WhoseThemeJsonFailsAgain_WaitsTwiceAsLong()
+    {
+        var now = 1_000L;
+        (var archive, var stream) = Archive(new()
+        {
+            [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("""{ "parts": { "frame.panel": { "file": "p.png" } } }""")
+        });
+        stream.Failure = FailureOf("io");
+
+        using var pack = new UiThemePack(archive, Manifest("ui_theme", "theme"), () => now);
+
+        now += MissedKeys<string>.RETRY_MS;
+        Assert.False(pack.ReadThemeAgainIfDue());
+        Assert.True(ReferenceEquals(UiTheme.Empty, pack.Theme));
+
+        stream.Failure = null;
+        var reads = stream.Reads;
+        now += MissedKeys<string>.RETRY_MS;
+        Assert.False(pack.ReadThemeAgainIfDue());
+        Assert.Equal(reads, stream.Reads);
+
+        now += MissedKeys<string>.RETRY_MS;
+        Assert.True(pack.ReadThemeAgainIfDue());
+        Assert.True(pack.Theme.Parts.ContainsKey("frame.panel"));
+    }
+
+    //a theme.json that reads after the retry time but does not parse stays empty, and is not read again
+    [Fact]
+    public void ATheme_WhoseThemeJsonReadsLateAndDoesNotParse_StaysEmpty_AndIsNotReadAgain()
+    {
+        var now = 1_000L;
+        (var archive, var stream) = Archive(new() { [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("{ not json") });
+        stream.Failure = FailureOf("io");
+
+        using var pack = new UiThemePack(archive, Manifest("ui_theme", "theme"), () => now);
+
+        stream.Failure = null;
+        now += MissedKeys<string>.RETRY_MS;
+        Assert.False(pack.ReadThemeAgainIfDue());
+        Assert.True(ReferenceEquals(UiTheme.Empty, pack.Theme));
+
+        var reads = stream.Reads;
+        now += MissedKeys<string>.MAX_RETRY_MS;
+        Assert.False(pack.ReadThemeAgainIfDue());
+        Assert.Equal(reads, stream.Reads);
     }
 
     [Theory]

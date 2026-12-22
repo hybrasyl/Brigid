@@ -410,10 +410,9 @@ public sealed class UiComponentRepository : RepositoryBase
         return walk.NotFound;
     }
 
-    private SKImage? RenderFrame(string imageName, int frameIndex, ref bool unreadable)
+    private SKImage? RenderFrame(string imageName, int frameIndex, ref PackWalk walk)
     {
-        var read = ReadPrefabOverride(imageName, frameIndex, out var overrideImage);
-        unreadable |= read == PackRead.Unreadable;
+        walk.Take(ReadPrefabOverride(imageName, frameIndex, out var overrideImage));
 
         if (overrideImage is not null)
             return overrideImage;
@@ -445,7 +444,7 @@ public sealed class UiComponentRepository : RepositoryBase
     private ControlPrefabSet ResolvePrefabSet(string name, ControlFile controlFile, out PackRead read)
     {
         var set = new ControlPrefabSet(name);
-        var unreadable = false;
+        var walk = new PackWalk();
         var dumpPrefabs = Environment.GetEnvironmentVariable("CHAOS_PREFAB_DUMP") == "1";
 
         foreach (var control in controlFile)
@@ -458,7 +457,7 @@ public sealed class UiComponentRepository : RepositoryBase
                     if (dumpPrefabs)
                         Console.Error.WriteLine($"[prefab-dump] {name}/{control.Name} -> {imageName}[{frameIndex}]");
 
-                    var image = RenderFrame(imageName, frameIndex, ref unreadable);
+                    var image = RenderFrame(imageName, frameIndex, ref walk);
 
                     if (image is not null)
                         images.Add(image);
@@ -472,7 +471,7 @@ public sealed class UiComponentRepository : RepositoryBase
                 });
         }
 
-        read = unreadable ? PackRead.Unreadable : PackRead.Found;
+        read = walk.Found;
 
         return set;
     }

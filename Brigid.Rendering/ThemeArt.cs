@@ -42,7 +42,7 @@ public static class ThemeArt
         StringComparer.OrdinalIgnoreCase);
 
     //the title font of a pack whose read could not reach it, tried again after its retry time
-    private static readonly MissedKeys<string> FontMisses = new(static () => Now(), StringComparer.OrdinalIgnoreCase);
+    private static readonly MissedKeys<string> FontMisses = new(static () => Now());
 
     private static readonly ThemeTextureCache<(string Role, int Width, int Height, float ScaleX, float ScaleY), Texture2D> Textures =
         new(MAX_CACHED_TEXTURES,
@@ -278,7 +278,8 @@ public static class ThemeArt
 
         //a part that could not be read is read again here after its retry time, before the texture lookup: the cache can
         //hold the null texture of that read, and a part that reads drops the textures of its role
-        GetSource(role);
+        if (Sources.HasWaiting)
+            GetSource(role);
 
         //a static make: a draw that finds its texture in the cache makes no closure
         return Textures.GetOrCreate(
@@ -341,13 +342,19 @@ public static class ThemeArt
     }
 
     //the active theme pack, or null. A change of theme empties the caches first, also a change to no theme, so the art of
-    //the old theme does not stay in memory
+    //the old theme does not stay in memory. A theme.json that reads after a read that could not reach the pack is a new
+    //theme too, and its fonts are applied again at the next update
     private static UiThemePack? ActivePack()
     {
         var pack = AssetPackRegistry.GetUiThemePack();
 
-        if (!ReferenceEquals(pack, CachedPack))
+        var readAgain = pack?.ReadThemeAgainIfDue() == true;
+
+        if (readAgain || !ReferenceEquals(pack, CachedPack))
             ResetForPack(pack);
+
+        if (readAgain)
+            FontsAppliedFor = null;
 
         return pack;
     }

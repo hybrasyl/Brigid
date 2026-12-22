@@ -113,7 +113,7 @@ internal sealed class MapWindowControl : HudWindowContent
             return;
 
         //the legacy image again, or a lower pack's image in place of a pack image: the new image never showed
-        if (View.Image is { } shown && (!image.FromPack || ((read != PackRead.Found) && shown.FromPack)))
+        if (View.Image is { } shown && !PackWalk.Replaces(read, image.FromPack, shown.FromPack))
         {
             image.Dispose();
 

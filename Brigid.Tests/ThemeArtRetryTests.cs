@@ -45,6 +45,31 @@ public sealed class ThemeArtRetryTests : IDisposable
         Assert.True(ThemeArt.HasPart(ThemeRoles.FramePanel));
     }
 
+    //the selected theme's theme.json cannot be read at the start: the flat look, then its parts after the retry time,
+    //and the generation steps so the layouts are made again
+    [Fact]
+    public void AThemeJsonThatCannotBeReadOneTime_GivesTheParts_AfterTheRetryTime()
+    {
+        (var archive, Stream) = TestPacks.Archive(new()
+        {
+            [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("""{ "parts": { "frame.panel": { "file": "p.png" } } }"""),
+            ["p.png"] = TestPacks.Png(SKColors.Red, 8)
+        });
+        Fail();
+        Pack = new UiThemePack(archive, TestPacks.Manifest("ui_theme", "flaky-theme"), () => Now);
+        AssetPackRegistry.SetUiThemeForTests(Pack);
+
+        Assert.False(ThemeArt.HasPart(ThemeRoles.FramePanel));
+
+        Stream.Failure = null;
+        Assert.False(ThemeArt.HasPart(ThemeRoles.FramePanel));
+
+        var generation = ThemeArt.Generation;
+        Now += MissedKeys<string>.RETRY_MS;
+        Assert.True(ThemeArt.HasPart(ThemeRoles.FramePanel));
+        Assert.NotEqual(generation, ThemeArt.Generation);
+    }
+
     //an entry that does not decode is Missing: the stream reads it once, and not again after the retry time
     [Fact]
     public void AMissingPart_IsNotReadAgain()
@@ -137,6 +162,38 @@ public sealed class ThemeArtRetryTests : IDisposable
         Assert.True(CursorArt.TryGetLayout(ThemeRoles.CursorPointer, out var size, out _, out fromTheme));
         Assert.True(fromTheme);
         Assert.Equal(12f, size.X);
+    }
+
+    //the theme's font is applied when theme.json reads after the retry time, at the update after the draw that read it
+    [Fact]
+    public void AThemeJsonThatCannotBeReadOneTime_GivesTheFont_AfterTheRetryTime()
+    {
+        (var archive, Stream) = TestPacks.Archive(new()
+        {
+            [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("""{ "fonts": { "title": "title.ttf" } }"""),
+            ["title.ttf"] = [7, 8, 9]
+        });
+        Fail();
+        Pack = new UiThemePack(archive, TestPacks.Manifest("ui_theme", "flaky-theme"), () => Now);
+        AssetPackRegistry.SetUiThemeForTests(Pack);
+        var faces = new List<byte[]?>();
+
+        bool SetFace(byte[]? bytes)
+        {
+            faces.Add(bytes);
+
+            return true;
+        }
+
+        ThemeArt.EnsureThemeFonts(SetFace);
+        Assert.Equal([null], faces);
+
+        Stream.Failure = null;
+        Now += MissedKeys<string>.RETRY_MS;
+        ThemeArt.HasPart(ThemeRoles.FramePanel);
+        ThemeArt.EnsureThemeFonts(SetFace);
+
+        Assert.Equal([7, 8, 9], faces[^1]);
     }
 
     [Fact]

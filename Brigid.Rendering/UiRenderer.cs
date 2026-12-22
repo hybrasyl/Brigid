@@ -1,5 +1,4 @@
 #region
-using System.Buffers;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Brigid.Data.Models;
@@ -216,6 +215,14 @@ public sealed class UiRenderer : IDisposable
             return new Art(Convert(image), fromPack);
     }
 
+    //the result of a pack read, with the art of its image
+    private PackRead PackArt(PackRead read, SKImage? image, out Art? art)
+    {
+        art = ArtOf(image, true);
+
+        return read;
+    }
+
     private PackRead ReadItem((int SpriteId, byte Color) key, out Art? art)
     {
         var read = ItemIconSource.ReadFromPacks(key.SpriteId, key.Color, out var image);
@@ -228,12 +235,7 @@ public sealed class UiRenderer : IDisposable
         => ItemIconSource.LoadFromLegacy(key.SpriteId, key.Color) is { } item ? ArtOf(item.Image, false) : null;
 
     private PackRead ReadAbility(string prefix, ushort spriteId, out Art? art)
-    {
-        var read = AssetPackRegistry.ReadIconImage(prefix, spriteId, out var image);
-        art = ArtOf(image, true);
-
-        return read;
-    }
+        => PackArt(AssetPackRegistry.ReadIconImage(prefix, spriteId, out var image), image, out art);
 
     private Art? LegacyAbility(Palettized<EpfFrame>? palettized)
         => RenderSprite(palettized) is { } texture ? new Art(texture, false) : null;
@@ -280,13 +282,7 @@ public sealed class UiRenderer : IDisposable
         }
     }
 
-    private PackRead ReadNation(byte nationId, out Art? art)
-    {
-        var read = ReadNationBadge(nationId, out var image);
-        art = ArtOf(image, true);
-
-        return read;
-    }
+    private PackRead ReadNation(byte nationId, out Art? art) => PackArt(ReadNationBadge(nationId, out var image), image, out art);
 
     private Art? LegacyNation(byte nationId) => ArtOf(DataContext.UserControls.GetLegacySpfImage(NATION_SPF, nationId - 1), false);
 
@@ -305,23 +301,12 @@ public sealed class UiRenderer : IDisposable
         return walk.NotFound;
     }
 
-    private PackRead ReadField(string fieldName, out Art? art)
-    {
-        var read = AssetPackRegistry.ReadFieldImage(fieldName, out var image);
-        art = ArtOf(image, true);
-
-        return read;
-    }
+    private PackRead ReadField(string fieldName, out Art? art) => PackArt(AssetPackRegistry.ReadFieldImage(fieldName, out var image), image, out art);
 
     private Art? LegacyField(string fieldName) => ArtOf(DataContext.UserControls.GetFieldImage(fieldName), false);
 
     private PackRead ReadUiSprite((string File, int Frame) key, out Art? art)
-    {
-        var read = AssetPackRegistry.ReadUiSprite(key.File, key.Frame, out var image);
-        art = ArtOf(image, true);
-
-        return read;
-    }
+        => PackArt(AssetPackRegistry.ReadUiSprite(key.File, key.Frame, out var image), image, out art);
 
     /// <summary>
     ///     Returns the number of frames in an EPF file of setoa.dat; a <c>ui_sprite_overrides</c> pack can replace these
@@ -560,27 +545,7 @@ public sealed class UiRenderer : IDisposable
     ///     texture for the key gives a new tint.
     /// </summary>
     public Texture2D GetDuotoneTintedTexture(string sourceKey, Texture2D source, Color tint)
-        => Tints.Get($"duo_{tint.PackedValue:X8}:{sourceKey}", source, (Device, tint), static (s, at) => CreateDuotoneTintedTexture(at.Device, s, at.tint));
-
-    private static CachedTexture2D CreateDuotoneTintedTexture(GraphicsDevice device, Texture2D source, Color tint)
-    {
-        var count = source.Width * source.Height;
-        var pixels = ArrayPool<Color>.Shared.Rent(count);
-
-        try
-        {
-            source.GetData(pixels, 0, count);
-            TextureConverter.LuminanceTintPixels(pixels, count, tint);
-
-            var tinted = new CachedTexture2D(device, source.Width, source.Height);
-            tinted.SetData(pixels, 0, count);
-
-            return tinted;
-        } finally
-        {
-            ArrayPool<Color>.Shared.Return(pixels);
-        }
-    }
+        => Tints.Get($"duo_{tint.PackedValue:X8}:{sourceKey}", source, (Device, tint), static (s, at) => ImageUtil.BuildDuotoneTintedCached(at.Device, s, at.tint));
 
     /// <summary>
     ///     Renders and caches a skill icon. Tries the modern .datf pack first (32x32 PNG, drawn with -1/-1 offset); on

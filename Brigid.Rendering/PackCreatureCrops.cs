@@ -120,7 +120,9 @@ internal sealed class PackCreatureCrops(Func<long>? clock = null)
 
     /// <summary>
     ///     The union of the boxes of all pair-master frames of a creature. The box is empty when no frame has a visible
-    ///     pixel. <c>AllRead</c> is false when a frame could not be read, because the box then does not hold that frame.
+    ///     pixel. <c>AllRead</c> is false when a frame was <see cref="PackRead.Unreadable" />, because the box then does not
+    ///     hold that frame, which can read later. A bad frame (<see cref="PackRead.Missing" />) never shows, so the box is
+    ///     complete without it.
     /// </summary>
     internal static (SKRectI Box, bool AllRead) ComputeUnionBox(CreaturePack pack, int spriteId, int pairCount)
     {
@@ -129,9 +131,11 @@ internal sealed class PackCreatureCrops(Func<long>? clock = null)
 
         for (var i = 0; i < pairCount; i++)
         {
-            if ((pack.ReadFrame(spriteId, i, out var image) != PackRead.Found) || image is null)
+            var read = pack.ReadFrame(spriteId, i, out var image);
+
+            if (image is null)
             {
-                allRead = false;
+                allRead &= read != PackRead.Unreadable;
 
                 continue;
             }

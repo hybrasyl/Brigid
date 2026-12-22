@@ -139,11 +139,23 @@ public sealed class PackCreatureCropsTests
     [Fact]
     public void AFrameThatCannotBeRead_IsNotAllRead()
     {
-        var pack = PackOf(new() { [NORTH] = PngWithDot(1, 2), [EAST] = [1, 2, 3] });
+        (var pack, var stream) = CreatureWithFlakyEast();
+        stream.Failure = static () => new IOException("the disk is gone");
 
         (var box, var allRead) = PackCreatureCrops.ComputeUnionBox(pack, 7, pack.GetPairCount(7));
 
         Assert.False(allRead);
+        Assert.Equal(new SKRectI(1, 2, 2, 3), box);
+    }
+
+    [Fact]
+    public void ABadFrame_IsAllRead_BecauseItNeverShows()
+    {
+        var pack = PackOf(new() { [NORTH] = PngWithDot(1, 2), [EAST] = [1, 2, 3] });
+
+        (var box, var allRead) = PackCreatureCrops.ComputeUnionBox(pack, 7, pack.GetPairCount(7));
+
+        Assert.True(allRead);
         Assert.Equal(new SKRectI(1, 2, 2, 3), box);
     }
 

@@ -12,25 +12,13 @@ namespace Brigid.Rendering;
 ///     Gives the image of an item sprite, for every item surface: ground items and the dialog portrait
 ///     (<see cref="ItemRenderer" />), and the inventory, bank, shop, item menu, exchange and equipment icons
 ///     (<see cref="UiRenderer.GetItemIcon" />). It removes the item flag of a wire value, asks the <c>item_icons</c>
-///     packs in their order (priority, then file name), and then reads the legacy EPF. A pack entry that does not
-///     decode passes the lookup to the next pack.
+///     packs in their order (priority, then file name) through <see cref="ReadFromPacks" />, and then reads the legacy
+///     EPF through <see cref="LoadFromLegacy" />. A pack entry that does not decode passes the lookup to the next pack.
+///     The caches of the surfaces keep the pack art and the legacy art apart, so they read the packs again after an
+///     unreadable result (<see cref="PackArtCache{TKey,TValue}" />).
 /// </summary>
 public static class ItemIconSource
 {
-    /// <summary>
-    ///     Loads the image for <paramref name="sprite" /> with the server's dye <paramref name="color" />: the pack image,
-    ///     else the legacy image. It is null when no pack and no legacy sheet has the sprite (and for sprite 0, which means
-    ///     no sprite). <paramref name="read" /> is the result of the pack walk (<see cref="ReadFromPacks" />), so a caller
-    ///     that keeps the image keeps it only until a retry when it is <see cref="PackRead.Unreadable" />. The caller owns
-    ///     the returned image.
-    /// </summary>
-    public static ItemImage? Load(int sprite, byte color, out PackRead read)
-    {
-        read = ReadFromPacks(sprite, color, out var image);
-
-        return image ?? LoadFromLegacy(sprite, color);
-    }
-
     /// <summary>
     ///     Asks the <c>item_icons</c> packs in their order for <paramref name="sprite" />, dyed with
     ///     <paramref name="color" />. A pack that cannot read the entry does not stop the walk, but the result is then
@@ -52,7 +40,7 @@ public static class ItemIconSource
             if (!pack.HasItem(spriteId) || !walk.Take(pack.ReadItemImage(spriteId, out var decoded)) || decoded is null)
                 continue;
 
-            image = new ItemImage(DyeFromPack(pack, spriteId, decoded, color), true, 0, 0);
+            image = new ItemImage(DyeFromPack(pack, spriteId, decoded, color), 0, 0);
 
             return walk.Found;
         }
@@ -94,12 +82,12 @@ public static class ItemIconSource
         var image = Graphics.RenderImage(palettized.Entity, palette);
 
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        return image is null ? null : new ItemImage(image, false, palettized.Entity.Left, palettized.Entity.Top);
+        return image is null ? null : new ItemImage(image, palettized.Entity.Left, palettized.Entity.Top);
     }
 }
 
 /// <summary>
-///     An item image and where it came from. A pack image is tightly cropped, so its frame offsets are 0. A legacy
-///     image keeps its EPF frame's Left/Top padding.
+///     An item image and its frame offsets. A pack image is tightly cropped, so its frame offsets are 0. A legacy image
+///     keeps its EPF frame's Left/Top padding.
 /// </summary>
-public readonly record struct ItemImage(SKImage Image, bool IsFromPack, int FrameLeft, int FrameTop);
+public readonly record struct ItemImage(SKImage Image, int FrameLeft, int FrameTop);

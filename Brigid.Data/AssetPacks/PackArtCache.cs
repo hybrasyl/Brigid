@@ -34,6 +34,12 @@ public sealed class PackArtCache<TKey, TValue>(
     /// <summary>The number of keys whose last read was <see cref="PackRead.Unreadable" />. Internal for the tests.</summary>
     internal int WaitingCount => Missed.Count;
 
+    /// <summary>
+    ///     True when a key waits for its retry time, so a caller on a hot path can skip a <see cref="Get" /> that only reads
+    ///     a key again.
+    /// </summary>
+    public bool HasWaiting => Missed.Count > 0;
+
     /// <summary>The number of replaced values that wait for <see cref="Clear" />. Internal for the tests.</summary>
     internal int RetiredCount => Retired.Count;
 

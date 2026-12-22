@@ -10,8 +10,8 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     The static_tiles part of the map preload (BRIG-227): a tile whose pack read is unreadable stays out of the atlas,
-///     also with a later pack's image, so the runtime path draws it and reads it again. And the culling margin of a tall
-///     foreground.
+///     also with a later pack's image, which goes to the runtime cache with the tile, so the runtime path draws it and
+///     reads it again at its retry time. And the culling margin of a tall foreground.
 /// </summary>
 [Collection("AssetPackRegistry")]
 public sealed class MapRendererPackTilesTests : IDisposable
@@ -32,7 +32,7 @@ public sealed class MapRendererPackTilesTests : IDisposable
 
         var legacy = new Dictionary<int, string> { [7] = "legacy", [8] = "legacy", [9] = "legacy" };
         var images = new Dictionary<int, SKImage>();
-        var unreadable = new List<int>();
+        var unreadable = new Dictionary<int, SKImage?>();
 
         higher.Failure = static () => new IOException("the disk is gone");
 
@@ -40,11 +40,12 @@ public sealed class MapRendererPackTilesTests : IDisposable
 
         Assert.Equal([8], images.Keys);
         Assert.Equal([9], legacy.Keys);
-        Assert.Equal([7], unreadable);
+        Assert.Equal([7], unreadable.Keys);
+        Assert.Equal(2, unreadable[7]?.Width);
         Assert.Equal(3, tallest);
 
-        foreach (var image in images.Values)
-            image.Dispose();
+        foreach (var image in images.Values.Concat(unreadable.Values))
+            image?.Dispose();
     }
 
     [Fact]
@@ -55,7 +56,7 @@ public sealed class MapRendererPackTilesTests : IDisposable
         var legacy = new Dictionary<int, string> { [7] = "legacy" };
         var images = new Dictionary<int, SKImage>();
 
-        MapRenderer.TakePackTiles([7], legacy, static _ => true, AssetPackRegistry.ReadFloorImage, images, []);
+        MapRenderer.TakePackTiles([7], legacy, static _ => true, AssetPackRegistry.ReadFloorImage, images, new());
 
         Assert.Empty(images);
         Assert.Equal([7], legacy.Keys);
