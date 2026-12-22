@@ -32,17 +32,22 @@ public class ShippedFontsTests
         throw new DirectoryNotFoundException("Brigid/Content/Fonts not found above the test bin directory");
     }
 
+    //every face file, from the face list so a new face is checked here too, and the two files that are not faces
+    public static TheoryData<string, string> ShippedFiles()
+    {
+        var files = new TheoryData<string, string>();
+
+        foreach (var file in FontEngine.FaceFiles)
+            files.Add(file, "The quick brown fox");
+
+        files.Add("UncialAntiqua-Regular.ttf", "The quick brown fox");
+        files.Add("NotoEmoji-Regular.ttf", "😀🎉👍🔥");
+
+        return files;
+    }
+
     [Theory]
-    [InlineData("NotoSansMono-Regular.ttf", "The quick brown fox")]
-    [InlineData("NotoSansMono-Bold.ttf", "The quick brown fox")]
-    [InlineData("AnonymousPro-Regular.ttf", "The quick brown fox")]
-    [InlineData("AnonymousPro-Bold.ttf", "The quick brown fox")]
-    [InlineData("AnonymousPro-Italic.ttf", "The quick brown fox")]
-    [InlineData("AnonymousPro-BoldItalic.ttf", "The quick brown fox")]
-    [InlineData("IosevkaCharonMono-Regular.ttf", "The quick brown fox")]
-    [InlineData("ComicShannsMono-Regular.ttf", "The quick brown fox")]
-    [InlineData("UncialAntiqua-Regular.ttf", "The quick brown fox")]
-    [InlineData("NotoEmoji-Regular.ttf", "😀🎉👍🔥")]
+    [MemberData(nameof(ShippedFiles))]
     public void ShippedFont_LoadsAndMeasuresSample(string file, string sample)
     {
         var system = new FontSystem();
@@ -74,21 +79,34 @@ public class ShippedFontsTests
         Assert.Null(source.GetGlyphId(0xE000));
     }
 
+    /// <summary>
+    ///     The symbols that the client's own text shows. Each face, or a fallback after it, must have each one: Comic
+    ///     Shanns has no ·, and only Iosevka has ↺ and ✓, so the save button of the note editor showed no text.
+    /// </summary>
     [Fact]
-    public void IconFont_CoversResetGlyph()
+    public void EveryFace_WithItsFallbacks_CoversTheUiSymbols()
     {
-        //FontStyle.Icon exists because the UI faces lack the symbol glyphs, notably the keybind reset glyph ↺ (U+21BA).
-        //Resolve the face the same way FontEngine does rather than naming a file, so moving IsIcon to a face without
-        //the glyph fails here instead of silently blanking the reset button — the bug this face selection fixes.
-        var iconFile = FontEngine.IconFaceFile;
+        const string SYMBOLS = "·×—•…↺✓";
 
-        Assert.NotNull(iconFile);
+        var loader = new StbTrueTypeSharpLoader(new StbTrueTypeSharpSettings());
 
-        var system = new FontSystem();
-        system.AddFont(File.ReadAllBytes(Path.Combine(FontsDir(), iconFile)));
+        var fallbacks = FontEngine.FallbackFonts
+                                  .Select(file => Path.Combine(FontsDir(), file))
+                                  .Where(File.Exists)
+                                  .Select(path => loader.Load(File.ReadAllBytes(path)))
+                                  .ToList();
 
-        var width = system.GetFont(15).MeasureString("↺").X;
+        var missing = new List<string>();
 
-        Assert.True(width > 0, $"{iconFile} (the IsIcon face) does not cover U+21BA (the ↺ reset glyph)");
+        foreach (var file in FontEngine.FaceFiles)
+        {
+            var face = loader.Load(File.ReadAllBytes(Path.Combine(FontsDir(), file)));
+
+            foreach (var symbol in SYMBOLS)
+                if ((face.GetGlyphId(symbol) is null) && fallbacks.All(fallback => fallback.GetGlyphId(symbol) is null))
+                    missing.Add($"{file}: U+{(int)symbol:X4} {symbol}");
+        }
+
+        Assert.Empty(missing);
     }
 }

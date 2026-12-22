@@ -1,3 +1,4 @@
+using Brigid.Controls.World.Hud;
 using Brigid.Rendering;
 using Xunit;
 
@@ -10,7 +11,7 @@ namespace Brigid.Tests;
 [Collection("FontEngine")]
 public class ColorRunWidthTests
 {
-    private const float CHAT_SPACING = -FontEngine.DEFAULT_TRACKING;
+    private static float ChatSpacing => ChatTextStyle.Spacing;
 
     public static TheoryData<float> Scales => [1f, 1.5f, 2f, 3f];
 
@@ -27,9 +28,9 @@ public class ColorRunWidthTests
             engine.SetLayoutScale(scale, scale);
 
             var runs = new[] { "Hello ", "there, ", "Mileth ", "and Suomi" };
-            var expected = (int)MathF.Round(runs.Sum(run => engine.MeasureWidthExact(run, px, FontStyle.Regular, CHAT_SPACING)));
+            var expected = (int)MathF.Round(runs.Sum(run => engine.MeasureWidthExact(run, px, FontStyle.Regular, ChatSpacing)));
 
-            Assert.Equal(expected, TextRenderer.MeasureWidth("{=bHello {=cthere, {=dMileth {=eand Suomi", px, CHAT_SPACING));
+            Assert.Equal(expected, TextRenderer.MeasureWidth("{=bHello {=cthere, {=dMileth {=eand Suomi", px, ChatSpacing));
         } finally
         {
             engine.SetLayoutScale(1f, 1f);
