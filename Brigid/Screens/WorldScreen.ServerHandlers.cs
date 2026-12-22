@@ -1333,15 +1333,8 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var changed = false;
-
         foreach (var door in args.Doors)
-            changed |= Doors.Set(MapFile, door.X, door.Y, door.Closed, rowsWait: MapRows is not null);
-
-        //the route grid is made from the walls of the map (BuildRouteGrid), so a door that opens or closes makes it
-        //stale: else a route never goes through a door that opened (BRIG-214)
-        if (changed)
-            Routes.DoorChanged();
+            Load.SetDoor(MapFile, door.X, door.Y, door.Closed);
     }
 
     private void HandleMapChangePending()

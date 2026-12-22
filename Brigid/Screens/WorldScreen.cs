@@ -86,7 +86,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //Brigid.Definitions.DoorTable is an imperfect oracle — some entries have their (closed, open)
     //columns reversed relative to reality — so the server's explicit flag is the only reliable source for
     //the Alt+right-click context menu's Open/Close label.
-    private readonly DoorStates Doors = new();
+    private DoorStates Doors => Load.Doors;
     private readonly EntityOverlayManager Overlays = new();
     private readonly PathfindingState Pathfinding = new();
     private ScreenPathWorld PathWorld => field ??= new ScreenPathWorld(this);
@@ -135,8 +135,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private float MapDataIdleMs;
     private bool MapDataIncomplete;
 
-    //the rows of the map that the server streams; null when no map-data wait is active
-    private MapRowTracker? MapRows;
+    //the rows, the doors and the route grid of the map
+    private readonly MapLoad Load = new(BuildRouteGrid);
+    private MapRowTracker? MapRows => Load.Rows;
 
     //one modal for the whole board/mail flow (index -> list -> read/compose, Boards and Mail tabs)
     private BoardsModalControl BoardsModal = null!;
@@ -202,7 +203,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private MapLoadingBar MapLoading = null!;
     private bool MapPreloaded;
     private MapRenderer MapRenderer = null!;
-    private readonly RouteGrid Routes = new(BuildRouteGrid);
+    private RouteGrid Routes => Load.Routes;
 
     //overlay panels (rendered on top of hud)
     private PaperControl Notepad = null!;
