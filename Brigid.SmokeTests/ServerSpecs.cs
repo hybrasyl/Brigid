@@ -14,13 +14,15 @@ public sealed class ServerSpecs(SmokeServer server)
     private const int WARP_X = 6;
     private const int WARP_Y = 4;
     private const string MAIN_HUD = "main_hud";
+    private const string CLASSIC_HUD = "GameHud";
+    private const string LARGE_HUD = "GameHudLarge";
     private const string OPTIONS = "options";
     private const string DETAILS_WINDOW = "details_window";
     private const string PAUSE_MENU = "pausemenu";
+    private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
 
     //the wait of a check that a key does not show or hide a control
     private static readonly TimeSpan Moment = TimeSpan.FromSeconds(2);
-    private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
 
     /// <summary>Spec 2: create a character with a new name, then log in. The world shows the start map.</summary>
     [ServerSmokeFact]
@@ -237,8 +239,8 @@ public sealed class ServerSpecs(SmokeServer server)
 
     /// <summary>
     ///     Spec 11 (BRIG-156): a server other than retail shows only the new HUD. The world starts on it, Shift+/ does not
-    ///     change to a classic HUD, F3 opens no Macros tab, / hides the HUD and shows it again, a window key shows a hidden
-    ///     HUD with its window, and Escape shows a hidden HUD and does no more.
+    ///     change to a classic HUD, F3 opens no Macros tab, / hides the HUD and shows it again, and a window key and Escape
+    ///     show a hidden HUD and do no more: they open and close no window.
     /// </summary>
     [ServerSmokeFact]
     public Task AServerOtherThanRetailShowsOnlyTheNewHud()
@@ -260,34 +262,39 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.PressAsync("F4");
                 await app.WaitForShownAsync(OPTIONS);
                 await app.PressAsync("Escape");
-                await WaitForHiddenAsync(app, OPTIONS);
+                await app.WaitForHiddenAsync(OPTIONS);
 
                 await app.PressAsync("OemQuestion");
-                await WaitForHiddenAsync(app, MAIN_HUD);
+                await app.WaitForHiddenAsync(MAIN_HUD);
                 await AssertNoClassicHudAsync(app);
                 await app.PressAsync("OemQuestion");
                 await app.WaitForShownAsync(MAIN_HUD);
 
+                //G on a hidden HUD shows it and opens no window; G again opens the Details window
                 await app.PressAsync("OemQuestion");
-                await WaitForHiddenAsync(app, MAIN_HUD);
+                await app.WaitForHiddenAsync(MAIN_HUD);
+                await app.PressAsync("G");
+                await app.WaitForShownAsync(MAIN_HUD);
+                Assert.False(await app.ShowsWithinAsync(DETAILS_WINDOW, shown: true, Moment), "G opened the Details window on a hidden HUD");
                 await app.PressAsync("G");
                 await app.WaitForShownAsync(DETAILS_WINDOW);
 
-                await app.PressAsync("OemQuestion");
-                await WaitForHiddenAsync(app, MAIN_HUD);
-                await app.PressAsync("Escape");
-                await app.WaitForShownAsync(DETAILS_WINDOW);
-                Assert.False(await app.ShowsWithinAsync(PAUSE_MENU, shown: true, Moment), "Escape opened the pause menu");
-                Assert.True(await app.FindAsync(DETAILS_WINDOW) is { Shown: true }, "Escape closed the Details window");
+                //G and Escape on a hidden HUD show it and close no window
+                foreach (var key in new[] { "G", "Escape" })
+                {
+                    await app.PressAsync("OemQuestion");
+                    await app.WaitForHiddenAsync(MAIN_HUD);
+                    await app.PressAsync(key);
+                    await app.WaitForShownAsync(DETAILS_WINDOW);
+                    Assert.False(await app.ShowsWithinAsync(PAUSE_MENU, shown: true, Moment), $"{key} opened the pause menu");
+                    Assert.True(await app.FindAsync(DETAILS_WINDOW) is { Shown: true }, $"{key} closed the Details window");
+                }
             });
-
-    private static Task WaitForHiddenAsync(BrigidApp app, string path)
-        => app.WaitForAsync(() => app.FindAsync(path), control => control is not { Shown: true }, $"the control {path} to hide");
 
     private static async Task AssertNoClassicHudAsync(BrigidApp app)
     {
-        Assert.False(await app.FindAsync("GameHud") is { Shown: true }, "the classic HUD shows");
-        Assert.False(await app.FindAsync("GameHudLarge") is { Shown: true }, "the large HUD shows");
+        Assert.False(await app.FindAsync(CLASSIC_HUD) is { Shown: true }, "the classic HUD shows");
+        Assert.False(await app.FindAsync(LARGE_HUD) is { Shown: true }, "the large HUD shows");
     }
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);

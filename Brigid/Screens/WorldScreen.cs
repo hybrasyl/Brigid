@@ -831,7 +831,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WireHudPanels(LargeHud);
         WireMainHud();
 
-        //off retail the world starts on the new hud
+        //off retail the world starts on the new hud. The switch goes through ActivateHud, after the wiring, so the start
+        //places the camera and the popups and shows the state of each window as a later switch does
         if (HudFor(HudSwitch.Active) != WorldHud)
             ActivateHud(HudFor(HudSwitch.Active));
 

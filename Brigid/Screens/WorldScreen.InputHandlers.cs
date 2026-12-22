@@ -846,6 +846,16 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //a key of the new hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
+        //cancels no trade that the player cannot see
+        if ((WorldHud == MainHud) && MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount))
+        {
+            MainHud.SetWorldOnly(false);
+            e.Handled = true;
+
+            return;
+        }
+
         //casting mode: escape cancels targeting
         if (CastingSystem.IsTargeting && (e.Key == Keys.Escape))
         {
@@ -861,15 +871,6 @@ public sealed partial class WorldScreen
         //OnKeyDown while it's the top of the stack).
         if ((e.Key == Keys.Escape) && (InputDispatcher.Instance?.ControlStackCount == 0))
         {
-            //Escape shows a hidden new hud and does no more, so it closes no window and cancels no trade that the player
-            //cannot see
-            if ((WorldHud == MainHud) && MainHud.ShowIfWorldOnly())
-            {
-                e.Handled = true;
-
-                return;
-            }
-
             //on the new hud Escape cancels an open trade, as on the classic exchange window, and waits for the server
             if (TradeWindows.Escape())
             {
@@ -1464,6 +1465,33 @@ public sealed partial class WorldScreen
     internal static bool IsPursuitTarget([NotNullWhen(true)] WorldEntity? entity, uint playerId)
         => entity is { Type: ClientEntityType.Aisling or ClientEntityType.Creature, IsHidden: false }
            && (entity.Id != playerId);
+
+    //the keys that act on the new hud: the tab keys and the keys of its windows and its chat box. Escape is one of them
+    //only while no popup is open, because a popup takes it first
+    private static readonly CommandId[] HudCommands =
+    [
+        ..KeybindCatalog.Entries.Where(static entry => entry.Section == KeybindCatalog.KeybindSection.HudTabs).Select(static entry => entry.Id),
+        CommandId.World_ToggleBoard,
+        CommandId.World_BoardList,
+        CommandId.World_ToggleWorldList,
+        CommandId.World_ToggleSocialStatus,
+        CommandId.World_TownMap,
+        CommandId.World_GroupPanel,
+        CommandId.World_FocusedChat,
+        CommandId.World_ToggleHelp,
+        CommandId.World_ChatFocus,
+        CommandId.World_Shout,
+        CommandId.World_Whisper,
+        CommandId.World_ChatScrollUp,
+        CommandId.World_ChatScrollDown
+    ];
+
+    /// <summary>
+    ///     True when <paramref name="e" /> is a key of the new HUD, which shows a hidden HUD and does no more (Q1). A key
+    ///     that does not act on the HUD (a step, an assail, a slot of the hotbar, a popup) still works.
+    /// </summary>
+    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount)
+        => ((e.Key == Keys.Escape) && (stackCount == 0)) || HudCommands.Any(command => Keybinds.Matches(e, command));
 
     /// <summary>
     ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or

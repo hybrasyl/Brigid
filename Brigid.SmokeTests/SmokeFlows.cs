@@ -168,7 +168,7 @@ public static class SmokeFlows
     public static async Task SaveProfileTextAsync(this BrigidApp app)
     {
         await app.ClickAsync("profiletext/save");
-        await app.WaitForAsync(() => app.FindAsync("profiletext"), editor => editor is { Shown: false }, "the profile text editor to close");
+        await app.WaitForHiddenAsync("profiletext");
     }
 
     /// <summary>Clicks Exit to Menu in the pause menu and OK, and waits for the login form.</summary>

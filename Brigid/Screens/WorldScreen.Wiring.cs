@@ -1206,7 +1206,7 @@ public sealed partial class WorldScreen
     //'/': the new hud hides and shows again (Q1); on retail the classic and the large hud swap
     private void SwapHudLayout()
     {
-        if (WorldHud == MainHud)
+        if (HudSwitch.SlashHides)
             MainHud.SetWorldOnly(!MainHud.IsWorldOnly);
         else if (HudSwitch.Swap())
             ActivateHud(HudFor(HudSwitch.Active));

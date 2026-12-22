@@ -325,11 +325,11 @@ public sealed class OptionsModalControl : CenteredModalPanel
     // ── tab selection ──
 
     /// <summary>Whether the modal has the tab: Macros and Friends show only on retail.</summary>
-    public bool Shows(OptionsTab tab) => ShownTabs.Contains(tab);
+    public bool HasTab(OptionsTab tab) => ShownTabs.Contains(tab);
 
     public void SelectTab(OptionsTab tab)
     {
-        if ((tab == Active) || !Shows(tab))
+        if ((tab == Active) || !HasTab(tab))
             return;
 
         CommitTab(Active);
@@ -378,7 +378,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     /// <summary>Opens the modal to a specific tab (or switches to it if already open, committing the previous tab).</summary>
     public void Show(OptionsTab tab)
     {
-        if (!Shows(tab))
+        if (!HasTab(tab))
             return;
 
         if (Visible)

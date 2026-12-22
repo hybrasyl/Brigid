@@ -15,6 +15,25 @@ public class HudLayoutSwitchTests
     [Fact]
     public void TheClassicHudShowsFirstOnRetail() => Assert.Equal(HudLayout.Classic, new HudLayoutSwitch(retail: true).Active);
 
+    //Q1: / hides the new HUD, and swaps the classic and the large HUD on retail
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SlashHidesOnlyTheMainHud(bool retail)
+    {
+        var huds = new HudLayoutSwitch(retail);
+        Assert.Equal(!retail, huds.SlashHides);
+
+        if (!retail)
+            return;
+
+        huds.Swap();
+        Assert.False(huds.SlashHides);
+
+        huds.ToggleMain();
+        Assert.True(huds.SlashHides);
+    }
+
     [Fact]
     public void SwapChangesBetweenTheClassicAndTheLargeHud()
     {

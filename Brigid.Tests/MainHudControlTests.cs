@@ -331,9 +331,9 @@ public class MainHudControlTests : IDisposable
         Assert.Equal(2, changes);
     }
 
-    //the key of a window that is closed under a hidden HUD shows the HUD and opens the window
+    //a window that opens under a hidden HUD shows the HUD (a key of the HUD shows it before, HiddenHudKeyTests)
     [Fact]
-    public void AWindowKeyWhileTheHudIsHiddenShowsTheHudAndTheWindow()
+    public void AWindowThatOpensWhileTheHudIsHiddenShowsTheHud()
     {
         var (hud, _) = NewHud();
         var inventory = hud.Windows.PanelFor(HudWindows.Inventory);
@@ -343,24 +343,6 @@ public class MainHudControlTests : IDisposable
 
         Assert.False(hud.IsWorldOnly);
         Assert.True(inventory.Visible);
-    }
-
-    //the key of a window that is open under a hidden HUD shows the HUD, and does not close the window that the player
-    //could not see; the next press closes it
-    [Fact]
-    public void AWindowKeyWhileTheHudIsHiddenKeepsAnOpenWindow()
-    {
-        var (hud, _) = NewHud();
-        var inventory = hud.Windows.PanelFor(HudWindows.Inventory);
-        hud.HandleTabActivation(HudTab.Inventory, false);
-
-        hud.SetWorldOnly(true);
-        hud.HandleTabActivation(HudTab.Inventory, false);
-        Assert.False(hud.IsWorldOnly);
-        Assert.True(inventory.Visible);
-
-        hud.HandleTabActivation(HudTab.Inventory, false);
-        Assert.False(inventory.Visible);
     }
 
     //a server reply that opens a window that is open already (the Merchant of another NPC) shows the HUD
@@ -421,25 +403,6 @@ public class MainHudControlTests : IDisposable
         {
             hud.ChatBox.Input.Unfocus();
         }
-    }
-
-    //F and Shift+F show a hidden HUD and do not change the chat box, which the player could not see
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AChatKeyWhileTheHudIsHiddenShowsTheHudOnly(bool shift)
-    {
-        var (hud, _) = NewHud();
-        var collapsed = hud.ChatBox.IsCollapsed;
-
-        hud.SetWorldOnly(true);
-        hud.HandleTabActivation(HudTab.Chat, shift);
-
-        Assert.False(hud.IsWorldOnly);
-        Assert.Equal(collapsed, hud.ChatBox.IsCollapsed);
-
-        hud.HandleTabActivation(HudTab.Chat, false);
-        Assert.NotEqual(collapsed, hud.ChatBox.IsCollapsed);
     }
 
     //true when the element is the panel or in it

@@ -25,10 +25,11 @@ public class OptionsModalTabsTests
         var modal = new OptionsModalControl(retailTabs: true);
 
         Assert.Equal(4, TabsOf(modal).Children.Count);
-        Assert.All(Enum.GetValues<OptionsModalControl.OptionsTab>(), tab => Assert.True(modal.Shows(tab)));
+        Assert.All(Enum.GetValues<OptionsModalControl.OptionsTab>(), tab => Assert.True(modal.HasTab(tab)));
 
         modal.Show(OptionsModalControl.OptionsTab.Keybinds);
         Assert.Equal(3, TabsOf(modal).SelectedIndex);
+        modal.Hide();
     }
 
     [Fact]
@@ -37,10 +38,10 @@ public class OptionsModalTabsTests
         var modal = new OptionsModalControl(retailTabs: false);
 
         Assert.Equal(2, TabsOf(modal).Children.Count);
-        Assert.True(modal.Shows(OptionsModalControl.OptionsTab.Settings));
-        Assert.True(modal.Shows(OptionsModalControl.OptionsTab.Keybinds));
-        Assert.False(modal.Shows(OptionsModalControl.OptionsTab.Macros));
-        Assert.False(modal.Shows(OptionsModalControl.OptionsTab.Friends));
+        Assert.True(modal.HasTab(OptionsModalControl.OptionsTab.Settings));
+        Assert.True(modal.HasTab(OptionsModalControl.OptionsTab.Keybinds));
+        Assert.False(modal.HasTab(OptionsModalControl.OptionsTab.Macros));
+        Assert.False(modal.HasTab(OptionsModalControl.OptionsTab.Friends));
 
         modal.Show(OptionsModalControl.OptionsTab.Macros);
         Assert.False(modal.Visible);

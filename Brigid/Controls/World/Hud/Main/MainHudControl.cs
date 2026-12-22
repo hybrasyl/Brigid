@@ -115,7 +115,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         Plate = new HudPlayerPlate();
         Plate.Clicked += () => PlateClicked?.Invoke();
         AddChild(Plate);
-        Windows = new HudWindowHost();
+        Windows = new HudWindowHost(() => SetWorldOnly(false));
         AddChild(Windows.Row);
 
         //the chat box (BRIG-145); its max button shows focused chat, and its Windowed button the windowed box (BRIG-216).
@@ -137,8 +137,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
             panel.VisibilityChanged += ShowWhenOpened;
         }
 
-        //a key or a server reply that reaches a window of a hidden HUD shows the HUD first (BRIG-156 Q1)
-        Windows.ShowHud = ShowIfWorldOnly;
+        //a window that opens and the focus of the chat input show a hidden HUD (Q1)
         ChatInput.FocusChanged += ShowWhenOpened;
 
         //the toasts (BRIG-162) are over the panels and the floating windows of the HUD, and the tooltip of the HUD is over
@@ -204,8 +203,8 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     /// <summary>
     ///     True while / shows the world only (BRIG-156 Q1): every part of the HUD hides, the open windows too, and the world
-    ///     takes the screen. The keys still work, and a window that opens or the focus of the chat input shows the HUD
-    ///     again. The state is not saved.
+    ///     takes the screen. A window that opens or the focus of the chat input shows the HUD again, and the world screen
+    ///     shows it for a key of the HUD (<c>WorldScreen.ShowsHiddenHud</c>). The state is not saved.
     /// </summary>
     public bool IsWorldOnly { get; private set; }
 
@@ -224,21 +223,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         WorldOnlyChanged?.Invoke();
     }
 
-    /// <summary>Shows the HUD when it is hidden. Returns true when it was hidden.</summary>
-    public bool ShowIfWorldOnly()
-    {
-        if (!IsWorldOnly)
-            return false;
-
-        SetWorldOnly(false);
-
-        return true;
-    }
-
     private void ShowWhenOpened(bool shown)
     {
         if (shown)
-            ShowIfWorldOnly();
+            SetWorldOnly(false);
     }
 
     /// <summary>The player plate of the bottom area (BRIG-148).</summary>
@@ -480,10 +468,6 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     //the hotbar takes the number keys (BRIG-146)
     public void HandleTabActivation(HudTab tab, bool shift)
     {
-        //the chat keys of a hidden HUD show it, and change the chat box no more, as a window key does
-        if ((tab == HudTab.Chat) && ShowIfWorldOnly())
-            return;
-
         switch (tab, shift)
         {
             case (HudTab.Inventory, false):

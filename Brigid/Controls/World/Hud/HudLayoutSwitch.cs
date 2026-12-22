@@ -12,8 +12,8 @@ internal enum HudLayout
 ///     Which HUD shows (BRIG-127 D42, BRIG-156 D-E9). On a retail server the world starts on the classic HUD, / swaps the
 ///     classic and the large HUD, and Shift+/ changes to the new HUD and back to the HUD that showed before it. On every
 ///     other server only the new HUD shows: the world starts on it, and the switch gives no other HUD. While the new HUD
-///     shows, / hides it (Q1), so <see cref="Swap" /> changes nothing. BRIG-156 E3 puts the retail layouts in place of the
-///     classic and the large HUD.
+///     shows, / hides it (Q1, <see cref="SlashHides" />), so <see cref="Swap" /> changes nothing. BRIG-156 E3 puts the
+///     retail layouts in place of the classic and the large HUD.
 /// </summary>
 internal sealed class HudLayoutSwitch(bool retail)
 {
@@ -21,6 +21,9 @@ internal sealed class HudLayoutSwitch(bool retail)
     private HudLayout Previous = HudLayout.Classic;
 
     public HudLayout Active { get; private set; } = retail ? HudLayout.Classic : HudLayout.Main;
+
+    /// <summary>True when / hides the HUD that shows, and does not swap the HUDs (Q1).</summary>
+    public bool SlashHides => Active == HudLayout.Main;
 
     /// <summary>Swaps the classic and the large HUD. Returns false, and changes nothing, while the main HUD shows.</summary>
     public bool Swap()

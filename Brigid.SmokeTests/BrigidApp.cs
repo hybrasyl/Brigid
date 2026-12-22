@@ -386,6 +386,10 @@ public sealed class BrigidApp : IAsyncDisposable
     public async Task<ControlInfo> WaitForShownAsync(string path, TimeSpan? timeout = null)
         => (await WaitForAsync(() => FindAsync(path), control => control is { Shown: true }, $"the control {path} to show", timeout))!;
 
+    /// <summary>Waits until the control at <paramref name="path" /> is not shown, or is gone.</summary>
+    public Task WaitForHiddenAsync(string path, TimeSpan? timeout = null)
+        => WaitForAsync(() => FindAsync(path), control => control is not { Shown: true }, $"the control {path} to hide", timeout);
+
     private Task<JsonObject> SendAsync(string command, JsonObject? arguments = null)
     {
         var request = arguments ?? new JsonObject();
