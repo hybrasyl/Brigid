@@ -26,12 +26,9 @@ public class MainHudControlTests : IDisposable
     {
         public List<string> Calls { get; } = [];
 
-        public List<object?[]> Arguments { get; } = [];
-
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             Calls.Add(targetMethod!.Name);
-            Arguments.Add(args ?? []);
 
             var type = targetMethod.ReturnType;
 
@@ -211,33 +208,32 @@ public class MainHudControlTests : IDisposable
         _ = hud.Inventory;
         _ = hud.ChatInput;
         _ = hud.ActiveTab;
-        hud.HandleTabActivation(HudTab.Chat, false);
         hud.ShowTab(HudTab.Chat);
-        hud.HandleTabActivation(HudTab.Spells, true);
         _ = hud.CollapseExpanded();
 
-        Assert.Equal(
-            ["get_Inventory", "get_ActiveTab", "ShowTab", "HandleTabActivation", "CollapseExpanded"],
-            classic.Calls);
+        Assert.Equal(["get_Inventory", "get_ActiveTab", "ShowTab", "CollapseExpanded"], classic.Calls);
     }
 
-    //BRIG-149: S, D and H reach the classic HUD with their own tab, and open the Abilities window; a forward of the
-    //Inventory tab for them kept every test green
+    //BRIG-156 D-E5: one key for each window. No tab key reaches the classic HUD; A, S, G and Shift+G open their windows,
+    //and Shift+A, Shift+S, D, Shift+D and H open nothing
     [Theory]
-    [InlineData(HudTab.Skills, false)]
-    [InlineData(HudTab.Skills, true)]
-    [InlineData(HudTab.Spells, false)]
-    [InlineData(HudTab.Spells, true)]
-    [InlineData(HudTab.Tools, false)]
-    public void TheAbilityKeysForwardTheirOwnTabAndOpenTheAbilitiesWindow(HudTab tab, bool shift)
+    [InlineData(HudTab.Inventory, false, "Inventory")]
+    [InlineData(HudTab.Inventory, true, null)]
+    [InlineData(HudTab.Skills, false, "Abilities")]
+    [InlineData(HudTab.Skills, true, null)]
+    [InlineData(HudTab.Spells, false, null)]
+    [InlineData(HudTab.Spells, true, null)]
+    [InlineData(HudTab.Stats, false, "Details")]
+    [InlineData(HudTab.Stats, true, "Equipment")]
+    [InlineData(HudTab.Tools, false, null)]
+    public void EachTabKeyOpensItsWindowOnlyAndReachesNoClassicPanel(HudTab tab, bool shift, string? window)
     {
         var (hud, classic) = NewHud();
 
         hud.HandleTabActivation(tab, shift);
 
-        Assert.Equal(["HandleTabActivation"], classic.Calls);
-        Assert.Equal([tab, shift], classic.Arguments.Single());
-        Assert.True(hud.Windows.PanelFor(HudWindows.Abilities).Visible);
+        Assert.Empty(classic.Calls);
+        Assert.Equal(window is null ? [] : [window], hud.Windows.Panels.Where(panel => panel.Visible).Select(panel => panel.Window.Name));
     }
 
     //BRIG-145: a drop or a click on the chat box does not reach the world; while hidden, only its tab row takes the mouse

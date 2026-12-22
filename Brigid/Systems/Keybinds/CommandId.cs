@@ -65,10 +65,12 @@ public enum CommandId
     // ── WorldHud (WorldScreen.OnRootKeyDown) ── discrete, single-chord player hotkeys. Contextual keys
     // (Escape), the emote/slot number-row families, and the debug hotkeys stay literal in the handler — they
     // don't fit the one-command-one-chord model, so they're not rebindable via this catalog. The HUD tab
-    // panels (Inventory/Skills/Spells/Chat/Stats/Tools) ARE rebindable: each has a base command (bare key) and,
+    // keys (Inventory/Skills/Spells/Chat/Stats/Tools) ARE rebindable: each has a base command (bare key) and,
     // where it has an alternate panel, a separate Shift-variant command. Both route to
-    // WorldHud.HandleTabActivation, which keeps the stateful alt-panel logic (UseShiftKeyForAltPanels /
-    // re-press-to-alt); base and alt are independent bindings.
+    // WorldHud.HandleTabActivation: on the classic HUDs it keeps the stateful alt-panel logic
+    // (UseShiftKeyForAltPanels / re-press-to-alt). On the new HUD A, S, G and Shift+G open windows, F and
+    // Shift+F act on the chat box, and Shift+A, Shift+S, D, Shift+D and H do nothing (BRIG-156 D-E5). Base and
+    // alt are independent bindings.
 
     /// <summary>Alt+Enter — cycle window size.</summary>
     World_CycleWindowSize,

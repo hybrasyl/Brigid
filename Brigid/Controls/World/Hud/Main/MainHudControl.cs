@@ -424,52 +424,51 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     public void ShowTab(HudTab tab) => Classic.ShowTab(tab);
 
-    //F hides and shows the chat box. Shift+F shows its System tab (BRIG-145). The ability keys open and close the
-    //Abilities window (BRIG-149). A and Shift+A open and close the Inventory window (BRIG-150). These keys also select the
-    //hidden classic panel, which the number keys do not use on this HUD (the hotbar takes them, BRIG-146); the
-    //post-merge keybind fix of BRIG-127 removes the selection with the hidden panels. For the inventory the HUD only
-    //selects the panel: on the classic HUD a second A opens the status book, and Shift+A
-    //expands the panel. G opens and closes the Details window and Shift+G the Equipment window (BRIG-151), in place of
-    //the hidden classic stats panels. The other tab keys act on the hidden classic panels until the cards of their windows.
+    //one key for each window (BRIG-156 D-E5): A the Inventory window, S the Abilities window, F hides and shows the chat
+    //box and Shift+F shows its System tab, G the Details window and Shift+G the Equipment window. Shift+A, Shift+S, D,
+    //Shift+D and H are the tab keys of the retail layouts, and do nothing here. No key selects a hidden classic panel:
+    //the hotbar takes the number keys (BRIG-146)
     public void HandleTabActivation(HudTab tab, bool shift)
     {
-        if (tab == HudTab.Chat)
+        switch (tab, shift)
         {
-            if (shift)
-                ChatBox.ShowSystem();
-            else
+            case (HudTab.Inventory, false):
+                Windows.Toggle(HudWindows.Inventory);
+
+                break;
+
+            case (HudTab.Skills, false):
+                Windows.Toggle(HudWindows.Abilities);
+
+                break;
+
+            case (HudTab.Chat, false):
                 ChatBox.ToggleHidden();
 
-            return;
+                break;
+
+            case (HudTab.Chat, true):
+                ChatBox.ShowSystem();
+
+                break;
+
+            case (HudTab.Stats, false):
+                Windows.Toggle(HudWindows.Details);
+
+                break;
+
+            case (HudTab.Stats, true):
+                Windows.Toggle(HudWindows.Equipment);
+
+                break;
         }
-
-        if (tab == HudTab.Stats)
-        {
-            Windows.Toggle(shift ? HudWindows.Equipment : HudWindows.Details);
-
-            return;
-        }
-
-        if (tab == HudTab.Inventory)
-        {
-            Classic.ShowTab(HudTab.Inventory);
-            Windows.Toggle(HudWindows.Inventory);
-
-            return;
-        }
-
-        Classic.HandleTabActivation(tab, shift);
-
-        if (tab is HudTab.Skills or HudTab.Spells or HudTab.Tools)
-            Windows.Toggle(HudWindows.Abilities);
     }
 
     public void ToggleExpand() => Classic.ToggleExpand();
 
     public bool CollapseExpanded() => Classic.CollapseExpanded();
 
-    //the classic HUD raises this to its own subscribers, also from the HandleTabActivation that this HUD forwards to it, so
-    //the self profile opens through the classic HUD's wiring; this HUD has nothing of its own to raise
+    //a second A on the classic HUD opens the status book; on this HUD A closes the Inventory window
     public event ClickedHandler? InventoryReactivated
     {
         add { }

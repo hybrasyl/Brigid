@@ -623,8 +623,6 @@ public sealed class TradeWindowTests : IDisposable
     public void ATradeClosesThePanelAndOpensTheWindowUnderTheTrade_AndItsEndPutsThePanelBack()
     {
         var (inventorySwitch, windows, window, saves) = NewSwitch();
-        var shown = 0;
-        inventorySwitch.WindowShown += () => shown++;
         windows.Open(HudWindows.Inventory);
 
         inventorySwitch.OpenForTrade(TradeBounds);
@@ -632,7 +630,6 @@ public sealed class TradeWindowTests : IDisposable
         Assert.False(PanelOpen(windows));
         Assert.True(window.Visible);
         Assert.Equal(TradePlace, new Point(window.X, window.Y));
-        Assert.Equal(1, shown);
         Assert.True(inventorySwitch.HoldsForTrade);
 
         inventorySwitch.EndTrade();

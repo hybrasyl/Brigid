@@ -752,18 +752,9 @@ public sealed partial class WorldScreen
         InventoryWindow = inventory;
         WireInventoryWindow(inventory);
 
-        //the window button also selects the hidden classic inventory, as A does, until the post-merge keybind fix of
-        //BRIG-127 (the number keys use the hotbar, BRIG-146). The lists close with the window. The panel and the movable
-        //window are one inventory: the panel that opens (A, the window button, the dock button) closes the window
-        windows.BindPanel(
-            HudWindows.Inventory,
-            inventory,
-            () =>
-            {
-                SelectHiddenInventory();
-                InventorySwitch.Close();
-            },
-            InventoryLists.Hide);
+        //the lists close with the window. The panel and the movable window are one inventory: the panel that opens (A,
+        //the window button, the dock button) closes the window
+        windows.BindPanel(HudWindows.Inventory, inventory, () => InventorySwitch.Close(), InventoryLists.Hide);
 
         //the movable inventory window (BRIG-186): the same content in its window form, above the panels
         var movable = new InventoryWindowControl(
@@ -791,7 +782,6 @@ public sealed partial class WorldScreen
             ClientSettings.MovableInventoryPlace = InventorySwitch.Place;
             ClientSettings.Save();
         };
-        InventorySwitch.WindowShown += SelectHiddenInventory;
         InventorySwitch.WindowHidden += InventoryLists.Hide;
         MovableInventory.CloseRequested += () => InventorySwitch.Close();
         MovableInventory.DockRequested += InventorySwitch.Dock;
@@ -1029,14 +1019,6 @@ public sealed partial class WorldScreen
 
         var (width, height) = (MapFile?.Width ?? 0, MapFile?.Height ?? 0);
         MapWindow.ShowMap((CurrentMapId, width, height), () => TownMapImage.Load(CurrentMapId, width, height), CurrentMapName);
-    }
-
-    //the inventory of the new hud opened: select the hidden classic inventory, as A does. Nothing while a classic hud shows,
-    //where the end of a trade can open it, so that the classic hud keeps its tab
-    private void SelectHiddenInventory()
-    {
-        if (WorldHud == MainHud)
-            MainHud.ShowTab(HudTab.Inventory);
     }
 
     //the swaps of a compact go out together and lock the inventory; a drag of an inventory item ends, because its slot

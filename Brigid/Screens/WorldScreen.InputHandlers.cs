@@ -392,8 +392,9 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     HUD tab-switch commands, resolver-driven so the keys are rebindable. Each tab has a base command
     ///     (switches to the tab) and, where it has an alternate panel, a Shift-variant command (or null for
-    ///     Tools). Both route to <see cref="WorldHudControl.HandleTabActivation" />, which keeps the stateful
-    ///     alt-panel logic; the <c>shift</c> argument is simply "this was the alternate-panel command".
+    ///     Tools). Both route to <see cref="IWorldHud.HandleTabActivation" />: the classic HUDs keep the stateful
+    ///     alt-panel logic, and the new HUD opens its windows (BRIG-156 D-E5); the <c>shift</c> argument is simply
+    ///     "this was the alternate-panel command".
     /// </summary>
     internal static readonly (CommandId Base, CommandId? Alt, HudTab Tab)[] TabCommands =
     [
@@ -1022,7 +1023,8 @@ public sealed partial class WorldScreen
 
         //tab panel switching — blocked while dragging the orange bar. Resolver-driven (rebindable): the base
         //command switches to the tab, the alt-variant command selects its alternate panel; both go through
-        //HandleTabActivation, which keeps the stateful UseShiftKeyForAltPanels / re-press-to-alt logic.
+        //HandleTabActivation, which keeps the stateful UseShiftKeyForAltPanels / re-press-to-alt logic on the
+        //classic HUDs. A key with no action on the new HUD is still consumed there.
         if (!WorldHud.IsOrangeBarDragging)
         {
             foreach (var (baseCmd, altCmd, tab) in TabCommands)
