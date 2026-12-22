@@ -107,6 +107,9 @@ internal static class TestPacks
 
         public long FailFrom { get; set; }
 
+        /// <summary>The number of reads of the stream, so a test can tell whether an entry was read again.</summary>
+        public int Reads { get; private set; }
+
         public override int Read(byte[] buffer, int offset, int count)
         {
             ThrowIfFailing();
@@ -130,6 +133,8 @@ internal static class TestPacks
 
         private void ThrowIfFailing()
         {
+            Reads++;
+
             if ((Failure is { } failure) && (Position >= FailFrom))
                 throw failure();
         }

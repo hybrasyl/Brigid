@@ -373,9 +373,6 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     public override void Update(GameTime gameTime)
     {
-        //the theme title font is applied here, in the update, not in the middle of a draw
-        ThemeArt.EnsureThemeFonts();
-
         if (IsWaitingForGreeting)
         {
             GreetingWaitMs -= gameTime.ElapsedGameTime.TotalMilliseconds;

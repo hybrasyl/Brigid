@@ -60,11 +60,12 @@ public class FramePanel : UIPanel
     /// </summary>
     protected int GrowAroundContent(int padding)
     {
-        if (Grown)
+        if (GrownFor is not null)
             throw new InvalidOperationException("GrowAroundContent runs once, at the end of the constructor.");
 
-        Grown = true;
-        var extra = InsetFor(padding) - padding;
+        var inset = InsetFor(padding);
+        GrownFor = (padding, inset);
+        var extra = inset - padding;
 
         if (extra <= 0)
             return 0;
@@ -81,15 +82,24 @@ public class FramePanel : UIPanel
         return extra;
     }
 
-    //GrowAroundContent ran; a second run would grow the panel again
-    private bool Grown;
+    //the padding and the inset that GrowAroundContent made room for, or null before it runs; a second run would grow the
+    //panel again
+    private (int Padding, int Inset)? GrownFor;
+
+    /// <summary>
+    ///     True when the frame draws its theme part. A panel that <see cref="GrowAroundContent" /> laid out keeps its flat look
+    ///     while the themed frame needs a wider inset than its layout has: a frame part that reads after a read that could not
+    ///     reach its pack (BRIG-227) would draw its border art over the content. The panel takes the part when it is built
+    ///     again. Internal for the tests.
+    /// </summary>
+    internal bool DrawsThemeFrame => GrownFor is not { } grown || (InsetFor(grown.Padding) <= grown.Inset);
 
     //the flat border is part of the look
     protected internal override Color? DrawnBorderColor => BorderColor is null ? null : ThemeColor(ThemeRoles.Border);
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (TryDrawThemePart(spriteBatch, FrameRole, bounds))
+        if (DrawsThemeFrame && TryDrawThemePart(spriteBatch, FrameRole, bounds))
             return;
 
         base.DrawChrome(spriteBatch, bounds);

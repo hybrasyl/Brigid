@@ -89,6 +89,24 @@ internal sealed class ThemeTextureCache<TKey, TValue>
         return value;
     }
 
+    /// <summary>
+    ///     Moves the entries whose key <paramref name="match" /> takes out of the cache, the null ones too, so the next get
+    ///     makes them again. Each value is disposed after the delay, the same as an eviction.
+    /// </summary>
+    public void RemoveWhere(Func<TKey, bool> match)
+    {
+        var now = Clock();
+
+        foreach (var (key, entry) in Entries.Where(pair => match(pair.Key)).ToList())
+        {
+            Entries.Remove(key);
+            Bytes -= entry.Bytes;
+
+            if (entry.Value is not null)
+                AddEvicted(entry.Value, entry.Bytes, now);
+        }
+    }
+
     /// <summary>Moves every value out of the cache. Each one is disposed after the delay, the same as an eviction.</summary>
     public void Clear()
     {

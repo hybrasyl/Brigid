@@ -78,6 +78,22 @@ public sealed class CursorArtTests : IDisposable
         Assert.Equal(new Vector2(2f, 1f), hotspot);
     }
 
+    //the cursor layouts follow ThemeArt.Generation, which a change of theme steps (BRIG-227)
+    [Fact]
+    public void AChangeOfThemeGivesTheCursorOfTheNewTheme()
+    {
+        InstallTheme("""{ "density": 4, "parts": { "cursor.pointer": { "file": "p.png" } } }""", ("p.png", Image(64, 48, 0, 0)));
+        Assert.True(CursorArt.TryGetLayout(ThemeRoles.CursorPointer, out var size, out _, out _));
+        Assert.Equal(new Vector2(16f, 12f), size);
+
+        var first = Theme;
+        InstallTheme("""{ "density": 4, "parts": { "cursor.pointer": { "file": "p.png" } } }""", ("p.png", Image(32, 40, 0, 0)));
+        first?.Dispose();
+
+        Assert.True(CursorArt.TryGetLayout(ThemeRoles.CursorPointer, out size, out _, out _));
+        Assert.Equal(new Vector2(8f, 10f), size);
+    }
+
     [Fact]
     public void ARoleThatTheThemeDoesNotHaveIsBrigidsOwn()
     {
@@ -349,7 +365,7 @@ public sealed class CursorArtTests : IDisposable
 
         AssetPackRegistry.SetUiThemeForTests(null);
 
-        Assert.False(ThemeArt.HasUsablePart(ThemeRoles.CursorPointer));
+        Assert.False(ThemeArt.HasPart(ThemeRoles.CursorPointer));
         Assert.Equal(IntPtr.Zero, image.Handle);
     }
 

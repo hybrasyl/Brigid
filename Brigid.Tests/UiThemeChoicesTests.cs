@@ -135,13 +135,13 @@ public sealed class UiThemeChoicesTests : IDisposable
         try
         {
             AssetPackRegistry.SetUiThemeForTests(framed);
-            Assert.True(ThemeArt.HasUsablePart(ThemeRoles.FramePanel));
+            Assert.True(ThemeArt.HasPart(ThemeRoles.FramePanel));
 
             AssetPackRegistry.SetUiThemeForTests(bare);
-            Assert.False(ThemeArt.HasUsablePart(ThemeRoles.FramePanel));
+            Assert.False(ThemeArt.HasPart(ThemeRoles.FramePanel));
 
             AssetPackRegistry.SetUiThemeForTests(framed);
-            Assert.True(ThemeArt.HasUsablePart(ThemeRoles.FramePanel));
+            Assert.True(ThemeArt.HasPart(ThemeRoles.FramePanel));
         }
         finally
         {
