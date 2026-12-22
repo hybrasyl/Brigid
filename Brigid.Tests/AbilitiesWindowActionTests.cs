@@ -173,21 +173,6 @@ public class AbilitiesWindowActionTests : IDisposable
 
     private static bool AbilitiesOpen(MainHudControl hud) => hud.Windows.Panels.Single(panel => panel.Window == HudWindows.Abilities).Visible;
 
-    //BRIG-156 D-E5: S opens and closes the window, and selects no classic panel
-    [Fact]
-    public void SOpensAndClosesTheWindowAndSelectsNoClassicPanel()
-    {
-        var hud = NewHud(out var classic);
-
-        hud.HandleTabActivation(HudTab.Skills, false);
-        Assert.True(AbilitiesOpen(hud));
-
-        hud.HandleTabActivation(HudTab.Skills, false);
-        Assert.False(AbilitiesOpen(hud));
-
-        Assert.Empty(classic.Calls);
-    }
-
     //Shift+S, D, Shift+D and H are the tab keys of the retail layouts: on the new HUD they do nothing, so S then D
     //leaves the window open
     [Theory]

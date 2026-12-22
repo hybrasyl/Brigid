@@ -214,8 +214,8 @@ public class MainHudControlTests : IDisposable
         Assert.Equal(["get_Inventory", "get_ActiveTab", "ShowTab", "CollapseExpanded"], classic.Calls);
     }
 
-    //BRIG-156 D-E5: one key for each window. No tab key reaches the classic HUD; A, S, G and Shift+G open their windows,
-    //and Shift+A, Shift+S, D, Shift+D and H open nothing
+    //BRIG-156 D-E5: one key for each window. No tab key reaches the classic HUD; A, S, G and Shift+G open their windows
+    //and close them at a second press, and Shift+A, Shift+S, D, Shift+D and H open nothing
     [Theory]
     [InlineData(HudTab.Inventory, false, "Inventory")]
     [InlineData(HudTab.Inventory, true, null)]
@@ -231,9 +231,12 @@ public class MainHudControlTests : IDisposable
         var (hud, classic) = NewHud();
 
         hud.HandleTabActivation(tab, shift);
+        Assert.Equal(window is null ? [] : [window], hud.Windows.Panels.Where(panel => panel.Visible).Select(panel => panel.Window.Name));
+
+        hud.HandleTabActivation(tab, shift);
+        Assert.DoesNotContain(hud.Windows.Panels, panel => panel.Visible);
 
         Assert.Empty(classic.Calls);
-        Assert.Equal(window is null ? [] : [window], hud.Windows.Panels.Where(panel => panel.Visible).Select(panel => panel.Window.Name));
     }
 
     //BRIG-145: a drop or a click on the chat box does not reach the world; while hidden, only its tab row takes the mouse

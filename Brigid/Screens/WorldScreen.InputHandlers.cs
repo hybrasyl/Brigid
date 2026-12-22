@@ -848,7 +848,7 @@ public sealed partial class WorldScreen
 
         //a key of the new hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
         //cancels no trade that the player cannot see
-        if ((WorldHud == MainHud) && MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount))
+        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount))
         {
             MainHud.SetWorldOnly(false);
             e.Handled = true;
@@ -1466,19 +1466,16 @@ public sealed partial class WorldScreen
         => entity is { Type: ClientEntityType.Aisling or ClientEntityType.Creature, IsHidden: false }
            && (entity.Id != playerId);
 
-    //the keys that act on the new hud: the tab keys and the keys of its windows and its chat box. Escape is one of them
-    //only while no popup is open, because a popup takes it first
+    //the keys that act on the new hud: the tab keys, the keys of its panel windows, and the other keys of its windows and
+    //its chat box. Escape is one of them only while no popup is open, because a popup takes it first
     private static readonly CommandId[] HudCommands =
     [
-        ..KeybindCatalog.Entries.Where(static entry => entry.Section == KeybindCatalog.KeybindSection.HudTabs).Select(static entry => entry.Id),
-        CommandId.World_ToggleBoard,
+        ..TabCommands.SelectMany(static tab => tab.Alt is { } alt ? new[] { tab.Base, alt } : [tab.Base]),
+        ..HudWindows.All.Where(static window => window is { Panel: not null, Key: not null }).Select(static window => window.Key!.Value),
         CommandId.World_BoardList,
-        CommandId.World_ToggleWorldList,
         CommandId.World_ToggleSocialStatus,
-        CommandId.World_TownMap,
         CommandId.World_GroupPanel,
         CommandId.World_FocusedChat,
-        CommandId.World_ToggleHelp,
         CommandId.World_ChatFocus,
         CommandId.World_Shout,
         CommandId.World_Whisper,
