@@ -60,4 +60,16 @@ public class FontEngineSmokeTests
 
         Assert.Equal(FontEngine.DEFAULT_TRACKING, engine.TrackingOf());
     }
+
+    //Xanh Mono's glyphs keep about 0.7 px of side gap at its UiSize, and the default tracking made them touch
+    [Fact]
+    public void XanhMono_HasNoTracking()
+    {
+        FontEngine.Initialize(0);
+        var engine = FontEngine.Instance;
+        using var face = new ActiveFaceScope();
+
+        engine.SetActiveFont(engine.IndexOfFont("Xanh Mono"));
+        Assert.Equal(0f, engine.TrackingOf());
+    }
 }

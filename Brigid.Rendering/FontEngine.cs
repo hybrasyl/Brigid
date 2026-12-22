@@ -76,7 +76,10 @@ public sealed class FontEngine : ITextMeasurer
             "UbuntuMono-Regular.ttf",
             Bold: "UbuntuMono-Bold.ttf",
             Italic: "UbuntuMono-Italic.ttf",
-            BoldItalic: "UbuntuMono-BoldItalic.ttf")
+            BoldItalic: "UbuntuMono-BoldItalic.ttf"),
+        //a narrow face whose letters keep about 0.7 px of side gap at its UiSize, so the default tracking made them
+        //touch. It has no bold file.
+        new("Xanh Mono", "XanhMono-Regular.ttf", Italic: "XanhMono-Italic.ttf", Tracking: 0f)
     ];
 
     //the regular file FontStyle.Icon resolves to, or null when no face is marked IsIcon. Exposed so the glyph-coverage

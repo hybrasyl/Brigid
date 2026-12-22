@@ -65,8 +65,9 @@ public class ChatAutofitTests
             if (width > CHAT_WIDTH)
                 failures.Add($"face {i}: autofit chose {size}px, which measures {width}px > {CHAT_WIDTH}px");
 
-            //the point of autofit: fill the line, don't leave a band of dead space
-            if (((double)width / CHAT_WIDTH) < MIN_FILL)
+            //the point of autofit: fill the line, don't leave a band of dead space. At the face's UiSize there is no larger
+            //rung: a narrow face (Xanh Mono, 5 px a glyph at 13 px) leaves the band there
+            if ((size < FontEngine.Instance.UiSize) && (((double)width / CHAT_WIDTH) < MIN_FILL))
                 failures.Add(
                     $"face {i}: autofit chose {size}px using only {width}px of {CHAT_WIDTH}px "
                     + $"({100.0 * width / CHAT_WIDTH:0.0}%)");
