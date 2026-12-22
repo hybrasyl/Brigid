@@ -47,6 +47,16 @@ public sealed class BoardSessionTests
         Session.OnPostList();
     }
 
+    //review of #92: the view of the HUD that does not show kept the lists of the last server too
+    [Fact]
+    public void ATransferMakesEachViewForgetItsLists()
+    {
+        Session.ForgetLists();
+
+        Assert.Equal(["forget lists"], Modal.Calls);
+        Assert.Equal(["forget lists"], Mail.Calls);
+    }
+
     //a reply to a mail went to a public board: the post took the board of the last request, not of its own
     [Fact]
     public void APostShowsOnTheBoardOfItsRequest()
@@ -388,6 +398,7 @@ public sealed class BoardSessionTests
 
         public void AppendPosts(List<MailEntry> posts) => Calls.Add("append");
         public void CancelPaging() => Calls.Add("cancel paging");
+        public void ForgetLists() => Calls.Add("forget lists");
         public void ShowPost(ushort boardId, bool isMail, BoardPost post) => Calls.Add($"post {boardId}/{post.PostId} {(isMail ? "mail" : "public")}");
         public void RemovePost(ushort boardId, short postId) => Calls.Add($"remove {boardId}/{postId}");
         public void ToggleHighlight(ushort boardId, short postId) => Calls.Add($"highlight {boardId}/{postId}");

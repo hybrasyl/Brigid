@@ -52,6 +52,16 @@ internal sealed class BoardPostList
         LoadingMore = false;
     }
 
+    /// <summary>Forgets the board and its posts: the client left their server.</summary>
+    public void Clear()
+    {
+        Entries.Clear();
+        Bound = false;
+        IsMail = false;
+        MoreMayExist = false;
+        LoadingMore = false;
+    }
+
     /// <summary>Adds a scroll-back page, with no post twice. Returns the count of new posts.</summary>
     public int Append(IEnumerable<MailEntry> posts)
     {

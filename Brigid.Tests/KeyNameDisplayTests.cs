@@ -70,10 +70,13 @@ public sealed class KeyNameDisplayTests : IDisposable
         menu.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
         Assert.Contains(TextsOf(menu), text => text.EndsWith("Ctrl+-", StringComparison.Ordinal));
 
+        menu.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
+        menu.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
         ChangeToQwertz();
         menu.Update(new GameTime());
 
         Assert.True(menu.Visible);
+        Assert.Equal(1, menu.SelectedIndex);
         Assert.Contains(TextsOf(menu), text => text.EndsWith("Ctrl+ß", StringComparison.Ordinal));
 
         //the groups name no key of the layout, so they stay
@@ -97,6 +100,25 @@ public sealed class KeyNameDisplayTests : IDisposable
 
         Assert.Contains("Y", TextsOf(capture));
         Assert.DoesNotContain("Z", TextsOf(capture));
+        capture.Hide();
+    }
+
+    //review of #97: a text command on a bare letter takes that letter from the player's typing, also in a password
+    [Theory]
+    [InlineData(CommandId.Editor_Cut, Keys.K, KeyModifiers.None, true)]
+    [InlineData(CommandId.Editor_Cut, Keys.K, KeyModifiers.Shift, true)]
+    [InlineData(CommandId.Editor_Cut, Keys.Space, KeyModifiers.None, true)]
+    [InlineData(CommandId.Editor_Cut, Keys.OemComma, KeyModifiers.None, true)]
+    [InlineData(CommandId.Editor_Cut, Keys.K, KeyModifiers.Ctrl | KeyModifiers.Meta, false)]
+    [InlineData(CommandId.Editor_Cut, Keys.F8, KeyModifiers.None, false)]
+    [InlineData(CommandId.World_GroupPanel, Keys.K, KeyModifiers.None, false)]
+    public void ACaptureWarnsOfALetterThatCanNotBeTyped(CommandId command, Keys key, KeyModifiers modifiers, bool warns)
+    {
+        var capture = Own(new KeybindCaptureControl());
+        capture.Show(command, ChordSlot.Primary);
+        capture.OnKeyDown(new KeyDownEvent { Key = key, LabelKey = key, Modifiers = modifiers });
+
+        Assert.Equal(warns, TextsOf(capture).Any(text => text.Contains("not type this key", StringComparison.Ordinal)));
         capture.Hide();
     }
 

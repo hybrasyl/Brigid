@@ -13,6 +13,8 @@ public class InputBufferKeyEventTests
     private const int SDL_EVENT_SIZE = 64;
     private const int SCANCODE_A = 4;
     private const int SCANCODE_Y = 28;
+    private const int SCANCODE_MINUS = 45;
+    private const int SCANCODE_KEYPAD_MINUS = 86;
 
     //gives the buffer an SDL key down of the scancode, then the test, then the key up
     private static void WithKeyEvent(int scancode, int keycode, byte repeat, Action<nint> test)
@@ -98,6 +100,42 @@ public class InputBufferKeyEventTests
             InputBuffer.HandleKeyEvent(sdlEvent, isDown: true);
 
             Assert.Equal(Keys.Y, InputBuffer.PendingForTests[^1].LabelKey);
+        });
+
+    //review of #97: the main minus and the keypad's minus are one Keys value, and a repeat of one took the label of the
+    //other. On a layout where the place of the main minus has ß, only the keypad's key is a minus
+    [Fact]
+    public void TwoHeldKeysOfOneValueKeepTheirOwnLabels()
+        => WithKeyEvent(SCANCODE_MINUS, 'z', 0, main =>
+        {
+            var keypad = Marshal.AllocHGlobal(SDL_EVENT_SIZE);
+
+            try
+            {
+                for (var i = 0; i < SDL_EVENT_SIZE; i++)
+                    Marshal.WriteByte(keypad, i, Marshal.ReadByte(main, i));
+
+                Marshal.WriteInt32(keypad, Sdl.KEYBOARDEVENT_SCANCODE_OFFSET, SCANCODE_KEYPAD_MINUS);
+                Marshal.WriteInt32(keypad, Sdl.KEYBOARDEVENT_SYM_OFFSET, Sdl.SDLK_KEYPAD_FIRST);
+                InputBuffer.HandleKeyEvent(keypad, isDown: true);
+                Assert.Equal((Keys.OemMinus, Keys.OemMinus), LastKey());
+
+                Marshal.WriteByte(main, Sdl.KEYBOARDEVENT_REPEAT_OFFSET, 1);
+                InputBuffer.HandleKeyEvent(main, isDown: true);
+                Assert.Equal((Keys.OemMinus, Keys.Z), LastKey());
+
+                InputBuffer.HandleKeyEvent(main, isDown: false);
+                Assert.True(InputBuffer.IsKeyHeld(Keys.OemMinus));
+
+                InputBuffer.HandleKeyEvent(keypad, isDown: false);
+                Assert.Equal((Keys.OemMinus, Keys.OemMinus), LastKey());
+                Assert.False(InputBuffer.IsKeyHeld(Keys.OemMinus));
+            } finally
+            {
+                Marshal.FreeHGlobal(keypad);
+            }
+
+            static (Keys, Keys) LastKey() => (InputBuffer.PendingForTests[^1].Key, InputBuffer.PendingForTests[^1].LabelKey);
         });
 
     //a change of the keyboard layout tells the hosts that keep the name of a key

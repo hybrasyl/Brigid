@@ -1591,7 +1591,7 @@ public sealed partial class WorldScreen
             e.Handled = true;
         } else if (e.Button == MouseButton.Right)
         {
-            if (MapPathfinder is null)
+            if (!Routes.IsReady)
                 return;
 
             var player = WorldState.GetPlayerEntity();
@@ -1922,7 +1922,7 @@ public sealed partial class WorldScreen
 
     private void HandleWorldRightClick(int mouseX, int mouseY)
     {
-        if (MapFile is null || MapPathfinder is null)
+        if (MapFile is null || !Routes.IsReady)
             return;
 
         var viewport = WorldHud.ViewportBounds;
@@ -2026,7 +2026,7 @@ public sealed partial class WorldScreen
 
                 //DoorTable flags any tile whose foreground is a known door sprite — either side of a pair.
                 //Used only to decide whether THIS tile is a door; the Open/Close label comes from the
-                //server-authoritative KnownDoorClosedState cache below, because DoorTable has some pairs
+                //server's state below (Doors), because DoorTable has some pairs
                 //with their (closed, open) columns reversed relative to reality.
                 var isDoorTile = DoorTable.GetOpenTileId(lfg).HasValue
                                  || DoorTable.GetOpenTileId(rfg).HasValue
@@ -2054,7 +2054,7 @@ public sealed partial class WorldScreen
                 //server hasn't told us about this door yet (cache gets populated on map-load door blast).
                 string label;
 
-                if (KnownDoorClosedState.TryGetValue((tx, ty), out var knownClosed))
+                if (Doors.TryGetClosed(tx, ty, out var knownClosed))
                     label = knownClosed ? "Open Door" : "Close Door";
                 else
                 {
@@ -2137,11 +2137,11 @@ public sealed partial class WorldScreen
 
     private void PathfindToTile(WorldEntity player, int tileX, int tileY)
     {
-        if (MapPathfinder is null || MapFile is null)
+        if (MapFile is null || Routes.Search is not { } search)
             return;
 
         Pathfinding.Path = Pathfinder.FindPathToTile(
-            MapPathfinder,
+            search,
             player.TileX,
             player.TileY,
             tileX,
@@ -2166,7 +2166,7 @@ public sealed partial class WorldScreen
 
         public Stack<IPoint>? FindRouteToTarget(int targetX, int targetY, IReadOnlyCollection<(int X, int Y)> avoid)
         {
-            if (screen.MapPathfinder is null || screen.MapFile is not { } map)
+            if (screen.MapFile is not { } map || screen.Routes.Search is not { } search)
                 return null;
 
             var blocked = screen.GetPathfindingBlockedPoints();
@@ -2175,7 +2175,7 @@ public sealed partial class WorldScreen
                 blocked.Add(new Chaos.Geometry.Point(x, y));
 
             return Pathfinder.FindPathToEntity(
-                screen.MapPathfinder,
+                search,
                 Player.TileX,
                 Player.TileY,
                 targetX,

@@ -777,7 +777,7 @@ public sealed partial class WorldScreen
     ///     this server. A send that waits counts as refused, so its form is kept, and the board windows close, so the form
     ///     that shows is kept too: the close of the session closes them (<paramref name="closeBoardWindows" /> is its
     ///     handler), and with no session they close here. The Mail window keeps a post for its world server, so the post
-    ///     does not open on a board of the next server with the same id.
+    ///     does not open on a board of the next server with the same id. Then the views forget the lists of this server.
     /// </summary>
     internal static void EndBoardsAtTransfer(BoardSession requests, Board board, Action closeBoardWindows)
     {
@@ -788,6 +788,8 @@ public sealed partial class WorldScreen
 
         if (!wasOpen)
             closeBoardWindows();
+
+        requests.ForgetLists();
     }
 
     private void HandleBoardListReceived() => BoardRequests.OnBoardList();
@@ -1330,39 +1332,12 @@ public sealed partial class WorldScreen
         var changed = false;
 
         foreach (var door in args.Doors)
-        {
-            if (door.X >= MapFile.Width || door.Y >= MapFile.Height)
-                continue;
+            changed |= Doors.Set(MapFile, door.X, door.Y, door.Closed, rowsWait: MapRows is not null);
 
-            //record the server-authoritative state for the Alt+right-click door menu's Open/Close label.
-            //done before the sprite swap so the cache reflects packet truth even if DoorTable is a no-op.
-            KnownDoorClosedState[(door.X, door.Y)] = door.Closed;
-
-            changed |= SetDoorTile(MapFile.Tiles[door.X, door.Y], door.Closed);
-        }
-
-        //the route grid is made from the walls of the map (BuildPathfinder), so a door that opens or closes after the
-        //map loaded makes it again: else a route never goes through a door that opened (BRIG-214)
-        if (changed && MapPreloaded)
-            (MapPathfinder, MapWaterTiles) = BuildPathfinder(MapFile);
-    }
-
-    /// <summary>
-    ///     Gives the foregrounds of <paramref name="tile" /> the closed or the open door tile of <see cref="DoorTable" />.
-    ///     True when a foreground changed.
-    /// </summary>
-    internal static bool SetDoorTile(MapTile tile, bool closed)
-    {
-        var left = closed ? DoorTable.GetClosedTileId(tile.LeftForeground) : DoorTable.GetOpenTileId(tile.LeftForeground);
-        var right = closed ? DoorTable.GetClosedTileId(tile.RightForeground) : DoorTable.GetOpenTileId(tile.RightForeground);
-
-        if (left.HasValue)
-            tile.LeftForeground = left.Value;
-
-        if (right.HasValue)
-            tile.RightForeground = right.Value;
-
-        return left.HasValue || right.HasValue;
+        //the route grid is made from the walls of the map (BuildRouteGrid), so a door that opens or closes makes it
+        //stale: else a route never goes through a door that opened (BRIG-214)
+        if (changed)
+            Routes.DoorChanged();
     }
 
     private void HandleMapChangePending()
@@ -1370,7 +1345,7 @@ public sealed partial class WorldScreen
         MapPreloaded = false;
         QueuedWalkDirection = null;
         Pathfinding.Clear();
-        KnownDoorClosedState.Clear();
+        Doors.Clear();
         //WorldMap.HideMap() intentionally not called here — retail sends MapChangePending (0x67) immediately
         //after the WorldMap (0x2E) packet, which would tear down the worldmap UI before the user could
         //see it. The retail client itself has no handler for 0x67. Worldmap teardown happens naturally

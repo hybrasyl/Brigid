@@ -149,9 +149,13 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
         var context = Keybinds.Defaults[Command].Context;
 
         //soft warnings — the bind is allowed but flagged, so a green "OK" never hides a live collision:
+        //  · a key that a text command takes from the player's typing, in every text field, or
         //  · a conflict (another command fires on the same keystroke), or
         //  · a number-row key that the slot/emote hotkeys contest in some HUD states.
         var warnings = new List<string>();
+
+        if ((context == KeybindContext.TextEditing) && chord.TypesText)
+            warnings.Add("You can then not type this key");
 
         var conflicts = Keybinds.FindConflicts(Command, chord, context);
 

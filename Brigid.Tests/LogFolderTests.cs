@@ -12,12 +12,26 @@ public sealed class LogFolderTests
 {
     private const string BASE = "/home/player/brigid";
     private const string APP_ROOT = "/home/player/.config/Erisco/Brigid";
-    private const string TEMP = "/tmp/";
+    private const string TEMP_PATH = "/tmp/";
+    private const string TEMP = "/tmp/brigid-1";
     private const string BUNDLE = "/Applications/Brigid.app/Contents/MacOS/";
 
-    private static readonly LogFolderPlaces Places = new(BASE, APP_ROOT, () => TEMP, AppRootOverridden: false);
+    private static readonly LogFolderPlaces Places = new(BASE, APP_ROOT, TEMP_PATH, () => TEMP, AppRootOverridden: false);
 
     private static Func<string, bool> Writable(params string[] folders) => folder => folders.Contains(folder);
+
+    private static void InNewFolder(Action<string> test)
+    {
+        var folder = Directory.CreateTempSubdirectory("brigid-logfolder-test-").FullName;
+
+        try
+        {
+            test(folder);
+        } finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
 
     [Fact]
     public void Choose_TakesTheFolderOfTheExecutable_WhenItCanTakeTheLog()
@@ -91,23 +105,26 @@ public sealed class LogFolderTests
     }
 
     [Fact]
-    public void Choose_NeverProbesAFolderInTheBundle()
+    public void Choose_WritesNothingInTheBundle()
     {
-        //the probe writes a file, and a write in a bundle breaks its signature
-        var tempInBundle = BUNDLE + "tmp/brigid-1";
-        var places = Places with { BaseDirectory = BUNDLE, AppRoot = BUNDLE + "Erisco/Brigid", MakeTempFolder = () => tempInBundle };
-        var probed = new List<string>();
+        //a write in a bundle breaks its signature: no folder there starts a log, and TMPDIR can be there too
+        var tempPath = BUNDLE + "tmp/";
+        var made = 0;
+
+        var places = new LogFolderPlaces(BUNDLE, BUNDLE + "Erisco/Brigid", tempPath, () => { made++; return tempPath + "brigid-1"; }, AppRootOverridden: false);
+        var started = new List<string>();
 
         var choice = LogFolder.Choose(places, [], folder =>
         {
-            probed.Add(folder);
+            started.Add(folder);
 
             return true;
         });
 
-        Assert.Empty(probed);
+        Assert.Equal(0, made);
+        Assert.Empty(started);
         Assert.Null(choice.Folder);
-        Assert.Contains(tempInBundle, choice.Problem);
+        Assert.Contains(tempPath, choice.Problem);
     }
 
     [Fact]
@@ -127,45 +144,106 @@ public sealed class LogFolderTests
         var choice = LogFolder.Choose(Places with { MakeTempFolder = () => null }, [], Writable(TEMP));
 
         Assert.Null(choice.Folder);
-        Assert.Contains("temporary folder", choice.Problem);
+        Assert.Contains(TEMP_PATH, choice.Problem);
     }
 
     [Fact]
-    public void CanWrite_MakesTheFolder_AndLeavesOnlyTheLog()
-    {
-        var root = Directory.CreateTempSubdirectory("brigid-logfolder-test-").FullName;
-
-        try
+    public void TryStartLog_MakesTheFolder_AndLeavesOnlyTheLog()
+        => InNewFolder(root =>
         {
             var folder = Path.Combine(root, "logs");
 
-            Assert.True(LogFolder.CanWrite(folder));
+            Assert.True(LogFolder.TryStartLog(folder));
             Assert.Equal([NoticeDebugLog.FILE_NAME], Directory.GetFiles(folder).Select(Path.GetFileName));
-        } finally
-        {
-            Directory.Delete(root, true);
-        }
-    }
+        });
 
     [Fact]
-    public void CanWrite_IsFalse_WhileAnotherProgramHoldsTheLogForAWrite()
+    public void TheOldLogBesideTheExecutableIsNamed_UntilAStartEmptiesIt()
+        => InNewFolder(folder =>
+        {
+            Assert.Null(LogFolder.OldLogBesideTheExecutable(folder, APP_ROOT));
+
+            var log = Path.Combine(folder, NoticeDebugLog.FILE_NAME);
+            File.WriteAllText(log, "old lines");
+
+            Assert.Equal(log, LogFolder.OldLogBesideTheExecutable(folder, APP_ROOT));
+            Assert.Equal(log, LogFolder.OldLogBesideTheExecutable(folder, null));
+            Assert.Null(LogFolder.OldLogBesideTheExecutable(folder, folder));
+
+            //one folder under two names
+            Assert.True(LogFolder.TryStartLog(folder));
+            Assert.Null(LogFolder.OldLogBesideTheExecutable(folder, folder + Path.DirectorySeparatorChar));
+        });
+
+    [Fact]
+    public void TryStartLog_EmptiesTheLogOfTheLastStart()
+        => InNewFolder(folder =>
+        {
+            var log = Path.Combine(folder, NoticeDebugLog.FILE_NAME);
+            File.WriteAllText(log, "old lines");
+
+            Assert.True(LogFolder.TryStartLog(folder));
+            Assert.Equal(0, new FileInfo(log).Length);
+        });
+
+    [Fact]
+    public void TryStartLog_IsFalse_WhenTheOldLogCannotBeEmptied()
+        => InNewFolder(folder =>
+        {
+            var log = Path.Combine(folder, NoticeDebugLog.FILE_NAME);
+            File.WriteAllText(log, "old lines");
+            File.SetAttributes(log, FileAttributes.ReadOnly);
+
+            try
+            {
+                Assert.False(LogFolder.TryStartLog(folder));
+            } finally
+            {
+                File.SetAttributes(log, FileAttributes.Normal);
+            }
+        });
+
+    [Fact]
+    public void TryStartLog_LeavesNoFileInTheCrashLogs()
+        => InNewFolder(folder =>
+        {
+            var crashLogs = Directory.CreateDirectory(Path.Combine(folder, CrashLogger.LOG_DIR)).FullName;
+
+            Assert.True(LogFolder.TryStartLog(folder));
+            Assert.Empty(Directory.GetFiles(crashLogs));
+        });
+
+    //the probe goes in crashLogs/ when it is there: a folder with the name of the probe file refuses the file
+    [Fact]
+    public void TryStartLog_IsFalse_WhenTheCrashLogsCannotBeWritten()
+        => InNewFolder(folder =>
+        {
+            var crashLogs = Path.Combine(folder, CrashLogger.LOG_DIR);
+            Directory.CreateDirectory(Path.Combine(crashLogs, $"{NoticeDebugLog.FILE_NAME}.{Environment.ProcessId}.probe"));
+
+            var log = Path.Combine(folder, NoticeDebugLog.FILE_NAME);
+            File.WriteAllText(log, "old lines");
+
+            Assert.False(LogFolder.TryStartLog(folder));
+
+            //the log is empty also then: an old log can be what fills the disk
+            Assert.Equal(0, new FileInfo(log).Length);
+        });
+
+    [Fact]
+    public void TryStartLog_IsFalse_WhileAnotherProgramHoldsTheLogForAWrite()
     {
         //FileShare is enforced on Windows only; on Unix a second writer is not refused
         if (!OperatingSystem.IsWindows())
             return;
 
-        var folder = Directory.CreateTempSubdirectory("brigid-logfolder-test-").FullName;
-
-        try
+        InNewFolder(folder =>
         {
             using (new FileStream(Path.Combine(folder, NoticeDebugLog.FILE_NAME), FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
-                Assert.False(LogFolder.CanWrite(folder));
+                Assert.False(LogFolder.TryStartLog(folder));
 
-            Assert.True(LogFolder.CanWrite(folder));
-        } finally
-        {
-            Directory.Delete(folder, true);
-        }
+            Assert.True(LogFolder.TryStartLog(folder));
+        });
     }
 
     [Fact]

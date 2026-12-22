@@ -75,6 +75,23 @@ public sealed class ServerCacheFolderTests : IDisposable
     [Fact]
     public void RemoveLegacyServerCaches_DoesNothingWhenTheOldRootsAreGone() => Assert.Empty(AppPaths.RemoveLegacyServerCachesIn(Root));
 
+    //review of #91: a player can unpack Dark Ages in the default app folder, and maps/ and metafile/ are then the game's
+    [Theory]
+    [InlineData("legend.dat")]
+    [InlineData("npc/npcbase.dat")]
+    public void RemoveLegacyServerCaches_DeletesNothing_InAFolderWithAGameArchive(string archive)
+    {
+        var kept = new[] { Path.Combine(Root, "metafile", "SClass1"), Path.Combine(Root, "maps", "lod500.map") };
+
+        foreach (var file in kept)
+            Write(file);
+
+        Write(Path.Combine(Root, archive));
+
+        Assert.Empty(AppPaths.RemoveLegacyServerCachesIn(Root));
+        Assert.All(kept, file => Assert.True(File.Exists(file), file));
+    }
+
     //BRIGID_APP_ROOT is the player's choice: a Dark Ages folder has maps/ and metafile/ of its own
     [Fact]
     public void RemoveLegacyServerCaches_DeletesNothing_WhileTheAppRootIsOverridden()
