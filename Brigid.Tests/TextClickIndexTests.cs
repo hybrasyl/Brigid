@@ -44,6 +44,24 @@ public class TextClickIndexTests
         }
     }
 
+    //the midpoint of a glyph 1 px wide is on a half pixel, and the hit test's whole-pixel half put it on the left edge,
+    //so a click at the caret before the glyph went past it. Pixelzone's narrow glyphs are 2 px; -1 px makes them 1 px.
+    [Fact]
+    public void IndexAtX_GivesBackTheCaretBeforeAGlyphOnePixelWide()
+    {
+        FontEngine.Initialize(0);
+        using var face = new ActiveFaceScope();
+        FontEngine.Instance.SetActiveFont(FontEngine.Instance.IndexOfFont("Pixelzone"));
+
+        var element = new TextElement { ColorCodesEnabled = false, CharacterSpacing = -1f };
+        const string text = "The l. i";
+
+        Assert.Equal(1, element.Measure("The ") - element.Measure("The"));
+
+        for (var i = 0; i <= text.Length; i++)
+            Assert.Equal(i, element.IndexAtX(text, element.Measure(text[..i])));
+    }
+
     [Fact]
     public void IndexAtX_StepsOverAColorCode()
     {

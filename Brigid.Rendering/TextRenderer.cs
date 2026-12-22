@@ -179,6 +179,7 @@ public static class TextRenderer
         //lines drew wider than maxWidth. Kerning is left out of the sum; it is almost always negative, so the estimate
         //errs toward an early break, never a late one.
         var px = size ?? FontEngine.Instance.UiSize;
+        var gap = FontEngine.Instance.TrackingOf() + extraSpacing;
         var width = 0f;
         var lastSpace = -1;
         var glyphs = 0;
@@ -210,7 +211,7 @@ public static class TextRenderer
             width += FontEngine.Instance.MeasureWidthExact(step == 1 ? text[i].ToString() : text.Substring(i, 2), px, FontStyle.Regular, extraSpacing);
 
             if (glyphs > 0)
-                width += FontEngine.DEFAULT_TRACKING + extraSpacing;
+                width += gap;
 
             glyphs++;
 

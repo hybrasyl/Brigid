@@ -50,7 +50,11 @@ public sealed class EmoteMenu : PopupMenu
     {
         //a change of the keyboard layout names the keys of the open menu again
         if (Visible && GroupShown is { } group && KeysNamed.Changed)
+        {
+            var selected = SelectedIndex;
             ShowEmotes(group);
+            SelectedIndex = selected;
+        }
 
         base.Update(gameTime);
     }

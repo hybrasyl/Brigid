@@ -40,11 +40,9 @@ public sealed class TextElement
     public int? FontSize { get; set; }
 
     /// <summary>
-    ///     Persistent letter-spacing stacked on top of <see cref="Rendering.FontEngine.DEFAULT_TRACKING" />, honoured by
-    ///     measurement, wrapping and drawing alike. Pass <c>-DEFAULT_TRACKING</c> to render at the face's natural
-    ///     advances — the default tracking is negative and, since these faces have no sidebearing slack, is what pushes
-    ///     glyph ink into its neighbour. Distinct from the per-call spacing shrink-to-fit passes to <see cref="Draw" />,
-    ///     which stacks on top of this.
+    ///     Persistent letter-spacing stacked on top of the face's tracking (<see cref="Rendering.FontEngine.TrackingOf" />), honoured by
+    ///     measurement, wrapping and drawing alike. Pass <c>-TrackingOf()</c> to render at the face's natural advances.
+    ///     Distinct from the per-call spacing shrink-to-fit passes to <see cref="Draw" />, which stacks on top of this.
     /// </summary>
     public float CharacterSpacing { get; set; }
 
@@ -93,9 +91,9 @@ public sealed class TextElement
         {
             var mid = (low + high) / 2;
             var (start, end) = glyphs[mid];
-            var midpoint = (Measure(text[..start]) + Measure(text[..end])) / 2;
-
-            if (x < midpoint)
+            //doubled, not halved: a glyph 1 px wide (a space of a pixel font) has its midpoint on a half pixel, and
+            //an integer half rounds it down to the glyph's left edge, so the caret before the glyph was out of reach
+            if (2 * x < Measure(text[..start]) + Measure(text[..end]))
                 high = mid;
             else
                 low = mid + 1;

@@ -1,4 +1,4 @@
-using Brigid.Screens;
+using Brigid.Systems;
 using DALib.Data;
 using Xunit;
 
@@ -18,7 +18,7 @@ public sealed class DoorTileTests
     {
         var tile = TileWith(CLOSED);
 
-        Assert.True(WorldScreen.SetDoorTile(tile, closed: false));
+        Assert.True(DoorStates.SetTile(tile, closed: false));
         Assert.Equal(OPEN, tile.LeftForeground);
     }
 
@@ -27,7 +27,7 @@ public sealed class DoorTileTests
     {
         var tile = TileWith(0, OPEN);
 
-        Assert.True(WorldScreen.SetDoorTile(tile, closed: true));
+        Assert.True(DoorStates.SetTile(tile, closed: true));
         Assert.Equal(CLOSED, tile.RightForeground);
     }
 
@@ -36,11 +36,77 @@ public sealed class DoorTileTests
     {
         var tile = TileWith(OPEN);
 
-        Assert.False(WorldScreen.SetDoorTile(tile, closed: false));
+        Assert.False(DoorStates.SetTile(tile, closed: false));
         Assert.Equal(OPEN, tile.LeftForeground);
     }
 
     [Fact]
     public void ATileThatIsNoDoor_DoesNotChangeTheMap()
-        => Assert.False(WorldScreen.SetDoorTile(TileWith(5, 6), closed: true));
+        => Assert.False(DoorStates.SetTile(TileWith(5, 6), closed: true));
+
+    private static MapFile MapWithDoorAt(int x, int y)
+    {
+        var map = new MapFile(3, 3);
+
+        for (var ty = 0; ty < 3; ty++)
+            for (var tx = 0; tx < 3; tx++)
+                map.Tiles[tx, ty] = TileWith(0);
+
+        map.Tiles[x, y] = TileWith(CLOSED);
+
+        return map;
+    }
+
+    //review of #96: a state that came before its row went to an empty tile, and the row then put the closed door in
+    [Fact]
+    public void AStateThatComesWhileTheRowsStreamIn_GoesOnTheMapWhenTheRowsAreIn()
+    {
+        var map = MapWithDoorAt(1, 2);
+        var doors = new DoorStates();
+
+        Assert.False(doors.Set(map, 1, 2, closed: false, rowsWait: true));
+
+        //the map keeps the tiles of the server until its checksum is read
+        Assert.Equal(CLOSED, map.Tiles[1, 2].LeftForeground);
+        Assert.True(doors.TryGetClosed(1, 2, out var closed));
+        Assert.False(closed);
+
+        doors.Apply(map);
+        Assert.Equal(OPEN, map.Tiles[1, 2].LeftForeground);
+
+        //again, as for a map that also took the state at the packet
+        doors.Apply(map);
+        Assert.Equal(OPEN, map.Tiles[1, 2].LeftForeground);
+    }
+
+    [Fact]
+    public void AStateOnALoadedMap_GoesOnItsTileAtOnce()
+    {
+        var map = MapWithDoorAt(1, 2);
+
+        Assert.True(new DoorStates().Set(map, 1, 2, closed: false, rowsWait: false));
+        Assert.Equal(OPEN, map.Tiles[1, 2].LeftForeground);
+    }
+
+    [Fact]
+    public void ADoorOutsideTheMap_IsNotKept()
+    {
+        var doors = new DoorStates();
+
+        Assert.False(doors.Set(MapWithDoorAt(1, 2), 3, 0, closed: false, rowsWait: false));
+        Assert.False(doors.TryGetClosed(3, 0, out _));
+    }
+
+    [Fact]
+    public void AnotherMapForgetsTheDoors()
+    {
+        var doors = new DoorStates();
+        doors.Set(MapWithDoorAt(1, 2), 1, 2, closed: false, rowsWait: true);
+        doors.Clear();
+
+        var next = MapWithDoorAt(1, 2);
+        doors.Apply(next);
+
+        Assert.Equal(CLOSED, next.Tiles[1, 2].LeftForeground);
+    }
 }

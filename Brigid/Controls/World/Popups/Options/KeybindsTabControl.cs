@@ -230,7 +230,7 @@ internal sealed class KeybindsTabControl : UIPanel
             SecondaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Secondary);
             AddChild(SecondaryButton);
 
-            ResetButton = new TextButton("↺", RESET_W, BUTTON_H, FontStyle.Icon) { X = resetX, Y = buttonY };
+            ResetButton = new TextButton("↺", RESET_W, BUTTON_H) { X = resetX, Y = buttonY };
             ResetButton.Clicked += () => ResetClicked?.Invoke(Bound);
             AddChild(ResetButton);
         }

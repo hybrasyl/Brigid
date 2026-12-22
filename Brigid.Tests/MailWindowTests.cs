@@ -1490,6 +1490,7 @@ public sealed class MailWindowTests : IDisposable
         session.Wire(window);
         hud.Windows.Open(HudWindows.Mail);
 
+        window.ShowBoardIndex([(0, "Mail"), (3, "Temuair")]);
         ShowInbox(window);
         Click(Tool(window, "new"));
         window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
@@ -1498,6 +1499,7 @@ public sealed class MailWindowTests : IDisposable
         window.Form.FindChild<UITextBox>("Body")!.Text = "Go north.";
         Click(Tool(window, "send"));
         Assert.True(window.IsSending);
+        Assert.Contains(window.BoxesShownNow, box => box.BoardId == 3);
 
         WorldScreen.EndBoardsAtTransfer(session, board, () => hud.Windows.Close(HudWindows.Mail));
 
@@ -1507,6 +1509,12 @@ public sealed class MailWindowTests : IDisposable
 
         WorldServer = MEDENIA_SERVER;
         hud.Windows.Open(HudWindows.Mail);
+
+        //review of #92: a click on a post or a board of the last server asked the next server for that number
+        Assert.Empty(window.Posts.Entries);
+        window.BindRowsNow();
+        Assert.Equal(["Inbox (draft)", "Outbox"], window.BoxRows.OrderBy(row => row.Y).Select(row => row.TextShown));
+
         window.ShowPostList(3, "Mythology", [Entry(1)], isMail: false, allowHighlight: false);
         Assert.True(window.ShowsList);
 

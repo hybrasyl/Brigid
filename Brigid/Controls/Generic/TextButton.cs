@@ -19,10 +19,6 @@ public sealed class TextButton : ButtonBase
 {
     private readonly UILabel Label;
 
-    //when non-Regular (e.g. FontStyle.Icon for the ↺ reset glyph), the label is drawn by this control through the
-    //styled TextRenderer path instead of the plain UILabel, so the glyph resolves to the symbol face. See Draw.
-    private readonly FontStyle LabelStyle;
-
     //optional accent for the label (e.g. a conflict warning); null = the default white/disabled behavior.
     private Color? TextColorOverride;
 
@@ -32,12 +28,11 @@ public sealed class TextButton : ButtonBase
     /// </summary>
     public event ClickedHandler? RightClicked;
 
-    public TextButton(string text, int width, int height, FontStyle labelStyle = FontStyle.Regular)
+    public TextButton(string text, int width, int height)
     {
         Width = width;
         Height = height;
         BorderColor = DialogPalette.FrameBorder;
-        LabelStyle = labelStyle;
 
         Label = new UILabel
         {
@@ -46,9 +41,7 @@ public sealed class TextButton : ButtonBase
             VerticalAlignment = VerticalAlignment.Center,
             ForegroundColor = LegendColors.White,
             ShrinkToFit = false,
-            IsHitTestVisible = false,
-            //a styled label is drawn by this control instead (the plain label can't select the symbol face)
-            Visible = labelStyle == FontStyle.Regular
+            IsHitTestVisible = false
         };
 
         PlaceLabel();
@@ -62,25 +55,6 @@ public sealed class TextButton : ButtonBase
         RefreshVisual();
 
         base.Draw(spriteBatch);
-
-        if (LabelStyle == FontStyle.Regular)
-            return;
-
-        var text = Label.Text;
-
-        if (string.IsNullOrEmpty(text))
-            return;
-
-        //centre the styled glyph in the button using the styled width; band-centred vertically like a normal label.
-        //clip to this element's ClipRect (refreshed by base.Draw) so a partially-scrolled row trims the glyph.
-        //the label is hidden, so it does not apply its colour role itself
-        Label.ApplyForegroundRole();
-        var color = Label.DrawnForegroundColor;
-        var textWidth = TextRenderer.MeasureWidth(text, LabelStyle);
-        var x = ScreenX + (Width - textWidth) / 2;
-        var y = ScreenY + TextDrop + (Height - TextRenderer.CHAR_HEIGHT) / 2;
-
-        FontEngine.Instance.DrawLine(spriteBatch, text, new Vector2(x, y), color, ClipRect, style: LabelStyle);
     }
 
     /// <summary>Places the button; the text keeps the whole button, so a wider button shows a longer text.</summary>

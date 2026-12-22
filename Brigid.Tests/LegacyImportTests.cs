@@ -233,6 +233,42 @@ public sealed class LegacyImportTests : IDisposable
         }
     }
 
+    //review of #91: a character can have the name of a folder of the game, and its music files went in the character folder
+    [Fact]
+    public void AFolderWithNoCharacterFileIsNotImported()
+    {
+        var music = Path.Combine(Folder, "music");
+        Directory.CreateDirectory(music);
+
+        foreach (var name in new[] { "1.mus", "music.dat", "music of home.txt" })
+            File.WriteAllText(Path.Combine(music, name), "music");
+
+        Assert.False(LocalPlayerSettingsRepository.HasLegacyCharacterData(Folder, _ => [music]));
+
+        Settings.OpenWithImportForTests(CharacterFolder, music);
+
+        Assert.Empty(Directory.GetFiles(CharacterFolder));
+    }
+
+    //a character with no settings file, only a portrait or a journal, is still a character
+    [Theory]
+    [InlineData("Dalta.jpg")]
+    [InlineData("dalta")]
+    [InlineData("Dalta12090830.txt")]
+    public void AFolderWithOnlyAPortraitOrAJournalIsImported(string name)
+    {
+        var folder = Path.Combine(Folder, "Dalta");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, name), "content");
+
+        //the lobby offers the import, and the import takes the file
+        Assert.True(LocalPlayerSettingsRepository.HasLegacyCharacterData(Folder, _ => [folder]));
+
+        Settings.OpenWithImportForTests(CharacterFolder, folder);
+
+        Assert.True(File.Exists(Path.Combine(CharacterFolder, name)));
+    }
+
     //a legacy X.tmp beside X: the copy of X wrote through X.tmp and took the file that the import had copied before it
     [Fact]
     public void ALegacyTemporaryFileIsNotImported()

@@ -119,7 +119,12 @@ public sealed class PathWalkerChaseTests
         {
             state.Tick(world.Walked ? WALK_MS : IDLE_MS);
             world.Walked = false;
+
+            var assails = world.Assails;
             PathWalker.AtRest(state, world, Target);
+
+            //one check sends one assail at most
+            Assert.InRange(world.Assails - assails, 0, 1);
             afterRun?.Invoke(world);
         }
     }

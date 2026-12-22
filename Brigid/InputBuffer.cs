@@ -30,8 +30,8 @@ public static class InputBuffer
     //  live state (held / tracked across frames, updated by the SDL watcher)
     //─────────────────────────────────────────────────────────────────────────────
 
-    //each held key and the label of its press
-    private static readonly Dictionary<Keys, Keys> HeldKeys = [];
+    //each held key by its scancode, and the label of its press: the main minus and the keypad's minus are one Keys value
+    private static readonly Dictionary<int, (Keys Key, Keys Label)> HeldKeys = [];
 
     //the first scancode of each key: the main Enter and minus keys, not the numpad keys that map to them
     private static readonly Lazy<FrozenDictionary<Keys, int>> Scancodes = new(BuildScancodes);
@@ -138,7 +138,14 @@ public static class InputBuffer
     /// <summary>
     ///     Returns true if the key is currently held down (event-tracked, not polled).
     /// </summary>
-    public static bool IsKeyHeld(Keys key) => HeldKeys.ContainsKey(key);
+    public static bool IsKeyHeld(Keys key)
+    {
+        foreach (var held in HeldKeys.Values)
+            if (held.Key == key)
+                return true;
+
+        return false;
+    }
 
     /// <summary>
     ///     Returns true if the key had a rising edge (was pressed) during this frame. OS
@@ -396,16 +403,17 @@ public static class InputBuffer
         var repeat = isDown && (Marshal.ReadByte(sdlEvent, Sdl.KEYBOARDEVENT_REPEAT_OFFSET) != 0);
 
         //the repeats and the release keep the label of the press, so a change of layout does not turn a held undo into a redo
-        if ((isDown && !repeat) || !HeldKeys.TryGetValue(key, out var label))
-            label = KeyLabels.FromKeycode(Marshal.ReadInt32(sdlEvent, Sdl.KEYBOARDEVENT_SYM_OFFSET), key);
+        var label = (!isDown || repeat) && HeldKeys.TryGetValue(scancode, out var held)
+            ? held.Label
+            : KeyLabels.FromKeycode(Marshal.ReadInt32(sdlEvent, Sdl.KEYBOARDEVENT_SYM_OFFSET), key);
 
         if (isDown)
         {
-            HeldKeys[key] = label;
+            HeldKeys[scancode] = (key, label);
             PendingEvents.Add(BufferedInputEvent.ForKeyDown(key, mods, label) with { IsRepeat = repeat });
         } else
         {
-            HeldKeys.Remove(key);
+            HeldKeys.Remove(scancode);
             PendingEvents.Add(BufferedInputEvent.ForKeyUp(key, mods, label));
         }
     }

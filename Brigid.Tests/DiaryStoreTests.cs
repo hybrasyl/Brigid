@@ -337,7 +337,7 @@ public sealed class DiaryStoreTests : IDisposable
     [Fact]
     public void TheLegacyImportRunsOnce()
     {
-        var legacy = Path.Combine(Root, "legacy");
+        var legacy = Path.Combine(Root, "Angelique");
         var player = Path.Combine(Root, "player");
         Directory.CreateDirectory(legacy);
         Directory.CreateDirectory(player);

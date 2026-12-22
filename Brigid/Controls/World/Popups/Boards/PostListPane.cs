@@ -151,6 +151,18 @@ internal sealed class PostListPane : UIPanel
     public void SetPosts(ushort boardId, List<MailEntry> entries, bool isMail, string header)
     {
         List.Set(boardId, entries, isMail);
+        ShowList(header);
+    }
+
+    /// <summary>Forgets the board and its posts: the client left their server.</summary>
+    public void Clear()
+    {
+        List.Clear();
+        ShowList(string.Empty);
+    }
+
+    private void ShowList(string header)
+    {
         HeaderLabel.Text = header;
 
         ListView.SetItems(Entries);

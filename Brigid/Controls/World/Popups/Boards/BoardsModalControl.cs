@@ -273,6 +273,9 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
     /// <summary>Clears the in-flight paging flag without appending (a reply that arrived after the user left).</summary>
     public void CancelPaging() => ListPane.CancelPaging();
 
+    //the board index shows only after a new list of it, so it needs no reset
+    public void ForgetLists() => ListPane.Clear();
+
     /// <summary>
     ///     Shows a single post. The family and board come from the caller, not from whatever the post list last
     ///     held — the server can push a post with no list ever having been shown.

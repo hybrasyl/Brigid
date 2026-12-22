@@ -60,6 +60,22 @@ public sealed class BoardPostListTests
         Assert.Null(list.TryRequestOlder());
     }
 
+    //review of #92: a page that the last server did not answer took the first page of the next server's board 3
+    [Fact]
+    public void AClearedListHoldsNoBoardAndWaitsForNoPage()
+    {
+        var list = new BoardPostList();
+        list.Set(3, Page(21, 36), isMail: false);
+        list.TryRequestOlder();
+        Assert.True(list.IsPagingFor(3));
+
+        list.Clear();
+
+        Assert.Empty(list.Posts);
+        Assert.False(list.IsShowing(3));
+        Assert.False(list.IsPagingFor(3));
+    }
+
     //the page includes the cursor post: it is not added twice, and the list asks again while a page adds posts
     [Fact]
     public void APageThatAddsPostsLetsTheListAskAgain()
