@@ -39,8 +39,8 @@ public sealed class HiddenHudKeyTests
     {
         Keybinds.ResetAll();
 
-        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0));
-        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 1));
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0, targeting: false));
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 1, targeting: false));
     }
 
     [Theory]
@@ -55,7 +55,7 @@ public sealed class HiddenHudKeyTests
     {
         Keybinds.ResetAll();
 
-        Assert.False(WorldScreen.ShowsHiddenHud(Key(key), stackCount: 0));
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(key), stackCount: 0, targeting: false));
     }
 
     //Escape goes to a popup first, so it shows the HUD only while no popup is open
@@ -64,8 +64,15 @@ public sealed class HiddenHudKeyTests
     {
         Keybinds.ResetAll();
 
-        Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 0));
-        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 1));
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 0, targeting: false));
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 1, targeting: false));
+    }
+
+    //Escape cancels a spell that waits for a target, also while / hides the HUD, so it does not show the HUD then
+    [Fact]
+    public void EscapeCancelsTheTargetAndDoesNotShowTheHud()
+    {
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 0, targeting: true));
     }
 
     //a key that the player binds to a window of the HUD shows it too
@@ -78,8 +85,8 @@ public sealed class HiddenHudKeyTests
         {
             Keybinds.SetBinding(CommandId.World_TownMap, new KeyChord(Keys.K, ChordMods.None));
 
-            Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.K), stackCount: 0));
-            Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.T), stackCount: 0));
+            Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.K), stackCount: 0, targeting: false));
+            Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.T), stackCount: 0, targeting: false));
         } finally
         {
             Keybinds.ResetAll();

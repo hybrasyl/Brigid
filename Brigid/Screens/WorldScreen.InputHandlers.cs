@@ -848,7 +848,7 @@ public sealed partial class WorldScreen
 
         //a key of the new hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
         //cancels no trade that the player cannot see
-        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount))
+        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount, CastingSystem.IsTargeting))
         {
             MainHud.SetWorldOnly(false);
             e.Handled = true;
@@ -1467,7 +1467,8 @@ public sealed partial class WorldScreen
            && (entity.Id != playerId);
 
     //the keys that act on the new hud: the tab keys, the keys of its panel windows, and the other keys of its windows and
-    //its chat box. Escape is one of them only while no popup is open, because a popup takes it first
+    //its chat box. Escape is one of them only while no popup is open and no spell waits for a target, because the popup
+    //or the cancel of the target takes it first
     private static readonly CommandId[] HudCommands =
     [
         ..TabCommands.SelectMany(static tab => tab.Alt is { } alt ? new[] { tab.Base, alt } : [tab.Base]),
@@ -1487,8 +1488,8 @@ public sealed partial class WorldScreen
     ///     True when <paramref name="e" /> is a key of the new HUD, which shows a hidden HUD and does no more (Q1). A key
     ///     that does not act on the HUD (a step, an assail, a slot of the hotbar, a popup) still works.
     /// </summary>
-    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount)
-        => ((e.Key == Keys.Escape) && (stackCount == 0)) || HudCommands.Any(command => Keybinds.Matches(e, command));
+    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount, bool targeting)
+        => ((e.Key == Keys.Escape) && (stackCount == 0) && !targeting) || HudCommands.Any(command => Keybinds.Matches(e, command));
 
     /// <summary>
     ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or
