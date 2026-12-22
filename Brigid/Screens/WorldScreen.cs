@@ -194,7 +194,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //the user option of the group open state (the server's group toggle)
     private const int GROUP_OPEN_OPTION = 12;
 
-    private readonly HudLayoutSwitch HudSwitch = new();
+    //the classic and the large hud show on a retail server only (BRIG-156 D-E9); the lobby host does not change in a world
+    private readonly HudLayoutSwitch HudSwitch = new(GlobalSettings.IsCursed);
     private LargeWorldHudControl LargeHud = null!;
     private TileClickTracker LeftClickTracker;
     private readonly LightingSystem Lighting = new();
@@ -352,8 +353,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     {
         Device = graphicsDevice;
 
-        //create the hud layouts — '/' swaps the classic and the large hud, and shift+/ changes to the new hud and back
-        //zindex=-1 so hud frames render behind all popup panels
+        //create the hud layouts. On retail '/' swaps the classic and the large hud, and shift+/ changes to the new hud and
+        //back; on any other server only the new hud shows (HudSwitch). zindex=-1 so hud frames render behind all popup panels
         SmallHud = new WorldHudControl
         {
             ZIndex = -1
@@ -435,8 +436,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD
         //(-1). No SetViewportBounds call: it keeps the default full-window viewport and centers on the window
         //rather than the play-area viewport.
-        OptionsModal = new OptionsModalControl
+        OptionsModal = new OptionsModalControl(retailTabs: GlobalSettings.IsCursed)
         {
+            Name = "options",
             ZIndex = 10
         };
         OptionsModal.SettingsRequested += () => Game.Connection.SendOptionToggle(UserOption.Request);
@@ -828,6 +830,10 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WireHudPanels(SmallHud);
         WireHudPanels(LargeHud);
         WireMainHud();
+
+        //off retail the world starts on the new hud
+        if (HudFor(HudSwitch.Active) != WorldHud)
+            ActivateHud(HudFor(HudSwitch.Active));
 
         //once, not for each hud: each reset clears both legacy huds, and UnloadContent removes each one once
         WorldState.Board.SessionClosed += ResetBulletinButtonSelection;

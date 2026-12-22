@@ -27,7 +27,8 @@ public static class DataContext
 
     public static LocalPlayerSettingsRepository LocalPlayerSettings { get; private set; } = null!;
 
-    public static MessageTable Messages { get; private set; } = null!;
+    //empty until the load reads msg.tbl, so a read before the load gives the empty string
+    public static MessageTable Messages { get; private set; } = MessageTable.Empty;
     public static MetaFileRepository MetaFiles { get; private set; } = null!;
     public static PanelSpriteRepository PanelSprites { get; private set; } = null!;
     public static TileRepository Tiles { get; private set; } = null!;

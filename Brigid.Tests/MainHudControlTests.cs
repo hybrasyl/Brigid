@@ -304,6 +304,144 @@ public class MainHudControlTests : IDisposable
         Assert.Empty(hud.InventoryTabButtons);
     }
 
+    //BRIG-156 Q1: / hides every part of the HUD, the open windows too, and the world takes the screen
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHiddenHudGivesTheWorldTheScreen(bool chatFocused)
+    {
+        var (hud, _) = NewHud();
+        hud.SetChatFocused(chatFocused);
+        var shown = hud.ViewportBounds;
+        var changes = 0;
+        hud.WorldOnlyChanged += () => changes++;
+
+        hud.SetWorldOnly(true);
+        Assert.True(hud.IsWorldOnly);
+        Assert.False(hud.Visible);
+        Assert.Equal(MainHudLayout.Screen, hud.ViewportBounds);
+
+        hud.SetWorldOnly(true);
+        Assert.Equal(1, changes);
+
+        hud.SetWorldOnly(false);
+        Assert.False(hud.IsWorldOnly);
+        Assert.True(hud.Visible);
+        Assert.Equal(shown, hud.ViewportBounds);
+        Assert.Equal(2, changes);
+    }
+
+    //the key of a window that is closed under a hidden HUD shows the HUD and opens the window
+    [Fact]
+    public void AWindowKeyWhileTheHudIsHiddenShowsTheHudAndTheWindow()
+    {
+        var (hud, _) = NewHud();
+        var inventory = hud.Windows.PanelFor(HudWindows.Inventory);
+
+        hud.SetWorldOnly(true);
+        hud.HandleTabActivation(HudTab.Inventory, false);
+
+        Assert.False(hud.IsWorldOnly);
+        Assert.True(inventory.Visible);
+    }
+
+    //the key of a window that is open under a hidden HUD shows the HUD, and does not close the window that the player
+    //could not see; the next press closes it
+    [Fact]
+    public void AWindowKeyWhileTheHudIsHiddenKeepsAnOpenWindow()
+    {
+        var (hud, _) = NewHud();
+        var inventory = hud.Windows.PanelFor(HudWindows.Inventory);
+        hud.HandleTabActivation(HudTab.Inventory, false);
+
+        hud.SetWorldOnly(true);
+        hud.HandleTabActivation(HudTab.Inventory, false);
+        Assert.False(hud.IsWorldOnly);
+        Assert.True(inventory.Visible);
+
+        hud.HandleTabActivation(HudTab.Inventory, false);
+        Assert.False(inventory.Visible);
+    }
+
+    //a server reply that opens a window that is open already (the Merchant of another NPC) shows the HUD
+    [Fact]
+    public void AnOpenOfAnOpenWindowShowsTheHud()
+    {
+        var (hud, _) = NewHud();
+        hud.Windows.Open(HudWindows.Inventory);
+
+        hud.SetWorldOnly(true);
+        hud.Windows.Open(HudWindows.Inventory);
+
+        Assert.False(hud.IsWorldOnly);
+        Assert.True(hud.Windows.PanelFor(HudWindows.Inventory).Visible);
+    }
+
+    [Fact]
+    public void AFloatingWindowThatOpensWhileTheHudIsHiddenShowsTheHud()
+    {
+        var (hud, _) = NewHud();
+        var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
+        hud.AddFloatingWindow(window);
+
+        hud.SetWorldOnly(true);
+        window.Visible = true;
+
+        Assert.False(hud.IsWorldOnly);
+    }
+
+    //a window that the hide hides does not show the HUD again
+    [Fact]
+    public void TheHideDoesNotShowTheHudAgain()
+    {
+        var (hud, _) = NewHud();
+        hud.HandleTabActivation(HudTab.Inventory, false);
+        var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
+        hud.AddFloatingWindow(window);
+        window.Visible = true;
+
+        hud.SetWorldOnly(true);
+
+        Assert.True(hud.IsWorldOnly);
+    }
+
+    //the chat keys focus the input of a hidden HUD; the HUD shows, so the player sees what they type
+    [Fact]
+    public void AFocusedChatInputShowsTheHud()
+    {
+        var (hud, _) = NewHud();
+
+        hud.SetWorldOnly(true);
+        hud.ChatBox.Input.Focus("Sabrael: ", Microsoft.Xna.Framework.Color.White);
+
+        try
+        {
+            Assert.False(hud.IsWorldOnly);
+        } finally
+        {
+            hud.ChatBox.Input.Unfocus();
+        }
+    }
+
+    //F and Shift+F show a hidden HUD and do not change the chat box, which the player could not see
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AChatKeyWhileTheHudIsHiddenShowsTheHudOnly(bool shift)
+    {
+        var (hud, _) = NewHud();
+        var collapsed = hud.ChatBox.IsCollapsed;
+
+        hud.SetWorldOnly(true);
+        hud.HandleTabActivation(HudTab.Chat, shift);
+
+        Assert.False(hud.IsWorldOnly);
+        Assert.Equal(collapsed, hud.ChatBox.IsCollapsed);
+
+        hud.HandleTabActivation(HudTab.Chat, false);
+        Assert.NotEqual(collapsed, hud.ChatBox.IsCollapsed);
+    }
+
     //true when the element is the panel or in it
     private static bool IsIn(Controls.Components.UIElement panel, Controls.Components.UIElement element)
     {

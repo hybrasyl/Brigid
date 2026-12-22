@@ -59,8 +59,13 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private const int ROW_STRIDE = 22;
     private const int BOX_HEIGHT = 20;
 
-    private static readonly string[] TabTitles = ["Settings", "Macros", "Friends", "Keybinds"];
+    private static readonly OptionsTab[] RetailTabs =
+        [OptionsTab.Settings, OptionsTab.Macros, OptionsTab.Friends, OptionsTab.Keybinds];
 
+    //the legacy macros and friend list are the retail client's (BRIG-156 D-E4)
+    private static readonly OptionsTab[] OtherTabs = [OptionsTab.Settings, OptionsTab.Keybinds];
+
+    private readonly OptionsTab[] ShownTabs;
     private readonly TabStrip Tabs;
     private readonly UIPanel[] TabPanes = new UIPanel[4];
 
@@ -104,9 +109,11 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private static UserOptions Options => WorldState.UserOptions;
 
-    public OptionsModalControl()
+    /// <param name="retailTabs">Shows the Macros and Friends tabs, the legacy lists of the retail client (BRIG-156 D-E4).</param>
+    public OptionsModalControl(bool retailTabs)
         : base("Options", PANEL_W, PANEL_H, useTheme: true)
     {
+        ShownTabs = retailTabs ? RetailTabs : OtherTabs;
         var content = ContentBounds;
         PaneX = content.X + TAB_W + PANE_GAP;
         var paneRect = new Rectangle(PaneX, content.Y, content.Right - PaneX, content.Height);
@@ -125,7 +132,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private TabStrip BuildTabColumn(Rectangle content)
     {
         var strip = new TabStrip(
-            TabTitles,
+            ShownTabs.Select(tab => tab.ToString()).ToArray(),
             TAB_W,
             TAB_H,
             TAB_GAP,
@@ -135,7 +142,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             Y = content.Y
         };
 
-        strip.TabClicked += index => SelectTab((OptionsTab)index);
+        strip.TabClicked += index => SelectTab(ShownTabs[index]);
         AddChild(strip);
 
         return strip;
@@ -317,9 +324,12 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     // ── tab selection ──
 
+    /// <summary>Whether the modal has the tab: Macros and Friends show only on retail.</summary>
+    public bool Shows(OptionsTab tab) => ShownTabs.Contains(tab);
+
     public void SelectTab(OptionsTab tab)
     {
-        if (tab == Active)
+        if ((tab == Active) || !Shows(tab))
             return;
 
         CommitTab(Active);
@@ -329,7 +339,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private void SelectTabInternal(OptionsTab tab)
     {
         Active = tab;
-        Tabs.SetSelected((int)tab);
+        Tabs.SetSelected(Array.IndexOf(ShownTabs, tab));
 
         for (var i = 0; i < TabPanes.Length; i++)
             TabPanes[i].Visible = i == (int)tab;
@@ -368,6 +378,9 @@ public sealed class OptionsModalControl : CenteredModalPanel
     /// <summary>Opens the modal to a specific tab (or switches to it if already open, committing the previous tab).</summary>
     public void Show(OptionsTab tab)
     {
+        if (!Shows(tab))
+            return;
+
         if (Visible)
         {
             SelectTab(tab);

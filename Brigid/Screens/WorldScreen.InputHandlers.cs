@@ -861,6 +861,15 @@ public sealed partial class WorldScreen
         //OnKeyDown while it's the top of the stack).
         if ((e.Key == Keys.Escape) && (InputDispatcher.Instance?.ControlStackCount == 0))
         {
+            //Escape shows a hidden new hud and does no more, so it closes no window and cancels no trade that the player
+            //cannot see
+            if ((WorldHud == MainHud) && MainHud.ShowIfWorldOnly())
+            {
+                e.Handled = true;
+
+                return;
+            }
+
             //on the new hud Escape cancels an open trade, as on the classic exchange window, and waits for the server
             if (TradeWindows.Escape())
             {
@@ -1115,10 +1124,11 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //f3 — macro menu
+        //f3 — macro menu; the Macros tab shows on retail only (D-E4), so off retail the key does nothing until BRIG-235
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
             OptionsModal.Show(OptionsModalControl.OptionsTab.Macros);
+
             e.Handled = true;
 
             return;

@@ -218,6 +218,10 @@ internal sealed class HudWindowHost
 
         var open = windows.Where(reached => Host.IsOpen(reached.Id)).ToList();
 
+        //the key of a window that is open under a hidden HUD shows it, and does not close it
+        if ((ShowHud?.Invoke() ?? false) && (open.Count > 0))
+            return;
+
         if (open.Count == 0)
             Host.Open(first.Id, size);
 
@@ -231,9 +235,16 @@ internal sealed class HudWindowHost
     public void Open(HudWindow window)
     {
         Require(window, panel: true);
+        ShowHud?.Invoke();
         Host.Open(window.Id, window.Panel!.Value);
         PlacePanels();
     }
+
+    /// <summary>
+    ///     Shows the HUD when it is hidden, and returns true when it was hidden: a key or a server reply that reaches a panel
+    ///     shows it to the player first.
+    /// </summary>
+    public Func<bool>? ShowHud { get; set; }
 
     public void Close(HudWindow window)
     {

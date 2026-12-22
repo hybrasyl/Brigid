@@ -3,9 +3,9 @@ using Xunit;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     Specs 2 to 10 of BRIG-184, against the local server. Each spec makes its own character, which starts at map 137
-///     (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are open, and 6, 4 is a warp to map 200 (Mileth
-///     Inn Corridor 1).
+///     Specs 2 to 10 of BRIG-184 and spec 11 of BRIG-156, against the local server. Each spec makes its own character,
+///     which starts at map 137 (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are open, and 6, 4 is a
+///     warp to map 200 (Mileth Inn Corridor 1).
 /// </summary>
 [Collection("Smoke")]
 public sealed class ServerSpecs(SmokeServer server)
@@ -13,8 +13,14 @@ public sealed class ServerSpecs(SmokeServer server)
     private const int CORRIDOR_MAP_ID = 200;
     private const int WARP_X = 6;
     private const int WARP_Y = 4;
-    private const string MACRO_BOX = "Macro0";
-    private const string MACROS_NOT_SAVED = "Brigid did not save your macros: Macro.cfg could not be read.";
+    private const string MAIN_HUD = "main_hud";
+    private const string OPTIONS = "options";
+    private const string DETAILS_WINDOW = "details_window";
+    private const string PAUSE_MENU = "pausemenu";
+
+    //the wait of a check that a key does not show or hide a control
+    private static readonly TimeSpan Moment = TimeSpan.FromSeconds(2);
+    private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
 
     /// <summary>Spec 2: create a character with a new name, then log in. The world shows the start map.</summary>
     [ServerSmokeFact]
@@ -75,8 +81,9 @@ public sealed class ServerSpecs(SmokeServer server)
 
     /// <summary>
     ///     Spec 6 (BRIG-175): a focused text box keeps the keys across a map change. The focused box takes the arrow keys,
-    ///     so the map change is a right-click on the warp tile. Options covers that tile in the start room, so the spec
-    ///     clicks first, then focuses a macro box and types while the player walks the three tiles to the warp.
+    ///     so the map change is a right-click on the warp tile. The Details window can cover that tile in the start room,
+    ///     so the spec clicks first, then focuses the profile text editor and types while the player walks the three tiles
+    ///     to the warp.
     /// </summary>
     [ServerSmokeFact]
     public Task AFocusedBoxKeepsTheKeysAcrossAMapChange()
@@ -87,64 +94,64 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.EnterWorldAsNewCharacterAsync();
 
                 await app.ClickTileAsync(WARP_X, WARP_Y, "right");
-                await app.OpenMacrosAsync();
-                await app.FillAsync(MACRO_BOX, "abc");
+                await app.OpenProfileEditorAsync();
+                await app.FillAsync(SmokeFlows.PROFILE_TEXT, "abc");
 
                 if ((await app.StateAsync()).MapId != SmokeServer.START_MAP_ID)
-                    throw new InvalidOperationException("the map changed before the macro box had the focus, so this run tests nothing; the walk to the warp is too short for this machine");
+                    throw new InvalidOperationException("the map changed before the profile text box had the focus, so this run tests nothing; the walk to the warp is too short for this machine");
 
                 await app.WaitForMapAsync(CORRIDOR_MAP_ID);
-                await app.WaitForShownAsync(MACRO_BOX);
+                await app.WaitForShownAsync(SmokeFlows.PROFILE_TEXT);
 
                 await app.TypeAsync("def");
-                await app.WaitForAsync(() => app.FindAsync(MACRO_BOX), box => box?.Text == "abcdef", "the macro box to hold \"abcdef\"");
+                await app.WaitForAsync(() => app.FindAsync(SmokeFlows.PROFILE_TEXT), box => box?.Text == "abcdef", "the profile text box to hold \"abcdef\"");
             });
 
     /// <summary>
-    ///     Spec 7 (BRIG-177): a <c>Macro.cfg</c> that another program holds at world entry. The client enters the world,
-    ///     refuses the save of the macros, and shows one notice. The file keeps its text, and the macros come back at the
-    ///     next login after the file is free.
+    ///     Spec 7 (BRIG-177): a <c>profile.txt</c> that another program holds at world entry. The client enters the world,
+    ///     refuses the save of the profile text, and shows one notice. The file keeps its text, and the profile text comes
+    ///     back at the next login after the file is free.
     /// </summary>
     [ServerSmokeFact]
-    public Task ALockedMacroFileAtWorldEntry()
+    public Task ALockedProfileTextFileAtWorldEntry()
         => BrigidApp.RunAsync(
             server,
             async app =>
             {
                 var character = await app.EnterWorldAsNewCharacterAsync();
-                await app.OpenMacrosAsync();
-                await app.FillAsync(MACRO_BOX, "kept");
-                await app.CloseOptionsAsync();
+                await app.OpenProfileEditorAsync();
+                await app.FillAsync(SmokeFlows.PROFILE_TEXT, "kept");
+                await app.SaveProfileTextAsync();
 
-                var macroFile = await app.MacroFileAsync() ?? throw new InvalidOperationException("the client has no character folder in the world");
-                await app.WaitForAsync(() => Task.FromResult(ReadOrEmpty(macroFile)), text => text.Contains("kept"), $"{macroFile} to hold the macro");
+                var profileFile = await app.ProfileFileAsync() ?? throw new InvalidOperationException("the client has no character folder in the world");
+                await app.WaitForAsync(() => Task.FromResult(ReadOrEmpty(profileFile)), text => text.Contains("kept"), $"{profileFile} to hold the profile text");
                 await app.ExitToMenuAsync();
 
-                using (File.Open(macroFile, FileMode.Open, FileAccess.Read, FileShare.None))
+                using (File.Open(profileFile, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     await app.LogInAsync(character, SmokeServer.START_MAP_ID);
-                    await app.OpenMacrosAsync();
-                    Assert.Equal(string.Empty, (await app.FindAsync(MACRO_BOX))?.Text);
+                    await app.OpenProfileEditorAsync();
+                    Assert.Equal(string.Empty, (await app.FindAsync(SmokeFlows.PROFILE_TEXT))?.Text);
 
-                    await app.FillAsync(MACRO_BOX, "lost");
-                    await app.CloseOptionsAsync();
-                    await app.WaitForAsync(app.OrangeBarAsync, lines => lines.Any(IsMacrosNotSaved), "the notice that the macros were not saved");
+                    await app.FillAsync(SmokeFlows.PROFILE_TEXT, "lost");
+                    await app.SaveProfileTextAsync();
+                    await app.WaitForAsync(app.ChatAsync, lines => lines.Any(IsProfileNotSaved), "the notice that the profile text was not saved");
 
                     //a second refused save shows no second notice
-                    await app.OpenMacrosAsync();
-                    await app.FillAsync(MACRO_BOX, "again");
-                    await app.CloseOptionsAsync();
-                    Assert.Null(await app.TryWaitForAsync(app.OrangeBarAsync, lines => lines.Count(IsMacrosNotSaved) > 1, TimeSpan.FromSeconds(3)));
+                    await app.OpenProfileEditorAsync();
+                    await app.FillAsync(SmokeFlows.PROFILE_TEXT, "again");
+                    await app.SaveProfileTextAsync();
+                    Assert.Null(await app.TryWaitForAsync(app.ChatAsync, lines => lines.Count(IsProfileNotSaved) > 1, TimeSpan.FromSeconds(3)));
                 }
 
-                var text = File.ReadAllText(macroFile);
+                var text = File.ReadAllText(profileFile);
                 Assert.Contains("kept", text);
                 Assert.DoesNotContain("lost", text);
 
                 await app.ExitToMenuAsync();
                 await app.LogInAsync(character, SmokeServer.START_MAP_ID);
-                await app.OpenMacrosAsync();
-                await app.WaitForAsync(() => app.FindAsync(MACRO_BOX), box => box?.Text == "kept", "the macro from the file after the file is free");
+                await app.OpenProfileEditorAsync();
+                await app.WaitForAsync(() => app.FindAsync(SmokeFlows.PROFILE_TEXT), box => box?.Text == "kept", "the profile text from the file after the file is free");
             });
 
     /// <summary>
@@ -228,7 +235,62 @@ public sealed class ServerSpecs(SmokeServer server)
                 Assert.Equal(second.Name, (await app.StateAsync()).PlayerName);
             });
 
-    private static bool IsMacrosNotSaved(string line) => line.StartsWith(MACROS_NOT_SAVED, StringComparison.Ordinal);
+    /// <summary>
+    ///     Spec 11 (BRIG-156): a server other than retail shows only the new HUD. The world starts on it, Shift+/ does not
+    ///     change to a classic HUD, F3 opens no Macros tab, / hides the HUD and shows it again, a window key shows a hidden
+    ///     HUD with its window, and Escape shows a hidden HUD and does no more.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AServerOtherThanRetailShowsOnlyTheNewHud()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.WaitForShownAsync(MAIN_HUD);
+                await AssertNoClassicHudAsync(app);
+
+                await app.PressAsync("OemQuestion", "shift");
+                Assert.False(await app.ShowsWithinAsync(MAIN_HUD, shown: false, Moment), "Shift+/ hid the new HUD");
+                await AssertNoClassicHudAsync(app);
+
+                //F4 opens the Options, so the check of F3 finds them
+                await app.PressAsync("F3");
+                Assert.False(await app.ShowsWithinAsync(OPTIONS, shown: true, Moment), "F3 opened the Options");
+                await app.PressAsync("F4");
+                await app.WaitForShownAsync(OPTIONS);
+                await app.PressAsync("Escape");
+                await WaitForHiddenAsync(app, OPTIONS);
+
+                await app.PressAsync("OemQuestion");
+                await WaitForHiddenAsync(app, MAIN_HUD);
+                await AssertNoClassicHudAsync(app);
+                await app.PressAsync("OemQuestion");
+                await app.WaitForShownAsync(MAIN_HUD);
+
+                await app.PressAsync("OemQuestion");
+                await WaitForHiddenAsync(app, MAIN_HUD);
+                await app.PressAsync("G");
+                await app.WaitForShownAsync(DETAILS_WINDOW);
+
+                await app.PressAsync("OemQuestion");
+                await WaitForHiddenAsync(app, MAIN_HUD);
+                await app.PressAsync("Escape");
+                await app.WaitForShownAsync(DETAILS_WINDOW);
+                Assert.False(await app.ShowsWithinAsync(PAUSE_MENU, shown: true, Moment), "Escape opened the pause menu");
+                Assert.True(await app.FindAsync(DETAILS_WINDOW) is { Shown: true }, "Escape closed the Details window");
+            });
+
+    private static Task WaitForHiddenAsync(BrigidApp app, string path)
+        => app.WaitForAsync(() => app.FindAsync(path), control => control is not { Shown: true }, $"the control {path} to hide");
+
+    private static async Task AssertNoClassicHudAsync(BrigidApp app)
+    {
+        Assert.False(await app.FindAsync("GameHud") is { Shown: true }, "the classic HUD shows");
+        Assert.False(await app.FindAsync("GameHudLarge") is { Shown: true }, "the large HUD shows");
+    }
+
+    private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
 
     //the client can hold the file for a moment while it writes it
     private static string ReadOrEmpty(string path)

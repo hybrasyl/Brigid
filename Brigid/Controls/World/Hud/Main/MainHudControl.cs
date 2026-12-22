@@ -21,7 +21,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     The legacy members of <see cref="IWorldHud" /> (the inventory, the ability panels, the chat display, the message
 ///     history, the stats and the effect bar) are the classic HUD's own panels, which stay hidden with it (D41). So the
 ///     code that reaches <c>WorldHud.Inventory</c> and the others keeps working on this HUD, nothing of them shows, and
-///     nothing is wired twice. Each card replaces its member, and BRIG-156 removes the rest. The chat input is this HUD's
+///     nothing is wired twice. Each card replaces its member, and BRIG-156 E3 removes the rest. The chat input is this HUD's
 ///     own, in its chat box (BRIG-145). The legacy buttons are absent.
 /// </remarks>
 public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
@@ -132,7 +132,14 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         GroupFrames = new GroupFramesControl(WorldState.Group, Tooltip, ClientSettings.GroupFramesFolded);
         AddChild(GroupFrames);
         foreach (var panel in Windows.Panels)
+        {
             AddChild(panel);
+            panel.VisibilityChanged += ShowWhenOpened;
+        }
+
+        //a key or a server reply that reaches a window of a hidden HUD shows the HUD first (BRIG-156 Q1)
+        Windows.ShowHud = ShowIfWorldOnly;
+        ChatInput.FocusChanged += ShowWhenOpened;
 
         //the toasts (BRIG-162) are over the panels and the floating windows of the HUD, and the tooltip of the HUD is over
         //the toasts
@@ -193,6 +200,45 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
         if (changed)
             ChatFocusChanged?.Invoke(focused);
+    }
+
+    /// <summary>
+    ///     True while / shows the world only (BRIG-156 Q1): every part of the HUD hides, the open windows too, and the world
+    ///     takes the screen. The keys still work, and a window that opens or the focus of the chat input shows the HUD
+    ///     again. The state is not saved.
+    /// </summary>
+    public bool IsWorldOnly { get; private set; }
+
+    /// <summary>The HUD hid or showed again: the world screen places the camera and its popups again.</summary>
+    public event Action? WorldOnlyChanged;
+
+    /// <summary>Hides the HUD, or shows it again.</summary>
+    public void SetWorldOnly(bool worldOnly)
+    {
+        if (IsWorldOnly == worldOnly)
+            return;
+
+        IsWorldOnly = worldOnly;
+        Visible = !worldOnly;
+        Tooltip.Hide();
+        WorldOnlyChanged?.Invoke();
+    }
+
+    /// <summary>Shows the HUD when it is hidden. Returns true when it was hidden.</summary>
+    public bool ShowIfWorldOnly()
+    {
+        if (!IsWorldOnly)
+            return false;
+
+        SetWorldOnly(false);
+
+        return true;
+    }
+
+    private void ShowWhenOpened(bool shown)
+    {
+        if (shown)
+            ShowIfWorldOnly();
     }
 
     /// <summary>The player plate of the bottom area (BRIG-148).</summary>
@@ -263,6 +309,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     {
         FloatingWindows.Add(window);
         AddChild(window);
+        window.VisibilityChanged += ShowWhenOpened;
     }
 
     /// <summary>Closes the open panels. Returns true when a panel was open, so that Escape closes the panels first.</summary>
@@ -371,7 +418,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         meter.Value = HudFormat.Meter(current, max);
     }
 
-    public Rectangle ViewportBounds => IsChatFocused ? MainHudLayout.FocusedWorld : MainHudLayout.World;
+    public Rectangle ViewportBounds
+        => IsWorldOnly ? MainHudLayout.Screen
+            : IsChatFocused ? MainHudLayout.FocusedWorld
+            : MainHudLayout.World;
 
     /// <summary>The masks of the cooldown swipe at the size of an ability icon: the hotbar and the Abilities window share them.</summary>
     internal ClockWedgeCache AbilityWedges { get; } = new(MainHudLayout.ABILITY_ICON);
@@ -430,6 +480,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     //the hotbar takes the number keys (BRIG-146)
     public void HandleTabActivation(HudTab tab, bool shift)
     {
+        //the chat keys of a hidden HUD show it, and change the chat box no more, as a window key does
+        if ((tab == HudTab.Chat) && ShowIfWorldOnly())
+            return;
+
         switch (tab, shift)
         {
             case (HudTab.Inventory, false):

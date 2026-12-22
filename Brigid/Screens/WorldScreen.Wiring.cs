@@ -655,12 +655,13 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Shows <paramref name="toast" /> on the new HUD (BRIG-162). While a classic HUD shows, or when the player turned
-    ///     toasts or the toast's source off, the text goes to the System chat tab, so the event is not lost.
+    ///     Shows <paramref name="toast" /> on the new HUD (BRIG-162). While a classic HUD shows, while the new HUD is hidden,
+    ///     or when the player turned toasts or the toast's source off, the text goes to the System chat tab, so the event is
+    ///     not lost.
     /// </summary>
     private void ShowToast(Toast toast)
     {
-        if ((WorldHud == MainHud) && ClientSettings.ShowsToast(toast.Source))
+        if ((WorldHud == MainHud) && !MainHud.IsWorldOnly && ClientSettings.ShowsToast(toast.Source))
             MainHud.Toasts.Add(toast);
         else
             ToastToChat(toast);
@@ -671,6 +672,20 @@ public sealed partial class WorldScreen
     {
         if (!toast.InChat)
             WorldState.Chat.Add(ChatChannel.System, toast.Text, TextColors.System);
+    }
+
+    //a hidden new hud does not update, so the toasts that it shows would wait: they go to the System tab
+    private void ToastsToChat()
+    {
+        foreach (var toast in MainHud.Toasts.TakeAll())
+            ToastToChat(toast);
+    }
+
+    //the menus of the new hud's chat box, which close when their buttons move or hide
+    private void HideChatBoxMenus()
+    {
+        EmoteMenu.Hide();
+        ChatTabMenu.Hide();
     }
 
     /// <summary>The new HUD's own controls; its legacy panels are the classic HUD's, which WireHudPanels wired.</summary>
@@ -689,12 +704,26 @@ public sealed partial class WorldScreen
             MainHud.ChatBox.MoveTo(new Point(chatPlace.X, chatPlace.Y));
 
         MainHud.SetChatFocused(ClientSettings.ChatFocused);
+
+        //'/' hides the new hud (Q1): its toasts go to the System tab, the menus of the chat box and the lists of the
+        //inventory close with it, and the world takes the screen
+        MainHud.WorldOnlyChanged += () =>
+        {
+            if (MainHud.IsWorldOnly)
+            {
+                ToastsToChat();
+                HideChatBoxMenus();
+                InventoryLists.Hide();
+            }
+
+            if (WorldHud == MainHud)
+                PlaceForViewport();
+        };
         MainHud.ChatFocusChanged += focused =>
         {
             ClientSettings.ChatFocused = focused;
             ClientSettings.Save();
-            EmoteMenu.Hide();
-            ChatTabMenu.Hide();
+            HideChatBoxMenus();
 
             if (WorldHud == MainHud)
                 PlaceForViewport();
@@ -1174,18 +1203,20 @@ public sealed partial class WorldScreen
         LargeHud.MailButton?.IsSelected = false;
     }
 
-    //'/': the classic and the large hud; nothing while the new hud shows
+    //'/': the new hud hides and shows again (Q1); on retail the classic and the large hud swap
     private void SwapHudLayout()
     {
-        if (HudSwitch.Swap())
+        if (WorldHud == MainHud)
+            MainHud.SetWorldOnly(!MainHud.IsWorldOnly);
+        else if (HudSwitch.Swap())
             ActivateHud(HudFor(HudSwitch.Active));
     }
 
-    //shift+/: the new hud, and back to the hud that showed before it
+    //shift+/: on retail the new hud, and back to the hud that showed before it; nothing on any other server
     private void ToggleMainHud()
     {
-        HudSwitch.ToggleMain();
-        ActivateHud(HudFor(HudSwitch.Active));
+        if (HudSwitch.ToggleMain())
+            ActivateHud(HudFor(HudSwitch.Active));
     }
 
     private IWorldHud HudFor(HudLayout layout)
@@ -1418,6 +1449,9 @@ public sealed partial class WorldScreen
     /// </summary>
     private void ActivateHud(IWorldHud hud)
     {
+        //only the active new hud hides, so this leaves it. It ends the hide before the switch hides it, because the hide
+        //writes Visible too: the new hud shows when it is active next
+        MainHud.SetWorldOnly(false);
         WorldHud.Inventory.ForceHoverExit();
 
         //each hud has its own view of the boards, so a switch ends the board session (BRIG-155). The Mail window closes
@@ -1438,8 +1472,7 @@ public sealed partial class WorldScreen
             //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
             NpcWindows.CloseAll();
 
-            foreach (var toast in MainHud.Toasts.TakeAll())
-                ToastToChat(toast);
+            ToastsToChat();
         }
 
         //a chat box that has the focus would keep its chat mode while its hud is hidden
@@ -1462,9 +1495,8 @@ public sealed partial class WorldScreen
         //the chat tab menu and editor belong to the new hud's chat box
         if (WorldHud != MainHud)
         {
-            ChatTabMenu.Hide();
+            HideChatBoxMenus();
             ChatTabEditor.Hide();
-            EmoteMenu.Hide();
         } else
         {
             //the new hud has the Community window in place of the classic Aisling list; a Community window that stayed
@@ -1491,6 +1523,7 @@ public sealed partial class WorldScreen
         Camera.Resize(viewport.Width, viewport.Height);
         UpdateCameraOffset(viewport);
         SystemMessagePane.SetViewportBounds(viewport);
+        MapLoading.CenterIn(viewport);
 
         PauseMenu.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
