@@ -5,10 +5,11 @@ namespace Brigid.Data.AssetPacks;
 ///     pack read that gives <see cref="PackRead.Unreadable" /> can succeed later (BRIG-227), so a miss is not kept for
 ///     good: the key is tried again after <see cref="RETRY_MS" />, and the time doubles after each miss again, to at most
 ///     <see cref="MAX_RETRY_MS" />. A caller that keeps a fallback adds its key, reads it again when <see cref="IsDue" />,
-///     and removes it when the read gives the art or a result that does not change. It is not thread safe: use it from
-///     one thread, or under the lock of its owner.
+///     and removes it when the read gives the art or a result that does not change. <paramref name="comparer" /> compares
+///     the keys. It is not thread safe: use it from one thread, or under the lock of its owner.
 /// </summary>
-public sealed class MissedKeys<TKey>(Func<long>? clock = null) where TKey : notnull
+public sealed class MissedKeys<TKey>(Func<long>? clock = null, IEqualityComparer<TKey>? comparer = null)
+    where TKey : notnull
 {
     /// <summary>The time after the first miss of a key.</summary>
     public const long RETRY_MS = 2000;
@@ -17,7 +18,7 @@ public sealed class MissedKeys<TKey>(Func<long>? clock = null) where TKey : notn
     public const long MAX_RETRY_MS = 64_000;
 
     private readonly Func<long> Clock = clock ?? (static () => Environment.TickCount64);
-    private readonly Dictionary<TKey, (long At, long Retry)> Missed = [];
+    private readonly Dictionary<TKey, (long At, long Retry)> Missed = new(comparer);
 
     /// <summary>The number of keys that missed and are not removed.</summary>
     public int Count => Missed.Count;

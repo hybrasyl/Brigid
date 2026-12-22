@@ -20,6 +20,13 @@ public sealed class UiComponentRepository : RepositoryBase
 {
     private readonly IDictionary<int, Palette> GuiPalettes = LoadGuiPalettes();
 
+    //the prefab sets, read once at the start; a set with a ui_sprite_overrides frame that could not be read keeps the
+    //legacy frame and is read again after the retry time (BRIG-227). Each set counts as pack art, so a set is replaced
+    //at most one time. A replaced set is not disposed, because a panel built from it keeps its images; the cache
+    //disposes only a set that never showed
+    private readonly PackArtCache<string, ControlPrefabSet> PrefabSets;
+    private readonly Lock PrefabLock = new();
+
     /// <summary>
     ///     Localized display names for <see cref="SocialStatus"/>, mirroring the original client's msg.tbl entries
     ///     (setoa.dat/msg.tbl, lines 36+). Indexed by the enum's byte value.
@@ -45,24 +52,32 @@ public sealed class UiComponentRepository : RepositoryBase
 
     public UiComponentRepository()
     {
-        PreloadFromArchive(DatArchives.Setoa);
-        PreloadFromArchive(DatArchives.Cious);
+        PrefabSets = new PackArtCache<string, ControlPrefabSet>(
+            ReadPrefabSet,
+            static _ => null,
+            static set => set.Dispose(),
+            comparer: StringComparer.OrdinalIgnoreCase);
+
+        foreach (var archive in PrefabArchives)
+            PreloadFromArchive(archive);
     }
+
+    //the archives of the control files, in order: the first archive that has a name gives its set, at the preload and
+    //at a read again
+    private static DataArchive[] PrefabArchives => [DatArchives.Setoa, DatArchives.Cious];
 
     /// <inheritdoc />
     protected override void ConfigureEntry(ICacheEntry entry) => entry.SetPriority(CacheItemPriority.NeverRemove);
 
+    /// <summary>
+    ///     The prefab set of <paramref name="key" />, or null. A set with a frame that could not be read is read again
+    ///     after the retry time, and a later get gives the new set.
+    /// </summary>
     public ControlPrefabSet? Get(string key)
     {
-        try
-        {
-            return GetOrCreateOrNull(key, () => LoadPrefabSet(key));
-        }
-        //rule 6 exemption: corrupt asset -> graceful null fallback (no validate-before-parse path)
-        catch
-        {
-            return null;
-        }
+        using var scope = PrefabLock.EnterScope();
+
+        return PrefabSets.Get(key);
     }
 
     /// <summary>
@@ -82,38 +97,30 @@ public sealed class UiComponentRepository : RepositoryBase
     }
 
     /// <summary>
-    ///     Loads all frames from an EPF file in setoa.dat, rendered with the appropriate GUI palette. If a
-    ///     <c>ui_sprite_overrides</c> pack is registered, per-frame PNG overrides replace the corresponding rendered
-    ///     frame; un-overridden frames pass through unchanged.
+    ///     The number of frames of an EPF file in setoa.dat that renders with a GUI palette, or 0. A
+    ///     <c>ui_sprite_overrides</c> pack can replace these frames, and no more.
     /// </summary>
-    public SKImage[] GetEpfImages(string fileName)
+    public int GetEpfFrameCount(string fileName)
     {
-        if (!DatArchives.Setoa.TryGetValue(fileName, out var entry))
-            return [];
+        if (!DatArchives.Setoa.TryGetValue(fileName, out var entry) || !GuiPalettes.ContainsKey(GetGuiPaletteNumber(fileName)))
+            return 0;
+
+        return GetOrCreate($"EPF_{fileName}", () => EpfView.FromEntry(entry)).Count;
+    }
+
+    /// <summary>
+    ///     One frame of an EPF file in setoa.dat, rendered with its GUI palette, or null. The legacy art only: the caller
+    ///     asks the <c>ui_sprite_overrides</c> packs first.
+    /// </summary>
+    public SKImage? GetLegacyEpfImage(string fileName, int frameIndex)
+    {
+        if (!DatArchives.Setoa.TryGetValue(fileName, out var entry)
+            || !GuiPalettes.TryGetValue(GetGuiPaletteNumber(fileName), out var palette))
+            return null;
 
         var epf = GetOrCreate($"EPF_{fileName}", () => EpfView.FromEntry(entry));
-        var paletteNum = GetGuiPaletteNumber(fileName);
 
-        if (!GuiPalettes.TryGetValue(paletteNum, out var palette))
-            return [];
-
-        var images = new SKImage[epf.Count];
-
-        for (var i = 0; i < epf.Count; i++)
-            images[i] = Graphics.RenderImage(epf[i], palette);
-
-        for (var i = 0; i < images.Length; i++)
-        {
-            AssetPackRegistry.ReadUiSprite(fileName, i, out var overrideImage);
-
-            if (overrideImage is null)
-                continue;
-
-            images[i].Dispose();
-            images[i] = overrideImage;
-        }
-
-        return images;
+        return (frameIndex >= 0) && (frameIndex < epf.Count) ? Graphics.RenderImage(epf[frameIndex], palette) : null;
     }
 
     /// <summary>
@@ -288,20 +295,14 @@ public sealed class UiComponentRepository : RepositoryBase
     }
 
     /// <summary>
-    ///     Loads a single frame from an SPF file in setoa.dat as an SKImage. If a <c>ui_sprite_overrides</c> pack is
-    ///     registered and contains an entry for this <c>(fileName, frameIndex)</c>, the override PNG is returned in
-    ///     place of the legacy SPF frame; the legacy file is not loaded in that case.
+    ///     One frame of an SPF file in setoa.dat, or null. The legacy art only: the caller asks the
+    ///     <c>ui_sprite_overrides</c> packs first.
     /// </summary>
-    public SKImage? GetSpfImage(string fileName, int frameIndex = 0)
+    public SKImage? GetLegacySpfImage(string fileName, int frameIndex = 0)
     {
-        AssetPackRegistry.ReadUiSprite(fileName, frameIndex, out var overrideImage);
-
-        if (overrideImage is not null)
-            return overrideImage;
-
         var spf = GetOrCreateOrNull($"SPF_{fileName}", () => LoadSpfFile(fileName));
 
-        if (spf is null || (frameIndex >= spf.Count))
+        if (spf is null || (frameIndex < 0) || (frameIndex >= spf.Count))
             return null;
 
         return SpfRenderer.RenderFrame(spf, frameIndex);
@@ -326,16 +327,33 @@ public sealed class UiComponentRepository : RepositoryBase
         return SpfView.FromEntry(entry);
     }
 
-    private ControlPrefabSet? LoadPrefabSet(string key)
+    private PackRead ReadPrefabSet(string key, out ControlPrefabSet? set)
     {
+        set = null;
         var txtKey = key.WithExtension(".txt");
 
-        if (!DatArchives.Cious.TryGetValue(txtKey, out var entry) && !DatArchives.Setoa.TryGetValue(txtKey, out entry))
-            return null;
+        DataArchiveEntry? entry = null;
 
-        var controlFile = ControlFile.FromEntry(entry);
+        foreach (var archive in PrefabArchives)
+            if (archive.TryGetValue(txtKey, out entry))
+                break;
 
-        return ResolvePrefabSet(key, controlFile);
+        if (entry is null)
+            return PackRead.Missing;
+
+        try
+        {
+            set = ResolvePrefabSet(key, ControlFile.FromEntry(entry), out var read);
+
+            return read;
+        }
+        //rule 6 exemption: corrupt asset -> graceful null fallback (no validate-before-parse path)
+        catch
+        {
+            set = null;
+
+            return PackRead.Missing;
+        }
     }
 
     private static SpfView? LoadSpfFile(string fileName)
@@ -351,7 +369,11 @@ public sealed class UiComponentRepository : RepositoryBase
         var controlFiles = ControlFile.FromArchive(archive);
 
         foreach ((var name, var controlFile) in controlFiles)
-            GetOrCreate(name, () => ResolvePrefabSet(name, controlFile));
+            if (!PrefabSets.Contains(name))
+            {
+                var set = ResolvePrefabSet(name, controlFile, out var read);
+                PrefabSets.Prime(name, read, set);
+            }
     }
 
     private SKImage? RenderEpfFrame(DataArchiveEntry entry, string imageName, int frameIndex)
@@ -369,24 +391,35 @@ public sealed class UiComponentRepository : RepositoryBase
         return Graphics.RenderImage(epf[frameIndex], palette);
     }
 
-    private SKImage? RenderFrame(string imageName, int frameIndex)
+    /// <summary>
+    ///     The <c>ui_sprite_overrides</c> art of a prefab image, which the control file names by its stem only: every
+    ///     pack is asked for the <c>.epf</c> name before any pack is asked for the <c>.spf</c> name, the order of the
+    ///     legacy lookup. The result is <see cref="PackRead.Unreadable" /> when a read before the art, or of the art,
+    ///     could not be read. The caller owns the image.
+    /// </summary>
+    internal static PackRead ReadPrefabOverride(string imageName, int frameIndex, out SKImage? image)
     {
+        var walk = new PackWalk();
+
+        foreach (var fileName in (ReadOnlySpan<string>)[imageName.WithExtension(".epf"), imageName.WithExtension(".spf")])
+            if (walk.TakeImage(AssetPackRegistry.ReadUiSprite(fileName, frameIndex, out image), image))
+                return walk.Found;
+
+        image = null;
+
+        return walk.NotFound;
+    }
+
+    private SKImage? RenderFrame(string imageName, int frameIndex, ref bool unreadable)
+    {
+        var read = ReadPrefabOverride(imageName, frameIndex, out var overrideImage);
+        unreadable |= read == PackRead.Unreadable;
+
+        if (overrideImage is not null)
+            return overrideImage;
+
         var epfName = imageName.WithExtension(".epf");
         var spfName = imageName.WithExtension(".spf");
-
-        //ui_sprite_overrides pack wins over legacy art for prefab-resolved images. Probe both extensions
-        //since the prefab control file references images by stem only — whichever extension the artist
-        //packaged determines the lookup. every pack is asked for the .epf name before any pack is asked for the
-        //.spf name, the same order as the legacy lookup below
-        AssetPackRegistry.ReadUiSprite(epfName, frameIndex, out var overrideImage);
-
-        if (overrideImage is not null)
-            return overrideImage;
-
-        AssetPackRegistry.ReadUiSprite(spfName, frameIndex, out overrideImage);
-
-        if (overrideImage is not null)
-            return overrideImage;
 
         //legacy: try epf first, then spf
         if (DatArchives.Setoa.TryGetValue(epfName, out var entry) || DatArchives.Cious.TryGetValue(epfName, out entry))
@@ -408,9 +441,11 @@ public sealed class UiComponentRepository : RepositoryBase
         return SpfRenderer.RenderFrame(spf, frameIndex);
     }
 
-    private ControlPrefabSet ResolvePrefabSet(string name, ControlFile controlFile)
+    //read is Unreadable when a frame's override could not be read, so the set is read again later
+    private ControlPrefabSet ResolvePrefabSet(string name, ControlFile controlFile, out PackRead read)
     {
         var set = new ControlPrefabSet(name);
+        var unreadable = false;
         var dumpPrefabs = Environment.GetEnvironmentVariable("CHAOS_PREFAB_DUMP") == "1";
 
         foreach (var control in controlFile)
@@ -423,7 +458,7 @@ public sealed class UiComponentRepository : RepositoryBase
                     if (dumpPrefabs)
                         Console.Error.WriteLine($"[prefab-dump] {name}/{control.Name} -> {imageName}[{frameIndex}]");
 
-                    var image = RenderFrame(imageName, frameIndex);
+                    var image = RenderFrame(imageName, frameIndex, ref unreadable);
 
                     if (image is not null)
                         images.Add(image);
@@ -436,6 +471,8 @@ public sealed class UiComponentRepository : RepositoryBase
                     Images = images
                 });
         }
+
+        read = unreadable ? PackRead.Unreadable : PackRead.Found;
 
         return set;
     }

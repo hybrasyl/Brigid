@@ -45,6 +45,18 @@ public struct PackWalk
         return false;
     }
 
+    /// <summary>
+    ///     Takes the result of a read that gives an image, which can be a lookup across packs: true when it gave one, so
+    ///     the walk stops. Such a read can give an image with <see cref="PackRead.Unreadable" />, which <see cref="Found" />
+    ///     then gives.
+    /// </summary>
+    public bool TakeImage(PackRead read, object? image)
+    {
+        Take(read);
+
+        return image is not null;
+    }
+
     /// <summary>The result when a pack gave the entry.</summary>
     public readonly PackRead Found => UnreadableBefore ? PackRead.Unreadable : PackRead.Found;
 

@@ -365,15 +365,16 @@ return TryGetImage($"{fileName}/{frameIndex:D4}.png", out image);   // UiSpriteO
 - Manifest fields read: **none**.
 - **Files that the client no longer reads (BRIG-217).** An override of `mouse.epf`, `scroll.epf`, `dlgframe.epf`, `_nsvr` or `_nloadm` with `_nloadb0`–`2` does nothing. Use the `ui_theme` parts: `cursor.pointer` and `cursor.hand` for the cursor; `scrollbar.up`, `scrollbar.down`, `scrollbar.left`, `scrollbar.right` and their `.pressed` parts for the scroll arrows; `frame.panel` for the markdown notice and the map loading window, with `progress.track` and `progress.fill` for its bar; the modal parts with `row.hover` and `row.selected` for the server list.
 
-**Three consuming call sites**, all in `Brigid.Data/Repositories/UiComponentRepository.cs`:
+**Four consuming call sites:**
 
-| ~Line | Method                             | Behavior                                                                   |
-| ----- | ---------------------------------- | -------------------------------------------------------------------------- |
-| 105   | `GetEpfImages(fileName)`           | Legacy frames render first, then each index is probed and substituted       |
-| 296   | `GetSpfImage(fileName, frameIndex)` | Pack probed first — the legacy SPF view is never loaded on a hit           |
-| 379   | `RenderFrame(imageName, frameIndex)` (private, prefab) | Probes `{stem}.epf/` then `{stem}.spf/` before the archive |
+| Method | Behavior |
+| --- | --- |
+| `UiRenderer.GetEpfTexture(fileName, frameIndex)` | Pack probed first, then `UiComponentRepository.GetLegacyEpfImage`; frames past `GetEpfFrameCount` give the missing texture |
+| `UiRenderer.GetSpfTexture(fileName, frameIndex)` | Pack probed first, then `UiComponentRepository.GetLegacySpfImage` |
+| `UiComponentRepository.ReadPrefabOverride(imageName, frameIndex)` (prefab sets) | Probes `{stem}.epf/` then `{stem}.spf/` before the archive |
+| `UiRenderer.ReadNationBadge(nationId)` | After the `nation_badges` packs, probes `_nui_nat.spf/` at frame `nationId - 1`, then the legacy frame |
 
-The key is identical on all three paths; the breakdown matters only when debugging a missed override.
+The key is identical on all four paths; the breakdown matters only when debugging a missed override. A frame that could not be read (BRIG-227) shows the legacy frame and is read again after the retry time: the `UiRenderer` frames and badges at their next get, and a prefab set at the next get of the set, so a panel shows the override when it is built again.
 
 **Typed packs win.** If both `legend_mark_icons` and `ui_sprite_overrides` cover `legends.epf` frame
 0, the typed pack's `legend0000.png` is used — typed lookups happen at a higher renderer layer than

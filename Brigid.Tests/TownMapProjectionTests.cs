@@ -180,7 +180,7 @@ public sealed class TownMapProjectionTests : IDisposable
     {
         Register("plain", "{}", 700);
 
-        using var map = TownMapImage.Load(700, 80, 65)!;
+        using var map = TownMapImage.Load(700, 80, 65, out _)!;
 
         Assert.True(map.FromPack);
         Assert.Equal(TownMapProjection.Default(80, 65, 4, 3), map.Projection);

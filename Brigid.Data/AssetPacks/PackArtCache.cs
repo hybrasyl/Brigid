@@ -14,17 +14,21 @@ public delegate PackRead PackArtReader<in TKey, TValue>(TKey key, out TValue? va
 ///     lower pack that recovers does not replace art from a pack. So a key is replaced at most two times: from the
 ///     fallback to a later pack's art, then to the art. The value that a read replaces is kept until <see cref="Clear" />
 ///     and not disposed after a delay, because a deferred <c>SpriteBatch</c> can still hold it, and a control that bound
-///     it keeps it until its next bind. A null value is kept too: the fallback can be null. It is not thread safe: use it
-///     from one thread.
+///     it keeps it until its next bind. A null value is kept too: the fallback can be null. <paramref name="replaced" />
+///     gets the key and the old value, also a null one, each time that a read replaces it, so an owner can drop what it
+///     made from the old value. <paramref name="comparer" /> compares the keys (a file name ignores case). It is not
+///     thread safe: use it from one thread.
 /// </summary>
 public sealed class PackArtCache<TKey, TValue>(
     PackArtReader<TKey, TValue> read,
     Func<TKey, TValue?> fallback,
     Action<TValue> release,
-    Func<long>? clock = null) : IDisposable where TKey : notnull where TValue : class
+    Func<long>? clock = null,
+    Action<TKey, TValue?>? replaced = null,
+    IEqualityComparer<TKey>? comparer = null) : IDisposable where TKey : notnull where TValue : class
 {
-    private readonly Dictionary<TKey, (TValue? Value, bool FromPack)> Values = [];
-    private readonly MissedKeys<TKey> Missed = new(clock);
+    private readonly Dictionary<TKey, (TValue? Value, bool FromPack)> Values = new(comparer);
+    private readonly MissedKeys<TKey> Missed = new(clock, comparer);
     private readonly List<TValue> Retired = [];
 
     /// <summary>The number of keys whose last read was <see cref="PackRead.Unreadable" />. Internal for the tests.</summary>
@@ -34,6 +38,41 @@ public sealed class PackArtCache<TKey, TValue>(
     internal int RetiredCount => Retired.Count;
 
     public void Dispose() => Clear();
+
+    /// <summary>Each key whose value is not null, with its value. The replaced values are not in it.</summary>
+    public IEnumerable<KeyValuePair<TKey, TValue>> Entries
+    {
+        get
+        {
+            foreach ((var key, (var value, _)) in Values)
+                if (value is not null)
+                    yield return new KeyValuePair<TKey, TValue>(key, value);
+        }
+    }
+
+    /// <summary>True when <paramref name="key" /> has a value, also a null one.</summary>
+    public bool Contains(TKey key) => Values.ContainsKey(key);
+
+    /// <summary>
+    ///     Keeps <paramref name="value" /> for <paramref name="key" /> as if a get had read it with
+    ///     <paramref name="result" />, for an owner that reads many keys at one time (a preload): a null value takes the
+    ///     fallback. A key that has a value keeps it, and <paramref name="value" /> is released.
+    /// </summary>
+    public void Prime(TKey key, PackRead result, TValue? value)
+    {
+        if (Values.ContainsKey(key))
+        {
+            if (value is not null)
+                release(value);
+
+            return;
+        }
+
+        Values[key] = (value ?? fallback(key), value is not null);
+
+        if (result == PackRead.Unreadable)
+            Missed.Add(key);
+    }
 
     /// <summary>
     ///     The value of <paramref name="key" />: the pack art, else the fallback, which can be null. A hit asks the
@@ -95,6 +134,8 @@ public sealed class PackArtCache<TKey, TValue>(
 
         if (entry.Value is not null)
             Retired.Add(entry.Value);
+
+        replaced?.Invoke(key, entry.Value);
 
         Values[key] = (value, true);
 

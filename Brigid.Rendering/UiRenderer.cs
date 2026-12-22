@@ -2,6 +2,7 @@
 using System.Buffers;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
+using Brigid.Data.Models;
 using Brigid.Rendering.Utility;
 using Chaos.DarkAges.Definitions;
 using DALib.Drawing;
@@ -16,7 +17,9 @@ namespace Brigid.Rendering;
 /// <summary>
 ///     Cached UI texture renderer. Deduplicates GPU textures across all UI consumers via a dictionary-backed cache. All
 ///     returned textures are <see cref="CachedTexture2D" /> whose Dispose is a no-op — only this renderer can release GPU
-///     memory. Single instance owned by ChaosGame, exposed via <see cref="Instance" />.
+///     memory. Single instance owned by ChaosGame, exposed via <see cref="Instance" />. The art that a pack can give is
+///     in a <see cref="PackArtCache{TKey,TValue}" /> for each kind (BRIG-227): a pack read that could not be read keeps
+///     the fallback and is read again after the retry time, so a control shows the pack art at its next bind.
 /// </summary>
 public sealed class UiRenderer : IDisposable
 {
@@ -27,13 +30,25 @@ public sealed class UiRenderer : IDisposable
 
     private const int MAX_ATLAS_ENTRY_SIZE = 512;
 
+    /// <summary>The SPF file of the legacy nation badges: frame <c>nationId - 1</c>.</summary>
+    internal const string NATION_SPF = "_nui_nat.spf";
+
+    //the art that no pack gives: the national.dat frames, and the pack art that is cached only when a pack gives it
     private readonly Dictionary<string, CachedTexture2D> Cache = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    ///     Cache keys for which the stored texture was sourced from a modern .datf asset pack (not legacy EPF). Used to
-    ///     tag icons with the <see cref="IconTexture.Modern" /> offset on retrieval.
-    /// </summary>
-    private readonly HashSet<string> PackIconKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly PackArtCache<(int SpriteId, byte Color), Art> Items;
+    private readonly PackArtCache<ushort, Art> Skills;
+    private readonly PackArtCache<ushort, Art> Spells;
+    private readonly PackArtCache<ushort, Art> HalfSpells;
+    private readonly PackArtCache<byte, Art> Nations;
+    private readonly PackArtCache<string, Art> Fields;
+    private readonly PackArtCache<(string File, int Frame), Art> EpfFrames;
+    private readonly PackArtCache<(string File, int Frame), Art> SpfFrames;
+
+    //a tint is made again when its icon was read again; a prefab frame when its set was read again
+    private readonly SourcedCache<Texture2D, CachedTexture2D> Tints = new(Release, LeaveAtlas);
+    private readonly SourcedCache<ControlPrefabSet, CachedTexture2D> PrefabTextures = new(Release, LeaveAtlas);
+
     private readonly GraphicsDevice Device;
     private readonly Dictionary<string, int> EpfFrameCounts = new(StringComparer.OrdinalIgnoreCase);
     private CachedTexture2D? MissingTextureField;
@@ -46,7 +61,18 @@ public sealed class UiRenderer : IDisposable
     /// </summary>
     public Texture2D MissingTexture => MissingTextureField ??= ImageUtil.BuildCheckerCached(Device, CHECKER_SIZE, CELL_SIZE, CheckerA, CheckerB);
 
-    public UiRenderer(GraphicsDevice device) => Device = device;
+    public UiRenderer(GraphicsDevice device)
+    {
+        Device = device;
+        Items = NewCache<(int SpriteId, byte Color)>(ReadItem, LegacyItem);
+        Skills = NewCache<ushort>((id, out art) => ReadAbility("skill", id, out art), id => LegacyAbility(DataContext.PanelSprites.GetSkillIcon(id)));
+        Spells = NewCache<ushort>((id, out art) => ReadAbility("spell", id, out art), id => LegacyAbility(DataContext.PanelSprites.GetSpellIcon(id)));
+        HalfSpells = NewCache<ushort>(ReadHalfSpell, LegacyHalfSpell);
+        Nations = NewCache<byte>(ReadNation, LegacyNation);
+        Fields = NewCache<string>(ReadField, LegacyField, StringComparer.OrdinalIgnoreCase);
+        EpfFrames = NewCache<(string File, int Frame)>(ReadUiSprite, key => ArtOf(DataContext.UserControls.GetLegacyEpfImage(key.File, key.Frame), false), FileFrameComparer.Instance);
+        SpfFrames = NewCache<(string File, int Frame)>(ReadUiSprite, key => ArtOf(DataContext.UserControls.GetLegacySpfImage(key.File, key.Frame), false), FileFrameComparer.Instance);
+    }
 
     public void Dispose() => Clear();
 
@@ -61,12 +87,12 @@ public sealed class UiRenderer : IDisposable
         UiAtlas?.Dispose();
         UiAtlas = null;
 
-        foreach (var texture in Cache.Values)
+        foreach ((_, var texture) in AllTextures())
             texture.AtlasRegion = null;
 
         var atlas = new TextureAtlas(Device, PackingMode.Shelf);
 
-        foreach ((var key, var texture) in Cache)
+        foreach ((var key, var texture) in AllTextures())
         {
             if ((texture.Width > MAX_ATLAS_ENTRY_SIZE) || (texture.Height > MAX_ATLAS_ENTRY_SIZE))
                 continue;
@@ -80,7 +106,7 @@ public sealed class UiRenderer : IDisposable
         atlas.Build();
 
         //set atlasregion on each cached texture that was packed
-        foreach ((var key, var texture) in Cache)
+        foreach ((var key, var texture) in AllTextures())
         {
             var region = atlas.TryGetRegion(key);
 
@@ -97,149 +123,243 @@ public sealed class UiRenderer : IDisposable
         UiAtlas = null;
 
         foreach (var texture in Cache.Values)
-        {
-            texture.AtlasRegion = null;
-            texture.ForceDispose();
-        }
+            Release(texture);
 
         Cache.Clear();
+        Items.Clear();
+        Skills.Clear();
+        Spells.Clear();
+        HalfSpells.Clear();
+        Nations.Clear();
+        Fields.Clear();
+        EpfFrames.Clear();
+        SpfFrames.Clear();
+        Tints.Clear();
+        PrefabTextures.Clear();
         EpfFrameCounts.Clear();
 
         MissingTextureField?.ForceDispose();
         MissingTextureField = null;
     }
 
+    //every cached texture with a key that is unique in the atlas; the replaced textures are not in it
+    private IEnumerable<(string Key, CachedTexture2D Texture)> AllTextures()
+    {
+        foreach ((var key, var texture) in Cache)
+            yield return (key, texture);
+
+        foreach ((var key, var art) in Items.Entries)
+            yield return ($"item:{key.SpriteId}:{key.Color}", art.Texture);
+
+        foreach ((var key, var art) in Skills.Entries)
+            yield return ($"skill:{key}", art.Texture);
+
+        foreach ((var key, var art) in Spells.Entries)
+            yield return ($"spell:{key}", art.Texture);
+
+        foreach ((var key, var art) in HalfSpells.Entries)
+            yield return ($"spell_half:{key}", art.Texture);
+
+        foreach ((var key, var art) in Nations.Entries)
+            yield return ($"nation:{key}", art.Texture);
+
+        foreach ((var key, var art) in Fields.Entries)
+            yield return ($"field:{key}", art.Texture);
+
+        foreach ((var key, var art) in EpfFrames.Entries)
+            yield return ($"epf:{key.File}:{key.Frame}", art.Texture);
+
+        foreach ((var key, var art) in SpfFrames.Entries)
+            yield return ($"spf:{key.File}:{key.Frame}", art.Texture);
+
+        foreach ((var key, var texture) in Tints.Entries)
+            yield return (key, texture);
+
+        foreach ((var key, var texture) in PrefabTextures.Entries)
+            yield return (key, texture);
+    }
+
+    private PackArtCache<TKey, Art> NewCache<TKey>(
+        PackArtReader<TKey, Art> read,
+        Func<TKey, Art?> fallback,
+        IEqualityComparer<TKey>? comparer = null) where TKey : notnull
+        => new(
+            read,
+            fallback,
+            static art => Release(art.Texture),
+            replaced: static (_, art) =>
+            {
+                if (art is not null)
+                    LeaveAtlas(art.Texture);
+            },
+            comparer: comparer);
+
+    private static void Release(CachedTexture2D texture)
+    {
+        texture.AtlasRegion = null;
+        texture.ForceDispose();
+    }
+
+    //a replaced texture can still draw from a bound control, but a later atlas does not hold it
+    private static void LeaveAtlas(CachedTexture2D texture) => texture.AtlasRegion = null;
+
     private CachedTexture2D Convert(SKImage image)
         => TextureConverter.ConvertImage(image, static (d, w, h) => new CachedTexture2D(d, w, h));
 
-    private CachedTexture2D CreateCooldownTintedTexture(Texture2D source, Color tint)
+    //the art of an image, which this disposes
+    private Art? ArtOf(SKImage? image, bool fromPack)
     {
-        var count = source.Width * source.Height;
-        var pixels = ArrayPool<Color>.Shared.Rent(count);
+        if (image is null)
+            return null;
 
-        try
+        using (image)
+            return new Art(Convert(image), fromPack);
+    }
+
+    private PackRead ReadItem((int SpriteId, byte Color) key, out Art? art)
+    {
+        var read = ItemIconSource.ReadFromPacks(key.SpriteId, key.Color, out var image);
+        art = image is { } item ? ArtOf(item.Image, true) : null;
+
+        return read;
+    }
+
+    private Art? LegacyItem((int SpriteId, byte Color) key)
+        => ItemIconSource.LoadFromLegacy(key.SpriteId, key.Color) is { } item ? ArtOf(item.Image, false) : null;
+
+    private PackRead ReadAbility(string prefix, ushort spriteId, out Art? art)
+    {
+        var read = AssetPackRegistry.ReadIconImage(prefix, spriteId, out var image);
+        art = ArtOf(image, true);
+
+        return read;
+    }
+
+    private Art? LegacyAbility(Palettized<EpfFrame>? palettized)
+        => RenderSprite(palettized) is { } texture ? new Art(texture, false) : null;
+
+    private PackRead ReadHalfSpell(ushort iconId, out Art? art)
+    {
+        var read = AssetPackRegistry.ReadIconImage("spell", iconId, out var image);
+        art = HalfSizeArt(image, true);
+
+        return read;
+    }
+
+    private Art? LegacyHalfSpell(ushort iconId)
+    {
+        var palettized = DataContext.PanelSprites.GetSpellIcon(iconId);
+
+        return palettized is null ? null : HalfSizeArt(Graphics.RenderImage(palettized.Entity, palettized.Palette), false);
+    }
+
+    //the half-size art of an image, which this disposes
+    private Art? HalfSizeArt(SKImage? source, bool fromPack)
+    {
+        if (source is null)
+            return null;
+
+        using (source)
         {
-            source.GetData(pixels, 0, count);
-            TextureConverter.Blend50Pixels(pixels, count, tint);
+            //2x2 box filter samples the top-left (HALF_SPELL_ICON*2)x(HALF_SPELL_ICON*2) of the source.
+            //legacy 31x31 EPF drops 1px edge; modern 32x32 .datf drops 2px — imperceptible at 15x15.
+            //the filter reads a block of (HALF_SPELL_ICON*2) px on each side: a smaller pack icon is first scaled up to it
+            var halvedPixels = HalfSizePixels(source, HALF_SPELL_ICON);
 
-            var tinted = new CachedTexture2D(Device, source.Width, source.Height);
-            tinted.SetData(pixels, 0, count);
+            using var halfBitmap = new SKBitmap(
+                new SKImageInfo(
+                    HALF_SPELL_ICON,
+                    HALF_SPELL_ICON,
+                    SKColorType.Rgba8888,
+                    SKAlphaType.Premul));
+            halfBitmap.Pixels = halvedPixels;
 
-            return tinted;
-        } finally
-        {
-            ArrayPool<Color>.Shared.Return(pixels);
+            using var halfImage = SKImage.FromBitmap(halfBitmap);
+
+            return new Art(Convert(halfImage), fromPack);
         }
     }
 
-    private CachedTexture2D CreateDuotoneTintedTexture(Texture2D source, Color tint)
+    private PackRead ReadNation(byte nationId, out Art? art)
     {
-        var count = source.Width * source.Height;
-        var pixels = ArrayPool<Color>.Shared.Rent(count);
+        var read = ReadNationBadge(nationId, out var image);
+        art = ArtOf(image, true);
 
-        try
-        {
-            source.GetData(pixels, 0, count);
-            TextureConverter.LuminanceTintPixels(pixels, count, tint);
+        return read;
+    }
 
-            var tinted = new CachedTexture2D(Device, source.Width, source.Height);
-            tinted.SetData(pixels, 0, count);
+    private Art? LegacyNation(byte nationId) => ArtOf(DataContext.UserControls.GetLegacySpfImage(NATION_SPF, nationId - 1), false);
 
-            return tinted;
-        } finally
-        {
-            ArrayPool<Color>.Shared.Return(pixels);
-        }
+    /// <summary>
+    ///     The pack art of a nation badge: the <c>nation_badges</c> packs, then the <c>ui_sprite_overrides</c> frame
+    ///     <c>nationId - 1</c> of <see cref="NATION_SPF" />, the frame of the legacy badge. The caller owns the image.
+    /// </summary>
+    internal static PackRead ReadNationBadge(byte nationId, out SKImage? image)
+    {
+        var walk = new PackWalk();
+
+        if (walk.TakeImage(AssetPackRegistry.ReadBadgeImage(nationId, out image), image)
+            || walk.TakeImage(AssetPackRegistry.ReadUiSprite(NATION_SPF, nationId - 1, out image), image))
+            return walk.Found;
+
+        return walk.NotFound;
+    }
+
+    private PackRead ReadField(string fieldName, out Art? art)
+    {
+        var read = AssetPackRegistry.ReadFieldImage(fieldName, out var image);
+        art = ArtOf(image, true);
+
+        return read;
+    }
+
+    private Art? LegacyField(string fieldName) => ArtOf(DataContext.UserControls.GetFieldImage(fieldName), false);
+
+    private PackRead ReadUiSprite((string File, int Frame) key, out Art? art)
+    {
+        var read = AssetPackRegistry.ReadUiSprite(key.File, key.Frame, out var image);
+        art = ArtOf(image, true);
+
+        return read;
     }
 
     /// <summary>
-    ///     Returns the number of frames in an EPF file. Triggers a bulk-cache load if not yet loaded.
+    ///     Returns the number of frames in an EPF file of setoa.dat; a <c>ui_sprite_overrides</c> pack can replace these
+    ///     frames.
     /// </summary>
     public int GetEpfFrameCount(string fileName)
     {
-        if (EpfFrameCounts.TryGetValue(fileName, out var count))
-            return count;
+        if (!EpfFrameCounts.TryGetValue(fileName, out var count))
+            EpfFrameCounts[fileName] = count = DataContext.UserControls.GetEpfFrameCount(fileName);
 
-        GetEpfTexture(fileName, 0);
-
-        return EpfFrameCounts.GetValueOrDefault(fileName);
+        return count;
     }
 
     /// <summary>
-    ///     Loads a single EPF frame from setoa.dat (GUI palette) and caches the resulting texture. The first call for a given
-    ///     file bulk-caches all frames. A frame past the end of a loaded file gives <see cref="MissingTexture" /> and does
-    ///     not load the file again.
+    ///     One EPF frame of setoa.dat (GUI palette), or its <c>ui_sprite_overrides</c> frame, cached. A frame past the end
+    ///     of the file gives <see cref="MissingTexture" />.
     /// </summary>
     public Texture2D GetEpfTexture(string fileName, int frameIndex)
     {
-        var key = $"epf:{fileName}:{frameIndex}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        if (EpfFrameCounts.TryGetValue(fileName, out var frameCount) && ((frameIndex < 0) || (frameIndex >= frameCount)))
+        if ((frameIndex < 0) || (frameIndex >= GetEpfFrameCount(fileName)))
             return MissingTexture;
 
-        var images = DataContext.UserControls.GetEpfImages(fileName);
-
-        //bulk-cache all frames, then dispose all skimages
-        for (var i = 0; i < images.Length; i++)
-        {
-            var frameKey = $"epf:{fileName}:{i}";
-
-            if (!Cache.ContainsKey(frameKey))
-                Cache[frameKey] = Convert(images[i]);
-
-            images[i]
-                .Dispose();
-        }
-
-        EpfFrameCounts[fileName] = images.Length;
-
-        return Cache.GetValueOrDefault(key) ?? MissingTexture;
+        return EpfFrames.Get((fileName, frameIndex))?.Texture ?? MissingTexture;
     }
 
     /// <summary>
-    ///     Loads and caches a field image (EPF + matching PAL from setoa.dat). Used for world map backgrounds.
+    ///     A world map field background: the <c>world_maps</c> pack image, else the field EPF with its own PAL from
+    ///     setoa.dat.
     /// </summary>
-    public Texture2D GetFieldImage(string fieldName)
-    {
-        var key = $"field:{fieldName}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        //modern path: world_maps .datf pack PNG decoded via SkiaSharp. Reuse the same Convert + Cache flow as the
-        //legacy path so the cached texture's ownership/disposal contract is identical (WorldMap.ClearBackground
-        //disposes whatever is cached here).
-        AssetPackRegistry.ReadFieldImage(fieldName, out var modern);
-
-        if (modern is not null)
-            using (modern)
-            {
-                var modernTexture = Convert(modern);
-                Cache[key] = modernTexture;
-
-                return modernTexture;
-            }
-
-        using var image = DataContext.UserControls.GetFieldImage(fieldName);
-
-        if (image is null)
-            return MissingTexture;
-
-        var texture = Convert(image);
-        Cache[key] = texture;
-
-        return texture;
-    }
+    public Texture2D GetFieldImage(string fieldName) => Fields.Get(fieldName)?.Texture ?? MissingTexture;
 
     /// <summary>
     ///     Returns the cached full-panel town-map texture supplied by a <c>town_maps</c> .datf pack for the given map
     ///     ID, or null when no pack provides one — signalling the caller to fall back to the legacy
     ///     <c>national.dat</c> town-map composite. Unlike <see cref="GetFieldImage" /> there is no built-in art
     ///     fallback here (the legacy path is a multi-layer composite the control assembles itself), so absence must be
-    ///     distinguishable from a missing-texture placeholder.
+    ///     distinguishable from a missing-texture placeholder. Only a pack image is cached, so a map with no pack image
+    ///     asks the packs again at the next call.
     /// </summary>
     public Texture2D? GetTownMapImage(short mapId)
     {
@@ -270,71 +390,7 @@ public sealed class UiRenderer : IDisposable
     ///     falls back to the legacy EPF sheet. The 15x15 downscale happens on whichever source is used — no 1px offset
     ///     math needed at this size since the icon is being rescaled anyway.
     /// </summary>
-    public Texture2D GetHalfSizeSpellIcon(ushort iconId)
-    {
-        var key = $"spell_half:{iconId}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        const int HALF_ICON_SIZE = HALF_SPELL_ICON;
-
-        SKImage? sourceImage = null;
-        var ownedSource = false;
-
-        //modern path: pack PNG decoded via SkiaSharp
-        AssetPackRegistry.ReadIconImage("spell", iconId, out var modern);
-
-        if (modern is not null)
-        {
-            sourceImage = modern;
-            ownedSource = true;
-        }
-
-        //legacy path: palettized EPF rendered to SKImage
-        if (sourceImage is null)
-        {
-            var palettized = DataContext.PanelSprites.GetSpellIcon(iconId);
-
-            if (palettized is null)
-                return MissingTexture;
-
-            sourceImage = Graphics.RenderImage(palettized.Entity, palettized.Palette);
-
-            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-            if (sourceImage is null)
-                return MissingTexture;
-
-            ownedSource = true;
-        }
-
-        try
-        {
-            //2x2 box filter samples the top-left (HALF_ICON_SIZE*2)x(HALF_ICON_SIZE*2) of the source.
-            //legacy 31x31 EPF drops 1px edge; modern 32x32 .datf drops 2px — imperceptible at 15x15.
-            //the filter reads a block of (HALF_ICON_SIZE*2) px on each side: a smaller pack icon is first scaled up to it
-            var halvedPixels = HalfSizePixels(sourceImage, HALF_ICON_SIZE);
-
-            using var halfBitmap = new SKBitmap(
-                new SKImageInfo(
-                    HALF_ICON_SIZE,
-                    HALF_ICON_SIZE,
-                    SKColorType.Rgba8888,
-                    SKAlphaType.Premul));
-            halfBitmap.Pixels = halvedPixels;
-
-            using var halfImage = SKImage.FromBitmap(halfBitmap);
-            var texture = Convert(halfImage);
-            Cache[key] = texture;
-
-            return texture;
-        }
-        finally
-        {
-            if (ownedSource)
-                sourceImage.Dispose();
-        }
-    }
+    public Texture2D GetHalfSizeSpellIcon(ushort iconId) => HalfSpells.Get(iconId)?.Texture ?? MissingTexture;
 
     //the pixels of the half-size icon of an image: side x side, from a block of side * 2 px on each side
     internal static SKColor[] HalfSizePixels(SKImage image, int side)
@@ -369,30 +425,11 @@ public sealed class UiRenderer : IDisposable
     /// </summary>
     public IconTexture GetItemIcon(ushort sprite, DisplayColor color = DisplayColor.Default)
     {
-        var spriteId = ItemSpriteIds.ToSpriteId(sprite);
-        var key = color == DisplayColor.Default ? $"item:{spriteId}" : $"item:{spriteId}:{(int)color}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return ItemIcon(cached, PackIconKeys.Contains(key));
-
-        if (ItemIconSource.Load(spriteId, (byte)color, out _) is not { } loaded)
+        if (Items.Get((ItemSpriteIds.ToSpriteId(sprite), (byte)color)) is not { } art)
             return IconTexture.Legacy(MissingTexture);
 
-        CachedTexture2D texture;
-
-        using (loaded.Image)
-            texture = Convert(loaded.Image);
-
-        Cache[key] = texture;
-
-        if (loaded.IsFromPack)
-            PackIconKeys.Add(key);
-
-        return ItemIcon(texture, loaded.IsFromPack);
+        return art.FromPack ? IconTexture.FromPack(art.Texture) : IconTexture.Legacy(art.Texture);
     }
-
-    private static IconTexture ItemIcon(Texture2D texture, bool fromPack)
-        => fromPack ? IconTexture.FromPack(texture) : IconTexture.Legacy(texture);
 
     /// <summary>
     ///     Loads a single EPF frame from national.dat (legend.pal) and caches the resulting texture.
@@ -437,71 +474,33 @@ public sealed class UiRenderer : IDisposable
     }
 
     /// <summary>
-    ///     Returns the texture for a specific image index within a named control of a ControlPrefabSet.
+    ///     Returns the texture for a specific image index within a named control of a ControlPrefabSet. A set that the
+    ///     repository read again gives a new texture.
     /// </summary>
     public Texture2D GetPrefabTexture(string prefabSetName, string controlName, int imageIndex)
     {
-        var key = $"prefab:{prefabSetName}:{controlName}:{imageIndex}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
         var prefabSet = DataContext.UserControls.Get(prefabSetName);
 
         if (prefabSet is null || !prefabSet.Contains(controlName))
             return MissingTexture;
 
-        var prefab = prefabSet[controlName];
-
-        if ((imageIndex < 0) || (imageIndex >= prefab.Images.Count))
+        if ((imageIndex < 0) || (imageIndex >= prefabSet[controlName].Images.Count))
             return MissingTexture;
 
-        var texture = Convert(prefab.Images[imageIndex]);
-        Cache[key] = texture;
-
-        return texture;
+        return PrefabTextures.Get(
+            $"prefab:{prefabSetName}:{controlName}:{imageIndex}",
+            prefabSet,
+            (Renderer: this, Control: controlName, Index: imageIndex),
+            static (set, at) => at.Renderer.Convert(set[at.Control].Images[at.Index]));
     }
 
     /// <summary>
     ///     Returns a cached nation badge texture for the given nation ID. Tries the modern .datf nation-badge pack
-    ///     first, falls back to frame (<c>nationId - 1</c>) of the legacy <c>_nui_nat.spf</c>. Callers assign the
-    ///     result to a <see cref="UIImage" />; the image scales to fit its placed bounds regardless of source
-    ///     dimensions.
+    ///     first, then the <c>ui_sprite_overrides</c> frame, and falls back to frame (<c>nationId - 1</c>) of the legacy
+    ///     <c>_nui_nat.spf</c>. Callers assign the result to a <see cref="UIImage" />; the image scales to fit its placed
+    ///     bounds regardless of source dimensions.
     /// </summary>
-    public Texture2D GetNationBadge(byte nationId)
-    {
-        var key = $"nation:{nationId}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        //modern path: pack PNG decoded via SkiaSharp
-        AssetPackRegistry.ReadBadgeImage(nationId, out var modernImage);
-
-        if (modernImage is not null)
-            try
-            {
-                var modernTex = Convert(modernImage);
-                Cache[key] = modernTex;
-
-                return modernTex;
-            }
-            finally
-            {
-                modernImage.Dispose();
-            }
-
-        //legacy path: frame (nationId - 1) of _nui_nat.spf
-        using var legacyImage = DataContext.UserControls.GetSpfImage("_nui_nat.spf", nationId - 1);
-
-        if (legacyImage is null)
-            return MissingTexture;
-
-        var legacyTex = Convert(legacyImage);
-        Cache[key] = legacyTex;
-
-        return legacyTex;
-    }
+    public Texture2D GetNationBadge(byte nationId) => Nations.Get(nationId)?.Texture ?? MissingTexture;
 
     /// <summary>
     ///     Returns a cached legend-mark icon texture for the given icon ID. Tries the modern <c>.datf</c>
@@ -534,10 +533,9 @@ public sealed class UiRenderer : IDisposable
                 modernImage.Dispose();
             }
 
-        //legacy path: frame iconId of legends.epf — GetEpfTexture caches under its own "epf:legends.epf:{i}" key,
-        //so we don't re-cache under "legend:{iconId}". The legend: key is reserved for modern-pack results, which
-        //means a pack registering mid-session (hypothetical; no hot-reload today) would still be picked up on the
-        //first uncached lookup after registration. An id past the last frame gives null, not the missing texture.
+        //legacy path: frame iconId of legends.epf — GetEpfTexture caches under its own epf frame key, so we don't
+        //re-cache under "legend:{iconId}". The legend: key is reserved for modern-pack results, so a lookup that no pack
+        //answered asks the packs again at the next call. An id past the last frame gives null, not the missing texture.
         return iconId < GetEpfFrameCount("legends.epf") ? GetEpfTexture("legends.epf", iconId) : null;
     }
 
@@ -549,37 +547,39 @@ public sealed class UiRenderer : IDisposable
     ///     <see cref="LegendColors.CornflowerBlue" /> (<c>legend.pal[0x58]</c>) is the upper-half
     ///     overlay of the same method and the full-icon tint of <c>SpellInvItemPane::Render</c>.
     ///     Keyed by <paramref name="sourceKey" /> + the packed tint color so the same source
-    ///     key can be tinted multiple colors without collision.
+    ///     key can be tinted multiple colors without collision. Another source texture for the key (an icon that was read
+    ///     again) gives a new tint.
     /// </summary>
     public Texture2D GetCooldownTintedTexture(string sourceKey, Texture2D source, Color tint)
-    {
-        var key = $"cd_{tint.PackedValue:X8}:{sourceKey}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        var texture = ImageUtil.BuildCooldownTintedCached(Device, source, tint);
-        Cache[key] = texture;
-
-        return texture;
-    }
+        => Tints.Get($"cd_{tint.PackedValue:X8}:{sourceKey}", source, (Device, tint), static (s, at) => ImageUtil.BuildCooldownTintedCached(at.Device, s, at.tint));
 
     /// <summary>
     ///     Returns a duotone (luminance-tinted) copy of a source texture, cached by (tint, sourceKey). The duotone
     ///     treatment converts each pixel to its Rec. 601 luminance and multiplies by the tint color — producing a
-    ///     strong, recognizable state overlay (used for learnable/locked ability icons). Preserves alpha.
+    ///     strong, recognizable state overlay (used for learnable/locked ability icons). Preserves alpha. Another source
+    ///     texture for the key gives a new tint.
     /// </summary>
     public Texture2D GetDuotoneTintedTexture(string sourceKey, Texture2D source, Color tint)
+        => Tints.Get($"duo_{tint.PackedValue:X8}:{sourceKey}", source, (Device, tint), static (s, at) => CreateDuotoneTintedTexture(at.Device, s, at.tint));
+
+    private static CachedTexture2D CreateDuotoneTintedTexture(GraphicsDevice device, Texture2D source, Color tint)
     {
-        var key = $"duo_{tint.PackedValue:X8}:{sourceKey}";
+        var count = source.Width * source.Height;
+        var pixels = ArrayPool<Color>.Shared.Rent(count);
 
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
+        try
+        {
+            source.GetData(pixels, 0, count);
+            TextureConverter.LuminanceTintPixels(pixels, count, tint);
 
-        var texture = CreateDuotoneTintedTexture(source, tint);
-        Cache[key] = texture;
+            var tinted = new CachedTexture2D(device, source.Width, source.Height);
+            tinted.SetData(pixels, 0, count);
 
-        return texture;
+            return tinted;
+        } finally
+        {
+            ArrayPool<Color>.Shared.Return(pixels);
+        }
     }
 
     /// <summary>
@@ -589,71 +589,20 @@ public sealed class UiRenderer : IDisposable
     ///     Locked visual states are produced by tinting the result at draw time — there are no longer separate
     ///     accessors.
     /// </summary>
-    public IconTexture GetSkillIcon(ushort spriteId) => GetAbilityIcon("skill", spriteId, DataContext.PanelSprites.GetSkillIcon);
+    public IconTexture GetSkillIcon(ushort spriteId) => AbilityIcon(Skills.Get(spriteId));
 
     /// <summary>
     ///     Renders and caches a spell icon. See <see cref="GetSkillIcon" /> for the modern-first dispatch behavior.
     /// </summary>
-    public IconTexture GetSpellIcon(ushort spriteId) => GetAbilityIcon("spell", spriteId, DataContext.PanelSprites.GetSpellIcon);
+    public IconTexture GetSpellIcon(ushort spriteId) => AbilityIcon(Spells.Get(spriteId));
+
+    private IconTexture AbilityIcon(Art? art)
+        => art is null ? IconTexture.Legacy(MissingTexture) : art.FromPack ? IconTexture.Modern(art.Texture) : IconTexture.Legacy(art.Texture);
 
     /// <summary>
-    ///     Shared modern-first dispatch for skill and spell icons. Legacy EPF lookup goes through the provided
-    ///     delegate; modern PNG lookup goes through <see cref="AssetPackRegistry.ReadIconImage" />.
+    ///     One SPF frame of setoa.dat, or its <c>ui_sprite_overrides</c> frame, cached.
     /// </summary>
-    private IconTexture GetAbilityIcon(string prefix, ushort spriteId, Func<int, Palettized<EpfFrame>?> legacyLookup)
-    {
-        var key = $"{prefix}:{spriteId}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return PackIconKeys.Contains(key) ? IconTexture.Modern(cached) : IconTexture.Legacy(cached);
-
-        AssetPackRegistry.ReadIconImage(prefix, spriteId, out var skImage);
-
-        if (skImage is not null)
-            try
-            {
-                var modernTex = Convert(skImage);
-                Cache[key] = modernTex;
-                PackIconKeys.Add(key);
-
-                return IconTexture.Modern(modernTex);
-            }
-            finally
-            {
-                skImage.Dispose();
-            }
-
-        var legacyTex = RenderSprite(legacyLookup(spriteId));
-
-        if (legacyTex is null)
-            return IconTexture.Legacy(MissingTexture);
-
-        Cache[key] = legacyTex;
-
-        return IconTexture.Legacy(legacyTex);
-    }
-
-
-    /// <summary>
-    ///     Loads a single SPF frame from setoa.dat and caches the resulting texture.
-    /// </summary>
-    public Texture2D GetSpfTexture(string fileName, int frameIndex = 0)
-    {
-        var key = $"spf:{fileName}:{frameIndex}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        using var image = DataContext.UserControls.GetSpfImage(fileName, frameIndex);
-
-        if (image is null)
-            return MissingTexture;
-
-        var texture = Convert(image);
-        Cache[key] = texture;
-
-        return texture;
-    }
+    public Texture2D GetSpfTexture(string fileName, int frameIndex = 0) => SpfFrames.Get((fileName, frameIndex))?.Texture ?? MissingTexture;
 
     private CachedTexture2D? RenderSprite(Palettized<EpfFrame>? palettized)
     {
@@ -665,4 +614,7 @@ public sealed class UiRenderer : IDisposable
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         return image is not null ? Convert(image) : null;
     }
+
+    //a texture and whether a pack gave it: a pack icon takes the offset that centres it in the legacy slot
+    private sealed record Art(CachedTexture2D Texture, bool FromPack);
 }
