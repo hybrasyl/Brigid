@@ -1368,6 +1368,11 @@ public sealed partial class WorldScreen
         var panel = MainHud.Windows.PanelFor(window);
         panel.SetTitle(menu.Name.Length > 0 ? menu.Name : window.Name);
 
+        //a click on the NPC in the world can ask for a list while / hides the hud (Q1): a list for a window that is open
+        //keeps it open and shows the hud
+        if (panel.Visible)
+            MainHud.Windows.Open(window);
+
         return panel;
     }
 
