@@ -26,6 +26,20 @@ public class LoginSendsTests
 
     private static Cli.ChangePasswordPacket PasswordChange() => new() { Name = "Tester", CurrentPassword = "a", NewPassword = "b" };
 
+    //the literal is the limit of Hybrasyl: it drops a login that comes 1 s or less after the last one
+    [Fact]
+    public void ALoginWaitsLongerThanTheLimitOfTheServer()
+    {
+        var sends = NewSends();
+        sends.Send(Login("wrong"), CONNECTION);
+        sends.Send(Login("right"), CONNECTION);
+
+        Now += 1000;
+        sends.Flush(CONNECTION);
+
+        Assert.Single(Sent);
+    }
+
     [Fact]
     public void ALoginWaitsForItsGapAfterTheLastOne()
     {

@@ -124,23 +124,26 @@ public sealed class DiaryStore
         return recording is not null && recording.Begin() ? recording : null;
     }
 
+    /// <summary>
+    ///     True when <paramref name="name" /> has the form of a journal of the character with the safe name
+    ///     <paramref name="prefix" />: that name, the eight digits of a time, and <see cref="JOURNAL_EXTENSION" />.
+    /// </summary>
+    internal static bool IsJournalName(string name, string prefix)
+        => (name.Length == prefix.Length + JOURNAL_NAME_FORMAT.Length + JOURNAL_EXTENSION.Length)
+           && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+           && name.EndsWith(JOURNAL_EXTENSION, StringComparison.OrdinalIgnoreCase)
+           && !name.AsSpan(prefix.Length, JOURNAL_NAME_FORMAT.Length).ContainsAnyExceptInRange('0', '9');
+
     //the time that a journal started: the month, day, hour and minute of its name, in the year of the time that the file
     //changed, or the year before when that time is earlier (a recording that started in December and ended in January).
     //Null for a file that is not a journal of this character: its name does not start with the safe name (prefix), or its
     //digits are not a date
     private static DateTime? StartedOf(string name, string prefix, DateTime changed)
     {
-        var stamp = name.Length - JOURNAL_EXTENSION.Length - JOURNAL_NAME_FORMAT.Length;
-
-        if ((stamp != prefix.Length) || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            || !name.EndsWith(JOURNAL_EXTENSION, StringComparison.OrdinalIgnoreCase))
+        if (!IsJournalName(name, prefix))
             return null;
 
-        var digits = name.AsSpan(stamp, JOURNAL_NAME_FORMAT.Length);
-
-        foreach (var c in digits)
-            if (!char.IsAsciiDigit(c))
-                return null;
+        var digits = name.AsSpan(prefix.Length, JOURNAL_NAME_FORMAT.Length);
 
         for (var year = changed.Year; year >= changed.Year - 1; year--)
             if (DateTime.TryParseExact(

@@ -249,26 +249,26 @@ public sealed class LocalPlayerSettingsRepository
 
         foreach (var folder in folders)
         {
-            var names = Array.Empty<string?>();
+            var names = Array.Empty<string>();
 
-            if (!DataDiagnostics.Try(() => names = listFiles(folder).Select(Path.GetFileName).ToArray(), $"scan {Path.GetFileName(folder)} for legacy character data"))
+            if (!DataDiagnostics.Try(() => names = listFiles(folder).Select(Path.GetFileName).ToArray()!, $"scan {Path.GetFileName(folder)} for legacy character data"))
             {
                 unknown = true;
 
                 continue;
             }
 
-            if (names.Any(name => name is not null && LegacyProbeFiles.Contains(name)))
+            if (IsCharacterFolder(Path.GetFileName(folder), names))
                 return true;
         }
 
         return unknown ? null : false;
     }
 
-    //the character files whose presence in a folder of the game folder makes it legacy character data, in any case
-    private static readonly HashSet<string> LegacyProbeFiles = new(
-        [FAMILY_LIST_FILE, FRIEND_LIST_FILE, MACRO_FILE, SKILL_BOOK_FILE, SPELL_BOOK_FILE],
-        StringComparer.OrdinalIgnoreCase);
+    //the files that a legacy character folder can hold: not the files of one server, which no legacy client wrote
+    private static readonly CharacterFile[] LegacyFiles = Enum.GetValues<CharacterFile>().Where(file => !SpecOf(file).PerServer).ToArray();
+
+    private static readonly HashSet<string> LegacyFileNames = LegacyFiles.Select(file => SpecOf(file).Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     The legacy character folder, <c>{dataPath}/{characterName}</c>, or null when there is no data folder or the name
@@ -281,7 +281,7 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>
     ///     One-time best-effort import of a character's legacy config from the old <c>{DataPath}/{characterName}</c>
     ///     location (where retail Dark Ages and older Brigid builds wrote it) into the new per-user profile directory.
-    ///     Copies only files that don't already exist in the target. When each copy went through, the import writes
+    ///     A folder with no file of a character imports nothing (<see cref="IsCharacterFolder" />). Copies only files that don't already exist in the target. When each copy went through, the import writes
     ///     <see cref="LEGACY_IMPORT_DONE_FILE" />, and a later init imports nothing; an import with a failed copy runs again
     ///     at the next init. The legacy files are left in place (the source may be read-only).
     /// </summary>
@@ -299,25 +299,22 @@ public sealed class LocalPlayerSettingsRepository
         {
             //the folder is there, but its files are not known: a character file that the folder can hold is not saved,
             //or a save would make it, and the import would never copy it. The next login lists the folder again
-            foreach (var file in Enum.GetValues<CharacterFile>())
-                if (!SpecOf(file).PerServer && !File.Exists(Files[file].Path))
+            foreach (var file in LegacyFiles)
+                if (!File.Exists(Files[file].Path))
                     Files[file].RefuseSavesUntilRead(legacyDir);
 
             return;
         }
 
+        if (!IsCharacterFolder(Path.GetFileName(legacyDir), names))
+            return;
+
         var complete = true;
-        var characterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         //a character file takes its legacy file in any case (an unpacker can write another case), under its own name
-        foreach (var file in Enum.GetValues<CharacterFile>())
+        foreach (var file in LegacyFiles)
         {
-            var (name, _, perServer) = SpecOf(file);
-
-            if (perServer)
-                continue;
-
-            characterNames.Add(name);
+            var name = SpecOf(file).Name;
 
             if (DirectoryEntries.FirstMatch(names, name, StringComparison.OrdinalIgnoreCase) is not { } legacyName)
                 continue;
@@ -333,12 +330,27 @@ public sealed class LocalPlayerSettingsRepository
 
         //each other file under its own name; a second case of a character file is not copied, and a temporary file is
         //not copied, because the copy of the file beside it writes through that name
-        foreach (var name in names.Where(name => !characterNames.Contains(name) && !name.EndsWith(ThroughTemp.TEMP_EXTENSION, StringComparison.OrdinalIgnoreCase)))
+        foreach (var name in names.Where(name => !LegacyFileNames.Contains(name) && !name.EndsWith(ThroughTemp.TEMP_EXTENSION, StringComparison.OrdinalIgnoreCase)))
             complete &= Import(Path.Combine(legacyDir, name), Path.Combine(PlayerDirectory, name));
 
         if (complete)
             ThroughTemp.WriteText(done, string.Empty, "mark legacy import done");
     }
+
+    //a character can have the name of a folder of the game (music, npc), and the files of the game are not the character's.
+    //A folder of a character holds a character file, a portrait or a journal of that name
+    private static bool IsCharacterFolder(string character, string[] names)
+    {
+        var portraits = PortraitNames(character);
+
+        return names.Any(
+            name => LegacyFileNames.Contains(name)
+                    || portraits.Contains(name, StringComparer.OrdinalIgnoreCase)
+                    || DiaryStore.IsJournalName(name, character));
+    }
+
+    //the file names of a portrait, in the order that retail reads them
+    private static string[] PortraitNames(string character) => [$"{character}.jpg", character];
 
     /// <summary>
     ///     Copies a legacy file that the character folder does not have; false when the copy failed. The copy goes through
@@ -839,7 +851,7 @@ public sealed class LocalPlayerSettingsRepository
         if (string.IsNullOrEmpty(name))
             return true;
 
-        foreach (var fileName in new[] { $"{name}.jpg", name })
+        foreach (var fileName in PortraitNames(name))
         {
             if (!TryGetFilePath(fileName, out var path))
                 continue;

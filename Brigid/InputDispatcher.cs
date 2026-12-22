@@ -83,6 +83,11 @@ public sealed class InputDispatcher : IDisposable
     //the top of ProcessInput so the same allocation is reused every frame.
     private readonly HashSet<Keys> DispatchedKeys = [];
 
+    //the key whose text input is dropped while it is held, and whether its next text input is. The text of a key can come in
+    //the frame after its press, so both stay until the key is released or another key goes down
+    private Keys SilentKey;
+    private bool SuppressNextTextInput;
+
     /// <summary>
     ///     Singleton accessor for use by UI controls that need to push/remove themselves
     ///     from the control stack (e.g. PrefabPanel.Show/Hide).
@@ -533,8 +538,6 @@ public sealed class InputDispatcher : IDisposable
     /// </summary>
     internal void DispatchEvents(UIPanel root, ReadOnlySpan<BufferedInputEvent> events, float totalMs)
     {
-        var suppressNextTextInput = false;
-        var silentKey = Keys.None;
         DispatchedKeys.Clear();
 
         for (var i = 0; i < events.Length; i++)
@@ -586,7 +589,7 @@ public sealed class InputDispatcher : IDisposable
                     //inside the same frame still dispatch.
                     if (!DispatchedKeys.Add(evt.Key))
                     {
-                        suppressNextTextInput = evt.Key == silentKey;
+                        SuppressNextTextInput = evt.Key == SilentKey;
 
                         break;
                     }
@@ -603,12 +606,16 @@ public sealed class InputDispatcher : IDisposable
                     //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
                     //the field of the other HUD). The flag covers only the text input of this key: a key with no text
                     //input (Tab, Enter, Escape) must not drop the character of the next key. A key that is a text command
-                    //(a player can bind a letter) does not type its letter too
-                    suppressNextTextInput = KeyDown.IsTextCommand
-                                            || ((ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore));
+                    //(a player can bind a letter) does not type its letter too, and the repeats of
+                    //such a key type nothing while it is held. A shortcut such as Ctrl+C has no text input, so a text that
+                    //comes while it is held is not of this key (an IME)
+                    SuppressNextTextInput = CanType(evt.LabelKey, evt.Modifiers)
+                                            && (KeyDown.IsTextCommand
+                                                || (evt.IsRepeat && (evt.Key == SilentKey))
+                                                || ((ExplicitFocusElement is not null) && (ExplicitFocusElement != focusBefore)));
 
                     //the repeats of the key in this frame type nothing too
-                    silentKey = suppressNextTextInput ? evt.Key : Keys.None;
+                    SilentKey = SuppressNextTextInput ? evt.Key : Keys.None;
 
                     break;
                 }
@@ -619,8 +626,11 @@ public sealed class InputDispatcher : IDisposable
 
                     //the text input of a key comes before its release, so a later one is not of this key (an IME, or a key
                     //that InputBuffer does not map)
-                    if (evt.Key == silentKey)
-                        suppressNextTextInput = false;
+                    if (evt.Key == SilentKey)
+                    {
+                        SilentKey = Keys.None;
+                        SuppressNextTextInput = false;
+                    }
 
                     KeyUp.Reset();
                     KeyUp.Key = evt.Key;
@@ -633,9 +643,9 @@ public sealed class InputDispatcher : IDisposable
 
                 case BufferedInputKind.TextInput:
                 {
-                    if (suppressNextTextInput)
+                    if (SuppressNextTextInput)
                     {
-                        suppressNextTextInput = false;
+                        SuppressNextTextInput = false;
 
                         break;
                     }
@@ -650,6 +660,13 @@ public sealed class InputDispatcher : IDisposable
             }
         }
     }
+
+    //true when a key can give a text input with these modifiers. A letter gives none with Ctrl or Cmd, but it does with
+    //Ctrl+Alt, which is AltGr. Ctrl+Space gives a space, and X11 can give the character of a digit or a punctuation key
+    private static bool CanType(Keys label, KeyModifiers modifiers)
+        => label is not (>= Keys.A and <= Keys.Z)
+           || ((modifiers & (KeyModifiers.Ctrl | KeyModifiers.Meta)) == 0)
+           || modifiers.HasFlag(KeyModifiers.Alt);
 
     /// <summary>
     ///     A press at (<paramref name="x" />, <paramref name="y" />) outside the focused text box of a pane that ends the typing

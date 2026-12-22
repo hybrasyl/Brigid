@@ -29,14 +29,6 @@ public static class NoticeDebugLog
         CurrentFolder = folder;
     }
 
-    public static void Reset()
-    {
-        using var scope = WriteLock.EnterScope();
-
-        if (CurrentFolder is { } folder)
-            try { File.WriteAllText(Path.Combine(folder, FILE_NAME), string.Empty); } catch { }
-    }
-
     public static void Write(string message)
     {
         var line = $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}";

@@ -270,7 +270,8 @@ public static class AppPaths
     ///     folders other servers could write. The caches are disposable, and each server sends its files again. A folder
     ///     that cannot be deleted is logged and stays, and the client does not read it. Returns the folders it deleted.
     ///     While <c>BRIGID_APP_ROOT</c> is set it deletes nothing: that folder is the player's choice, and its
-    ///     <c>maps</c> and <c>metafile</c> folders can be another program's (a Dark Ages folder has both).
+    ///     <c>maps</c> and <c>metafile</c> folders can be another program's (a Dark Ages folder has both). It also deletes
+    ///     nothing in a folder that has a game archive: a player can unpack Dark Ages in the app folder.
     /// </summary>
     public static IReadOnlyList<string> RemoveLegacyServerCaches()
         => IsAppRootOverridden ? [] : RemoveLegacyServerCachesIn(AppRoot);
@@ -278,17 +279,23 @@ public static class AppPaths
     /// <summary>Deletes the cache roots of the clients before BRIG-58 in <paramref name="root" />, for the tests.</summary>
     internal static IReadOnlyList<string> RemoveLegacyServerCachesIn(string root)
     {
-        var removed = new List<string>();
+        var folders = LegacyServerCacheFolders.Where(name => Directory.Exists(Path.Combine(root, name))).ToArray();
 
-        foreach (var name in LegacyServerCacheFolders)
-        {
-            var folder = Path.Combine(root, name);
+        if ((folders.Length == 0) || HasGameArchive(root))
+            return [];
 
-            if (Directory.Exists(folder) && DataDiagnostics.Try(() => Directory.Delete(folder, recursive: true), $"delete the old {name} cache"))
-                removed.Add(name);
-        }
+        return folders
+            .Where(name => DataDiagnostics.Try(() => Directory.Delete(Path.Combine(root, name), recursive: true), $"delete the old {name} cache"))
+            .ToArray();
+    }
 
-        return removed;
+    //a folder that cannot be read counts as a game folder, so nothing in it is deleted
+    private static bool HasGameArchive(string root)
+    {
+        var found = false;
+        var read = DataDiagnostics.Try(() => found = DatArchiveFiles.Keys.Any(key => File.Exists(DatArchiveFiles.PathOf(root, key))), $"look for a game archive in {root}");
+
+        return found || !read;
     }
 
     /// <summary>The per-character config directory for a server profile: <c>{ProfilesDir}/{serverKey}/{character}</c>.</summary>

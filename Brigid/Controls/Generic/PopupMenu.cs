@@ -100,7 +100,7 @@ public class PopupMenu : FramePanel
     public int MaxEntries { get; }
 
     /// <summary>The selected entry, or -1 for none. Internal for the tests.</summary>
-    internal int SelectedIndex { get; private set; } = -1;
+    internal int SelectedIndex { get; private protected set; } = -1;
 
     /// <summary>The number of entries that the menu shows now.</summary>
     public int Count => EntryCount;

@@ -9,7 +9,7 @@ namespace Brigid;
 /// </summary>
 internal static class CrashLogger
 {
-    private const string LOG_DIR = "crashLogs";
+    internal const string LOG_DIR = "crashLogs";
 
     public static void Install()
     {

@@ -477,8 +477,8 @@ public static class ThemeArt
                     new SKRect(0, 0, drawn.Width, drawn.Height),
                     patch.Destination,
                     filter,
-                    Math.Min(artScaleX, drawScaleX),
-                    Math.Min(artScaleY, drawScaleY),
+                    drawScaleX,
+                    drawScaleY,
                     paint);
 
                 continue;
@@ -496,17 +496,19 @@ public static class ThemeArt
             var tilePiece = reducedTile ?? piece;
             var tileScaleX = axisScaleX / reducedScaleX;
             var tileScaleY = axisScaleY / reducedScaleY;
-            var samplingScaleX = Math.Min(artScaleX, axisScaleX);
-            var samplingScaleY = Math.Min(artScaleY, axisScaleY);
-            using var shrunk = ShrinkOneAxis(tilePiece, filter, samplingScaleX, samplingScaleY, tileScaleX, tileScaleY);
+            using var shrunk = ShrinkOneAxis(tilePiece, filter, axisScaleX, axisScaleY, tileScaleX, tileScaleY);
             var tileImage = shrunk ?? tilePiece;
-            var matrix = SKMatrix.CreateScale(tileImage.Width == tilePiece.Width ? tileScaleX : 1f, tileImage.Height == tilePiece.Height ? tileScaleY : 1f)
+
+            //the axis that shrank repeats 1:1, also when its size rounded to the same number: a second scale loses a line
+            var matrix = SKMatrix.CreateScale(
+                                     shrunk is not null && (axisScaleX < 1f) ? 1f : tileScaleX,
+                                     shrunk is not null && (axisScaleY < 1f) ? 1f : tileScaleY)
                                  .PostConcat(SKMatrix.CreateTranslation(patch.Destination.Left, patch.Destination.Top));
 
             using var shader = tileImage.ToShader(
                 patch.RepeatsX ? SKShaderTileMode.Repeat : SKShaderTileMode.Clamp,
                 patch.RepeatsY ? SKShaderTileMode.Repeat : SKShaderTileMode.Clamp,
-                shrunk is null ? SamplingFor(filter, samplingScaleX, samplingScaleY) : NearestSampling,
+                shrunk is null ? SamplingFor(filter, axisScaleX, axisScaleY) : NearestSampling,
                 matrix);
             using var tilePaint = new SKPaint();
             tilePaint.Shader = shader;

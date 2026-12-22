@@ -284,7 +284,7 @@ public class ThemeLayoutTests
 
     //review of #94: a nearest draw that enlarges on one axis and shrinks a little on the other (a window that is not 4:3,
     //where the inset rounds up to a draw of 1:1) sampled the corner linear and the tiled edge nearest, so the two did not
-    //match where they meet; both now take the sampler of the art scale on each axis
+    //match where they meet. The band rounds to 7 px, so both draw 1:1 down and enlarge across, and both stay sharp
     [Fact]
     public void Composite_ATiledEdgeSamplesAsItsCornerDoes()
     {
@@ -294,7 +294,30 @@ public class ThemeLayoutTests
         using var composite = ThemeArt.Composite(part, source, 120, 40, 2f, 0.95f, UiThemeFilter.Nearest);
         using var pixels = SKBitmap.FromImage(composite);
 
-        Assert.Equal(HasBlend(pixels, 0, 14), HasBlend(pixels, 14, 106));
+        Assert.False(HasBlend(pixels, 0, 14));
+        Assert.False(HasBlend(pixels, 14, 106));
+    }
+
+    //review of #94: a repeat of 7 rows at 0.95 shrinks to 6.65, which rounds to 7 rows again, and the shader then took the
+    //0.95 a second time, so the line of some repeats went away
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Composite_ATiledEdgeKeepsTheLineOfEachRepeat(bool alongX)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(21, 21, SKColorType.Rgba8888, SKAlphaType.Premul));
+        bitmap.Erase(SKColors.Black);
+        bitmap.Erase(SKColors.White, alongX ? new SKRectI(10, 0, 11, 7) : new SKRectI(0, 10, 7, 11));
+        using var source = SKImage.FromBitmap(bitmap);
+        var part = new UiThemePart("frame.png", new SKRectI(7, 7, 7, 7), UiThemeFit.Stretch, true);
+
+        using var composite = alongX
+            ? ThemeArt.Composite(part, source, 120, 60, 0.95f, 2f, UiThemeFilter.Nearest)
+            : ThemeArt.Composite(part, source, 60, 120, 2f, 0.95f, UiThemeFilter.Nearest);
+        using var pixels = SKBitmap.FromImage(composite);
+
+        for (var i = 7; i < 113; i++)
+            Assert.Equal((i - 7) % 7 == 3 ? 255 : 0, (alongX ? pixels.GetPixel(i, 5) : pixels.GetPixel(5, i)).Red);
     }
 
     //true when a pixel of row 3 from x to the end is between black and white: a linear sample of the stripes

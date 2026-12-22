@@ -21,11 +21,13 @@ namespace Brigid.Controls.World.Hud;
 internal static class ChatTextStyle
 {
     /// <summary>
-    ///     Cancels the global negative tracking. None of the shipped faces carry sidebearing slack — glyph ink fills its
-    ///     advance cell exactly, and Anonymous Pro's overflows it — so the default -1px pulls each glyph into its
-    ///     neighbour rather than taking up slack.
+    ///     Cancels the active face's tracking, so chat measures and draws at the face's natural advances. The faces with
+    ///     the default negative tracking carry no sidebearing slack — glyph ink fills its advance cell exactly, and
+    ///     Anonymous Pro's overflows it — so the default -1px pulls each glyph into its neighbour rather than taking up
+    ///     slack. It follows the active face; a face change bumps <see cref="FontEngine.Generation" />, which the chat
+    ///     layout keys on.
     /// </summary>
-    public const float Spacing = -FontEngine.DEFAULT_TRACKING;
+    public static float Spacing => -FontEngine.Instance.TrackingOf();
 
     /// <summary>
     ///     Widest line chat is expected to show without wrapping. The server sends chat pre-prefixed as
