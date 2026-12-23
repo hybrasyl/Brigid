@@ -27,7 +27,7 @@ Resolution is **per asset**, not per pack:
 2. Hit → modern asset used.
 3. Miss, or decode failure → the next pack is asked; after the last pack, the legacy asset for that ID alone. Three types are exceptions: the first pack that covers a creature owns it, and a bad entry shows the placeholder; the first pack that has an ambient id owns that bed, and a bad entry gives no bed; and one `ui_theme` pack is active, so a part that it does not have takes the flat look (see "Several packs of one type, and conflicts").
 
-Each read gives a `PackRead` (BRIG-227). An entry that is bad at each read (a bad deflate stream or CRC, a size past 256 MiB, data that does not decode) is `Missing`, as an absent entry is, so a corrupt entry degrades to legacy instead of breaking a surface. An IO or permission failure is `Unreadable`: the surface shows the next pack or legacy, and its cache reads the entry again after a retry time (2 s, doubling to 64 s at most), so the pack art shows when the read succeeds. A lookup is `Unreadable` also when a lower pack gave the art, because the higher pack wins when it reads again.
+Each read gives a `PackRead` (BRIG-227). An entry that is bad at each read (a bad deflate stream, a size past 256 MiB, an empty, cut or damaged image) is `Missing`, as an absent entry is, so a corrupt entry degrades to legacy instead of breaking a surface. An IO or permission failure is `Unreadable`: the surface shows the next pack or legacy, and its cache reads the entry again after a retry time (2 s, doubling to 64 s at most), so the pack art shows when the read succeeds, in a view that binds its art once at its next bind. The CRC of an entry is not checked. A lookup is `Unreadable` also when a lower pack gave the art, because the higher pack wins when it reads again.
 
 ---
 
@@ -515,7 +515,7 @@ A one-shot bed does not play again while the same id stays the bed, also across 
   but matching saves a resample.
 - Keep SFX and ambient beds short — they decode into a small (64-entry) LRU cache. A long track belongs in `music`, which streams.
 - Malformed entries (corrupt file, non-integer/negative ID, wrong extension, file in a subfolder) are "not present". `music` and `sound_effects` then fall back to legacy; `ambient_sounds` has no legacy source, so the bed is silent. A bad file never breaks playback.
-- A pack entry that cannot be read (an IO or permission failure) is read again after its retry time (BRIG-227): a sound effect at its next play, music at the next `PlayMusic` of the track, which starts the track again when the pack track takes the place of the one that plays, and the ambient bed while the map still asks for it.
+- A pack entry that cannot be read (an IO or permission failure) is read again after its retry time (BRIG-227): a sound effect at its next play, music while the map still wants the track, which starts, or starts again when the pack track takes the place of the one that plays, and the ambient bed while the map still asks for it.
 
 ---
 
