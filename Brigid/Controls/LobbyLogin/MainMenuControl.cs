@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Networking;
 using Brigid.Rendering;
@@ -57,6 +58,10 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private const int ALERTS_BOTTOM = 438;
 
     private static readonly Rectangle TitleBounds = new(100, 40, 440, 90);
+
+    //the size of a centred title when the theme gives none; it stays clear of the buttons
+    private const int CENTERED_TITLE_WIDTH = 280;
+    private const int CENTERED_TITLE_HEIGHT = 166;
 
     //the Config panel is at the left, from below the title to above the status line, about the width of a compact panel
     //of the new HUD; the button column at the right stays clear
@@ -119,6 +124,28 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     /// <summary>The Config panel, which the Config icon opens and closes (BRIG-218). The screen wires its events.</summary>
     public ConfigPanelControl Config { get; }
 
+    /// <summary>
+    ///     The area of the title: the band at the top, or an area of the size that the theme gives, at its offset from the
+    ///     centre of the screen and held inside the screen.
+    /// </summary>
+    internal static Rectangle TitleBoundsFor(UiThemeMenuTitle title)
+    {
+        if (title.Place != UiThemeTitlePlace.Center)
+            return TitleBounds;
+
+        var width = title.Size?.Width ?? CENTERED_TITLE_WIDTH;
+        var height = title.Size?.Height ?? CENTERED_TITLE_HEIGHT;
+
+        var maxX = ChaosGame.VIRTUAL_WIDTH - width;
+        var maxY = ChaosGame.VIRTUAL_HEIGHT - height;
+
+        return new Rectangle(
+            Math.Clamp(maxX / 2 + title.Offset.X, 0, maxX),
+            Math.Clamp(maxY / 2 + title.Offset.Y, 0, maxY),
+            width,
+            height);
+    }
+
     public MainMenuControl()
     {
         Name = "mainmenu";
@@ -128,14 +155,16 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         Height = ChaosGame.VIRTUAL_HEIGHT;
         UseTheme = true;
 
+        var titleBounds = TitleBoundsFor(AssetPackRegistry.GetUiThemePack()?.Theme.MenuTitle ?? UiThemeMenuTitle.Default);
+
         AddChild(
             new DisplayTitle
             {
                 Name = "title",
-                X = TitleBounds.X,
-                Y = TitleBounds.Y,
-                Width = TitleBounds.Width,
-                Height = TitleBounds.Height,
+                X = titleBounds.X,
+                Y = titleBounds.Y,
+                Width = titleBounds.Width,
+                Height = titleBounds.Height,
                 Text = TITLE_TEXT,
                 Size = TITLE_SIZE,
                 ArtRole = ThemeRoles.MainMenuTitle,

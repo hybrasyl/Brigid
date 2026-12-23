@@ -251,6 +251,10 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
 {
     private const int TEXT_HEIGHT = 12;
 
+    //the key label stays clear of the rim of the slot art, at the left and at the top
+    private const int KEY_INSET = 4;
+    private const int KEY_TOP = 2;
+
     private readonly ClockWedgeCache Wedges;
     private readonly Func<int> CurrentPage;
     private readonly UILabel KeyText;
@@ -280,6 +284,9 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     public HotbarEntryState State { get; private set; }
 
     internal string KeyShown => KeyText.Text;
+
+    /// <summary>The place of the key label, in the slot.</summary>
+    internal Rectangle KeyBounds => KeyText.Bounds;
 
     internal bool ShowsDimmed => Dimmed;
 
@@ -325,7 +332,7 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);
-        KeyText.SetBounds(new Rectangle(2, 0, bounds.Width - 2, TEXT_HEIGHT));
+        KeyText.SetBounds(new Rectangle(KEY_INSET, KEY_TOP, bounds.Width - KEY_INSET, TEXT_HEIGHT));
     }
 
     //a click on an empty slot does nothing, and does not reach the world under the hotbar
