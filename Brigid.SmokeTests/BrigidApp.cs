@@ -1,7 +1,9 @@
 #region
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 #endregion
 
 namespace Brigid.SmokeTests;
@@ -24,7 +26,7 @@ public sealed record TilePoint(int X, int Y, bool InViewport);
 ///     on a failure saves a frame capture and the client log into <c>smoke-artifacts</c> beside the tests. The client
 ///     never reads or writes the developer's own settings, and closes itself when the test is gone.
 /// </summary>
-public sealed class BrigidApp : IAsyncDisposable
+public sealed partial class BrigidApp : IAsyncDisposable
 {
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(30);
@@ -313,6 +315,24 @@ public sealed class BrigidApp : IAsyncDisposable
 
     /// <summary>Types <paramref name="text" /> as text input.</summary>
     public Task TypeAsync(string text) => SendAsync("text", new JsonObject { ["text"] = text });
+
+    /// <summary>Holds the game thread for <paramref name="ms" /> after <paramref name="afterUpdates" /> updates: a stutter of the client.</summary>
+    public Task StallAsync(int afterUpdates, int ms)
+        => SendAsync("stall", new JsonObject { ["after"] = afterUpdates, ["ms"] = ms });
+
+    /// <summary>The times of the packets with <paramref name="opcode" /> that the client sent, from its log, oldest first.</summary>
+    public IReadOnlyList<TimeSpan> SentTimes(byte opcode)
+    {
+        var mark = $"outbound opcode=0x{opcode:X2} ";
+
+        using (OutputGate.EnterScope())
+            return Output.Where(line => line.Contains(mark))
+                         .Select(line => TimeSpan.Parse(LogTime().Match(line).Value, CultureInfo.InvariantCulture))
+                         .ToList();
+    }
+
+    [GeneratedRegex(@"\d\d:\d\d:\d\d\.\d{3}")]
+    private static partial Regex LogTime();
 
     /// <summary>Saves the next frame, UI included, and returns its path in the client's temporary app folder.</summary>
     public async Task<string> ScreenshotAsync()

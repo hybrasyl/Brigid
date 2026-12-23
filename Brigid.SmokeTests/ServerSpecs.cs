@@ -3,7 +3,7 @@ using Xunit;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     Specs 2 to 10 of BRIG-184, against the local server. Each spec makes its own character, which starts at map 137
+///     Specs 2 to 11 of BRIG-184, against the local server. Each spec makes its own character, which starts at map 137
 ///     (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are open, and 6, 4 is a warp to map 200 (Mileth
 ///     Inn Corridor 1).
 /// </summary>
@@ -13,6 +13,10 @@ public sealed class ServerSpecs(SmokeServer server)
     private const int CORRIDOR_MAP_ID = 200;
     private const int WARP_X = 6;
     private const int WARP_Y = 4;
+    private const byte WALK_OPCODE = 0x06;
+
+    //a step takes 456 ms; the log writes whole milliseconds at the send
+    private const double MIN_STEP_GAP_MS = 450;
     private const string MACRO_BOX = "Macro0";
     private const string MACROS_NOT_SAVED = "Brigid did not save your macros: Macro.cfg could not be read.";
 
@@ -226,6 +230,29 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.WaitForAsync(app.ChatAsync, lines => lines.Count > 0, "a chat line of the second character");
                 Assert.DoesNotContain(await app.ChatAsync(), text => text.Contains(line));
                 Assert.Equal(second.Name, (await app.StateAsync()).PlayerName);
+            });
+
+    /// <summary>
+    ///     Spec 11 (BRIG-239): a stutter in the middle of a route. The game catches up with a burst of updates, and the
+    ///     next step still waits for the time of a step, so the server takes each step and the route goes to its end.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task ARouteGoesOnAfterAStutter()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.ClickTileAsync(WARP_X, WARP_Y, "right");
+                await app.WaitForAsync(app.StateAsync, state => state.PlayerX == SmokeServer.START_X + 1, "the first step of the route");
+
+                //the stutter starts late in the first step, so the burst ends that step and runs most of the second one
+                await app.StallAsync(afterUpdates: 18, ms: 600);
+                await app.WaitForMapAsync(CORRIDOR_MAP_ID);
+
+                var walks = app.SentTimes(WALK_OPCODE);
+                Assert.Equal(3, walks.Count);
+                Assert.All(walks.Zip(walks.Skip(1), (first, second) => (second - first).TotalMilliseconds), gap => Assert.InRange(gap, MIN_STEP_GAP_MS, 5000));
             });
 
     private static bool IsMacrosNotSaved(string line) => line.StartsWith(MACROS_NOT_SAVED, StringComparison.Ordinal);

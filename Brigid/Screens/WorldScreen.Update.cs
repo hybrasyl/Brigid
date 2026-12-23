@@ -169,7 +169,7 @@ public sealed partial class WorldScreen
 
             //all entities step discretely by default. player gets smooth lerp only if setting enabled.
             var isSmooth = (entity == player) && smoothScroll;
-            AnimationSystem.Advance(entity, elapsedMs, isSmooth);
+            AnimationSystem.Advance(entity, entity == player ? StepPace.AdvanceTimeOf(entity, elapsedMs) : elapsedMs, isSmooth);
 
             //update the optional standing animation cycle of a creature sprite, including an aisling in monster form.
             //a swimmer draws the swim sprite, whose idle keeps the default interval.
@@ -222,10 +222,10 @@ public sealed partial class WorldScreen
             }
         }
 
-        //execute queued walk when player becomes idle after walk animation.
+        //execute queued walk when the player can step again after the walk animation.
         var movementHandled = false;
 
-        if (player is not null && player.IsAtRest && QueuedWalkDirection.HasValue)
+        if (player is not null && QueuedWalkDirection.HasValue && StepPace.CanStep(player))
         {
             var queuedDir = QueuedWalkDirection.Value;
             QueuedWalkDirection = null;
@@ -242,7 +242,7 @@ public sealed partial class WorldScreen
 
         Pathfinding.Tick(elapsedMs);
 
-        if (!movementHandled && player is not null && player.IsAtRest)
+        if (!movementHandled && player is not null && StepPace.CanStep(player))
         {
             var target = Pathfinding.TargetEntityId is { } targetId ? WorldState.GetEntity(targetId) : null;
             PathWalker.AtRest(Pathfinding, PathWorld, target is null ? null : (target.TileX, target.TileY));

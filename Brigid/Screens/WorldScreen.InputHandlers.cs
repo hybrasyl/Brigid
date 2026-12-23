@@ -1323,25 +1323,24 @@ public sealed partial class WorldScreen
 
             if (player is not null)
             {
-                if (player.IsAtRest)
+                //a turn or a walk invalidates any direction queued from a prior walk — the queue must not override what the
+                //user just pressed. a press that does nothing keeps the queued step.
+                switch (StepPace.KeyActionFor(player, direction.Value))
                 {
-                    //fresh input at idle invalidates any direction queued from a prior walk —
-                    //the queue must not override what the user just pressed.
-                    QueuedWalkDirection = null;
+                    case StepKeyAction.Turn:
+                        QueuedWalkDirection = null;
+                        Face(player, direction.Value);
 
-                    if (player.Direction != direction.Value)
-                    {
-                        Game.Connection.Turn(direction.Value);
-                        player.Direction = direction.Value;
-                    } else
+                        break;
+                    case StepKeyAction.Walk:
+                        QueuedWalkDirection = null;
                         PredictAndWalk(player, direction.Value);
-                } else if (player.AnimState == EntityAnimState.Walking)
-                {
-                    var totalDuration = Math.Max(1f, player.AnimFrameCount * player.AnimFrameIntervalMs);
-                    var progress = player.AnimElapsedMs / totalDuration;
 
-                    if (progress >= WALK_QUEUE_THRESHOLD)
+                        break;
+                    case StepKeyAction.Queue:
                         QueuedWalkDirection = direction.Value;
+
+                        break;
                 }
             }
 
