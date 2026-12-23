@@ -223,6 +223,9 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         WorldOnlyChanged?.Invoke();
     }
 
+    /// <summary>Scrolls the chat box by a wheel turn over the world. Returns false when it did not move, or while the HUD is hidden.</summary>
+    internal bool ScrollChat(int delta) => !IsWorldOnly && ChatBox.Scroll(delta);
+
     private void ShowWhenOpened(bool shown)
     {
         if (shown)
@@ -501,6 +504,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
                 break;
         }
     }
+
+    /// <summary>True for a tab key that does something on this HUD (<see cref="HandleTabActivation" />).</summary>
+    internal static bool ActsOnTab(HudTab tab, bool shift)
+        => (tab is HudTab.Chat or HudTab.Stats) || (!shift && (tab is HudTab.Inventory or HudTab.Skills));
 
     public void ToggleExpand() => Classic.ToggleExpand();
 

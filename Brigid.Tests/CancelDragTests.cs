@@ -223,4 +223,51 @@ public class CancelDragTests
         Assert.Equal(0, button.DragCancels);
         Assert.Equal(1, button.Clicks);
     }
+
+    //'/' hides the HUD during a drag: the release hit the world behind it, and dropped the item on the ground
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHiddenSourceEndsItsPressOrDrag(bool moved)
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var root = new Panel(0, 0, 640, 480);
+        var hud = new Panel(0, 0, 200, 200);
+        var slot = new Panel(10, 10, 40, 20) { StartsDrag = true };
+        hud.AddChild(slot);
+        root.AddChild(hud);
+        root.Laid();
+
+        Press(dispatcher, root, 20, 15);
+        Assert.Equal(moved, dispatcher.TryStartDrag(moved ? 40 : 21, 15));
+
+        hud.Visible = false;
+        dispatcher.ReleaseHiddenCapture();
+
+        Assert.False(dispatcher.HasCapture);
+        Assert.Equal(moved ? 1 : 0, slot.DragCancels);
+        Assert.False(dispatcher.TryStartDrag(110, 110));
+
+        Release(dispatcher, root, 110, 110);
+        Assert.Equal(0, root.Drops);
+        Assert.Equal(0, root.Clicks);
+    }
+
+    //a drag from a popup that still shows goes on when the HUD hides
+    [Fact]
+    public void ASourceThatShowsKeepsItsDrag()
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var root = new Panel(0, 0, 640, 480);
+        var slot = new Panel(10, 10, 40, 20) { StartsDrag = true };
+        root.AddChild(slot);
+        root.Laid();
+
+        Press(dispatcher, root, 20, 15);
+        Assert.True(dispatcher.TryStartDrag(40, 15));
+
+        dispatcher.ReleaseHiddenCapture();
+
+        Assert.True(dispatcher.IsDragging);
+    }
 }

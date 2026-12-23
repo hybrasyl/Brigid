@@ -44,11 +44,17 @@ public class MainHudControlTests : IDisposable
             hud.Dispose();
     }
 
+    private readonly Dictionary<MainHudControl, Chat> Chats = [];
+
+    private Chat ChatOf(MainHudControl hud) => Chats[hud];
+
     private (MainHudControl Hud, RecordingHud Classic) NewHud()
     {
         var classic = DispatchProxy.Create<IWorldHud, RecordingHud>();
-        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: new Chat());
+        var chat = new Chat();
+        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: chat);
         Huds.Add(hud);
+        Chats[hud] = chat;
 
         return (hud, (RecordingHud)(object)classic);
     }
@@ -332,6 +338,23 @@ public class MainHudControlTests : IDisposable
         Assert.True(hud.Visible);
         Assert.Equal(shown, hud.ViewportBounds);
         Assert.Equal(2, changes);
+    }
+
+    //the wheel over the world scrolls the chat, but not the chat of a hidden HUD, which the player cannot see
+    [Fact]
+    public void AHiddenHudDoesNotScrollItsChat()
+    {
+        var (hud, _) = NewHud();
+        hud.ChatBox.ShowSystem();
+
+        for (var line = 0; line < 60; line++)
+            ChatOf(hud).Add(ChatChannel.System, $"line {line}", Microsoft.Xna.Framework.Color.White);
+
+        hud.SetWorldOnly(true);
+        Assert.False(hud.ScrollChat(3));
+
+        hud.SetWorldOnly(false);
+        Assert.True(hud.ScrollChat(3));
     }
 
     //a window that opens under a hidden HUD shows the HUD (a key of the HUD shows it before, HiddenHudKeyTests)

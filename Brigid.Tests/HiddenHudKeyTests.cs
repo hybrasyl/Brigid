@@ -20,14 +20,11 @@ public sealed class HiddenHudKeyTests
 
     [Theory]
     [InlineData(Keys.A, false)]
-    [InlineData(Keys.A, true)]
     [InlineData(Keys.S, false)]
-    [InlineData(Keys.D, false)]
     [InlineData(Keys.F, false)]
     [InlineData(Keys.F, true)]
     [InlineData(Keys.G, false)]
     [InlineData(Keys.G, true)]
-    [InlineData(Keys.H, false)]
     [InlineData(Keys.W, false)]
     [InlineData(Keys.F7, false)]
     [InlineData(Keys.E, false)]
@@ -56,6 +53,38 @@ public sealed class HiddenHudKeyTests
         Keybinds.ResetAll();
 
         Assert.False(WorldScreen.ShowsHiddenHud(Key(key), stackCount: 0, targeting: false));
+    }
+
+    //the tab keys of the retail layouts do nothing on the new HUD, so the player can bind them to another action
+    [Theory]
+    [InlineData(Keys.A, true)]
+    [InlineData(Keys.S, true)]
+    [InlineData(Keys.D, false)]
+    [InlineData(Keys.D, true)]
+    [InlineData(Keys.H, false)]
+    public void ATabKeyThatDoesNothingOnTheNewHudDoesNotShowIt(Keys key, bool shift)
+    {
+        Keybinds.ResetAll();
+
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0, targeting: false));
+    }
+
+    //a layout key that the player binds to a digit types the digit in the Gold prompt
+    [Fact]
+    public void TheGoldPromptPassesALayoutKeyThatTypesNoDigit()
+    {
+        Keybinds.ResetAll();
+
+        try
+        {
+            Assert.True(WorldScreen.PassesGoldPrompt(Key(Keys.OemQuestion)));
+
+            Keybinds.SetBinding(CommandId.World_SwapHudLayout, new KeyChord(Keys.NumPad5, ChordMods.None));
+            Assert.False(WorldScreen.PassesGoldPrompt(Key(Keys.NumPad5)));
+        } finally
+        {
+            Keybinds.ResetAll();
+        }
     }
 
     //Escape goes to a popup first, so it shows the HUD only while no popup is open

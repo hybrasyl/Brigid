@@ -535,7 +535,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
         NpcGold.OnCancel += CloseNpcDialogue;
-        NpcGold.PassesKey = e => Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud);
+        NpcGold.PassesKey = PassesGoldPrompt;
 
         ItemAmount = new ItemAmountControl
         {

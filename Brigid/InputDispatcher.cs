@@ -176,6 +176,26 @@ public sealed class InputDispatcher : IDisposable
         EndDrag(false, true, null);
     }
 
+    /// <summary>
+    ///     Ends the press or the drag of an element that does not show any more, with no drop and no click. The HUD calls it
+    ///     when it hides: the release would hit the world behind the HUD, and drop the item on the ground. A press that did
+    ///     not move yet ends too, because it could start a drag.
+    /// </summary>
+    public void ReleaseHiddenCapture()
+    {
+        if ((CapturedElement is not { } captured) || IsEffectivelyVisible(captured))
+            return;
+
+        MouseUp.Reset();
+        MouseUp.ScreenX = PreviousMouseX;
+        MouseUp.ScreenY = PreviousMouseY;
+        MouseUp.Button = MouseDownButton;
+        DispatchBubble(captured, MouseUp);
+
+        CancelDrag();
+        CapturedElement = null;
+    }
+
     //ends the drag: the element under it gets its leave, then the source gets the end. The state clears first, so a handler
     //that asks about the drag sees none
     private void EndDrag(bool dropped, bool cancelled, UIElement? dropTarget)

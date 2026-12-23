@@ -714,6 +714,7 @@ public sealed partial class WorldScreen
                 ToastsToChat();
                 HideChatBoxMenus();
                 InventoryLists.Hide();
+                Game.Dispatcher.ReleaseHiddenCapture();
             }
 
             PlaceForViewport();
@@ -840,6 +841,7 @@ public sealed partial class WorldScreen
             () => Exchange.Hide(),
             () => WorldHud == MainHud,
             Game.Connection.HoldsInventorySlot);
+        TradeWindows.AnswerNeeded += () => MainHud.SetWorldOnly(false);
 
         //the NPC windows (BRIG-198): their rules, and the menu state of the NPC that their requests go to
         NpcWindows = new NpcWindowSwitch(
@@ -1484,6 +1486,7 @@ public sealed partial class WorldScreen
         var activeTab = WorldHud.ActiveTab;
 
         ((UIPanel)WorldHud).Visible = false;
+        Game.Dispatcher.ReleaseHiddenCapture();
         WorldHud = hud;
         ((UIPanel)WorldHud).Visible = true;
         WorldHud.ShowTab(activeTab);
