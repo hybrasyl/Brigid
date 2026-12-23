@@ -341,7 +341,11 @@ public sealed class ChaosGame : Game
         DebugOverlay.EndFrame();
         ThemeArt.EndFrame();
         BuiltInArt.EndFrame();
+        DrawnFrames++;
     }
+
+    /// <summary>The number of frames drawn. After a stutter, several updates run with no draw between them.</summary>
+    internal long DrawnFrames { get; private set; }
 
     protected override void EndDraw()
     {

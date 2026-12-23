@@ -17,10 +17,15 @@ public sealed class TestDriverModule : IDevModule
     /// <summary>The environment variable with the name of the pipe.</summary>
     public const string PIPE_VARIABLE = "BRIGID_TEST_PIPE";
 
+    //a minimized window can skip draws, so the wait for a frame has a limit
+    private const int FRAME_WAIT_UPDATES = 60;
+
     private IDevHost? Host;
     private PipeServer? Server;
     private DriverContext? Context;
     private (JsonNode? Id, IEnumerator<JsonObject?> Steps)? Current;
+    private long FrameOfLastCommand;
+    private int UpdatesWaited;
 
     public string Name => "Test driver";
 
@@ -85,6 +90,10 @@ public sealed class TestDriverModule : IDevModule
             return;
         }
 
+        //the hit test reads the places of the last draw, so a command waits until a frame shows what the last one did
+        if (Current is null && (Host.Game.DrawnFrames == FrameOfLastCommand) && (UpdatesWaited++ < FRAME_WAIT_UPDATES))
+            return;
+
         if (Current is null && Server.Requests.TryDequeue(out var request))
         {
             var id = request["id"]?.DeepClone();
@@ -135,5 +144,7 @@ public sealed class TestDriverModule : IDevModule
     {
         Current?.Steps.Dispose();
         Current = null;
+        FrameOfLastCommand = Host!.Game.DrawnFrames;
+        UpdatesWaited = 0;
     }
 }
