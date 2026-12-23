@@ -21,7 +21,18 @@ public class BorderedLabel : UILabel
 
     private bool PartDrawn;
 
-    public BorderedLabel()
+    /// <param name="tier">The height of the box and the size of the text.</param>
+    public BorderedLabel(ButtonTier tier)
+        : this()
+    {
+        Height = tier.Height;
+        TextSize = tier.TextSize;
+    }
+
+    /// <summary>
+    ///     A label with a free height, for a panel that does not use the tiers yet. Do not add a caller.
+    /// </summary>
+    internal BorderedLabel()
     {
         PaddingLeft = TEXT_INSET;
         PaddingRight = TEXT_INSET;

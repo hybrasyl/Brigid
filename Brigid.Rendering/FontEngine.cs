@@ -35,6 +35,9 @@ public sealed class FontEngine : ITextMeasurer
     /// <summary>Floor for <see cref="LargestSizeFitting" />. Below this, text is legible only in principle.</summary>
     public const int MIN_AUTOFIT_SIZE = 8;
 
+    /// <summary>The tallest glyph ink, in px, of <see cref="SmallSize" />.</summary>
+    public const int SMALL_INK_HEIGHT = 10;
+
     /// <summary>
     ///     Default letter-spacing (tracking) in virtual px of a face, applied to all its text in both measurement and draw
     ///     so layout stays consistent. Negative tightens. A face can set its own (<see cref="FaceDef.Tracking" />).
@@ -164,6 +167,15 @@ public sealed class FontEngine : ITextMeasurer
     /// </summary>
     public int UiSize => Faces[ActiveIndex].UiSize;
 
+    /// <summary>
+    ///     Pixel size of the text in a small button or tab: the largest size at or below <see cref="RENDER_SIZE" /> whose
+    ///     glyph ink is at most <see cref="SMALL_INK_HEIGHT" /> tall.
+    /// </summary>
+    public int SmallSize => Faces[ActiveIndex].SmallSize;
+
+    /// <summary>The pixel size of <paramref name="size" /> in the active face.</summary>
+    public int SizeOf(TextSize size) => Faces[ActiveIndex].SizeOf(size);
+
     /// <summary>Glyph ink height (ascender to descender) of the active face at <paramref name="size" />.</summary>
     public int InkHeight(int size) => Faces[ActiveIndex].InkHeightFor(size);
 
@@ -212,10 +224,6 @@ public sealed class FontEngine : ITextMeasurer
             face.SetVariant(FontStyle.Bold, TryLoadSystem(def.Bold));
             face.SetVariant(FontStyle.Italic, TryLoadSystem(def.Italic));
             face.SetVariant(FontStyle.BoldItalic, TryLoadSystem(def.BoldItalic));
-
-            //warm the band offset at the size this face will actually draw at, so the first draw doesn't pay the probe.
-            //Not RENDER_SIZE: faces that ink taller than the layout cell (Anonymous Pro, Comic Shanns) draw smaller.
-            face.VerticalOffsetFor(face.UiSize);
 
             if (def.IsMono && (monoIndex < 0))
                 monoIndex = faces.Count;
@@ -456,7 +464,7 @@ public sealed class FontEngine : ITextMeasurer
 
         //mirror the native draw: measure at the native pixel size with native-scaled tracking, then divide back into
         //virtual space. This is what makes the measured width equal the drawn width glyph-for-glyph.
-        var nativeSize = Math.Max(1, (int)MathF.Round(size * LayoutScaleY));
+        var nativeSize = NativeSizeOf(size, LayoutScaleY);
         var nativeWidth = face.GetFont(faceStyle, nativeSize)
                               .MeasureString(sanitized, characterSpacing: (face.Tracking + extraSpacing) * LayoutScaleX)
                               .X;
@@ -515,7 +523,7 @@ public sealed class FontEngine : ITextMeasurer
         //align vertically. style defaults to Regular and size to RENDER_SIZE, so untyped callers are unchanged.
         var (face, faceStyle) = Resolve(style);
         var px = size ?? UiSize;
-        var pos = new Vector2(position.X, position.Y + face.VerticalOffsetFor(px));
+        var pos = new Vector2(position.X, position.Y + CellOffsetOf(face, px, NativeScaleY));
 
         DrawLineCore(spriteBatch, SanitizeSurrogates(text), pos, color, clip, face, faceStyle, px, characterSpacing);
     }
@@ -597,7 +605,7 @@ public sealed class FontEngine : ITextMeasurer
         //native-resolution pass: rasterize glyphs at native pixel size, then scale the quads by the inverse of the pass
         //transform so they land at the right virtual-space size — crisp at native res. characterSpacing is in virtual
         //px, so scale it into the native font's horizontal space.
-        var nativeSize = Math.Max(1, (int)MathF.Round(size * NativeScaleY));
+        var nativeSize = NativeSizeOf(size, NativeScaleY);
 
         face.GetFont(style, nativeSize)
             .DrawText(
@@ -612,19 +620,28 @@ public sealed class FontEngine : ITextMeasurer
                 (characterSpacing + face.Tracking) * NativeScaleX);
     }
 
+    //the size in native px of text of a virtual size in a pass that scales by scaleY
+    private static int NativeSizeOf(int size, float scaleY) => Math.Max(1, (int)MathF.Round(size * scaleY));
+
+    //the offset of a line of a virtual size from the top of its line cell, in a pass that scales by scaleY
+    private static float CellOffsetOf(Face face, int size, float scaleY)
+        => face.VerticalOffsetFor(NativeSizeOf(size, scaleY), scaleY);
+
     //the pen of a line drawn at fontSize, which the pass scales down by scaleY: the position, moved onto the face's
     //baseline when the first glyph comes from a fallback
     private static Vector2 PenOf(Face face, FontStyle style, int fontSize, string text, Vector2 position, float scaleY)
         => new(position.X, position.Y + (face.BaselineShift(style, fontSize, text) / scaleY));
 
-    //the top of the ink of text in the active face at size, as the draw at a pass scale places it; for the tests
-    internal float InkTopAsDrawn(string text, int size, float scale)
+    //the top and the bottom of the ink of text in the active face at size, in virtual px from the top of its line cell, as
+    //the draw at a pass scale places it; for the tests
+    internal (float Top, float Bottom) InkAsDrawn(string text, int size, float scale)
     {
         var face = Faces[ActiveIndex];
-        var fontSize = scale == 1f ? size : Math.Max(1, (int)MathF.Round(size * scale));
-        var pen = PenOf(face, FontStyle.Regular, fontSize, text, Vector2.Zero, scale);
+        var fontSize = NativeSizeOf(size, scale);
+        var pen = PenOf(face, FontStyle.Regular, fontSize, text, new Vector2(0, CellOffsetOf(face, size, scale)), scale);
+        var ink = face.GetFont(FontStyle.Regular, fontSize).TextBounds(text, Vector2.Zero);
 
-        return pen.Y + (face.GetFont(FontStyle.Regular, fontSize).TextBounds(text, Vector2.Zero).Y / scale);
+        return (pen.Y + (ink.Y / scale), pen.Y + (ink.Y2 / scale));
     }
 
     /// <summary>
@@ -737,68 +754,72 @@ public sealed class FontEngine : ITextMeasurer
         //the Mono flag never reaches here. The Regular slot is always populated (set in the constructor).
         private readonly FontChain?[] Variants = new FontChain?[4];
 
-        //band-centering offset per pixel size. Sizes other than RENDER_SIZE arrive when a caller autofits text down
-        //to fit a fixed-width area, and a smaller glyph needs a larger offset to sit on the same visual band.
-        private readonly Dictionary<int, int> VerticalOffsets = [];
         public readonly string Name;
 
         //the letter-spacing in virtual px of every draw and measurement of this face, under the per-call spacing
         public readonly float Tracking;
 
-        private readonly Dictionary<int, int> InkHeights = [];
+        private readonly Dictionary<int, (float Top, float Height)> InkExtents = [];
 
         //the one place the ink convention lives: extents of the probe string at a size, in pen-relative coordinates.
         //InkHeightFor rounds it up (a cell must contain the ink); VerticalOffsetFor needs the unrounded height and
         //ink.Y, so both read this rather than each running TextBounds with its own rounding.
-        private (float Top, float Height) InkExtents(int size)
-        {
-            var ink = GetFont(FontStyle.Regular, size)
-                .TextBounds(VERTICAL_METRIC_PROBE, Vector2.Zero);
-
-            return (ink.Y, ink.Y2 - ink.Y);
-        }
-
-        public int InkHeightFor(int size)
-            => InkHeights.GetOrAdd(size, px => (int)MathF.Ceiling(InkExtents(px).Height));
-
-        //largest size at or below RENDER_SIZE whose ink fits the CHAR_HEIGHT layout cell. Ink extents depend only on
-        //the face and the pixel size — not on the layout scale — so this is computed once and never invalidated.
-        private int? CachedUiSize;
-
-        public int UiSize
-        {
-            get
-            {
-                if (CachedUiSize is { } cached)
-                    return cached;
-
-                var size = RENDER_SIZE;
-
-                while ((size > MIN_AUTOFIT_SIZE) && (InkHeightFor(size) > TextRenderer.CHAR_HEIGHT))
-                    size--;
-
-                CachedUiSize = size;
-
-                return size;
-            }
-        }
-
-        public int VerticalOffsetFor(int size)
-            => VerticalOffsets.GetOrAdd(
+        private (float Top, float Height) InkExtentsFor(int size)
+            => InkExtents.GetOrAdd(
                 size,
                 px =>
                 {
-                    //center the actual glyph *ink* in the layout band, not the declared line box. FontStashSharp's
-                    //LineHeight bakes in per-face internal leading that varies wildly (Comic Shanns reports a tall box
-                    //with dead space below the glyphs), so box-centering makes such faces sit high with a gap beneath.
-                    (var top, var height) = InkExtents(px);
+                    var ink = GetFont(FontStyle.Regular, px)
+                        .TextBounds(VERTICAL_METRIC_PROBE, Vector2.Zero);
 
-                    //offset so the ink midpoint lands at the band midpoint; top is the ink top relative to the pen, so
-                    //subtracting it cancels the face's ascent. Fall back to line-box centering if there is no ink.
-                    return height > 0f
-                        ? (int)MathF.Round(((TextRenderer.CHAR_HEIGHT - height) / 2f) - top)
-                        : (int)MathF.Round((TextRenderer.CHAR_HEIGHT - GetFont(FontStyle.Regular, px).LineHeight) / 2f);
+                    return (ink.Y, ink.Y2 - ink.Y);
                 });
+
+        public int InkHeightFor(int size) => (int)MathF.Ceiling(InkExtentsFor(size).Height);
+
+        //Ink extents depend only on the face and the pixel size, not on the layout scale, so each size is computed once
+        //and never invalidated.
+        private int? CachedUiSize;
+        private int? CachedSmallSize;
+
+        public int UiSize => CachedUiSize ??= LargestSizeInking(TextRenderer.CHAR_HEIGHT);
+
+        public int SmallSize => CachedSmallSize ??= LargestSizeInking(SMALL_INK_HEIGHT);
+
+        public int SizeOf(TextSize size) => size == TextSize.Small ? SmallSize : UiSize;
+
+        //the largest size at or below RENDER_SIZE whose ink is at most height tall
+        private int LargestSizeInking(int height)
+        {
+            var size = RENDER_SIZE;
+
+            while ((size > MIN_AUTOFIT_SIZE) && (InkHeightFor(size) > height))
+                size--;
+
+            return size;
+        }
+
+        /// <summary>
+        ///     The offset in virtual px that centres the ink of a line in the layout band. It comes from the glyphs at
+        ///     <paramref name="fontSize" />, the size that the pass draws, and is a whole number of native px.
+        /// </summary>
+        public float VerticalOffsetFor(int fontSize, float scaleY)
+        {
+            var band = TextRenderer.CHAR_HEIGHT * scaleY;
+
+            //center the actual glyph *ink* in the layout band, not the declared line box. FontStashSharp's
+            //LineHeight bakes in per-face internal leading that varies wildly (Comic Shanns reports a tall box
+            //with dead space below the glyphs), so box-centering makes such faces sit high with a gap beneath.
+            var (top, height) = InkExtentsFor(fontSize);
+
+            //offset so the ink midpoint lands at the band midpoint; top is the ink top relative to the pen, so
+            //subtracting it cancels the face's ascent. Fall back to line-box centering if there is no ink.
+            var offset = height > 0f
+                ? ((band - height) / 2f) - top
+                : (band - GetFont(FontStyle.Regular, fontSize).LineHeight) / 2f;
+
+            return MathF.Round(offset) / scaleY;
+        }
 
         public Face(string name, FontChain regular, float tracking = DEFAULT_TRACKING)
         {

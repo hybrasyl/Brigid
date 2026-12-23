@@ -157,6 +157,27 @@ public class UILabel : UIElement
         }
     }
 
+    /// <summary>The glyph pixel size that the label draws at, from <see cref="FontSize" /> or <see cref="TextSize" />.</summary>
+    protected int GlyphSize => TextElement.DrawnSize;
+
+    /// <summary>
+    ///     The size rule of the text while <see cref="FontSize" /> is null: the size follows the active face, as the default
+    ///     size does.
+    /// </summary>
+    public TextSize TextSize
+    {
+        get => TextElement.TextSize;
+
+        set
+        {
+            if (TextElement.TextSize == value)
+                return;
+
+            TextElement.TextSize = value;
+            Invalidate(TextElement.Text, TextElement.Color);
+        }
+    }
+
     /// <summary>
     ///     Persistent letter-spacing stacked on the face's tracking. Set to <c>-FontEngine.TrackingOf()</c> to draw at
     ///     the face's natural advances, which is what autofit-sized text wants — see
@@ -392,7 +413,7 @@ public class UILabel : UIElement
             text,
             color,
             ColorCodesEnabled,
-            size: TextElement.FontSize,
+            size: GlyphSize,
             characterSpacing: TextElement.CharacterSpacing);
 
     private void Invalidate(string text, Color color)

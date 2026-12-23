@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -37,15 +38,27 @@ public sealed class TabStrip : UIPanel
 
     /// <param name="titles">Tab labels, in order. Also fixes the tab count.</param>
     /// <param name="tabWidth">Width of one tab.</param>
-    /// <param name="tabHeight">Height of one tab.</param>
+    /// <param name="tier">Height of one tab, and the size of its label.</param>
     /// <param name="gap">Space between adjacent tabs.</param>
     /// <param name="orientation">Whether tabs run across or down.</param>
     public TabStrip(
         IReadOnlyList<string> titles,
         int tabWidth,
-        int tabHeight,
+        ButtonTier tier,
         int gap = 4,
         TabOrientation orientation = TabOrientation.Horizontal)
+        : this(titles, tabWidth, tier.Height, gap, orientation, tier.TextSize) { }
+
+    /// <summary>
+    ///     A strip with a free tab height, for a panel that does not use the tiers yet. Do not add a caller.
+    /// </summary>
+    internal TabStrip(
+        IReadOnlyList<string> titles,
+        int tabWidth,
+        int tabHeight,
+        int gap = 4,
+        TabOrientation orientation = TabOrientation.Horizontal,
+        TextSize textSize = TextSize.Normal)
     {
         Tabs = new SelectableTab[titles.Count];
         var stride = (orientation == TabOrientation.Horizontal ? tabWidth : tabHeight) + gap;
@@ -54,7 +67,7 @@ public sealed class TabStrip : UIPanel
         {
             var index = i;
 
-            var tab = new SelectableTab(titles[i], tabWidth, tabHeight)
+            var tab = new SelectableTab(titles[i], tabWidth, tabHeight, textSize)
             {
                 Name = $"tab_{i}",
                 X = orientation == TabOrientation.Horizontal ? i * stride : 0,

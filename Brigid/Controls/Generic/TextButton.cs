@@ -28,7 +28,16 @@ public sealed class TextButton : ButtonBase
     /// </summary>
     public event ClickedHandler? RightClicked;
 
-    public TextButton(string text, int width, int height)
+    /// <param name="text">The label.</param>
+    /// <param name="width">The width of the box.</param>
+    /// <param name="tier">The height of the box and the size of the label.</param>
+    public TextButton(string text, int width, ButtonTier tier)
+        : this(text, width, tier.Height, tier.TextSize) { }
+
+    /// <summary>
+    ///     A button with a free height, for a panel that does not use the tiers yet. Do not add a caller.
+    /// </summary>
+    internal TextButton(string text, int width, int height, TextSize textSize = TextSize.Normal)
     {
         Width = width;
         Height = height;
@@ -41,6 +50,7 @@ public sealed class TextButton : ButtonBase
             VerticalAlignment = VerticalAlignment.Center,
             ForegroundColor = LegendColors.White,
             ShrinkToFit = false,
+            TextSize = textSize,
             IsHitTestVisible = false
         };
 

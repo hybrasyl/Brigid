@@ -62,7 +62,16 @@ public sealed class SelectableTab : UIPanel
         }
     }
 
-    public SelectableTab(string text, int width, int height)
+    /// <param name="text">The label.</param>
+    /// <param name="width">The width of the box.</param>
+    /// <param name="tier">The height of the box and the size of the label.</param>
+    public SelectableTab(string text, int width, ButtonTier tier)
+        : this(text, width, tier.Height, tier.TextSize) { }
+
+    /// <summary>
+    ///     A tab with a free height, for a panel that does not use the tiers yet. Do not add a caller.
+    /// </summary>
+    internal SelectableTab(string text, int width, int height, TextSize textSize = TextSize.Normal)
     {
         Width = width;
         Height = height;
@@ -79,6 +88,7 @@ public sealed class SelectableTab : UIPanel
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             ShrinkToFit = false,
+            TextSize = textSize,
             IsHitTestVisible = false
         };
 

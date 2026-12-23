@@ -30,8 +30,8 @@ public class BaselineShiftTests
             foreach (var size in new[] { engine.UiSize, 34 })
                 foreach (var scale in new[] { 1f, 2.25f })
                 {
-                    var first = engine.InkTopAsDrawn(text, size, scale);
-                    var afterSpace = engine.InkTopAsDrawn(" " + text, size, scale);
+                    var first = engine.InkAsDrawn(text, size, scale).Top;
+                    var afterSpace = engine.InkAsDrawn(" " + text, size, scale).Top;
 
                     if (MathF.Abs(first - afterSpace) > 0.01f)
                         failures.Add($"{engine.ActiveFontName} at {size} px, scale {scale}: the ink top is {first}, after a space {afterSpace}");
