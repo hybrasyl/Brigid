@@ -112,7 +112,7 @@ internal static class MainHudLayout
     //line; then two columns of eight rows. The window lays out from the size of its content, and the rows come closer
     //when the height is short
     public const int ABILITY_TAB_WIDTH = 82;
-    public const int ABILITY_TAB_HEIGHT = ButtonTiers.NORMAL;
+    private const int ABILITY_TAB_HEIGHT = ButtonTiers.NORMAL;
     public const int ABILITY_ICON = 32;
     private const int ABILITY_FILTER_TOP = ABILITY_TAB_HEIGHT + 2;
     private const int ABILITY_LIST_TOP = ABILITY_FILTER_TOP + 18;
@@ -205,7 +205,7 @@ internal static class MainHudLayout
     public const int MERCHANT_ROW = 17;
     public const int MERCHANT_CATEGORY_ROW = ButtonTiers.NORMAL;
     public const int MERCHANT_TAB_WIDTH = 56;
-    public const int MERCHANT_TAB_HEIGHT = ButtonTiers.SMALL;
+    private const int MERCHANT_TAB_HEIGHT = ButtonTiers.SMALL;
     private const int MERCHANT_TAB_GAP = 4;
     private const int MERCHANT_HEADER_TOP = MERCHANT_TAB_HEIGHT + 4;
     private const int MERCHANT_HEADER = 14;
@@ -272,10 +272,10 @@ internal static class MainHudLayout
     //the Community window (BRIG-154), from the layer "(A/B) Quest Log and Social": the tabs, the row of the Friends, Family
     //and Ignore buttons, the status drop-down, the filter row, and the world list down to the bottom
     public const int COMMUNITY_TAB_WIDTH = 96;
-    public const int COMMUNITY_TAB_HEIGHT = ButtonTiers.NORMAL;
+    private const int COMMUNITY_TAB_HEIGHT = ButtonTiers.NORMAL;
     public const int COMMUNITY_GAP = 4;
     public const int COMMUNITY_BUTTON_WIDTH = 74;
-    public const int COMMUNITY_BUTTON_ROW = ButtonTiers.NORMAL;
+    private const int COMMUNITY_BUTTON_ROW = ButtonTiers.NORMAL;
     public const int COMMUNITY_STATUS_ROW = 16;
     public const int COMMUNITY_FILTER_ROW = ButtonTiers.NORMAL;
     public const int COMMUNITY_STATUS_WIDTH = 144;
@@ -424,9 +424,9 @@ internal static class MainHudLayout
     public const int TRADE_ROWS_SHOWN = 4;
     public const int TRADE_PITCH = MOVABLE_INVENTORY_PITCH;
     public const int TRADE_BUTTON_WIDTH = 56;
-    public const int TRADE_BUTTON_HEIGHT = ButtonTiers.NORMAL;
+    private const int TRADE_BUTTON_HEIGHT = ButtonTiers.NORMAL;
     public const int TRADE_GOLD_BUTTON_WIDTH = 40;
-    public const int TRADE_GOLD_BUTTON_HEIGHT = ButtonTiers.SMALL;
+    private const int TRADE_GOLD_BUTTON_HEIGHT = ButtonTiers.SMALL;
     public const int TRADE_MARK = 16;
     private const int TRADE_GRID_WIDTH = (TRADE_COLUMNS - 1) * TRADE_PITCH + INVENTORY_SLOT;
     private const int TRADE_GRID_HEIGHT = (TRADE_ROWS_SHOWN - 1) * TRADE_PITCH + INVENTORY_SLOT;
@@ -547,7 +547,7 @@ internal static class MainHudLayout
     public const int DETAILS_STAT_VALUE = 38;
     public const int DETAILS_ACTIVITY_LINE = 14;
     public const int DETAILS_CONFIRM_WIDTH = 50;
-    public const int DETAILS_CONFIRM_HEIGHT = ButtonTiers.NORMAL;
+    private const int DETAILS_CONFIRM_HEIGHT = ButtonTiers.NORMAL;
     private const int DETAILS_LABEL = 58;
     private const int DETAILS_GAP = 4;
     private const int DETAILS_STATS_WIDTH = 104;
@@ -619,7 +619,7 @@ internal static class MainHudLayout
     public const int GROUP_GRID_CELLS = 9;
     public const int GROUP_FOLD_WIDTH = 18;
     public const int GROUP_ADD_WIDTH = 14;
-    public const int GROUP_BUTTON_HEIGHT = ButtonTiers.SMALL;
+    private const int GROUP_BUTTON_HEIGHT = ButtonTiers.SMALL;
     private const int GROUP_PAD = 2;
     private const int GROUP_GAP = 2;
     private const int GROUP_LINE = TextRenderer.CHAR_HEIGHT;
@@ -673,9 +673,9 @@ internal static class MainHudLayout
     public const int RECRUIT_OPTION = 170;
     public const int RECRUIT_BUTTON_WIDTH = 52;
     public const int RECRUIT_REMOVE_WIDTH = 60;
-    public const int RECRUIT_BUTTON_HEIGHT = ButtonTiers.NORMAL;
+    private const int RECRUIT_BUTTON_HEIGHT = ButtonTiers.NORMAL;
     public const int RECRUIT_TAB_WIDTH = COMMUNITY_TAB_WIDTH;
-    public const int RECRUIT_TAB_HEIGHT = COMMUNITY_TAB_HEIGHT;
+    private const int RECRUIT_TAB_HEIGHT = COMMUNITY_TAB_HEIGHT;
     public const int RECRUIT_GAP = COMMUNITY_GAP;
     private const int RECRUIT_LABEL = 40;
     private const int RECRUIT_COUNT = 24;
@@ -758,7 +758,7 @@ internal static class MainHudLayout
 
     /// <summary>
     ///     The hidden chat box (BRIG-230): a bar over the bottom of the world, with one line for the newest message and the
-    ///     show button at its right. It has this place whatever the place of the shown box is.
+    ///     show button at its right. The place of the shown box does not move it; an open compact panel does (<see cref="ChatBarBeside" />).
     /// </summary>
     public static readonly Rectangle ChatBar = new(World.X, World.Bottom - 19, World.Width, 19);
 

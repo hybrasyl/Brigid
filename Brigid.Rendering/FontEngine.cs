@@ -57,7 +57,7 @@ public sealed class FontEngine : ITextMeasurer
     //flat capitals: a round letter goes past the line of the capitals
     private const string CAPITAL_PROBE = "HX";
 
-    /// <summary>The least space in virtual px between a descender and the bottom of its box: the widest rim of a theme.</summary>
+    /// <summary>The least space in virtual px between a descender and the bottom of its box, for the rim of a theme.</summary>
     public const float DESCENDER_CLEARANCE = 1.5f;
 
     //selectable UI faces, cycled in order. The first is the default/required; later entries load only if present.
@@ -782,18 +782,20 @@ public sealed class FontEngine : ITextMeasurer
         private readonly Dictionary<int, (float Top, float Height)> InkExtents = [];
         private readonly Dictionary<int, (float Top, float Height)> CapitalExtents = [];
 
-        //the one place the ink convention lives: extents of the probe string at a size, in pen-relative coordinates.
-        //InkHeightFor rounds it up (a cell must contain the ink); VerticalOffsetFor needs the unrounded height and
-        //ink.Y, so both read this rather than each running TextBounds with its own rounding.
-        private (float Top, float Height) InkExtentsFor(int size)
-            => InkExtents.GetOrAdd(size, px => ExtentsOf(VERTICAL_METRIC_PROBE, px));
+        //the extents of a probe string at a size, in pen-relative coordinates and not rounded: each reader rounds in its
+        //own way
+        private (float Top, float Height) InkExtentsFor(int size) => ExtentsOf(InkExtents, VERTICAL_METRIC_PROBE, size);
 
-        private (float Top, float Height) ExtentsOf(string probe, int size)
+        //each draw of a line reads this, so a hit makes no delegate
+        private (float Top, float Height) ExtentsOf(Dictionary<int, (float Top, float Height)> cache, string probe, int size)
         {
+            if (cache.TryGetValue(size, out var known))
+                return known;
+
             var ink = GetFont(FontStyle.Regular, size)
                 .TextBounds(probe, Vector2.Zero);
 
-            return (ink.Y, ink.Y2 - ink.Y);
+            return cache[size] = (ink.Y, ink.Y2 - ink.Y);
         }
 
         public int InkHeightFor(int size) => (int)MathF.Ceiling(InkExtentsFor(size).Height);
@@ -847,7 +849,7 @@ public sealed class FontEngine : ITextMeasurer
         {
             var pen = (cellTop + VerticalOffsetFor(fontSize, scaleY)) * scaleY;
             var ink = InkExtentsFor(fontSize);
-            var capitals = CapitalExtents.GetOrAdd(fontSize, px => ExtentsOf(CAPITAL_PROBE, px));
+            var capitals = ExtentsOf(CapitalExtents, CAPITAL_PROBE, fontSize);
 
             var toMiddle = MathF.Round((boxHeight * scaleY / 2f) - (pen + capitals.Top + (capitals.Height / 2f)));
             var room = MathF.Floor(((boxHeight - DESCENDER_CLEARANCE) * scaleY) - (pen + ink.Top + ink.Height));

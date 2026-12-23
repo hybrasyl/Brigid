@@ -349,7 +349,9 @@ public class MerchantWindowTests : IDisposable
         for (var i = 0; i < count; i++)
             window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 10 });
 
-        Assert.Equal($"Category {count:D2}", window.Items.CategoryTabs.Last(tab => tab.Visible).Children.OfType<UILabel>().Single().Text);
+        var last = window.Items.CategoryTabs.Last(tab => tab.Visible);
+        Assert.Equal($"Category {count:D2}", last.Children.OfType<UILabel>().Single().Text);
+        Assert.True(last.ScreenY + last.Height <= window.ScreenY + window.Height);
     }
 
     //a greyed-out tab shows its label in the disabled colour, not only a refused click

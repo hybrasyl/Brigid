@@ -106,7 +106,11 @@ public sealed class ButtonTierTests : IDisposable
     //the caret of the Mail window is higher than the capitals in Comic Shanns, so its button drops it
     [Fact]
     public void ACaretStaysInsideTheBorderOfASmallBox()
-        => ForEachFace(
+    {
+        var button = new TextButton("^", ButtonTiers.SMALL, ButtonTier.Small) { TextDrop = MailWindowControl.CARET_DROP };
+        Assert.Equal(MailWindowControl.CARET_DROP, LabelsIn(button).Single().Y);
+
+        ForEachFace(
             engine =>
             {
                 foreach (var scale in Scales)
@@ -120,6 +124,7 @@ public sealed class ButtonTierTests : IDisposable
                     Assert.True(top >= 1f - 0.001f, $"{engine.ActiveFontName}, scale {scale}: {top}");
                 }
             });
+    }
 
     //a box with no room, as a line of the player plate, does not move its text
     [Fact]
@@ -129,6 +134,8 @@ public sealed class ButtonTierTests : IDisposable
     [Fact]
     public void EachPrimitive_TakesItsHeightAndTextSizeFromTheTier()
     {
+        Assert.Equal([ButtonTiers.SMALL, ButtonTiers.NORMAL, ButtonTiers.LARGE], Tiers.Select(tier => tier.Height));
+
         foreach (var tier in Tiers)
         {
             UIElement[] primitives =
