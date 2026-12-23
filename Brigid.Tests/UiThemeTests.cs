@@ -49,6 +49,48 @@ public class UiThemeTests
         Assert.Equal("title.ttf", theme.Fonts["title"]);
     }
 
+    [Theory]
+    [InlineData("""{ }""", UiThemeTitlePlace.Top, null, null, 0)]
+    [InlineData("""{ "menu_title": { "place": "top" } }""", UiThemeTitlePlace.Top, null, null, 0)]
+    [InlineData("""{ "menu_title": { "place": "Center" } }""", UiThemeTitlePlace.Center, null, null, 0)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [640, 480] } }""", UiThemeTitlePlace.Center, 640, 480, 0)]
+    [InlineData("""{ "menu_title": { "place": "left", "size": [200, 100] } }""", UiThemeTitlePlace.Top, 200, 100, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [641, 100] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [100, 0] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [100.5, 100] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [100] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": "big" } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": "center" }""", UiThemeTitlePlace.Top, null, null, 1)]
+    public void Parse_ReadsTheAreaOfTheMenuTitle(string json, UiThemeTitlePlace place, int? width, int? height, int warnings)
+    {
+        var warned = new List<string>();
+        var theme = UiTheme.Parse(json, warned.Add);
+
+        Assert.NotNull(theme);
+        Assert.Equal(place, theme.MenuTitle.Place);
+        Assert.Equal(width, theme.MenuTitle.Size?.Width);
+        Assert.Equal(height, theme.MenuTitle.Size?.Height);
+        Assert.Equal(warnings, warned.Count);
+    }
+
+    [Theory]
+    [InlineData("""[-8, 16]""", -8, 16, 0)]
+    [InlineData("""[0, 481]""", 0, 0, 1)]
+    [InlineData("""[-641, 0]""", 0, 0, 1)]
+    [InlineData("""[1.5, 0]""", 0, 0, 1)]
+    [InlineData("""[1]""", 0, 0, 1)]
+    [InlineData("""5""", 0, 0, 1)]
+    public void Parse_ReadsTheOffsetOfTheMenuTitle(string offset, int x, int y, int warnings)
+    {
+        var warned = new List<string>();
+        var theme = UiTheme.Parse($$"""{ "menu_title": { "place": "center", "offset": {{offset}} } }""", warned.Add);
+
+        Assert.NotNull(theme);
+        Assert.Equal(UiThemeTitlePlace.Center, theme.MenuTitle.Place);
+        Assert.Equal(new SKPointI(x, y), theme.MenuTitle.Offset);
+        Assert.Equal(warnings, warned.Count);
+    }
+
     [Fact]
     public void Parse_RolesIgnoreCase()
     {

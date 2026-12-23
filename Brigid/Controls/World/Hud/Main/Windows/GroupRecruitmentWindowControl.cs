@@ -480,7 +480,7 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
 
     private UILabel Caption(string name, string text)
     {
-        var label = HudText.Label(name, ThemeRoles.TextDisabled);
+        var label = HudText.Label(name, ThemeRoles.Text);
         label.Text = text;
         AddChild(label);
 

@@ -113,6 +113,20 @@ public class HotbarControlTests : IDisposable
     }
 
     [Fact]
+    public void TheKeyLabel_IsClearOfTheRimOfTheSlot()
+    {
+        var hotbar = NewHotbar();
+
+        Assert.All(
+            Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i)),
+            slot =>
+            {
+                Assert.Equal(new Point(4, 2), slot.KeyBounds.Location);
+                Assert.Equal(slot.Width, slot.KeyBounds.Right);
+            });
+    }
+
+    [Fact]
     public void TheHotbarShowsThePageThatShows()
     {
         var hotbar = NewHotbar();
