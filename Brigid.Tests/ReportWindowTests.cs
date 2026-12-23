@@ -5,6 +5,7 @@ using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Popups;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Systems;
 using Brigid.Systems.Reports;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -109,6 +110,8 @@ public sealed class ReportWindowTests : IDisposable
         Text.Text = "What happened";
         Window.Update(new GameTime());
     }
+
+    private void WriteLog(string line) => File.WriteAllText(Path.Combine(LogFolder!, "notice-debug.log"), line + "\n");
 
     private void SendAndAnswer(ReportResult result)
     {
@@ -266,16 +269,145 @@ public sealed class ReportWindowTests : IDisposable
         Assert.DoesNotContain("a line of the log", Block.Text);
         Assert.Contains("Mileth", Block.Text);
 
-        //a toggle is not a change of the player: an unchanged report is made again
+        Click(LogCheck);
+        Assert.Contains("a line of the log", Block.Text);
+    }
+
+    [Fact]
+    public void ALogThatThePlayerTookOut_StaysOutOfTheNextOpen_AndOfTheNextReport()
+    {
+        Window.Open();
+        Click(LogCheck);
         Window.Hide();
         MapId = 500;
         Window.Open();
+
+        //a toggle is not a text of the player: the facts are made again
         Assert.Contains("(500)", Block.Text);
-        Assert.True(LogCheck.Checked);
+        Assert.False(LogCheck.Checked);
+        Assert.DoesNotContain("a line of the log", Block.Text);
+
+        Title.Text = "A title";
+        Text.Text = "What happened";
+        Window.Update(new GameTime());
+        SendAndAnswer(new ReportResult(ReportOutcome.Stored, "RPT-7"));
+        Window.Open();
+
+        Assert.False(LogCheck.Checked);
+        Assert.DoesNotContain("a line of the log", Block.Text);
+    }
+
+    [Fact]
+    public void AnOpenOfAStartedReport_ReadsTheLogAndTheFactsAgain()
+    {
+        Window.Open();
+        Title.Text = "A title";
+        Window.Hide();
+        WriteLog("the fault");
+        MapId = 500;
+        Window.Open();
+
+        Assert.Equal("A title", Title.Text);
+        Assert.Contains("the fault", Block.Text);
+        Assert.Contains("(500)", Block.Text);
+
+        //with a line of the player in the block, only the log is read again
+        Block.Text = "my line\n" + Block.Text;
+        Window.Hide();
+        WriteLog("the second fault");
+        MapId = 600;
+        Window.Open();
+
+        Assert.StartsWith("my line\n", Block.Text);
+        Assert.Contains("(500)", Block.Text);
+        Assert.Contains("the second fault", Block.Text);
+        Assert.DoesNotContain("the fault", Block.Text);
+    }
+
+    [Fact]
+    public void AnOpen_KeepsALogThatThePlayerChanged()
+    {
+        Window.Open();
+        Block.Text = Block.Text.Replace("a line of the log", "my change");
+        Window.Hide();
+        WriteLog("the fault");
+        Window.Open();
+        Assert.Contains("my change", Block.Text);
+        Assert.DoesNotContain("the fault", Block.Text);
+
+        //also after the box took it out and put it back
+        Click(LogCheck);
+        Click(LogCheck);
+        Window.Hide();
+        Window.Open();
+        Assert.Contains("my change", Block.Text);
 
         Click(LogCheck);
         Click(LogCheck);
+        Assert.Contains("my change", Block.Text);
+        Assert.DoesNotContain("the fault", Block.Text);
+    }
+
+    //its second try keeps the id, so the server can have the first one
+    [Fact]
+    public void AnOpenOfAReportThatWasSent_ChangesNothing()
+    {
+        Fill();
+        SendAndAnswer(new ReportResult(ReportOutcome.Unreachable));
+        var block = Block.Text;
+        Window.Hide();
+        MapId = 500;
+        WriteLog("the fault");
+        Window.Open();
+
+        Assert.Equal(block, Block.Text);
+        Assert.Equal(ReportWindowControl.NO_ANSWER, Window.NoteText);
+
+        Click(Button("send"));
+        Assert.Equal(Sent[0].Id, Sent[1].Id);
+    }
+
+    [Fact]
+    public void ACheckOfTheLogBox_ReadsTheLogAgain()
+    {
+        Window.Open();
+        WriteLog("the fault");
+        Click(LogCheck);
+        Click(LogCheck);
+
+        Assert.Contains("the fault", Block.Text);
+        Assert.DoesNotContain("a line of the log", Block.Text);
+    }
+
+    [Fact]
+    public void ALogThatThePlayerTookOutByHand_LetsTheBoxClear()
+    {
+        Window.Open();
+        Block.Text = ReportBlock.WithoutLog(Block.Text);
+        Click(LogCheck);
+        Assert.False(LogCheck.Checked);
+
+        Click(LogCheck);
+        Assert.True(LogCheck.Checked);
         Assert.Contains("a line of the log", Block.Text);
+    }
+
+    //a toast shows two lines of its text
+    [Fact]
+    public void TheNotices_FitAToast_InEachFace()
+    {
+        using var toast = new ToastControl();
+
+        for (var face = 0; face < FontEngine.Instance.FontCount; face++)
+        {
+            FontEngine.Instance.SetActiveFont(face);
+
+            foreach (var text in (string[]) [ReportWindowControl.ThanksFor("RPT-12345"), ReportWindowControl.NOT_SENT])
+            {
+                toast.Show(new ShownToast(new Toast(text)));
+                Assert.Equal(text, string.Join(" ", toast.LineTexts));
+            }
+        }
     }
 
     [Fact]
@@ -318,7 +450,7 @@ public sealed class ReportWindowTests : IDisposable
         Click(LogCheck);
         Block.Text = Block.Text.Replace(ReportBlock.LOG_HEADING, "my heading").Replace("a line of", "a word of");
         Click(LogCheck);
-        Assert.True(LogCheck.Checked);
+        Assert.False(LogCheck.Checked);
         Assert.Contains("a word of", Block.Text);
         Assert.Equal(ReportWindowControl.LOG_NOT_FOUND, Window.NoteText);
     }

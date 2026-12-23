@@ -23,7 +23,10 @@ internal sealed record ReportDraft(
     string Contact)
 {
     /// <summary>True when the report has the two texts that the server needs.</summary>
-    public bool IsComplete => (Report.Clean(Title).Length > 0) && (Report.Clean(Text).Length > 0);
+    public bool IsComplete => HasText(Title) && HasText(Text);
+
+    //false for a text that Report.Clean makes empty
+    private static bool HasText(string text) => text.Any(c => !char.IsControl(c) && !char.IsWhiteSpace(c));
 
     /// <summary>
     ///     True when all but the log is the same. The player can change the block, so the rest of the details count; a new

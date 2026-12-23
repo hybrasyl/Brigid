@@ -316,9 +316,9 @@ public abstract class CenteredModalPanel : FramePanel
     protected virtual void OnViewportChanged() { }
 
     /// <summary>
-    ///     The position of the panel in <paramref name="viewport" />. The default centers the panel,
-    ///     but a panel taller than its viewport (focused chat) keeps its title row on the screen. A subclass that sits at
-    ///     a different place overrides it; for example, the group window returns the top left of the viewport.
+    ///     The position of the panel in <paramref name="viewport" />. The default centers the panel, but a panel larger
+    ///     than its viewport (focused chat) keeps its top left corner, with the title row, on the screen. A subclass that sits
+    ///     at a different place overrides it; for example, the group window returns the top left of the viewport.
     /// </summary>
     protected virtual Point PositionIn(Rectangle viewport)
         => new(Math.Max(0, viewport.X + (viewport.Width - Width) / 2), Math.Max(0, viewport.Y + (viewport.Height - Height) / 2));

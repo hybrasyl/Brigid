@@ -63,7 +63,6 @@ internal sealed class ReportDesk(ReportEffects effects)
     }
 
     /// <summary>The result of the send that waits, one time, when it came; else null.</summary>
-    /// <remarks>The world screen calls it at each update: a hidden window gets no update, and the player can close it.</remarks>
     public ReportResult? TakeResult()
     {
         if (Sending is not { IsCompleted: true } done)

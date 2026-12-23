@@ -1668,7 +1668,7 @@ public sealed partial class WorldScreen
             ReportFactsNow,
             () => ScrubFacts.OfThisComputer(WorldState.PlayerName, GlobalSettings.LobbyHost));
         ReportWindow.SetViewportBounds(WorldHud.ViewportBounds);
-        ReportWindow.Stored += text => ShowToast(new Toast(text));
+        ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
         ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));
     }
 

@@ -38,7 +38,7 @@ public sealed class ReportBlockTests : IDisposable
     [Fact]
     public void TheLog_GoesAndComesBack_WithNoChangeToTheTextAboveIt()
     {
-        const string CHANGED = "App: Brigid\nI also saw --- The end of the log --- in a line\nmine";
+        const string CHANGED = "App: Brigid\nI also saw --- The end of the log --- in a line\nand after --- The end of the log ---\nmine";
         var with = ReportBlock.WithLog(CHANGED, "one\ntwo");
 
         Assert.EndsWith($"\n{ReportBlock.LOG_HEADING}\none\ntwo", with);

@@ -39,11 +39,11 @@ internal sealed class ReportWindowControl : TooltipModal
     internal const string REFUSED = "Not sent: the server did not take this report. You can still use Copy.";
     internal const string NO_LOG = "There is no debug log on this computer.";
     internal const string LOG_NOT_READ = "The debug log cannot be read, so the report does not have it.";
-    internal const string LOG_NOT_FOUND = "The log was changed, so the box cannot find it. Take it out by hand.";
+    internal const string LOG_NOT_FOUND = "The box did not find the log. If a part of it is still there, take it out by hand.";
     internal const string FOLDER_NOT_OPENED = "The log folder did not open.";
     internal const string NOT_COPIED = "The report did not go to the clipboard.";
     internal const string COPIED = "The report is on the clipboard.";
-    internal const string NOT_SENT = "Your report was not sent. The Report window still has it.";
+    internal const string NOT_SENT = "Report not sent. The window still has it.";
 
     private readonly ReportDesk Desk;
     private readonly Func<ReportFacts> Facts;
@@ -66,25 +66,22 @@ internal sealed class ReportWindowControl : TooltipModal
     private readonly TextButton CopyButton;
     private readonly TextButton LogFolderButton;
 
-    //the tops of the rows that bound the description, in the window
-    private int TextY;
-    private int BlockLabelY;
-    private int ContactLabelY;
-
     //the block as the client made it: a block that is not this one has a change of the player
     private string MadeBlock = string.Empty;
 
-    //the log as the client put it in the block, and the log that the box took out: a check puts that one back, so a line
-    //that the player took out of it does not come back
+    //the log as the client put it in the block, and the log that the player changed and the box took out: a check puts
+    //that one back, so a line that the player took out of it does not come back. An unchanged log is read again
     private string MadeLog = string.Empty;
-    private string? TakenLog;
+    private string? ChangedLog;
+
+    //the player's choice at the log box, for each report of the session
+    private bool WantsLog = true;
+
+    //a report that was sent once stays as it is, because a second try of the same words keeps its id
+    private bool WasTried;
 
     //what the note line says in place of the thanks: an error, or the copy that worked
     private (string Text, bool IsError)? Status;
-
-    //the texts of the last check for Send, which runs at each update
-    private (string Title, string Text) Checked = (string.Empty, string.Empty);
-    private bool IsComplete;
 
     /// <summary>A stored report closed the window: the thanks, with its reference.</summary>
     public event Action<string>? Stored;
@@ -117,7 +114,7 @@ internal sealed class ReportWindowControl : TooltipModal
         ContactBox = AddField("contact", Report.CONTACT_MAX);
 
         LogCheck = new LabeledCheckBox("Add the end of the debug log", WIDTH - 2 * PADDING) { Name = "add_log" };
-        LogCheck.CheckedChanged += _ => PutLogInBlock();
+        LogCheck.CheckedChanged += _ => OnLogClicked();
         AddChild(LogCheck);
 
         Note = ThemedText.Label("note", ThemeRoles.Text);
@@ -163,11 +160,16 @@ internal sealed class ReportWindowControl : TooltipModal
     /// <summary>The text of the note line. Internal for the tests.</summary>
     internal string NoteText => Note.Text;
 
-    /// <summary>Opens the window: with the kept text, or with a new report block when the player wrote nothing yet.</summary>
+    /// <summary>
+    ///     Opens the window: with the kept text, or with a new report block when the player wrote nothing yet. The parts of a
+    ///     kept block that the player did not change are made again, because the fault can be after the first open.
+    /// </summary>
     public void Open()
     {
         if (!Visible && !HasDraft)
             StartNew();
+        else if (!Visible && !WasTried)
+            BringBlockUpToDate();
 
         Refresh();
         ShowOrRaise();
@@ -185,7 +187,7 @@ internal sealed class ReportWindowControl : TooltipModal
         {
             Clear();
             Hide();
-            Stored?.Invoke($"Thank you! We have your report. Its reference is {result.Reference}.");
+            Stored?.Invoke(ThanksFor(result.Reference));
         } else
         {
             Status = (ErrorOf(result), true);
@@ -196,6 +198,9 @@ internal sealed class ReportWindowControl : TooltipModal
 
         Refresh();
     }
+
+    //the reference is near the start, because a toast has two short lines
+    internal static string ThanksFor(string? reference) => $"Report {reference} is stored. Thank you!";
 
     private static string ErrorOf(ReportResult result)
         => result.Outcome switch
@@ -234,52 +239,91 @@ internal sealed class ReportWindowControl : TooltipModal
         BlockField.Box.ResetText();
         MadeBlock = string.Empty;
         MadeLog = string.Empty;
-        TakenLog = null;
+        ChangedLog = null;
+        WasTried = false;
         Status = null;
     }
 
     private void StartNew()
     {
         Clear();
+        LogCheck.Checked = WantsLog && Desk.HasLogFolder;
+        MakeBlock();
+    }
+
+    private void MakeBlock()
+    {
         MadeBlock = ReportBlock.Of(Facts(), Names());
         BlockField.Box.ResetText(MadeBlock);
-        LogCheck.Checked = Desk.HasLogFolder;
 
         if (LogCheck.Checked)
             PutLogInBlock();
+    }
+
+    private void BringBlockUpToDate()
+    {
+        var block = BlockField.Box.Text;
+
+        if (block == MadeBlock)
+        {
+            MakeBlock();
+
+            return;
+        }
+
+        //the player changed the block, so only a log that is as it was made is read again
+        if (!LogCheck.Checked
+            || (ChangedLog is not null)
+            || !ReportBlock.TryTakeLog(block, MadeLog, out var rest, out var taken)
+            || (taken != MadeLog)
+            || Desk.ReadLog(Names()) is not { } log
+            || (log == MadeLog))
+            return;
+
+        PutLog(rest, log);
+    }
+
+    private void OnLogClicked()
+    {
+        WantsLog = LogCheck.Checked;
+        PutLogInBlock();
+    }
+
+    private void PutLog(string block, string log)
+    {
+        BlockField.Box.ResetText(ReportBlock.WithLog(block, log));
+        MadeLog = ReportBlock.LogOf(BlockField.Box.Text) ?? string.Empty;
     }
 
     //the box changed: the log goes in the block or out of it, and the text of the player stays
     private void PutLogInBlock()
     {
         var old = BlockField.Box.Text;
-        var block = old;
         Status = null;
 
         if (!LogCheck.Checked)
         {
-            if (ReportBlock.TryTakeLog(old, MadeLog, out block, out var taken))
-                TakenLog = taken;
-            else
+            if (ReportBlock.TryTakeLog(old, MadeLog, out var rest, out var taken))
             {
-                LogCheck.Checked = true;
+                BlockField.Box.ResetText(rest);
+
+                if ((taken != MadeLog) || (ChangedLog is not null))
+                    ChangedLog = string.IsNullOrWhiteSpace(taken) ? null : taken;
+            } else
+            {
+                ChangedLog = null;
                 Status = (LOG_NOT_FOUND, true);
             }
-        } else if ((TakenLog ?? Desk.ReadLog(Names())) is { } log)
-        {
-            block = ReportBlock.WithLog(old, log);
-            MadeLog = ReportBlock.LogOf(block) ?? string.Empty;
-        } else
+        } else if ((ChangedLog ?? Desk.ReadLog(Names())) is { } log)
+            PutLog(old, log);
+        else
         {
             LogCheck.Checked = false;
             Status = (Desk.HasLogFolder ? LOG_NOT_READ : NO_LOG, true);
         }
 
-        if (block != old)
-            BlockField.Box.ResetText(block);
-
         if (old == MadeBlock)
-            MadeBlock = block;
+            MadeBlock = BlockField.Box.Text;
 
         Refresh();
     }
@@ -295,7 +339,10 @@ internal sealed class ReportWindowControl : TooltipModal
         Fields.EndTyping();
 
         if (Desk.Send(Draft))
+        {
+            WasTried = true;
             Status = null;
+        }
 
         Refresh();
     }
@@ -326,15 +373,7 @@ internal sealed class ReportWindowControl : TooltipModal
 
     private void RefreshSend()
     {
-        var texts = (TitleBox.Text, TextField.Box.Text);
-
-        if (texts != Checked)
-        {
-            Checked = texts;
-            IsComplete = Draft.IsComplete;
-        }
-
-        var canSend = !Desk.IsSending && IsComplete;
+        var canSend = !Desk.IsSending && Draft.IsComplete;
 
         if (SendButton.Enabled != canSend)
             SendButton.SetEnabled(canSend);
@@ -382,10 +421,10 @@ internal sealed class ReportWindowControl : TooltipModal
         var noteH = NOTE_LINES * TextRenderer.CHAR_HEIGHT;
         var noteY = content.Bottom - noteH;
         var contactY = noteY - GAP - FIELD_H;
-        ContactLabelY = contactY - LABEL_GAP - LABEL_H;
-        var checkY = ContactLabelY - GAP - CheckBox.DEFAULT_SIZE;
+        var contactLabelY = contactY - LABEL_GAP - LABEL_H;
+        var checkY = contactLabelY - GAP - CheckBox.DEFAULT_SIZE;
         var blockY = checkY - GAP - BLOCK_H;
-        BlockLabelY = blockY - LABEL_GAP - LABEL_H;
+        var blockLabelY = blockY - LABEL_GAP - LABEL_H;
         Note.SetBounds(new Rectangle(content.X, noteY, content.Width, noteH));
         LogCheck.SetBounds(new Rectangle(content.X, checkY, content.Width, CheckBox.DEFAULT_SIZE));
 
@@ -398,18 +437,18 @@ internal sealed class ReportWindowControl : TooltipModal
         TitleLabel.SetBounds(new Rectangle(0, 0, content.Width, LABEL_H));
         TitleBox.SetBounds(new Rectangle(0, titleY, content.Width, FIELD_H));
         TextLabel.SetBounds(new Rectangle(0, textLabelY, content.Width, LABEL_H));
-        BlockLabel.SetBounds(new Rectangle(0, BlockLabelY - paneY, content.Width, LABEL_H));
-        ContactLabel.SetBounds(new Rectangle(0, ContactLabelY - paneY, content.Width, LABEL_H));
+        BlockLabel.SetBounds(new Rectangle(0, blockLabelY - paneY, content.Width, LABEL_H));
+        ContactLabel.SetBounds(new Rectangle(0, contactLabelY - paneY, content.Width, LABEL_H));
         ContactBox.SetBounds(new Rectangle(0, contactY - paneY, content.Width, FIELD_H));
         BlockField.Place(new Rectangle(content.X, blockY, content.Width, BLOCK_H), Fields.Bounds.Location);
-        TextY = paneY + textLabelY + LABEL_H + LABEL_GAP;
     }
 
     //the description takes the room of the block when the kind has none
     private void PlaceText(bool isBug)
     {
-        var bottom = (isBug ? BlockLabelY : ContactLabelY) - GAP;
-        TextField.Place(new Rectangle(Fields.X, TextY, Fields.Width, bottom - TextY), Fields.Bounds.Location);
+        var top = Fields.Y + TextLabel.Y + LABEL_H + LABEL_GAP;
+        var bottom = Fields.Y + (isBug ? BlockLabel : ContactLabel).Y - GAP;
+        TextField.Place(new Rectangle(Fields.X, top, Fields.Width, bottom - top), Fields.Bounds.Location);
     }
 
     private UILabel AddLabel(string name)

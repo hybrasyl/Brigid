@@ -19,9 +19,9 @@ internal sealed record ScrubFacts(string? HomeFolder, string? AccountName, strin
 }
 
 /// <summary>
-///     Takes the names, the addresses and the folders of the player out of a report block. It follows the house report
-///     module, and it also takes out the character's name. The order counts: the exact home folder goes before the path
-///     rules, because they keep the last part of a path, and that part can be the player's name.
+///     Takes the names, the addresses and the folders of the player out of a report block, and the character's
+///     name. The order counts: the exact home folder goes before the path rules, because they keep the last part of a path,
+///     and that part can be the player's name.
 /// </summary>
 internal static partial class ReportScrub
 {

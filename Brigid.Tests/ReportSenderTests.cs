@@ -105,7 +105,7 @@ public class ReportSenderTests
     [Fact]
     public void ALogThatIsTooLongInJson_LosesItsOldestLines()
     {
-        var log = string.Join('\n', Enumerable.Range(0, 3000).Select(i => $"{i} \\\"\\\"\\\""));
+        var log = string.Join('\n', Enumerable.Range(0, 3000).Select(i => $"{i} {new string('"', 40)}"));
         var body = new Report(Guid.NewGuid(), Draft with { Text = new string('"', 4000), Details = ReportBlock.WithLog("top", log) }).ToJson();
         using var json = JsonDocument.Parse(body);
         var details = json.RootElement.GetProperty("details").GetString()!;

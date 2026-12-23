@@ -79,14 +79,16 @@ public class ReportScrubTests
     public void ANameWithRegexCharacters_IsPlainText()
         => Assert.Equal("a.cd <user>", ReportScrub.Scrub("a.cd a+cd", new ScrubFacts(null, "a+cd", null, null)));
 
-    [Fact]
-    public void ALongLineOfSeparators_IsFast()
+    //the last two lines are no path, so a rule with two ways to read a part would try each way
+    [Theory]
+    [InlineData("a b/")]
+    [InlineData("a /")]
+    [InlineData("a")]
+    public async Task ALongLineOfSeparators_IsFast(string part)
     {
-        var line = string.Concat(Enumerable.Repeat("/a b", 250));
+        var line = $"/{string.Concat(Enumerable.Repeat(part, 250))}";
         var log = string.Join('\n', Enumerable.Repeat(line, 100));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        ReportScrub.Scrub(log, Facts);
 
-        Assert.True(watch.ElapsedMilliseconds < 10_000, $"{watch.ElapsedMilliseconds} ms");
+        await Task.Run(() => ReportScrub.Scrub(log, Facts)).WaitAsync(TimeSpan.FromSeconds(10));
     }
 }

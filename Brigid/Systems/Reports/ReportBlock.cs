@@ -49,9 +49,9 @@ internal static class ReportBlock
     /// <summary>The text under the log heading, or null when the block has no log section.</summary>
     public static string? LogOf(string block)
     {
-        var heading = HeadingAt(block);
+        var start = LogStartAt(block);
 
-        return heading < 0 ? null : block[Math.Min(block.Length, heading + LOG_HEADING.Length + 1)..];
+        return start < 0 ? null : block[start..];
     }
 
     /// <summary>
@@ -62,7 +62,7 @@ internal static class ReportBlock
     /// </summary>
     public static bool TryTakeLog(string block, string made, out string rest, out string log)
     {
-        var at = LogOf(block) is { } under ? block.Length - under.Length : -1;
+        var at = LogStartAt(block);
         var madeAt = at >= 0 ? at : made.Length > 0 ? block.LastIndexOf(made, StringComparison.Ordinal) : -1;
         rest = block;
         log = made;
@@ -103,8 +103,8 @@ internal static class ReportBlock
         if (Encoding.UTF8.GetByteCount(block) <= maxBytes)
             return block;
 
-        var top = WithoutLog(block);
         var heading = HeadingAt(block);
+        var top = heading < 0 ? block : block[..heading].TrimEnd();
 
         if (heading >= 0)
         {
@@ -120,6 +120,14 @@ internal static class ReportBlock
         }
 
         return TextCut.ToBytes(top, maxBytes);
+    }
+
+    //the start of the text under the heading, or -1 with no heading
+    private static int LogStartAt(string block)
+    {
+        var heading = HeadingAt(block);
+
+        return heading < 0 ? -1 : Math.Min(block.Length, heading + LOG_HEADING.Length + 1);
     }
 
     //the heading is a line of its own; the same words in a line of the player are not
