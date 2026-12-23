@@ -6,8 +6,8 @@ using Brigid.Rendering;
 namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
-///     The field rows of a profile, which the Details window and the Inspect window share (BRIG-151, BRIG-196): a label in
-///     the disabled text role beside each value, for Name, Class, Species, Guild, Rank, Nation and Title.
+///     The field rows of a profile, which the Details window and the Inspect window share (BRIG-151, BRIG-196): a label
+///     beside each value, for Name, Class, Species, Guild, Rank, Nation and Title.
 /// </summary>
 internal static class ProfileFieldRows
 {
@@ -18,7 +18,7 @@ internal static class ProfileFieldRows
     public static UILabel[] AddLabels(UIPanel parent)
         => Names.Select(name =>
                 {
-                    var label = HudText.Label($"{name.ToLowerInvariant()}_label", ThemeRoles.TextDisabled);
+                    var label = HudText.Label($"{name.ToLowerInvariant()}_label", ThemeRoles.Text);
                     label.Text = name;
                     parent.AddChild(label);
 

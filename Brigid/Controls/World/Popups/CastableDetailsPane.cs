@@ -68,7 +68,7 @@ internal sealed class CastableDetailsPane : UIPanel
 
         DescriptionHeader = AddRow(0, descriptionY, pane.Width);
         DescriptionHeader.Text = "Description:";
-        DescriptionHeader.SetForegroundRole(ThemeRoles.TextDisabled);
+        DescriptionHeader.SetForegroundRole(ThemeRoles.Text);
 
         var bodyY = descriptionY + ROW_H;
 

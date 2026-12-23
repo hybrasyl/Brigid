@@ -81,7 +81,7 @@ internal sealed class DetailsWindowControl : HudWindowContent
             var stat = StatRaise.Stats[i];
             var name = stat.ToString().ToLowerInvariant();
 
-            StatLabels[i] = HudText.Label($"{name}_label", ThemeRoles.TextDisabled);
+            StatLabels[i] = HudText.Label($"{name}_label", ThemeRoles.Text);
             StatLabels[i].Text = stat.ToString();
             AddChild(StatLabels[i]);
 

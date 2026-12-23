@@ -126,11 +126,11 @@ public abstract class StatusBookDetailsPanel : CenteredModalPanel
         return label;
     }
 
-    /// <summary>Styles a caption that the caller made, in the theme's less prominent text colour, and adds it.</summary>
+    /// <summary>Styles a caption that the caller made in the theme's text colour, and adds it.</summary>
     protected UILabel AddCaption(UILabel label)
     {
         AddRow(label);
-        label.SetForegroundRole(ThemeRoles.TextDisabled);
+        label.SetForegroundRole(ThemeRoles.Text);
 
         return label;
     }

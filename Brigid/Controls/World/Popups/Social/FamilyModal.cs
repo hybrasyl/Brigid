@@ -116,7 +116,7 @@ internal sealed class FamilyRow : UIPanel
                 RemoveRequested?.Invoke(member);
         });
 
-        RelationText = HudText.Label("relation", ThemeRoles.TextDisabled);
+        RelationText = HudText.Label("relation", ThemeRoles.Text);
         RelationText.SetBounds(new Rectangle(SocialListRow.GAP, 0, RELATION_WIDTH, height));
         AddChild(RelationText);
 
