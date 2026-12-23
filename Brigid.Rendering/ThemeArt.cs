@@ -113,8 +113,8 @@ public static class ThemeArt
     }
 
     /// <summary>
-    ///     True when the installed theme has a part for <paramref name="role" /> whose image entry is present and whose
-    ///     header decodes. The pixels decode later, at the first draw. A part that could not be read is read again here
+    ///     True when the installed theme has a part for <paramref name="role" /> whose image entry is present and
+    ///     decodes. A part that could not be read is read again here
     ///     after its retry time (BRIG-227).
     /// </summary>
     public static bool HasPart(string role) => (ActivePack() is not null) && (GetSource(role) is not null);

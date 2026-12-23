@@ -89,6 +89,65 @@ public sealed class PackReadTests : IDisposable
         Assert.Equal(Second, ColorOf(image));
     }
 
+    //the header of these entries reads, so they gave a transparent or cut image, or stopped the caller, in place of the
+    //next pack's art
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("cut")]
+    [InlineData("damaged")]
+    public void AnImageThatDoesNotDecodeInFull_IsMissing_AndTheNextPackAnswers(string kind)
+    {
+        Register("nation_badges", "bad", new() { ["nation0001.png"] = BadImage(kind) });
+
+        Assert.Equal(PackRead.Missing, AssetPackRegistry.ReadBadgeImage(1, out var image));
+        Assert.Null(image);
+
+        Register("nation_badges", "good", new() { ["nation0001.png"] = Png(Second) });
+
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadBadgeImage(1, out image));
+        Assert.Equal(Second, ColorOf(image));
+    }
+
+    [Fact]
+    public void AnImageWithAlpha_KeepsItsColour()
+    {
+        var color = new SKColor(200, 100, 50, 128);
+        Register("nation_badges", "alpha", new() { ["nation0001.png"] = Png(color) });
+
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadBadgeImage(1, out var image));
+
+        var read = ColorOf(image);
+        Assert.Equal(color.Alpha, read.Alpha);
+        Assert.InRange(read.Red, color.Red - 1, color.Red + 1);
+        Assert.InRange(read.Green, color.Green - 1, color.Green + 1);
+        Assert.InRange(read.Blue, color.Blue - 1, color.Blue + 1);
+    }
+
+    private static byte[] BadImage(string kind)
+    {
+        //noise, so that the pixel data is long enough to cut and to damage
+        using var bitmap = new SKBitmap(32, 32);
+        var random = new Random(1);
+
+        for (var y = 0; y < 32; y++)
+            for (var x = 0; x < 32; x++)
+                bitmap.SetPixel(x, y, new SKColor((uint)random.Next() | 0xFF000000));
+
+        var png = Png(bitmap);
+
+        switch (kind)
+        {
+            case "empty":
+                return [];
+            case "cut":
+                return png[..(png.Length / 2)];
+            default:
+                png.AsSpan(png.Length / 2, 64).Fill(0xFF);
+
+                return png;
+        }
+    }
+
     //a size past the limit is not read: the read gives Missing also while the stream fails
     [Fact]
     public void AnEntryPastTheSizeLimit_IsMissing_AndIsNotRead()

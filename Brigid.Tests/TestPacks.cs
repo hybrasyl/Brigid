@@ -60,6 +60,12 @@ internal static class TestPacks
     {
         using var bitmap = new SKBitmap(size, size);
         bitmap.Erase(color);
+
+        return Png(bitmap);
+    }
+
+    public static byte[] Png(SKBitmap bitmap)
+    {
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
 

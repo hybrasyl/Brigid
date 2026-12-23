@@ -11,8 +11,8 @@ public enum PackRead
 
     /// <summary>
     ///     The pack has no entry for the key (also a key outside the range of its type), or the entry is bad and fails at
-    ///     each read: a bad deflate stream or CRC, a compression method that .NET does not read, data shorter than the
-    ///     size in the archive, a size past the limit, an image that does not decode. A lookup over several packs gives it
+    ///     each read: a bad deflate stream, a compression method that .NET does not read, data shorter than the size in the
+    ///     archive, a size past the limit, an image that does not decode in full. A lookup over several packs gives it
     ///     when no pack gave the entry and each pack could be read.
     /// </summary>
     Missing,

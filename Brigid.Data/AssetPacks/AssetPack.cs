@@ -16,13 +16,13 @@ public abstract class AssetPack : IAssetPack
     private readonly ZipArchive Archive;
     private readonly Dictionary<string, ZipArchiveEntry> EntryIndex;
 
-    /// <inheritdoc />
     /// <summary>
     ///     The largest entry that a read takes. A pack entry is one image, sound or font; a larger size is a bad or
     ///     hostile archive, and a buffer of that size could end the client.
     /// </summary>
     public const long MAX_ENTRY_BYTES = 256L * 1024 * 1024;
 
+    /// <inheritdoc />
     public AssetPackManifest Manifest { get; }
 
     protected AssetPack(ZipArchive archive, AssetPackManifest manifest)
@@ -62,9 +62,11 @@ public abstract class AssetPack : IAssetPack
     ///     Reads the raw, undecoded bytes of the entry with the given name, for content that is not an image (audio that
     ///     goes to SDL_mixer, a font, <c>theme.json</c>). An IO or permission failure is <see cref="PackRead.Unreadable" />,
     ///     because the next read can succeed. A bad entry is <see cref="PackRead.Missing" />, because it fails at each
-    ///     read: a bad deflate stream or CRC, a compression method that .NET does not read (both an
+    ///     read: a bad deflate stream, a compression method that .NET does not read (both an
     ///     <see cref="InvalidDataException" />), data that is shorter than the size in the archive, or a size past
-    ///     <see cref="MAX_ENTRY_BYTES" />, which is not read. The archive gives no more data than that size.
+    ///     <see cref="MAX_ENTRY_BYTES" />, which is not read. The archive gives no more data than that size. The CRC of the
+    ///     archive is not checked: .NET does not check it for each entry, so data that it does not match is
+    ///     <see cref="PackRead.Found" />.
     ///     <paramref name="bytes" /> is not null exactly when the result is <see cref="PackRead.Found" />.
     /// </summary>
     protected PackRead ReadEntry(string entryName, out byte[]? bytes)
@@ -95,8 +97,9 @@ public abstract class AssetPack : IAssetPack
     }
 
     /// <summary>
-    ///     Decodes the image entry with the given name, as <see cref="ReadEntry" /> reads it. An entry that does not decode
-    ///     is <see cref="PackRead.Missing" />. <paramref name="image" /> is not null exactly when the result is
+    ///     Decodes the image entry with the given name, as <see cref="ReadEntry" /> reads it. The full image is
+    ///     decoded here, so an entry that is empty, cut short or damaged is <see cref="PackRead.Missing" />, and its caller
+    ///     never shows a part of an image. <paramref name="image" /> is not null exactly when the result is
     ///     <see cref="PackRead.Found" />. The caller owns the image.
     /// </summary>
     protected PackRead ReadImage(string entryName, out SKImage? image)
@@ -108,9 +111,39 @@ public abstract class AssetPack : IAssetPack
         if (read != PackRead.Found)
             return read;
 
-        image = SKImage.FromEncodedData(bytes);
+        image = Decode(bytes!);
 
         return image is null ? PackRead.Missing : PackRead.Found;
+    }
+
+    //SKImage.FromEncodedData reads only the header and throws on an empty array, so it cannot tell a damaged image
+    private static SKImage? Decode(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+            return null;
+
+        using var data = SKData.CreateCopy(bytes);
+        using var codec = SKCodec.Create(data);
+
+        if (codec is null)
+            return null;
+
+        var info = codec.Info
+                        .WithColorType(SKImageInfo.PlatformColorType)
+                        .WithAlphaType(codec.Info.AlphaType == SKAlphaType.Opaque ? SKAlphaType.Opaque : SKAlphaType.Premul);
+        using var bitmap = new SKBitmap();
+
+        if (!bitmap.TryAllocPixels(info) || (codec.GetPixels(info, bitmap.GetPixels()) != SKCodecResult.Success))
+            return null;
+
+        //a photo can hold a rotation, which the codec does not apply and the image does
+        if (codec.EncodedOrigin != SKEncodedOrigin.TopLeft)
+            return SKImage.FromEncodedData(data);
+
+        //an immutable bitmap gives its pixels to the image with no copy
+        bitmap.SetImmutable();
+
+        return SKImage.FromBitmap(bitmap);
     }
 
     public virtual void Dispose() => Archive.Dispose();

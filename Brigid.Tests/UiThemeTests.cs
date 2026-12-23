@@ -275,4 +275,16 @@ public class UiThemeTests
 
         return data.ToArray();
     }
+
+    //the parse takes half a surrogate pair in an escape, and the read of the string or the name throws
+    [Theory]
+    [InlineData("""{ "fonts": { "title": "\uD800" } }""")]
+    [InlineData("""{ "parts": { "\uD800": { "file": "p.png" } } }""")]
+    public void ATheme_WithHalfASurrogatePair_GivesAWarning(string json)
+    {
+        var warnings = new List<string>();
+
+        Assert.Null(UiTheme.Parse(json, warnings.Add));
+        Assert.Single(warnings);
+    }
 }
