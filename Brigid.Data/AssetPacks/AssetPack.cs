@@ -116,7 +116,7 @@ public abstract class AssetPack : IAssetPack
         return image is null ? PackRead.Missing : PackRead.Found;
     }
 
-    //SKImage.FromEncodedData reads only the header and throws on an empty array, so it cannot tell a damaged image
+    //SKImage.FromEncodedData reads only the header and throws on an empty array, so a full decode finds a damaged image
     private static SKImage? Decode(byte[] bytes)
     {
         if (bytes.Length == 0)
@@ -136,14 +136,9 @@ public abstract class AssetPack : IAssetPack
         if (!bitmap.TryAllocPixels(info) || (codec.GetPixels(info, bitmap.GetPixels()) != SKCodecResult.Success))
             return null;
 
-        //a photo can hold a rotation, which the codec does not apply and the image does
-        if (codec.EncodedOrigin != SKEncodedOrigin.TopLeft)
-            return SKImage.FromEncodedData(data);
-
-        //an immutable bitmap gives its pixels to the image with no copy
-        bitmap.SetImmutable();
-
-        return SKImage.FromBitmap(bitmap);
+        //the decode above is only the check. the image keeps the encoded bytes and decodes when it draws, because a
+        //repository can hold many images that never show
+        return SKImage.FromEncodedData(data);
     }
 
     public virtual void Dispose() => Archive.Dispose();

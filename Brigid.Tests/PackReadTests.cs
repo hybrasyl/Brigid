@@ -123,6 +123,18 @@ public sealed class PackReadTests : IDisposable
         Assert.InRange(read.Blue, color.Blue - 1, color.Blue + 1);
     }
 
+    //a repository keeps many images that never show, so an image must not hold its decoded pixels
+    [Fact]
+    public void AnImage_KeepsItsEncodedBytes_NotItsPixels()
+    {
+        Register("nation_badges", "good", new() { ["nation0001.png"] = Png(First) });
+
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadBadgeImage(1, out var image));
+
+        using (image)
+            Assert.True(image!.IsLazyGenerated);
+    }
+
     private static byte[] BadImage(string kind)
     {
         //noise, so that the pixel data is long enough to cut and to damage

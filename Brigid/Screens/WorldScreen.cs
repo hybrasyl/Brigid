@@ -964,8 +964,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         }
 
         //stop the bed before the disposals below. a stop that does not occur is audible (the bed plays on over
-        //the lobby), and StopAmbient cannot throw
+        //the lobby), and these two calls cannot throw
         Game.SoundSystem.StopAmbient();
+        Game.SoundSystem.ForgetSilentMusic();
 
         //the end of the session: after a logout, an item or an ability that is gone leaves the hotbar (an item's slot
         //showed dimmed until now). A lost connection can end between the removal and the add of an equip, so the screen

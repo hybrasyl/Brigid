@@ -687,6 +687,16 @@ public sealed class SoundSystem : IDisposable
         SdlMixer.Mix_FadeInMusic(handle, -1, MUSIC_FADE_MS);
     }
 
+    /// <summary>
+    ///     Forgets the wanted track when no track plays: the world screen calls it at the end of the session, so a track of
+    ///     its map that could not be read does not start in the lobby at its retry. A track that plays goes on.
+    /// </summary>
+    public void ForgetSilentMusic()
+    {
+        if (CurrentMusicPtr == nint.Zero)
+            Wanted.Want(0);
+    }
+
     //true when the retry time of a music pack read that failed ended, and a pack now gives a track that takes the place
     //of the current track
     private bool PackTrackReplacesCurrent()
