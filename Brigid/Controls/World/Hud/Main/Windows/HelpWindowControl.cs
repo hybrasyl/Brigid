@@ -12,8 +12,8 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     The Help window of the new HUD (BRIG-153, D45): a (H) panel. At the left, the search box with a clear button, and
 ///     the topic list under it, with a header for each category that folds and unfolds it. At the right, the selected
 ///     topic in a <see cref="MarkdownScrollView" />. The search shows the topics whose title or text has the search text,
-///     with no case, and no fold. The window shows its topic again each time it opens, so the keys topic shows the keys
-///     now. The panel can fill the screen, so the content lays out at each size that it gets.
+///     with no case, and no fold. The Report button is under the list. The window shows its topic again each time
+///     it opens, so the keys topic shows the keys now. The panel can fill the screen, so the content lays out at each size that it gets.
 /// </summary>
 internal sealed class HelpWindowControl : HudWindowContent
 {
@@ -32,6 +32,7 @@ internal sealed class HelpWindowControl : HudWindowContent
     private readonly TextButton ClearButton;
     private readonly UILabel NoMatch;
     private readonly MarkdownScrollView Viewer;
+    private readonly TextButton ReportButton;
     private VirtualizedListView<HelpRow, HudTextRow<HelpRow>>? List;
     private string SearchShown = string.Empty;
     private IReadOnlyList<HelpRow> Shown = [];
@@ -63,9 +64,20 @@ internal sealed class HelpWindowControl : HudWindowContent
         Viewer = new MarkdownScrollView(textSize: TOPIC_TEXT_SIZE) { Name = "topic" };
         AddChild(Viewer);
 
+        ReportButton = new TextButton("Report", 0, ButtonTier.Normal)
+        {
+            Name = "report_button",
+            TooltipLines = ButtonTooltip.Text("Report a bug or send feedback")
+        };
+        ReportButton.Clicked += () => ReportRequested?.Invoke();
+        AddChild(ReportButton);
+
         Selected = topics.FirstOrDefault();
         RefreshRows();
     }
+
+    /// <summary>The player wants the Report window (BRIG-229).</summary>
+    public event Action? ReportRequested;
 
     /// <summary>The topic that shows, or null when there are no topics.</summary>
     public HelpTopic? Selected { get; private set; }
@@ -155,6 +167,7 @@ internal sealed class HelpWindowControl : HudWindowContent
         ClearButton.SetBounds(layout.Clear);
         NoMatch.SetBounds(layout.Topics);
         Viewer.SetBounds(layout.Topic);
+        ReportButton.SetBounds(layout.Report);
 
         if (List is null)
         {

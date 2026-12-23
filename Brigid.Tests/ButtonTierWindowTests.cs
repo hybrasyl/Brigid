@@ -357,6 +357,7 @@ public sealed class ButtonTierWindowTests : IDisposable
         yield return new KeybindCaptureControl();
         yield return new OptionsModalControl(retailTabs: true);
         yield return new PauseMenuControl();
+        yield return ReportWindowTests.NewWindow();
         yield return new SelfProfileTextEditorControl();
         yield return new ServerInfoControl();
         yield return new FamilyModal();

@@ -17,7 +17,8 @@ internal sealed record ReportEffects(
 
 /// <summary>
 ///     The reports of one session (BRIG-229), with no UI: the report block, the one send that can wait, and the copy. Use
-///     it from the game thread.
+///     it from the game thread. Each world screen makes its own, so the answer to a send of an earlier session shows to
+///     no one.
 /// </summary>
 internal sealed class ReportDesk(ReportEffects effects)
 {
@@ -77,12 +78,5 @@ internal sealed class ReportDesk(ReportEffects effects)
             LastSent = null;
 
         return result;
-    }
-
-    /// <summary>Ends the session at a logout: a send that waits goes on, but its result reaches no one.</summary>
-    public void EndSession()
-    {
-        Sending = null;
-        LastSent = null;
     }
 }

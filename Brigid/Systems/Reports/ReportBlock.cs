@@ -46,6 +46,46 @@ internal static class ReportBlock
 
     private static string Join(string top, string log) => top.Length == 0 ? $"{LOG_HEADING}\n{log}" : $"{top}\n\n{LOG_HEADING}\n{log}";
 
+    /// <summary>The text under the log heading, or null when the block has no log section.</summary>
+    public static string? LogOf(string block)
+    {
+        var heading = HeadingAt(block);
+
+        return heading < 0 ? null : block[Math.Min(block.Length, heading + LOG_HEADING.Length + 1)..];
+    }
+
+    /// <summary>
+    ///     Takes the log section out of <paramref name="block" />, and gives its log for a later <see cref="WithLog" />. The
+    ///     text of the player under an unchanged <paramref name="made" /> log stays. Under a changed log, no one can say
+    ///     where the log ends, so all of it goes with the log. False when the heading is gone and the log is not there as
+    ///     it was made: the log cannot be found.
+    /// </summary>
+    public static bool TryTakeLog(string block, string made, out string rest, out string log)
+    {
+        var at = LogOf(block) is { } under ? block.Length - under.Length : -1;
+        var madeAt = at >= 0 ? at : made.Length > 0 ? block.LastIndexOf(made, StringComparison.Ordinal) : -1;
+        rest = block;
+        log = made;
+
+        if (madeAt < 0)
+            return false;
+
+        var top = at >= 0 ? WithoutLog(block) : block[..madeAt].TrimEnd();
+
+        if (!block.AsSpan(madeAt).StartsWith(made, StringComparison.Ordinal))
+        {
+            log = block[madeAt..];
+            rest = top;
+
+            return true;
+        }
+
+        var after = block[(madeAt + made.Length)..].Trim('\n');
+        rest = after.Length == 0 ? top : top.Length == 0 ? after : $"{top}\n{after}";
+
+        return true;
+    }
+
     /// <summary>The block up to its log section.</summary>
     public static string WithoutLog(string block)
     {

@@ -68,6 +68,64 @@ public sealed class ServerSpecs(SmokeServer server)
                 Assert.Equal("World", corridor.Connection);
             });
 
+    /// <summary>
+    ///     The Report window (BRIG-229) opens from the pause menu and from Help. A title with the letters of HUD keys goes in
+    ///     the title and opens nothing, a change of the kind keeps it, and the report goes to a small server of this spec.
+    /// </summary>
+    [ServerSmokeFact]
+    public async Task AReportGoesToTheReportServer()
+    {
+        await using var reports = new ReportServer();
+
+        await BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("Q");
+                await app.ClickAsync("pausemenu/report");
+                await app.WaitForShownAsync("report_window");
+                await app.WaitForHiddenAsync("pausemenu");
+
+                await app.FillAsync("report_window/fields/report_title", "qswag tests");
+                await app.FillAsync("report_window/fields/text", "the steps");
+
+                //FillAsync sends text and no key, so the keys go on their own
+                foreach (var key in (string[]) ["Q", "S", "W", "A", "G"])
+                    await app.PressAsync(key);
+
+                Assert.True((await app.FindAsync("report_window"))!.Shown);
+
+                foreach (var window in (string[]) ["pausemenu", "abilities_panel", "mail_panel", "inventory_panel", "details_panel"])
+                    Assert.False(Assert.IsType<ControlInfo>(await app.FindAsync(window)).Shown, window);
+
+                //the list opens under the box, a row for each kind
+                var kind = await app.WaitForShownAsync("report_window/kind");
+                await app.ClickAsync("report_window/kind");
+                await app.ClickAtAsync(kind.X + 20, kind.Y + 2 * kind.Height + kind.Height / 2);
+                await app.WaitForHiddenAsync("report_window/fields/block");
+                Assert.Equal("qswag tests", (await app.FindAsync("report_window/fields/report_title"))?.Text);
+
+                //a close keeps the text, and Help opens the same window
+                await app.ClickAsync("report_window/close");
+                await app.WaitForHiddenAsync("report_window");
+                await app.ClickAsync("main_hud/window_buttons/help");
+                await app.ClickAsync("report_button");
+                await app.WaitForShownAsync("report_window");
+                Assert.Equal("the steps", (await app.FindAsync("report_window/fields/text"))?.Text);
+
+                await app.ClickAsync("report_window/send");
+                await app.WaitForHiddenAsync("report_window");
+
+                var sent = Assert.Single(reports.Received);
+                Assert.Equal("qswag tests", sent["title"]!.GetValue<string>());
+                Assert.Equal("the steps", sent["text"]!.GetValue<string>());
+                Assert.Equal("feedback", sent["kind"]!.GetValue<string>());
+                Assert.Null(sent["details"]);
+            },
+            environment: new Dictionary<string, string> { ["BRIGID_REPORT_URL"] = reports.Url });
+    }
+
     /// <summary>Spec 5: Exit to Menu shows the login form, and the same character logs in again.</summary>
     [ServerSmokeFact]
     public Task ExitToMenuThenLogInAgain()

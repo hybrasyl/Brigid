@@ -1087,16 +1087,19 @@ internal static class MainHudLayout
     public const int HELP_ROW = 16;
     private const int HELP_GAP = 4;
     private const int HELP_CLEAR_GAP = 2;
+    private const int HELP_REPORT_WIDTH = 116;
 
     /// <summary>The parts of the Help window in its content; the topic takes the width and the height that the panel gives.</summary>
     public static HelpLayout HelpIn(int width, int height)
     {
         var clear = new Rectangle(HELP_TOPICS_WIDTH - HELP_SEARCH_HEIGHT, 0, HELP_SEARCH_HEIGHT, HELP_SEARCH_HEIGHT);
         var search = new Rectangle(0, 0, clear.X - HELP_CLEAR_GAP, HELP_SEARCH_HEIGHT);
-        var list = new Rectangle(0, HELP_SEARCH_HEIGHT + HELP_GAP, HELP_TOPICS_WIDTH, Math.Max(0, height - HELP_SEARCH_HEIGHT - HELP_GAP));
+        var report = new Rectangle((HELP_TOPICS_WIDTH - HELP_REPORT_WIDTH) / 2, height - ButtonTiers.NORMAL, HELP_REPORT_WIDTH, ButtonTiers.NORMAL);
+        var listTop = HELP_SEARCH_HEIGHT + HELP_GAP;
+        var list = new Rectangle(0, listTop, HELP_TOPICS_WIDTH, Math.Max(0, report.Y - HELP_GAP - listTop));
         var topic = new Rectangle(HELP_TOPICS_WIDTH + HELP_GAP, 0, Math.Max(0, width - HELP_TOPICS_WIDTH - HELP_GAP), height);
 
-        return new HelpLayout(search, clear, list, topic);
+        return new HelpLayout(search, clear, list, topic, report);
     }
 
     //the windows of a left column and a toolbar over a body (BRIG-155: Mail and Diary), from the wireframe: the column of
@@ -1490,4 +1493,4 @@ internal sealed record MailReplyLayout(Rectangle Original, Rectangle Divider, Re
 internal sealed record DiaryLayout(Rectangle Header, Rectangle Tools, Rectangle List, Rectangle Toolbar, Rectangle Info, Rectangle Body);
 
 /// <summary>The parts of the Help window in its content (<see cref="MainHudLayout.HelpIn" />).</summary>
-internal sealed record HelpLayout(Rectangle Search, Rectangle Clear, Rectangle Topics, Rectangle Topic);
+internal sealed record HelpLayout(Rectangle Search, Rectangle Clear, Rectangle Topics, Rectangle Topic, Rectangle Report);

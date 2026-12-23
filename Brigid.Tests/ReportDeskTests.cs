@@ -103,18 +103,6 @@ public class ReportDeskTests
     }
 
     [Fact]
-    public void ALogoutWhileASendWaits_DropsTheResult()
-    {
-        var desk = NewDesk();
-        desk.Send(Draft);
-        desk.EndSession();
-        Answer.SetResult(new ReportResult(ReportOutcome.Stored, "R-1"));
-
-        Assert.False(desk.IsSending);
-        Assert.Null(desk.TakeResult());
-    }
-
-    [Fact]
     public void ASendThatThrows_IsNoConnection()
     {
         var desk = NewDesk();

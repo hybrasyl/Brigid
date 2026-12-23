@@ -96,7 +96,7 @@ public class PauseMenuControlTests
         var menu = new PauseMenuControl();
         var content = menu.ContentBounds;
 
-        foreach (var name in (string[]) ["settings", "exit_menu", "exit_game"])
+        foreach (var name in (string[]) ["settings", "report", "exit_menu", "exit_game"])
         {
             var button = menu.FindChild<TextButton>(name)!;
 
@@ -125,6 +125,19 @@ public class PauseMenuControlTests
 
         Assert.True(escape.Handled);
         Assert.False(menu.Visible);
+    }
+
+    [Fact]
+    public void ReportClosesTheMenuThenOpensTheReportWindow()
+    {
+        var menu = new PauseMenuControl();
+        var shownAtReport = new List<bool>();
+        menu.OnReport += () => shownAtReport.Add(menu.Visible);
+        menu.Show();
+
+        menu.FindChild<TextButton>("report")!.OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal([false], shownAtReport);
     }
 
     [Fact]

@@ -12,6 +12,7 @@ using Brigid.Networking;
 using Brigid.Networking.Definitions;
 using Brigid.Screens;
 using Brigid.Systems;
+using Brigid.Systems.Reports;
 using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
 using Chaos.DarkAges.Definitions;
@@ -189,6 +190,9 @@ public sealed class ChaosGame : Game
     ///     Manages sound effect and music playback.
     /// </summary>
     public SoundSystem SoundSystem { get; } = new();
+
+    /// <summary>The one sender of reports (BRIG-229). It lives as long as the client, so a logout does not cancel a send.</summary>
+    internal ReportSender Reports { get; } = new();
 
     public static GraphicsDevice Device => TextureConverter.Device;
 
@@ -899,6 +903,7 @@ public sealed class ChaosGame : Game
         EffectRenderer.Dispose();
         ItemRenderer.Dispose();
         SoundSystem.Dispose();
+        Reports.Dispose();
         UiRenderer.Instance?.Dispose();
         UiRenderer.Instance = null;
         base.UnloadContent();
