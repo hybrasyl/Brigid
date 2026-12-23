@@ -246,10 +246,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     /// <summary>Shows the head of the aisling of <paramref name="appearance" /> on the player plate.</summary>
     public void SetPlayerAppearance(AislingRenderer renderer, in AislingAppearance appearance)
-        => Plate.SetIcon(renderer.RenderHead(in appearance, MainHudLayout.PlateIcon.Width));
+        => Plate.ShowHead(in appearance, head => renderer.RenderHead(in head, MainHudLayout.PlateIcon.Width));
 
     /// <summary>Shows no head on the player plate, for a form that is not an aisling.</summary>
-    public void ClearPlayerAppearance() => Plate.SetIcon(null);
+    public void ClearPlayerAppearance() => Plate.ClearHead();
 
     /// <summary>The windows of the HUD: its button row, its panels and the windows that the world screen binds.</summary>
     internal HudWindowHost Windows { get; }

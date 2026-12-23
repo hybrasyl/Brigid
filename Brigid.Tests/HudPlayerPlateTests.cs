@@ -1,5 +1,6 @@
 #region
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
@@ -9,6 +10,7 @@ using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using SkiaSharp;
 using Xunit;
 #endregion
@@ -240,6 +242,62 @@ public class HudPlayerPlateTests : IDisposable
         Assert.Equal(MainHudLayout.PlayerPlate, new Rectangle(plate.X, plate.Y, plate.Width, plate.Height));
         Assert.True(plate.IsHitTestVisible);
         Assert.Null(plate.HeadTexture);
+    }
+
+    //the server sends the appearance again at each map change, and the head draws no weapon
+    [Fact]
+    public void ThePlateRendersAHeadOnlyWhenTheHeadChanges()
+    {
+        var plate = NewHud(new PlayerAttributes()).Plate;
+        var appearance = new AislingAppearance { Gender = Gender.Male, HeadSprite = 5, WeaponSprite = 1 };
+        List<AislingAppearance> rendered = [];
+
+        plate.ShowHead(in appearance, Render);
+        plate.ShowHead(appearance with { WeaponSprite = 2, ShieldSprite = 3 }, Render);
+        Assert.Equal([appearance with { WeaponSprite = 0 }], rendered);
+
+        plate.ShowHead(appearance with { HeadSprite = 6 }, Render);
+        Assert.Equal(2, rendered.Count);
+
+        //another form, then the aisling again
+        plate.ClearHead();
+        Assert.Null(plate.HeadTexture);
+        plate.ShowHead(appearance with { HeadSprite = 6 }, Render);
+        Assert.Equal(3, rendered.Count);
+
+        Texture2D Render(AislingAppearance head)
+        {
+            rendered.Add(head);
+
+            return FakeTexture();
+        }
+    }
+
+    [Fact]
+    public void AHeadThatDidNotRenderIsTriedAgain()
+    {
+        var plate = NewHud(new PlayerAttributes()).Plate;
+        var appearance = new AislingAppearance { Gender = Gender.Male };
+        var renders = 0;
+
+        for (var i = 0; i < 2; i++)
+            plate.ShowHead(in appearance, _ =>
+            {
+                renders++;
+
+                return null;
+            });
+
+        Assert.Equal(2, renders);
+    }
+
+    //a texture with no graphics device
+    private static Texture2D FakeTexture()
+    {
+        var texture = (Texture2D)RuntimeHelpers.GetUninitializedObject(typeof(Texture2D));
+        GC.SuppressFinalize(texture);
+
+        return texture;
     }
 
     //the world screen opens the status book on PlateClicked

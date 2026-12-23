@@ -464,6 +464,7 @@ public sealed class ChatBoxControlTests : IDisposable
 
         Assert.True(Box.IsCollapsed);
         Assert.False(Box.View.Visible);
+        Assert.False(Box.Children.Single(child => child.Name == "max_button").Visible);
         Assert.Equal(ThemeRoles.IconChatShow, HideButton().Role);
         Assert.False(Box.Scroll(1));
         Assert.Equal(1, changes);

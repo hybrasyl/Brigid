@@ -278,6 +278,10 @@ public sealed class ChatCustomTabTests : IDisposable
         Assert.Equal(last.X + last.Width + MainHudLayout.CHAT_TAB_GAP, plus.X);
         Assert.Equal(last.Y, plus.Y);
         Assert.True(plus.X + plus.Width <= MainHudLayout.ChatMaxButton.Left);
+
+        Box.AddCustomTab(Tab("Trade 12", ChatChannel.Shout));
+        Assert.Equal(ChatBoxControl.MAX_CUSTOM_TABS, Box.CustomTabs.Count);
+        Assert.False(plus.Visible);
     }
 
     //a tab with no menu lets a right click go on to its parent, as before

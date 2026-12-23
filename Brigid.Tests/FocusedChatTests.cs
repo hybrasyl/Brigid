@@ -269,6 +269,21 @@ public sealed class FocusedChatTests : IDisposable
         Assert.Equal(MainHudLayout.ChatBar, BoundsOf(box));
     }
 
+    //a press on the row moves nothing, so a hide during it saves no place
+    [Fact]
+    public void AHideDuringAPressSavesNoPlace()
+    {
+        var box = NewBox();
+        var moves = 0;
+        box.Moved += _ => moves++;
+        var row = box.TabRow;
+
+        row.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left, ScreenX = row.ScreenX + 1, ScreenY = row.ScreenY + 1 });
+        box.SetCollapsed(true);
+
+        Assert.Equal(0, moves);
+    }
+
     //an open compact panel draws over the bar, so the bar takes the free part beside it, and the show button stays in reach
     [Fact]
     public void TheBarOfAHiddenBoxStaysClearOfOneCompactPanel()

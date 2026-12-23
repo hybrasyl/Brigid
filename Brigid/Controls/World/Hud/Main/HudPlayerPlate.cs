@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #endregion
@@ -19,6 +20,9 @@ internal sealed class HudPlayerPlate : HudBox
     private readonly UILabel DetailText;
     private byte Level;
     private string ClassName = string.Empty;
+
+    //the head that shows: the appearance with the parts that the head does not draw taken out
+    private AislingAppearance? Shown;
 
     public HudPlayerPlate()
         : base("player_plate", MainHudLayout.PlayerPlate)
@@ -58,8 +62,30 @@ internal sealed class HudPlayerPlate : HudBox
         ShowDetail();
     }
 
-    /// <summary>Shows <paramref name="icon" /> as the head of the aisling, and disposes the icon before it.</summary>
-    public void SetIcon(Texture2D? icon)
+    /// <summary>
+    ///     Shows the head of <paramref name="appearance" />, from <paramref name="render" />. The server sends the appearance
+    ///     again at each map change and each weapon swap, so a head that shows already is not rendered again.
+    /// </summary>
+    public void ShowHead(in AislingAppearance appearance, Func<AislingAppearance, Texture2D?> render)
+    {
+        var head = AislingRenderer.HeadAppearance(in appearance);
+
+        if (Shown == head)
+            return;
+
+        SetIcon(render(head));
+        Shown = Icon.Texture is null ? null : head;
+    }
+
+    /// <summary>Shows no head.</summary>
+    public void ClearHead()
+    {
+        SetIcon(null);
+        Shown = null;
+    }
+
+    //the plate owns the icon
+    private void SetIcon(Texture2D? icon)
     {
         if (ReferenceEquals(icon, Icon.Texture))
             return;

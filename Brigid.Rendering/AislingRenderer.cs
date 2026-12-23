@@ -562,7 +562,7 @@ public sealed class AislingRenderer : IDisposable
     }
 
     /// <summary>The appearance that the head draws: the aisling with no weapon and no shield, which can cover the head.</summary>
-    internal static AislingAppearance HeadAppearance(in AislingAppearance appearance)
+    public static AislingAppearance HeadAppearance(in AislingAppearance appearance)
         => appearance with
         {
             WeaponSprite = 0,

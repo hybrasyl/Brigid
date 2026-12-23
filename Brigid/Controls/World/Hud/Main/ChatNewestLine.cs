@@ -81,7 +81,7 @@ internal sealed class ChatNewestLine : UILabel
         base.Dispose();
     }
 
-    private void OnEntryAdded(ChatEntry entry) => Dirty = true;
+    private void OnEntryAdded(ChatEntry entry) => Dirty |= Tab.Shows(entry);
 
     private void Invalidate() => Dirty = true;
 }
