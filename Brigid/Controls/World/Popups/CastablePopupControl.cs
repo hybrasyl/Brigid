@@ -36,7 +36,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
     private const int PANEL_H = 220;
 
     private const int TAB_W = 72;
-    private const int TAB_H = 20;
+    private const int TAB_H = ButtonTiers.NORMAL;
     private const int TAB_GAP = 4;
     private const int TAB_TO_PANE = 6;
 
@@ -109,7 +109,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
 
     private TabStrip BuildTabRow(Rectangle content)
     {
-        var strip = new TabStrip(TabTitles, TAB_W, TAB_H, TAB_GAP)
+        var strip = new TabStrip(TabTitles, TAB_W, ButtonTier.Normal, TAB_GAP)
         {
             X = content.X,
             Y = content.Y

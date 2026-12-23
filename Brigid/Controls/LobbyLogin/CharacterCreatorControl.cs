@@ -115,7 +115,7 @@ public sealed class CharacterCreatorControl : LobbyFormPanel
         Renderer = renderer;
 
         Preview = new PreviewPane { Name = "preview" };
-        Facing = new Stepper(STEPPER_W, ROW_H) { Name = "facing" };
+        Facing = new Stepper(STEPPER_W, ButtonTier.Normal) { Name = "facing" };
         Facing.SetValue("Facing");
 
         //the legacy creator's left arrow turned the preview clockwise
@@ -146,12 +146,12 @@ public sealed class CharacterCreatorControl : LobbyFormPanel
         AddFieldLabel(Look, "bodyframe_label", "Body", 1);
         AddLookControl(BodyFrame, 1);
 
-        GenderTabs = new TabStrip(["Male", "Female"], GENDER_TAB_W, ROW_H) { Name = "gender" };
+        GenderTabs = new TabStrip(["Male", "Female"], GENDER_TAB_W, ButtonTier.Normal) { Name = "gender" };
         GenderTabs.TabClicked += index => WhenIdle(() => Appearance.SetGender(index == 0 ? Gender.Male : Gender.Female));
         AddFieldLabel(Look, "gender_label", "Gender", 2);
         AddLookControl(GenderTabs, 2);
 
-        HairStepper = new Stepper(STEPPER_W, ROW_H) { Name = "hair" };
+        HairStepper = new Stepper(STEPPER_W, ButtonTier.Normal) { Name = "hair" };
         HairStepper.Previous += () => WhenIdle(Appearance.PreviousHairStyle);
         HairStepper.Next += () => WhenIdle(Appearance.NextHairStyle);
         AddFieldLabel(Look, "hair_label", "Hair", 3);

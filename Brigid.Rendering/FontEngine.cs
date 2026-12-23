@@ -54,6 +54,12 @@ public sealed class FontEngine : ITextMeasurer
     //per face to center its ink in the layout band. Content-independent; only the vertical extent is used.
     private const string VERTICAL_METRIC_PROBE = "AXhkbdfgjpqy";
 
+    //flat capitals: a round letter goes past the line of the capitals
+    private const string CAPITAL_PROBE = "HX";
+
+    /// <summary>The least space in virtual px between a descender and the bottom of its box: the widest rim of a theme.</summary>
+    public const float DESCENDER_CLEARANCE = 1.5f;
+
     //selectable UI faces, cycled in order. The first is the default/required; later entries load only if present.
     //Bold/Italic/BoldItalic are optional style-variant files resolved via FontStyle; a missing variant falls back to
     //the regular file. IsMono marks the face FontStyle.Mono resolves to, independent of the active face.
@@ -645,6 +651,20 @@ public sealed class FontEngine : ITextMeasurer
     }
 
     /// <summary>
+    ///     The distance in virtual px that a line moves down to put its capitals in the middle of a box. The line cell
+    ///     centres the full ink, so a word with no descender is high in its box. The distance comes from the face, not from
+    ///     the word, so the texts of one row keep one baseline. The descenders keep <see cref="DESCENDER_CLEARANCE" /> to
+    ///     the bottom of the box: a box with less room moves its text less, or not at all.
+    /// </summary>
+    /// <param name="size">The virtual size of the text.</param>
+    /// <param name="cellTop">The top of the line cell in the box.</param>
+    /// <param name="boxHeight">The height of the box.</param>
+    public float CapitalShift(int size, int cellTop, int boxHeight) => CapitalShift(size, cellTop, boxHeight, NativeScaleY);
+
+    internal float CapitalShift(int size, int cellTop, int boxHeight, float scale)
+        => Faces[ActiveIndex].CapitalShiftFor(NativeSizeOf(size, scale), cellTop, boxHeight, scale);
+
+    /// <summary>
     ///     Resolves a style to the face and face-local style to render with: <see cref="FontStyle.Display" /> selects the
     ///     display face and <see cref="FontStyle.Mono" /> the dedicated monospace face (each falling back to the active
     ///     face when its face isn't loaded); everything else selects the active face. The Mono/Display flags are masked
@@ -760,20 +780,21 @@ public sealed class FontEngine : ITextMeasurer
         public readonly float Tracking;
 
         private readonly Dictionary<int, (float Top, float Height)> InkExtents = [];
+        private readonly Dictionary<int, (float Top, float Height)> CapitalExtents = [];
 
         //the one place the ink convention lives: extents of the probe string at a size, in pen-relative coordinates.
         //InkHeightFor rounds it up (a cell must contain the ink); VerticalOffsetFor needs the unrounded height and
         //ink.Y, so both read this rather than each running TextBounds with its own rounding.
         private (float Top, float Height) InkExtentsFor(int size)
-            => InkExtents.GetOrAdd(
-                size,
-                px =>
-                {
-                    var ink = GetFont(FontStyle.Regular, px)
-                        .TextBounds(VERTICAL_METRIC_PROBE, Vector2.Zero);
+            => InkExtents.GetOrAdd(size, px => ExtentsOf(VERTICAL_METRIC_PROBE, px));
 
-                    return (ink.Y, ink.Y2 - ink.Y);
-                });
+        private (float Top, float Height) ExtentsOf(string probe, int size)
+        {
+            var ink = GetFont(FontStyle.Regular, size)
+                .TextBounds(probe, Vector2.Zero);
+
+            return (ink.Y, ink.Y2 - ink.Y);
+        }
 
         public int InkHeightFor(int size) => (int)MathF.Ceiling(InkExtentsFor(size).Height);
 
@@ -819,6 +840,19 @@ public sealed class FontEngine : ITextMeasurer
                 : (band - GetFont(FontStyle.Regular, fontSize).LineHeight) / 2f;
 
             return MathF.Round(offset) / scaleY;
+        }
+
+        /// <summary>The shift of <see cref="FontEngine.CapitalShift(int, int, int)" />, a whole number of native px.</summary>
+        public float CapitalShiftFor(int fontSize, int cellTop, int boxHeight, float scaleY)
+        {
+            var pen = (cellTop + VerticalOffsetFor(fontSize, scaleY)) * scaleY;
+            var ink = InkExtentsFor(fontSize);
+            var capitals = CapitalExtents.GetOrAdd(fontSize, px => ExtentsOf(CAPITAL_PROBE, px));
+
+            var toMiddle = MathF.Round((boxHeight * scaleY / 2f) - (pen + capitals.Top + (capitals.Height / 2f)));
+            var room = MathF.Floor(((boxHeight - DESCENDER_CLEARANCE) * scaleY) - (pen + ink.Top + ink.Height));
+
+            return MathF.Max(0f, MathF.Min(toMiddle, room)) / scaleY;
         }
 
         public Face(string name, FontChain regular, float tracking = DEFAULT_TRACKING)

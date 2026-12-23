@@ -73,7 +73,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
         PlayerName = playerName;
         Hybrasyl = hybrasyl;
 
-        Tabs = new TabStrip(["Social", "Guild", "Conquest"], MainHudLayout.COMMUNITY_TAB_WIDTH, MainHudLayout.COMMUNITY_TAB_HEIGHT, MainHudLayout.COMMUNITY_GAP) { Name = "tabs" };
+        Tabs = new TabStrip(["Social", "Guild", "Conquest"], MainHudLayout.COMMUNITY_TAB_WIDTH, ButtonTier.Normal, MainHudLayout.COMMUNITY_GAP) { Name = "tabs" };
         Tabs.SetTabEnabled(CONQUEST, false);
         Tabs.TabClicked += ShowTab;
         AddChild(Tabs);
@@ -93,7 +93,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
         ];
 
         //the drop-downs open over the rows under them, so they draw and take the mouse above the list
-        StatusBox = new DropDown(UiComponentRepository.SocialStatusNames, MainHudLayout.COMMUNITY_STATUS_WIDTH, MainHudLayout.COMMUNITY_ROW)
+        StatusBox = new DropDown(UiComponentRepository.SocialStatusNames, MainHudLayout.COMMUNITY_STATUS_WIDTH, MainHudLayout.COMMUNITY_STATUS_ROW)
         {
             Name = "status",
             ZIndex = 3,
@@ -254,7 +254,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
     private TextButton PageButton(string name, string text, Action onClick)
     {
-        var button = new TextButton(text, MainHudLayout.COMMUNITY_BUTTON_WIDTH, MainHudLayout.COMMUNITY_ROW) { Name = name };
+        var button = new TextButton(text, MainHudLayout.COMMUNITY_BUTTON_WIDTH, ButtonTier.Normal) { Name = name };
         button.Clicked += () => onClick();
         SocialPage.AddChild(button);
 

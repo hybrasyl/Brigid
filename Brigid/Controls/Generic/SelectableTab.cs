@@ -68,10 +68,11 @@ public sealed class SelectableTab : UIPanel
     public SelectableTab(string text, int width, ButtonTier tier)
         : this(text, width, tier.Height, tier.TextSize) { }
 
-    /// <summary>
-    ///     A tab with a free height, for a panel that does not use the tiers yet. Do not add a caller.
-    /// </summary>
-    internal SelectableTab(string text, int width, int height, TextSize textSize = TextSize.Normal)
+    /// <summary>A tab with a height that is not a tier, for <see cref="TabStrip.WithFreeHeight" /> only.</summary>
+    internal static SelectableTab WithFreeHeight(string name, string text, int width, int height)
+        => new(text, width, height, TextSize.Normal) { Name = name };
+
+    private SelectableTab(string text, int width, int height, TextSize textSize)
     {
         Width = width;
         Height = height;
@@ -87,6 +88,7 @@ public sealed class SelectableTab : UIPanel
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            CentersCapitals = true,
             ShrinkToFit = false,
             TextSize = textSize,
             IsHitTestVisible = false

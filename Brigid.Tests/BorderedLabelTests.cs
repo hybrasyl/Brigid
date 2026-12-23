@@ -33,7 +33,7 @@ public sealed class BorderedLabelTests
     public void AClickOnTheLabelReachesItsParent()
     {
         var parent = new ClickCounter { Width = 100, Height = 20 };
-        var label = new BorderedLabel { Name = "label", Width = 80, Height = 14, Text = "Buy" };
+        var label = new BorderedLabel(ButtonTier.Small) { Name = "label", Width = 80, Text = "Buy" };
         parent.AddChild(label);
         var updateClip = typeof(UIElement).GetMethod("UpdateClipRect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         updateClip.Invoke(parent, null);
@@ -50,7 +50,7 @@ public sealed class BorderedLabelTests
     [Fact]
     public void EachStateHasTheFillAndThePartOfItsButtonState()
     {
-        var label = new BorderedLabel();
+        var label = new BorderedLabel(ButtonTier.Normal);
 
         Assert.Equal(ThemeRoles.ButtonNormal, label.StateRole);
         Assert.Equal(DialogPalette.ButtonIdleFill, label.DrawnBackgroundColor);
@@ -70,7 +70,7 @@ public sealed class BorderedLabelTests
     [Fact]
     public void ADisabledLabelShowsTheDisabledTextBorderAndPart()
     {
-        var label = new BorderedLabel();
+        var label = new BorderedLabel(ButtonTier.Normal);
 
         label.SetEnabled(false);
         label.ApplyForegroundRole();

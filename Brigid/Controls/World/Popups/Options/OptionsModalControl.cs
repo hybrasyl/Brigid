@@ -131,16 +131,15 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private TabStrip BuildTabColumn(Rectangle content)
     {
-        var strip = new TabStrip(
+        var strip = TabStrip.WithFreeHeight(
             ShownTabs.Select(tab => tab.ToString()).ToArray(),
             TAB_W,
             TAB_H,
             TAB_GAP,
-            TabOrientation.Vertical)
-        {
-            X = content.X,
-            Y = content.Y
-        };
+            TabOrientation.Vertical);
+
+        strip.X = content.X;
+        strip.Y = content.Y;
 
         strip.TabClicked += index => SelectTab(ShownTabs[index]);
         AddChild(strip);
@@ -188,11 +187,8 @@ public sealed class OptionsModalControl : CenteredModalPanel
             content.AddChild(check);
         }
 
-        FontButton = new TextButton(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), 220, 16)
-        {
-            X = 0,
-            Y = (UserOptions.SETTING_COUNT + 1) * SETTING_ROW_H + 2
-        };
+        FontButton = TextButton.WithFreeHeight(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), 220, 16);
+        FontButton.Y = (UserOptions.SETTING_COUNT + 1) * SETTING_ROW_H + 2;
         FontButton.Clicked += CycleFont;
         content.AddChild(FontButton);
 

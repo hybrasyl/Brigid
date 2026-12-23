@@ -48,7 +48,7 @@ internal sealed class HelpWindowControl : HudWindowContent
         SearchPane.AddChild(SearchBox);
         AddChild(SearchPane);
 
-        ClearButton = new TextButton("X", MainHudLayout.HELP_SEARCH_HEIGHT, MainHudLayout.HELP_SEARCH_HEIGHT)
+        ClearButton = new TextButton("X", MainHudLayout.HELP_SEARCH_HEIGHT, ButtonTier.Normal)
         {
             Name = "clear_search",
             TooltipLines = ButtonTooltip.Text("Clear the search")

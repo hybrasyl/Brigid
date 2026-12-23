@@ -57,12 +57,9 @@ public abstract class CenteredModalPanel : FramePanel
     /// <summary>Height of the bottom action bar.</summary>
     protected const int BOTTOM_H = 24;
 
-    private const int BUTTON_H = 18;
+    protected const int BAR_BUTTON_H = ButtonTiers.NORMAL;
     private const int BUTTON_GAP = 6;
     private const int CLOSE_W = 52;
-
-    //the buttons of the bottom row of the title-row look
-    private const int ROW_BUTTON_H = 16;
 
     private readonly UILabel TitleLabel;
     private readonly bool TitleRow;
@@ -95,11 +92,11 @@ public abstract class CenteredModalPanel : FramePanel
     ///     Top of the bottom action bar, or in the title-row look the bottom of the content. Internal for the layout tests.
     /// </summary>
     protected internal int BottomBarTop => TitleRow
-        ? Height - PADDING - (BottomBarButtons.Count > 0 ? TitleRowSizes.GAP + ROW_BUTTON_H : 0)
+        ? Height - PADDING - (BottomBarButtons.Count > 0 ? TitleRowSizes.GAP + BAR_BUTTON_H : 0)
         : Height - ChromeOffset - BOTTOM_H;
 
     /// <summary>The top of the bottom-bar buttons, for a subclass that puts its own buttons on that row.</summary>
-    protected int BarButtonY => TitleRow ? Height - PADDING - ROW_BUTTON_H : BottomBarTop + (BOTTOM_H - BUTTON_H) / 2;
+    protected int BarButtonY => TitleRow ? Height - PADDING - BAR_BUTTON_H : BottomBarTop + (BOTTOM_H - BAR_BUTTON_H) / 2;
 
     /// <summary>
     ///     The content region between the title band and the bottom bar, in panel-local coordinates. Internal for the layout
@@ -168,7 +165,7 @@ public abstract class CenteredModalPanel : FramePanel
 
         if (TitleRow)
         {
-            CloseButton = new TextButton("X", TitleRowSizes.BUTTON, TitleRowSizes.BUTTON)
+            CloseButton = new TextButton("X", TitleRowSizes.BUTTON, ButtonTier.Small)
             {
                 Name = "close",
                 X = PADDING,
@@ -201,7 +198,7 @@ public abstract class CenteredModalPanel : FramePanel
         if (!TitleRow)
             throw new InvalidOperationException("Only the title-row look has title buttons.");
 
-        var button = new TextButton(text, TitleRowSizes.BUTTON, TitleRowSizes.BUTTON)
+        var button = new TextButton(text, TitleRowSizes.BUTTON, ButtonTier.Small)
         {
             Name = name,
             Y = CloseButton.Y
@@ -250,7 +247,7 @@ public abstract class CenteredModalPanel : FramePanel
     /// </summary>
     protected TextButton AddBottomBarButton(string text, int width, ClickedHandler onClick, string? name = null)
     {
-        var button = new TextButton(text, width, TitleRow ? ROW_BUTTON_H : BUTTON_H)
+        var button = new TextButton(text, width, ButtonTier.Normal)
         {
             Name = name ?? string.Empty
         };

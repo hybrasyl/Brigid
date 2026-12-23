@@ -73,6 +73,7 @@ internal sealed class HudMeter : ProgressBarControl
             Name = name,
             HorizontalAlignment = alignment,
             VerticalAlignment = VerticalAlignment.Center,
+            CentersCapitals = true,
             PaddingLeft = 4,
             PaddingRight = 4,
             IsHitTestVisible = false

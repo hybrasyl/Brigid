@@ -287,7 +287,7 @@ public sealed class ChatCustomTabTests : IDisposable
     [Fact]
     public void ARightClickOnATabWithNoMenuIsNotTaken()
     {
-        var tab = new SelectableTab("Plain", 40, 13);
+        var tab = new SelectableTab("Plain", 40, ButtonTier.Small);
         var click = new ClickEvent { Button = MouseButton.Right };
 
         tab.OnClick(click);

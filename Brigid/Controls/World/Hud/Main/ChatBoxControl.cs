@@ -494,7 +494,7 @@ public sealed class ChatBoxControl : UIPanel
     {
         var isCustom = Tabs.Count >= ChatTab.Fixed.Count;
 
-        var control = new SelectableTab(tab.Name, 1, MainHudLayout.CHAT_TAB_HEIGHT)
+        var control = new SelectableTab(tab.Name, 1, ButtonTier.Small)
         {
             Name = isCustom ? $"custom_tab_{NextCustomId++}" : $"tab_{tab.Name.ToLowerInvariant()}"
         };

@@ -24,9 +24,9 @@ public sealed class PauseMenuControl : CenteredModalPanel
     private const int PANEL_H = 204;
 
     private const int BUTTON_W = 100;
-    private const int BUTTON_H = 22;
+    private const int BUTTON_H = ButtonTiers.LARGE;
     private const int BUTTON_GAP = 12;
-    private const int BUTTON_ROW_GAP = 12;
+    private const int BUTTON_ROW_GAP = 10;
     private const int SECTION_GAP = 6;
 
     private readonly VolumeSliders Volumes;
@@ -54,7 +54,7 @@ public sealed class PauseMenuControl : CenteredModalPanel
         //Settings alone and centred below the sliders, then the two exits side by side: three buttons do not fit one row
         var settingsY = y + SECTION_GAP;
 
-        var settings = new TextButton("Settings", BUTTON_W, BUTTON_H)
+        var settings = new TextButton("Settings", BUTTON_W, ButtonTier.Large)
         {
             Name = "settings",
             X = content.X + (content.Width - BUTTON_W) / 2,
@@ -70,11 +70,11 @@ public sealed class PauseMenuControl : CenteredModalPanel
         var exitsX = content.X + (content.Width - (2 * BUTTON_W + BUTTON_GAP)) / 2;
         var exitsY = settingsY + BUTTON_H + BUTTON_ROW_GAP;
 
-        var exitMenu = new TextButton("Exit to Menu", BUTTON_W, BUTTON_H) { Name = "exit_menu", X = exitsX, Y = exitsY };
+        var exitMenu = new TextButton("Exit to Menu", BUTTON_W, ButtonTier.Large) { Name = "exit_menu", X = exitsX, Y = exitsY };
         exitMenu.Clicked += ExitToMenu;
         AddChild(exitMenu);
 
-        var exitGame = new TextButton("Exit Game", BUTTON_W, BUTTON_H)
+        var exitGame = new TextButton("Exit Game", BUTTON_W, ButtonTier.Large)
         {
             Name = "exit_game",
             X = exitsX + BUTTON_W + BUTTON_GAP,

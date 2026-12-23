@@ -49,12 +49,12 @@ internal sealed class GroupFramesControl : UIPanel
             AddChild(frame);
         }
 
-        FoldButton = new TextButton("<<", MainHudLayout.GROUP_FOLD_WIDTH, MainHudLayout.GROUP_BUTTON_HEIGHT) { Name = "fold" };
+        FoldButton = new TextButton("<<", MainHudLayout.GROUP_FOLD_WIDTH, ButtonTier.Small) { Name = "fold" };
         FoldButton.TooltipLines = ButtonTooltip.Text(() => Folded ? "Show the group frames" : "Fold the group frames");
         FoldButton.Clicked += () => SetFolded(!Folded);
         AddChild(FoldButton);
 
-        AddButton = new TextButton("+", MainHudLayout.GROUP_ADD_WIDTH, MainHudLayout.GROUP_BUTTON_HEIGHT) { Name = "recruit" };
+        AddButton = new TextButton("+", MainHudLayout.GROUP_ADD_WIDTH, ButtonTier.Small) { Name = "recruit" };
         AddButton.TooltipLines = ButtonTooltip.Text("Group Recruitment");
         AddButton.Clicked += () => RecruitmentRequested?.Invoke();
         AddChild(AddButton);

@@ -34,7 +34,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private const int TITLE_SIZE = 56;
 
     private const int BUTTON_WIDTH = 132;
-    private const int BUTTON_HEIGHT = 24;
+    private const int BUTTON_HEIGHT = ButtonTiers.LARGE;
     private const int BUTTON_GAP = 6;
     private const int BUTTON_COUNT = 5;
     private const int BUTTON_COLUMN_RIGHT_MARGIN = 36;
@@ -470,7 +470,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     private static TextButton AddMenuButton(UIPanel column, string name, string text, int index)
     {
-        var button = new TextButton(text, BUTTON_WIDTH, BUTTON_HEIGHT)
+        var button = new TextButton(text, BUTTON_WIDTH, ButtonTier.Large)
         {
             Name = name,
             X = 0,

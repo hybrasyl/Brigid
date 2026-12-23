@@ -39,7 +39,7 @@ public sealed class WorldListControl : FramePanel
     private const int BOTTOM_H = 30;
 
     private const int FILTER_W = 72;
-    private const int FILTER_H = 18;
+    private const int FILTER_H = ButtonTiers.NORMAL;
     private const int FILTER_STRIDE = 20;
 
     private const int BODY_Y = TITLE_H + TOTAL_H;
@@ -168,7 +168,7 @@ public sealed class WorldListControl : FramePanel
             var index = i;
             var rowY = BODY_Y + i * FILTER_STRIDE + (FILTER_STRIDE - FILTER_H) / 2;
 
-            var filter = new SelectableTab(filterLabels[i], FILTER_W, FILTER_H)
+            var filter = new SelectableTab(filterLabels[i], FILTER_W, ButtonTier.Normal)
             {
                 X = BUTTON_X,
                 Y = rowY
@@ -214,10 +214,10 @@ public sealed class WorldListControl : FramePanel
         //── bottom bar ──
         const int closeW = 52;
 
-        var closeButton = new TextButton("Close", closeW, 18)
+        var closeButton = new TextButton("Close", closeW, ButtonTier.Normal)
         {
             X = PANEL_WIDTH - PADDING - closeW,
-            Y = BOTTOM_Y + (BOTTOM_H - 18) / 2
+            Y = BOTTOM_Y + (BOTTOM_H - ButtonTiers.NORMAL) / 2
         };
         closeButton.Clicked += Close;
         AddChild(closeButton);

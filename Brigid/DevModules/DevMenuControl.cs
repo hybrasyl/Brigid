@@ -17,7 +17,7 @@ internal sealed class DevMenuControl : CenteredModalPanel
 {
     private const string PANEL_NAME = "devmenu";
     private const int PANEL_W = 360;
-    private const int ROW_H = 18;
+    private const int ROW_H = ButtonTiers.NORMAL;
     private const int ROW_GAP = 4;
     private const int Z_INDEX = 60;
 
@@ -83,7 +83,7 @@ internal sealed class DevMenuControl : CenteredModalPanel
             {
                 var action = rows[j];
                 var label = action.Label ?? string.Empty;
-                var row = new TextButton(label, content.Width, ROW_H)
+                var row = new TextButton(label, content.Width, ButtonTier.Normal)
                 {
                     Name = $"action_{i}_{j}",
                     X = content.X,

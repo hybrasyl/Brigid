@@ -495,7 +495,8 @@ public sealed class MailWindowTests : IDisposable
             Assert.True(tool.Y + tool.Height <= window.Form.Y, $"{tool.Name} is not over the form");
         }
 
-        Assert.Equal(toolbarY, window.FindChild<UIPanel>("original")!.Y);
+        //the tools are in the middle of the toolbar, and the original takes all of its height
+        Assert.Equal(toolbarY - (MainHudLayout.WINDOW_BAR - MainHudLayout.WINDOW_TOOL) / 2, window.FindChild<UIPanel>("original")!.Y);
         Assert.Equal(send.Width, send.Children.OfType<UILabel>().Single().Width);
 
         Click(Tool(window, "original"));

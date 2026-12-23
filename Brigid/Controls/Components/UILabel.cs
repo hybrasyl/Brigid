@@ -128,6 +128,14 @@ public class UILabel : UIElement
 
     public float Opacity { get; set; } = 1f;
     public VerticalAlignment VerticalAlignment { get; set; }
+
+    /// <summary>
+    ///     Puts the capitals of a centred line in the middle of the height (<see cref="FontEngine.CapitalShift(int, int, int)" />),
+    ///     for the text of a box: a button, a tab, a meter. A label beside a text field does not set it, because it keeps the
+    ///     baseline of the field.
+    /// </summary>
+    public bool CentersCapitals { get; set; }
+
     /// <summary>
     ///     When a single (non-wrapped) line overflows its box, shrink the whole text to fit instead of letting it
     ///     overflow/clip. Set false where natural overflow is wanted (e.g. scrolling labels, fixed-width columns).
@@ -267,36 +275,38 @@ public class UILabel : UIElement
                 HorizontalAlignment.Right  => innerX + (int)(innerW - fittedWidth),
                 _                          => innerX
             };
-            //centred on TextElement.Height (shadow margin included), matching the non-shrink branch below, so a
-            //shadowed label doesn't shift vertically when it crosses the shrink threshold
-            var textY = innerY + (int)(((VerticalAlignment == VerticalAlignment.Top ? TextElement.Height : innerH) - TextElement.Height) / 2f);
-            var pos = new Vector2(textX, textY);
+            var pos = new Vector2(textX, SingleLineY(innerY, innerH));
 
             //route through TextElement so a shrunk line still gets its ShadowStyle passes — TextRenderer has no shadow concept
             TextElement.Draw(spriteBatch, pos, ClipRect, opacity: Opacity, characterSpacing: spacing);
         } else
         {
-            var bounds = new Rectangle(
-                innerX,
-                innerY,
-                innerW,
-                VerticalAlignment == VerticalAlignment.Top ? TextElement.Height : innerH);
-
             //center alignment clamps to the left edge when the text is wider than the
             //bounds, so overflow clips off the right rather than both sides. Right
             //alignment keeps its natural overflow so clipping stays on the left.
             var textX = HorizontalAlignment switch
             {
-                HorizontalAlignment.Center when TextElement.Width <= bounds.Width => bounds.X + (bounds.Width - TextElement.Width) / 2,
-                HorizontalAlignment.Right                                         => bounds.X + bounds.Width - TextElement.Width,
-                _                                                                 => bounds.X
+                HorizontalAlignment.Center when TextElement.Width <= innerW => innerX + (innerW - TextElement.Width) / 2,
+                HorizontalAlignment.Right                                   => innerX + innerW - TextElement.Width,
+                _                                                           => innerX
             };
 
-            var textY = bounds.Y + (bounds.Height - TextElement.Height) / 2;
-            var pos = new Vector2(textX, textY);
+            var pos = new Vector2(textX, SingleLineY(innerY, innerH));
 
             TextElement.Draw(spriteBatch, pos, ClipRect, opacity: Opacity);
         }
+    }
+
+    //the one place of a line that does not wrap. It centres TextElement.Height, the shadow margin included, so a shadowed
+    //label does not move when it starts to shrink
+    private float SingleLineY(int innerY, int innerH)
+    {
+        if (VerticalAlignment == VerticalAlignment.Top)
+            return innerY;
+
+        var cellTop = (innerH - TextElement.Height) / 2;
+
+        return innerY + cellTop + (CentersCapitals ? FontEngine.Instance.CapitalShift(GlyphSize, cellTop, innerH) : 0f);
     }
 
     private void DrawSingleLineWithSelection(SpriteBatch spriteBatch, int innerX, int innerY, int innerW, int innerH)
@@ -312,7 +322,7 @@ public class UILabel : UIElement
             _                                                           => innerX
         };
 
-        var drawY = innerY + (((VerticalAlignment == VerticalAlignment.Top ? TextElement.Height : innerH) - TextElement.Height) / 2);
+        var drawY = SingleLineY(innerY, innerH);
 
         //pre-selection segment
         if (selStart > 0)
@@ -323,7 +333,7 @@ public class UILabel : UIElement
         var selText = text[selStart..selEnd];
         var selWidth = TextElement.Measure(selText);
 
-        DrawRectClipped(spriteBatch, new Rectangle(selStartX, drawY, selWidth, TextRenderer.CHAR_HEIGHT), Color.White);
+        DrawRectClipped(spriteBatch, new Rectangle(selStartX, (int)drawY, selWidth, TextRenderer.CHAR_HEIGHT), Color.White);
         DrawRun(spriteBatch, new Vector2(selStartX, drawY), selText, Color.Black);
 
         //post-selection segment

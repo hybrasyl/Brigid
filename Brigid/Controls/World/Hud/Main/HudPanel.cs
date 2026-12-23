@@ -64,7 +64,7 @@ internal sealed class HudPanel : FramePanel
         Title.SetForegroundRole(ThemeRoles.TextTitle);
         AddChild(Title);
 
-        var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE)
+        var close = new TextButton("X", TITLE_BUTTON_SIZE, ButtonTier.Small)
         {
             Name = "close",
             TooltipLines = ButtonTooltip.Text("Close"),
@@ -95,7 +95,7 @@ internal sealed class HudPanel : FramePanel
         //a (H) panel changes to the full screen and back (D45)
         if (window.Panel == HudPanelSize.LargeMaximizable)
         {
-            MaximizeButton = new TextButton(TitleRowSizes.MAXIMIZE_TEXT, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE)
+            MaximizeButton = new TextButton(TitleRowSizes.MAXIMIZE_TEXT, TITLE_BUTTON_SIZE, ButtonTier.Small)
             {
                 Name = "maximize",
                 TooltipLines = ButtonTooltip.Text("Maximize"),
@@ -201,7 +201,7 @@ internal sealed class HudPanel : FramePanel
         int width = TITLE_BUTTON_SIZE)
     {
         var place = NextTitleButton(atLeft, width);
-        var button = new TextButton(text, place.Width, place.Height)
+        var button = new TextButton(text, place.Width, ButtonTier.Small)
         {
             Name = name,
             X = place.X,

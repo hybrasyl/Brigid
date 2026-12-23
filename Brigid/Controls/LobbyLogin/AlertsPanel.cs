@@ -30,11 +30,11 @@ public sealed class AlertsPanel : FramePanel
     private const int TAB_ROW_X = 14;
     private const int TAB_ROW_Y = 12;
     private const int TAB_WIDTH = 92;
-    private const int TAB_HEIGHT = 18;
+    private const int TAB_HEIGHT = ButtonTiers.NORMAL;
     private const int TAB_GAP = 4;
     private const int NEXT_WIDTH = 22;
     private const int ACTION_WIDTH = 88;
-    private const int ACTION_HEIGHT = 20;
+    private const int ACTION_HEIGHT = ButtonTiers.NORMAL;
     private const int ACTION_GAP = 6;
     private const int BODY_TOP = TAB_ROW_Y + TAB_HEIGHT + PADDING;
 
@@ -102,7 +102,7 @@ public sealed class AlertsPanel : FramePanel
         Height = MIN_HEIGHT;
         Visible = false;
 
-        NextButton = new TextButton(">", NEXT_WIDTH, TAB_HEIGHT)
+        NextButton = new TextButton(">", NEXT_WIDTH, ButtonTier.Normal)
         {
             Name = "next",
             X = Width - TAB_ROW_X - NEXT_WIDTH,
@@ -301,7 +301,7 @@ public sealed class AlertsPanel : FramePanel
 
             TabTitles = titles;
 
-            Tabs = new TabStrip(titles, TAB_WIDTH, TAB_HEIGHT, TAB_GAP)
+            Tabs = new TabStrip(titles, TAB_WIDTH, ButtonTier.Normal, TAB_GAP)
             {
                 Name = "tabs",
                 X = TAB_ROW_X,
@@ -334,7 +334,7 @@ public sealed class AlertsPanel : FramePanel
         {
             var index = i;
 
-            var button = new TextButton(list[i].Text, ACTION_WIDTH, ACTION_HEIGHT)
+            var button = new TextButton(list[i].Text, ACTION_WIDTH, ButtonTier.Normal)
             {
                 Name = $"action_{i}",
                 X = x

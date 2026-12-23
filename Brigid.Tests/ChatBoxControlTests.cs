@@ -410,7 +410,7 @@ public sealed class ChatBoxControlTests : IDisposable
     [Fact]
     public void AMarkedTabShowsItsLabelInTheTitleColour()
     {
-        var tab = new SelectableTab("System", 40, 13);
+        var tab = new SelectableTab("System", 40, ButtonTier.Small);
         var label = tab.Children.OfType<UILabel>().Single();
 
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), label.ForegroundColor);

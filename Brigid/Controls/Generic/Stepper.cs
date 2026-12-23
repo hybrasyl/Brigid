@@ -31,20 +31,15 @@ public sealed class Stepper : UIPanel
     /// <param name="width">Width of the whole stepper.</param>
     /// <param name="tier">The height of the row and the size of its text. The buttons are square.</param>
     public Stepper(int width, ButtonTier tier)
-        : this(width, tier.Height, tier.TextSize) { }
-
-    /// <summary>
-    ///     A stepper with a free height, for a panel that does not use the tiers yet. Do not add a caller.
-    /// </summary>
-    internal Stepper(int width, int height, TextSize textSize = TextSize.Normal)
     {
+        var height = tier.Height;
         Width = width;
         Height = height;
 
-        Back = new TextButton("<", height, height, textSize) { Name = "previous", X = 0, Y = 0 };
+        Back = new TextButton("<", height, tier) { Name = "previous", X = 0, Y = 0 };
         Back.Clicked += () => Previous?.Invoke();
 
-        Forward = new TextButton(">", height, height, textSize) { Name = "next", X = width - height, Y = 0 };
+        Forward = new TextButton(">", height, tier) { Name = "next", X = width - height, Y = 0 };
         Forward.Clicked += () => Next?.Invoke();
 
         Value = new UILabel
@@ -54,9 +49,10 @@ public sealed class Stepper : UIPanel
             Y = 0,
             Width = width - 2 * height,
             Height = height,
-            TextSize = textSize,
+            TextSize = tier.TextSize,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            CentersCapitals = true,
             IsHitTestVisible = false
         };
 

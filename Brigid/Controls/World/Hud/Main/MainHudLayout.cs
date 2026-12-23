@@ -1,4 +1,5 @@
 #region
+using Brigid.Controls.Generic;
 using Brigid.Extensions;
 using Brigid.Models;
 using Brigid.Rendering;
@@ -111,11 +112,11 @@ internal static class MainHudLayout
     //line; then two columns of eight rows. The window lays out from the size of its content, and the rows come closer
     //when the height is short
     public const int ABILITY_TAB_WIDTH = 82;
-    public const int ABILITY_TAB_HEIGHT = 18;
+    public const int ABILITY_TAB_HEIGHT = ButtonTiers.NORMAL;
     public const int ABILITY_ICON = 32;
     private const int ABILITY_FILTER_TOP = ABILITY_TAB_HEIGHT + 2;
     private const int ABILITY_LIST_TOP = ABILITY_FILTER_TOP + 18;
-    public const int ABILITY_ARROW = 14;
+    public const int ABILITY_ARROW = ButtonTiers.SMALL;
     private const int ABILITY_PAGE_NUMBER = 34;
 
     /// <summary>The parts of the Abilities window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
@@ -157,7 +158,7 @@ internal static class MainHudLayout
     /// <summary>The pitch of the item grids that scroll (the movable inventory, the Merchant's Sell grid, the Vault's icon view, the Trade window): a 32 px slot and a 1 px gap.</summary>
     public const int ITEM_GRID_PITCH = 33;
     public const int INVENTORY_BUTTON_WIDTH = 18;
-    public const int INVENTORY_BUTTON_HEIGHT = 14;
+    public const int INVENTORY_BUTTON_HEIGHT = ButtonTiers.SMALL;
     public const int INVENTORY_GOLD_BAG = 16;
     public const int INVENTORY_ICON = 16;
     private const int INVENTORY_LINE = 16;
@@ -199,11 +200,12 @@ internal static class MainHudLayout
     }
 
     //the Merchant window (BRIG-198, the Merchant (Buy) and (Sell) layers), in the content of its panel: the Buy and Sell
-    //tabs; for Buy, the category column and the stock rows of 17 px (icon, name, price), each with a slim scroll bar; for
+    //tabs; for Buy, the category column (tabs) and the stock rows of 17 px (icon, name, price), each with a slim bar; for
     //Sell, the grid of the items that the player sold to the merchant
     public const int MERCHANT_ROW = 17;
+    public const int MERCHANT_CATEGORY_ROW = ButtonTiers.NORMAL;
     public const int MERCHANT_TAB_WIDTH = 56;
-    public const int MERCHANT_TAB_HEIGHT = 14;
+    public const int MERCHANT_TAB_HEIGHT = ButtonTiers.SMALL;
     private const int MERCHANT_TAB_GAP = 4;
     private const int MERCHANT_HEADER_TOP = MERCHANT_TAB_HEIGHT + 4;
     private const int MERCHANT_HEADER = 14;
@@ -270,11 +272,12 @@ internal static class MainHudLayout
     //the Community window (BRIG-154), from the layer "(A/B) Quest Log and Social": the tabs, the row of the Friends, Family
     //and Ignore buttons, the status drop-down, the filter row, and the world list down to the bottom
     public const int COMMUNITY_TAB_WIDTH = 96;
-    public const int COMMUNITY_TAB_HEIGHT = 20;
+    public const int COMMUNITY_TAB_HEIGHT = ButtonTiers.NORMAL;
     public const int COMMUNITY_GAP = 4;
     public const int COMMUNITY_BUTTON_WIDTH = 74;
-    public const int COMMUNITY_ROW = 16;
-    public const int COMMUNITY_FILTER_ROW = 18;
+    public const int COMMUNITY_BUTTON_ROW = ButtonTiers.NORMAL;
+    public const int COMMUNITY_STATUS_ROW = 16;
+    public const int COMMUNITY_FILTER_ROW = ButtonTiers.NORMAL;
     public const int COMMUNITY_STATUS_WIDTH = 144;
     public const int COMMUNITY_CLASS_WIDTH = 120;
     public const int COMMUNITY_LEVEL_WIDTH = 30;
@@ -289,9 +292,9 @@ internal static class MainHudLayout
         var page = new Rectangle(0, tabs.Bottom + COMMUNITY_GAP, width, height - tabs.Bottom - COMMUNITY_GAP);
 
         var buttonsY = page.Y;
-        Rectangle Button(int index) => new(index * (COMMUNITY_BUTTON_WIDTH + COMMUNITY_GAP), buttonsY, COMMUNITY_BUTTON_WIDTH, COMMUNITY_ROW);
+        Rectangle Button(int index) => new(index * (COMMUNITY_BUTTON_WIDTH + COMMUNITY_GAP), buttonsY, COMMUNITY_BUTTON_WIDTH, COMMUNITY_BUTTON_ROW);
 
-        var status = new Rectangle(0, buttonsY + COMMUNITY_ROW + COMMUNITY_GAP, COMMUNITY_STATUS_WIDTH, COMMUNITY_ROW);
+        var status = new Rectangle(0, buttonsY + COMMUNITY_BUTTON_ROW + COMMUNITY_GAP, COMMUNITY_STATUS_WIDTH, COMMUNITY_STATUS_ROW);
 
         var filterY = status.Bottom + COMMUNITY_GAP;
         var classFilter = new Rectangle(0, filterY, COMMUNITY_CLASS_WIDTH, COMMUNITY_FILTER_ROW);
@@ -421,9 +424,9 @@ internal static class MainHudLayout
     public const int TRADE_ROWS_SHOWN = 4;
     public const int TRADE_PITCH = MOVABLE_INVENTORY_PITCH;
     public const int TRADE_BUTTON_WIDTH = 56;
-    public const int TRADE_BUTTON_HEIGHT = 18;
+    public const int TRADE_BUTTON_HEIGHT = ButtonTiers.NORMAL;
     public const int TRADE_GOLD_BUTTON_WIDTH = 40;
-    public const int TRADE_GOLD_BUTTON_HEIGHT = INVENTORY_LINE;
+    public const int TRADE_GOLD_BUTTON_HEIGHT = ButtonTiers.SMALL;
     public const int TRADE_MARK = 16;
     private const int TRADE_GRID_WIDTH = (TRADE_COLUMNS - 1) * TRADE_PITCH + INVENTORY_SLOT;
     private const int TRADE_GRID_HEIGHT = (TRADE_ROWS_SHOWN - 1) * TRADE_PITCH + INVENTORY_SLOT;
@@ -447,7 +450,7 @@ internal static class MainHudLayout
         var buttonTop = height - TRADE_BUTTON_HEIGHT;
         var accept = new Rectangle(mine.Grid.X, buttonTop, TRADE_BUTTON_WIDTH, TRADE_BUTTON_HEIGHT);
         var cancel = accept with { X = mine.Grid.Right - TRADE_BUTTON_WIDTH };
-        var goldButton = new Rectangle(goldButtonX, TRADE_GOLD_TOP, TRADE_GOLD_BUTTON_WIDTH, TRADE_GOLD_BUTTON_HEIGHT);
+        var goldButton = new Rectangle(goldButtonX, TRADE_GOLD_TOP + (INVENTORY_LINE - TRADE_GOLD_BUTTON_HEIGHT) / 2, TRADE_GOLD_BUTTON_WIDTH, TRADE_GOLD_BUTTON_HEIGHT);
         var theirMark = new Rectangle(theirs.Grid.Right - TRADE_MARK, buttonTop + (TRADE_BUTTON_HEIGHT - TRADE_MARK) / 2, TRADE_MARK, TRADE_MARK);
         var theirText = new Rectangle(theirs.Grid.X, buttonTop, theirMark.X - INVENTORY_TEXT_GAP - theirs.Grid.X, TRADE_BUTTON_HEIGHT);
 
@@ -544,7 +547,7 @@ internal static class MainHudLayout
     public const int DETAILS_STAT_VALUE = 38;
     public const int DETAILS_ACTIVITY_LINE = 14;
     public const int DETAILS_CONFIRM_WIDTH = 50;
-    public const int DETAILS_CONFIRM_HEIGHT = 18;
+    public const int DETAILS_CONFIRM_HEIGHT = ButtonTiers.NORMAL;
     private const int DETAILS_LABEL = 58;
     private const int DETAILS_GAP = 4;
     private const int DETAILS_STATS_WIDTH = 104;
@@ -616,7 +619,7 @@ internal static class MainHudLayout
     public const int GROUP_GRID_CELLS = 9;
     public const int GROUP_FOLD_WIDTH = 18;
     public const int GROUP_ADD_WIDTH = 14;
-    public const int GROUP_BUTTON_HEIGHT = 12;
+    public const int GROUP_BUTTON_HEIGHT = ButtonTiers.SMALL;
     private const int GROUP_PAD = 2;
     private const int GROUP_GAP = 2;
     private const int GROUP_LINE = TextRenderer.CHAR_HEIGHT;
@@ -670,7 +673,7 @@ internal static class MainHudLayout
     public const int RECRUIT_OPTION = 170;
     public const int RECRUIT_BUTTON_WIDTH = 52;
     public const int RECRUIT_REMOVE_WIDTH = 60;
-    public const int RECRUIT_BUTTON_HEIGHT = 20;
+    public const int RECRUIT_BUTTON_HEIGHT = ButtonTiers.NORMAL;
     public const int RECRUIT_TAB_WIDTH = COMMUNITY_TAB_WIDTH;
     public const int RECRUIT_TAB_HEIGHT = COMMUNITY_TAB_HEIGHT;
     public const int RECRUIT_GAP = COMMUNITY_GAP;
@@ -748,7 +751,7 @@ internal static class MainHudLayout
     }
 
     //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right
-    public static readonly Rectangle ChatBox = new(10, World.Bottom - 124, 248, 118);
+    public static readonly Rectangle ChatBox = new(10, World.Bottom - 124, 248, 121);
 
     /// <summary>The area that the player can move the windowed chat box in: the world and the bottom area under it.</summary>
     public static readonly Rectangle ChatBoxArea = new(World.X, World.Y, World.Width, SCREEN_HEIGHT - World.Y);
@@ -780,7 +783,7 @@ internal static class MainHudLayout
     //the parts of the chat box, in the coordinates of the box. While it shows: the tab row at the top, with the hide
     //button at its right, the lines down to the bottom, and the chat input at the bottom while it has the focus. While
     //it is hidden: the tab row at the bottom.
-    public const int CHAT_TAB_HEIGHT = 13;
+    public const int CHAT_TAB_HEIGHT = ButtonTiers.SMALL;
     public const int CHAT_TAB_GAP = 2;
     public const int CHAT_TAB_PAD = 8;
     public const int CHAT_TAB_MIN = 18;
@@ -1080,7 +1083,7 @@ internal static class MainHudLayout
     //the Help window (BRIG-153, D45): the search box with its clear button, the topic list under it, and the topic at the
     //right, from the wireframe
     public const int HELP_TOPICS_WIDTH = 120;
-    public const int HELP_SEARCH_HEIGHT = 18;
+    public const int HELP_SEARCH_HEIGHT = ButtonTiers.NORMAL;
     public const int HELP_ROW = 16;
     private const int HELP_GAP = 4;
     private const int HELP_CLEAR_GAP = 2;
@@ -1097,11 +1100,13 @@ internal static class MainHudLayout
     }
 
     //the windows of a left column and a toolbar over a body (BRIG-155: Mail and Diary), from the wireframe: the column of
-    //WINDOW_COLUMN_WIDTH at the left, and the toolbar of WINDOW_TOOL buttons over the body at the right. The list rows of
-    //both are WINDOW_ROW high. A reply of the Mail window shows its original over a divider, and the reply bar over the form
+    //WINDOW_COLUMN_WIDTH at the left, and the toolbar over the body at the right. A toolbar is WINDOW_BAR high, with its
+    //WINDOW_TOOL buttons in the middle of the height, and the list rows are WINDOW_ROW high. A reply of the Mail window
+    //shows its original over a divider, and the reply bar over the form
     public const int WINDOW_COLUMN_WIDTH = 110;
     public const int WINDOW_ROW = 18;
-    public const int WINDOW_TOOL = 16;
+    public const int WINDOW_BAR = 16;
+    public const int WINDOW_TOOL = ButtonTiers.SMALL;
     public const int MAIL_SEND_WIDTH = 40;
     public const int MAIL_ORIGINAL_HEIGHT = 122;
     private const int WINDOW_GAP = 4;
@@ -1112,7 +1117,7 @@ internal static class MainHudLayout
     {
         var column = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, height);
         var right = column.Right + WINDOW_GAP;
-        var toolbar = new Rectangle(right, 0, Math.Max(0, width - right), WINDOW_TOOL);
+        var toolbar = new Rectangle(right, 0, Math.Max(0, width - right), WINDOW_BAR);
         var body = new Rectangle(right, toolbar.Bottom + WINDOW_GAP, toolbar.Width, Math.Max(0, height - toolbar.Bottom - WINDOW_GAP));
 
         return (column, toolbar, body);
@@ -1128,11 +1133,13 @@ internal static class MainHudLayout
 
     /// <summary>Tool button <paramref name="index" /> of the toolbar, from the left.</summary>
     public static Rectangle ToolAt(Rectangle toolbar, int index)
-        => new(toolbar.X + index * (WINDOW_TOOL + WINDOW_TOOL_GAP), toolbar.Y, WINDOW_TOOL, WINDOW_TOOL);
+        => new(toolbar.X + index * (WINDOW_TOOL + WINDOW_TOOL_GAP), ToolTop(toolbar), WINDOW_TOOL, WINDOW_TOOL);
 
     /// <summary>Tool button <paramref name="index" /> of the toolbar, from the right.</summary>
     public static Rectangle ToolFromRight(Rectangle toolbar, int index)
-        => new(toolbar.Right - WINDOW_TOOL - index * (WINDOW_TOOL + WINDOW_TOOL_GAP), toolbar.Y, WINDOW_TOOL, WINDOW_TOOL);
+        => new(toolbar.Right - WINDOW_TOOL - index * (WINDOW_TOOL + WINDOW_TOOL_GAP), ToolTop(toolbar), WINDOW_TOOL, WINDOW_TOOL);
+
+    private static int ToolTop(Rectangle toolbar) => toolbar.Y + (toolbar.Height - WINDOW_TOOL) / 2;
 
     //the Diary window (BRIG-155, BRIG-183), from the wireframe: at the left, the "Journals" or "Notes" header, the row of
     //the list tools (+ and R at the left, D at the right; the name field takes their place while the player names a note)
@@ -1145,7 +1152,7 @@ internal static class MainHudLayout
     public static DiaryLayout DiaryIn(int width, int height)
     {
         var (_, toolbar, right) = ColumnAndToolbarIn(width, height);
-        var header = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, WINDOW_TOOL);
+        var header = new Rectangle(0, 0, WINDOW_COLUMN_WIDTH, WINDOW_BAR);
         var tools = header with { Y = header.Bottom + WINDOW_GAP };
         var list = new Rectangle(0, tools.Bottom + WINDOW_GAP, WINDOW_COLUMN_WIDTH, Math.Max(0, height - tools.Bottom - WINDOW_GAP));
         var info = right with { Height = Math.Min(WINDOW_ROW, right.Height) };
@@ -1155,7 +1162,7 @@ internal static class MainHudLayout
     }
 
     /// <summary>The Send button, at the right end of the toolbar.</summary>
-    public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, toolbar.Y, MAIL_SEND_WIDTH, WINDOW_TOOL);
+    public static Rectangle MailSendIn(Rectangle toolbar) => new(toolbar.Right - MAIL_SEND_WIDTH, ToolTop(toolbar), MAIL_SEND_WIDTH, WINDOW_TOOL);
 
     /// <summary>
     ///     The parts of a reply or a new post in the toolbar and the body of <paramref name="layout" />. With the original, the
@@ -1243,8 +1250,11 @@ internal sealed record StockBrowserParts(
 {
     public const int ICON_PITCH = MainHudLayout.ITEM_GRID_PITCH;
 
-    /// <summary>The rows of 17 px that fit a list.</summary>
-    public int RowsShown => CategoryList.Height / MainHudLayout.MERCHANT_ROW;
+    /// <summary>The rows of 17 px that fit the list of the entries.</summary>
+    public int RowsShown => ItemList.Height / MainHudLayout.MERCHANT_ROW;
+
+    /// <summary>The category tabs that fit their column.</summary>
+    public int CategoriesShown => CategoryList.Height / MainHudLayout.MERCHANT_CATEGORY_ROW;
 
     /// <summary>The item slots across the entries' place.</summary>
     public int IconColumns => Math.Max(1, (ItemList.Width - MainHudLayout.INVENTORY_SLOT) / ICON_PITCH + 1);

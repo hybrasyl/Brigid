@@ -19,7 +19,7 @@ public class TextButtonTests
     [Fact]
     public void PerformClick_RaisesClicked_OnlyWhenEnabled()
     {
-        var button = new TextButton("OK", 60, 20);
+        var button = new TextButton("OK", 60, ButtonTier.Normal);
         var clicks = 0;
         button.Clicked += () => clicks++;
 
@@ -34,7 +34,7 @@ public class TextButtonTests
     [Fact]
     public void SetBounds_GivesTheTextTheWholeButton()
     {
-        var button = new TextButton("Send", 16, 16);
+        var button = new TextButton("Send", 18, ButtonTier.Normal);
 
         button.SetBounds(new Rectangle(10, 20, 40, 16));
 
@@ -43,16 +43,16 @@ public class TextButtonTests
         Assert.Equal(16, label.Height);
     }
 
-    //BRIG-155: the drop moves the text down and keeps its height, so the button's clip trims only the part under it
+    //the drop moves the text down and keeps its height, so the button's clip trims only the part under it
     [Fact]
     public void TextDrop_MovesTheTextDown()
     {
-        var button = new TextButton("^", 16, 16) { TextDrop = 1 };
-        button.SetBounds(new Rectangle(0, 0, 16, 16));
+        var button = new TextButton("^", 14, ButtonTier.Small) { TextDrop = 1 };
+        button.SetBounds(new Rectangle(0, 0, 14, 14));
 
         var label = button.Children.OfType<UILabel>().Single();
         Assert.Equal(1, label.Y);
-        Assert.Equal(16, label.Height);
+        Assert.Equal(14, label.Height);
     }
 
     //BRIG-155: a scrolling text starts at the top of its view, also a text of one line

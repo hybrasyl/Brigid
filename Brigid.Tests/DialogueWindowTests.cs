@@ -475,7 +475,7 @@ public sealed class DialogueWindowTests : IDisposable
     [Fact]
     public void ASelectedRowShowsTheSelectedFill()
     {
-        var row = new DialogueChoiceRow(100, DialogueWindowControl.ROW_H);
+        var row = new DialogueChoiceRow(100);
 
         row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red"), Selected = true });
         row.OnMouseEnter();
