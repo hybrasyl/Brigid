@@ -40,7 +40,7 @@ internal static class HudFormat
     /// <summary>A number with thousands separators.</summary>
     public static string Number(ulong value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
-    /// <summary>The level of the player, as the experience bar and the player plate show it.</summary>
+    /// <summary>The level of the player, as the tooltip of the experience bar shows it.</summary>
     public static string Level(byte level) => $"Level {level}";
 
     /// <summary>The zone name and the player's tile; before a zone name arrives, the tile only.</summary>

@@ -84,6 +84,8 @@ public sealed class AislingRenderer : IDisposable
 {
     private const int BODY_ID = 1;
     private const int PANTS_ID = 1;
+    //the space for the hair between the top of the head square and the top of the bare head
+    private const int HEAD_ROOM = 3;
     private const int MAX_MALE_HAIR_STYLE = 18;
     private const int MAX_FEMALE_HAIR_STYLE = 17;
     private const int MAX_HAIR_COLOR = 13;
@@ -535,21 +537,31 @@ public sealed class AislingRenderer : IDisposable
 
     /// <summary>
     ///     The head of the aisling as a texture of side <paramref name="size" /> (the player plate of the new HUD, BRIG-148):
-    ///     the south idle figure with no weapon and no shield, which can reach above the head, cut by <see cref="HeadCrop" />.
-    ///     The cut is on the composite, before the upload. Null for an appearance that renders nothing. The caller owns the
+    ///     the south idle figure with no weapon and no shield, which can cover the head, cut at <see cref="HeadPlace" />. The
+    ///     cut is on the composite, before the upload. Null for an appearance that renders nothing. The caller owns the
     ///     texture.
     /// </summary>
     public Texture2D? RenderHead(in AislingAppearance appearance, int size)
     {
-        var bare = HeadAppearance(in appearance);
+        var clothed = HeadAppearance(in appearance);
+        var bare = BareAppearance(in appearance);
 
-        using var figure = RenderComposite(in bare, RIGHT_IDLE_FRAME, out _, flipHorizontal: true);
-        using var head = figure is null ? null : CutHead(figure, size);
+        using var figure = RenderComposite(in clothed, RIGHT_IDLE_FRAME, out _, flipHorizontal: true);
 
-        return head is not null ? TextureConverter.ToTexture2D(head) : null;
+        if (figure is null)
+            return null;
+
+        using var body = RenderComposite(in bare, RIGHT_IDLE_FRAME, out _, flipHorizontal: true);
+
+        if (HeadPlace(body, figure, size) is not { } place)
+            return null;
+
+        using var head = Cut(figure, place);
+
+        return TextureConverter.ToTexture2D(head);
     }
 
-    /// <summary>The appearance that the head draws: the aisling with no weapon and no shield, which can reach above the head.</summary>
+    /// <summary>The appearance that the head draws: the aisling with no weapon and no shield, which can cover the head.</summary>
     internal static AislingAppearance HeadAppearance(in AislingAppearance appearance)
         => appearance with
         {
@@ -557,31 +569,49 @@ public sealed class AislingRenderer : IDisposable
             ShieldSprite = 0
         };
 
+    /// <summary>The body of the aisling alone: no hair, hat, clothes or accessories.</summary>
+    internal static AislingAppearance BareAppearance(in AislingAppearance appearance)
+        => new()
+        {
+            Gender = appearance.Gender,
+            BodyColor = appearance.BodyColor,
+            BodySpriteId = appearance.BodySpriteId
+        };
+
     /// <summary>
-    ///     The square of side <paramref name="size" /> of <paramref name="figure" /> at <see cref="HeadCrop" />, or null for a
-    ///     figure with no pixel that is not clear. The part of the square outside the figure is clear.
+    ///     The square of side <paramref name="size" /> of <paramref name="figure" /> that holds the face (BRIG-230). It starts
+    ///     <see cref="HEAD_ROOM" /> above the head of <paramref name="body" />, the bare body on the same canvas, so a tall hat
+    ///     does not move it. With no pixel in the body, it is <see cref="HeadCrop" /> of the figure. Null when the figure also
+    ///     has no pixel.
     /// </summary>
-    internal static SKImage? CutHead(SKImage figure, int size)
+    internal static Rectangle? HeadPlace(SKImage? body, SKImage figure, int size)
     {
-        using var source = SKBitmap.FromImage(figure);
-        var pixels = source.Pixels;
-        var alpha = new byte[pixels.Length];
+        if ((body is not null) && (HeadCrop(body, size) is { } head))
+            return head with { Y = head.Y - HEAD_ROOM };
 
-        for (var i = 0; i < pixels.Length; i++)
-            alpha[i] = pixels[i].Alpha;
+        return HeadCrop(figure, size);
+    }
 
-        if (HeadCrop(alpha, source.Width, source.Height, size) is not { } crop)
-            return null;
+    /// <summary>The part of <paramref name="figure" /> at <paramref name="place" />. The part outside the figure is clear.</summary>
+    internal static SKImage Cut(SKImage figure, Rectangle place)
+    {
+        using var cut = new SKBitmap(place.Width, place.Height);
 
-        using var head = new SKBitmap(size, size);
-
-        using (var canvas = new SKCanvas(head))
+        using (var canvas = new SKCanvas(cut))
         {
             canvas.Clear(SKColors.Transparent);
-            canvas.DrawImage(figure, -crop.X, -crop.Y);
+            canvas.DrawImage(figure, -place.X, -place.Y);
         }
 
-        return SKImage.FromBitmap(head);
+        return SKImage.FromBitmap(cut);
+    }
+
+    private static Rectangle? HeadCrop(SKImage image, int size)
+    {
+        using var source = SKBitmap.FromImage(image);
+        var alpha = Array.ConvertAll(source.Pixels, pixel => pixel.Alpha);
+
+        return HeadCrop(alpha, source.Width, source.Height, size);
     }
 
     /// <summary>

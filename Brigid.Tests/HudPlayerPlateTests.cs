@@ -6,6 +6,7 @@ using Brigid.Controls.World.Hud.Main;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.ViewModel;
+using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
 using SkiaSharp;
@@ -16,7 +17,7 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     BRIG-148: the player plate. It shows the name, the level and the class, and the head of the aisling, which is a
-///     square at the top of the figure, centred on it, cut from the composite; a left click raises its click.
+///     square at the head of the bare body, cut from the composite; a left click raises its click.
 /// </summary>
 [Collection("FontEngine")]
 public class HudPlayerPlateTests : IDisposable
@@ -81,12 +82,73 @@ public class HudPlayerPlateTests : IDisposable
         Assert.Equal(5, AislingRenderer.HeadCrop(alpha, 56, 80, 17)!.Value.Y);
     }
 
-    [Fact]
-    public void AHatMovesTheTopOfTheSquareUp()
+    //an image of the canvas of the figures with ink in each rect
+    private static SKImage Drawn(params Rectangle[] ink)
     {
-        var pixels = Figure(56, 80, new Rectangle(22, 3, 6, 5), new Rectangle(20, 8, 10, 12), new Rectangle(10, 20, 30, 50));
+        using var bitmap = new SKBitmap(56, 80);
+        using var canvas = new SKCanvas(bitmap);
+        using var paint = new SKPaint { Color = SKColors.Red };
+        canvas.Clear(SKColors.Transparent);
 
-        Assert.Equal(3, AislingRenderer.HeadCrop(pixels, 56, 80, 17)!.Value.Y);
+        foreach (var rect in ink)
+            canvas.DrawRect(rect.X, rect.Y, rect.Width, rect.Height, paint);
+
+        canvas.Flush();
+
+        return SKImage.FromBitmap(bitmap);
+    }
+
+    private static readonly Rectangle Head = new(20, 24, 10, 12);
+    private static readonly Rectangle Torso = new(10, 36, 30, 40);
+
+    //BRIG-230: the square starts 3 px above the head of the bare body, whatever is on the head
+    public static TheoryData<string, Rectangle[]> Figures => new()
+    {
+        { "bare", [] },
+        { "haired", [new Rectangle(18, 22, 14, 10)] },
+        { "tall hat", [new Rectangle(12, 2, 28, 24)] },
+        { "hat to one side", [new Rectangle(30, 4, 20, 24)] }
+    };
+
+    [Theory]
+    [MemberData(nameof(Figures))]
+    public void WhatIsOnTheHeadDoesNotMoveTheSquare(string name, Rectangle[] worn)
+    {
+        using var body = Drawn(Head, Torso);
+        using var figure = Drawn([Head, Torso, .. worn]);
+
+        Assert.True(AislingRenderer.HeadPlace(body, figure, 17) == new Rectangle(25 - 8, 21, 17, 17), name);
+    }
+
+    //with no pixel in the bare body, the square comes from the figure
+    [Fact]
+    public void WithNoBareBodyTheSquareIsAtTheTopOfTheFigure()
+    {
+        using var clear = Drawn();
+        using var figure = Drawn(new Rectangle(22, 19, 6, 5), Head);
+
+        Assert.Equal(19, AislingRenderer.HeadPlace(clear, figure, 17)!.Value.Y);
+        Assert.Equal(19, AislingRenderer.HeadPlace(null, figure, 17)!.Value.Y);
+        Assert.Null(AislingRenderer.HeadPlace(clear, clear, 17));
+    }
+
+    [Fact]
+    public void TheBareBodyHasTheBodyOfTheFigureAndNothingOnIt()
+    {
+        var worn = new AislingAppearance
+        {
+            Gender = Gender.Female,
+            BodySpriteId = 2,
+            BodyColor = 3,
+            HeadSprite = 4,
+            FaceSprite = 5,
+            Accessory1Sprite = 6,
+            ArmorSprite1 = 7,
+            ArmorSprite2 = 7,
+            OvercoatSprite = 8
+        };
+
+        Assert.Equal(new AislingAppearance { Gender = Gender.Female, BodySpriteId = 2, BodyColor = 3 }, AislingRenderer.BareAppearance(in worn));
     }
 
     [Fact]
@@ -116,8 +178,8 @@ public class HudPlayerPlateTests : IDisposable
         }
 
         using var figure = SKImage.FromBitmap(bitmap);
-        using var head = AislingRenderer.CutHead(figure, 17);
-        using var cut = SKBitmap.FromImage(head!);
+        using var head = AislingRenderer.Cut(figure, new Rectangle(2 - 8, 0, 17, 17));
+        using var cut = SKBitmap.FromImage(head);
 
         //the square starts at x -6: the head is at x 6 to 9 of the cut, and the cut is clear left of it and under it
         Assert.Equal((17, 17), (cut.Width, cut.Height));
@@ -128,22 +190,9 @@ public class HudPlayerPlateTests : IDisposable
         Assert.Equal(0, cut.GetPixel(10, 0).Alpha);
     }
 
-    [Fact]
-    public void AFigureWithNoPixelHasNoCut()
-    {
-        using var bitmap = new SKBitmap(20, 30);
-
-        using (var canvas = new SKCanvas(bitmap))
-            canvas.Clear(SKColors.Transparent);
-
-        using var figure = SKImage.FromBitmap(bitmap);
-
-        Assert.Null(AislingRenderer.CutHead(figure, 17));
-    }
-
     [Theory]
-    [InlineData((byte)41, "", "Level 41")]
-    [InlineData((byte)41, "Priest", "Level 41 Priest")]
+    [InlineData((byte)41, "", "(41)")]
+    [InlineData((byte)41, "Priest", "(41) - Priest")]
     public void TheSecondLineIsTheLevelAndTheClass(byte level, string className, string expected)
         => Assert.Equal(expected, HudPlayerPlate.DetailOf(level, className));
 
@@ -157,13 +206,13 @@ public class HudPlayerPlateTests : IDisposable
         attrs.Update(new AttributesPacket { Primary = new PrimaryAttributes { Level = 41 } });
 
         Assert.Equal("Angelique", hud.Plate.PlayerName);
-        Assert.Equal("Level 41", hud.Plate.Detail);
+        Assert.Equal("(41)", hud.Plate.Detail);
 
         hud.SetPlayerClass(" Priest ");
-        Assert.Equal("Level 41 Priest", hud.Plate.Detail);
+        Assert.Equal("(41) - Priest", hud.Plate.Detail);
 
         attrs.Update(new AttributesPacket { Primary = new PrimaryAttributes { Level = 42 } });
-        Assert.Equal("Level 42 Priest", hud.Plate.Detail);
+        Assert.Equal("(42) - Priest", hud.Plate.Detail);
     }
 
     //the name is in the title colour, and the second line in the text colour

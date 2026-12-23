@@ -9,8 +9,8 @@ namespace Brigid.Controls.World.Hud.Main;
 /// <summary>
 ///     The player plate of the new HUD (BRIG-148): a box in the <see cref="ThemeRoles.HudBox" /> part with the head of the
 ///     player's aisling at the left (<see cref="Rendering.AislingRenderer.RenderHead" />), and two lines: the name in the
-///     title colour, and the level and the class. Before the class arrives (the self profile), the second line shows the
-///     level only. A left click raises <see cref="HudBox.Clicked" />.
+///     title colour, and the level and the class, as "(41) - Priest". Before the class arrives (the self profile), the
+///     second line shows the level only. A left click raises <see cref="HudBox.Clicked" />.
 /// </summary>
 internal sealed class HudPlayerPlate : HudBox
 {
@@ -68,9 +68,8 @@ internal sealed class HudPlayerPlate : HudBox
         Icon.Texture = icon;
     }
 
-    /// <summary>The second line of the plate: the level, and the class after it when the class is known.</summary>
-    internal static string DetailOf(byte level, string className)
-        => className.Length == 0 ? HudFormat.Level(level) : $"{HudFormat.Level(level)} {className}";
+    /// <summary>The second line of the plate: the level in brackets, and the class after it when the class is known.</summary>
+    internal static string DetailOf(byte level, string className) => className.Length == 0 ? $"({level})" : $"({level}) - {className}";
 
     private void ShowDetail() => DetailText.Text = DetailOf(Level, ClassName);
 }
