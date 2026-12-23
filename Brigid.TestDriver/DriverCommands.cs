@@ -2,6 +2,7 @@
 using System.Text.Json.Nodes;
 using Brigid.Controls.Components;
 using Brigid.Collections;
+using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
 using Brigid.Data;
 using Brigid.DevModules;
@@ -40,6 +41,7 @@ internal static class DriverCommands
             "find"       => Result(Find(context, RequiredString(request, "path"))),
             "alerts"     => Result(Alerts(context)),
             "click"      => Click(request, context),
+            "hover"      => Hover(request, context),
             "key"        => Key(request, context),
             "text"       => Text(RequiredString(request, "text"), context),
             "screenshot" => Screenshot(context),
@@ -133,6 +135,7 @@ internal static class DriverCommands
             {
                 UILabel label     => label.Text,
                 UITextBox textBox => textBox.Text,
+                TooltipFrame tip  => string.Join('\n', tip.WrappedText),
                 _                 => null
             }
         };
@@ -149,6 +152,18 @@ internal static class DriverCommands
         return new JsonObject { ["titles"] = titles };
     }
 
+    //puts the pointer over a control, for its hover look and its tooltip
+    private static IEnumerator<JsonObject?> Hover(JsonObject request, DriverContext context)
+    {
+        var (x, y, path) = Target(request, context);
+        InputBuffer.SetPointerOverride(x, y);
+
+        yield return null;
+
+        yield return new JsonObject { ["x"] = x, ["y"] = y, ["path"] = path };
+    }
+
+    //with "toX" and "toY", the pointer moves there before the release: a drag
     private static IEnumerator<JsonObject?> Click(JsonObject request, DriverContext context)
     {
         var (x, y, path) = Target(request, context);
@@ -173,6 +188,15 @@ internal static class DriverCommands
             SdlInput.PushButton(context.WindowId, button, true, windowX, windowY);
 
             yield return null;
+
+            if (request["toX"]?.GetValue<int>() is { } toX && request["toY"]?.GetValue<int>() is { } toY)
+            {
+                InputBuffer.SetPointerOverride(toX, toY);
+
+                yield return null;
+
+                (windowX, windowY) = InputBuffer.ToWindowPoint(toX, toY);
+            }
 
             SdlInput.PushButton(context.WindowId, button, false, windowX, windowY);
         } finally

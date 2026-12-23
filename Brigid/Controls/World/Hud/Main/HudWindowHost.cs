@@ -118,6 +118,15 @@ internal sealed class HudWindowHost
     /// <summary>The panels of the windows that open in the HUD, hidden until they open.</summary>
     public IEnumerable<HudPanel> Panels => PanelOf.Values;
 
+    /// <summary>Raised after the panels took their places: one opened, closed, or changed its side or size.</summary>
+    public event Action? PanelsPlaced;
+
+    /// <summary>True while a compact panel is open on the left.</summary>
+    public bool IsLeftOpen => Host.Left is not null;
+
+    /// <summary>True while a compact panel is open on the right.</summary>
+    public bool IsRightOpen => Host.Right is not null;
+
     /// <summary>The panel of a panel window.</summary>
     public HudPanel PanelFor(HudWindow window) => PanelOf[window];
 
@@ -319,6 +328,7 @@ internal sealed class HudWindowHost
         }
 
         RefreshSelection();
+        PanelsPlaced?.Invoke();
     }
 
     //the name, the lines of the binding, and the key as the keybinds resolve it now

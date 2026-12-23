@@ -314,6 +314,13 @@ public sealed class BrigidApp : IAsyncDisposable
     public Task ClickAtAsync(int x, int y, string button = "left", params string[] mods)
         => SendAsync("click", new JsonObject { ["x"] = x, ["y"] = y, ["button"] = button, ["mods"] = Array(mods) });
 
+    /// <summary>Drags with the left button from the virtual point <paramref name="from" /> to <paramref name="to" />.</summary>
+    public Task DragAsync((int X, int Y) from, (int X, int Y) to)
+        => SendAsync("click", new JsonObject { ["x"] = from.X, ["y"] = from.Y, ["toX"] = to.X, ["toY"] = to.Y });
+
+    /// <summary>Puts the pointer over the control at <paramref name="path" />, which must be shown.</summary>
+    public Task HoverAsync(string path) => SendAsync("hover", new JsonObject { ["path"] = path });
+
     /// <summary>Presses and releases <paramref name="key" /> (a MonoGame <c>Keys</c> name) with the modifiers held.</summary>
     public Task PressAsync(string key, params string[] mods)
         => SendAsync("key", new JsonObject { ["key"] = key, ["mods"] = Array(mods) });

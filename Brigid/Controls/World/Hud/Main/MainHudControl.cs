@@ -123,6 +123,8 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
         ChatBox.FocusRequested += () => SetChatFocused(true);
         ChatBox.WindowedRequested += () => SetChatFocused(false);
+        ChatBox.StateChanged += PlaceToasts;
+        Windows.PanelsPlaced += () => ChatBox.PlaceBar(MainHudLayout.ChatBarBeside(Windows.IsLeftOpen, Windows.IsRightOpen));
         AddChild(ChatBox);
 
         PersistentMessage = new PersistentMessageControl(ViewportBounds) { Name = "persistent_message" };
@@ -194,12 +196,19 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         LeftEdge.SetBounds(focused ? MainHudLayout.FocusedLeftEdge : MainHudLayout.LeftEdge);
         RightEdge.SetBounds(focused ? MainHudLayout.FocusedRightEdge : MainHudLayout.RightEdge);
         Windows.SetFocusedRow(focused);
-        Toasts.SetBounds(focused ? MainHudLayout.FocusedToastStack : MainHudLayout.ToastStack);
+        PlaceToasts();
         Tooltip.Hide();
 
         if (changed)
             ChatFocusChanged?.Invoke(focused);
     }
+
+    //the toasts rise from the top of what covers the bottom of the world: the focused chat, or the bar of a hidden box
+    private void PlaceToasts()
+        => Toasts.SetBounds(
+            IsChatFocused ? MainHudLayout.FocusedToastStack
+            : ChatBox.IsCollapsed ? MainHudLayout.ChatBarToastStack
+            : MainHudLayout.ToastStack);
 
     /// <summary>
     ///     True while / shows the world only (BRIG-156 Q1): every part of the HUD hides, the open windows too, and the world

@@ -157,11 +157,10 @@ public sealed class SelectableTab : UIPanel
     {
         BackgroundColor = IsSelected ? DialogPalette.TabSelectedFill : DialogPalette.TabIdleFill;
         //the label takes the theme colour at draw time, because the tab takes the theme from its parent. A disabled tab
-        //is grey before all; a mark goes before the selection: a selected tab has a mark only while its content is hidden
-        //(a collapsed chat box)
+        //is grey before all, and a selected tab shows no mark
         LabelRole = !Enabled ? ThemeRoles.TextDisabled
-            : IsMarked ? ThemeRoles.TextTitle
             : IsSelected ? ThemeRoles.TextSelected
+            : IsMarked ? ThemeRoles.TextTitle
             : ThemeRoles.Text;
         Label.SetForegroundRole(LabelRole);
     }

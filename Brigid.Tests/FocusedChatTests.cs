@@ -103,17 +103,19 @@ public sealed class FocusedChatTests : IDisposable
     public void EachStateOfTheBoxHasItsParts()
     {
         var place = new Point(100, 50);
-        var shown = MainHudLayout.ChatBoxIn(focused: false, collapsed: false, inputFocused: false, place);
-        var typing = MainHudLayout.ChatBoxIn(focused: false, collapsed: false, inputFocused: true, place);
-        var hidden = MainHudLayout.ChatBoxIn(focused: false, collapsed: true, inputFocused: false, place);
-        var focused = MainHudLayout.ChatBoxIn(focused: true, collapsed: true, inputFocused: false, place);
+        var shown = MainHudLayout.ChatBoxIn(focused: false, collapsed: false, inputFocused: false, place, MainHudLayout.ChatBar);
+        var typing = MainHudLayout.ChatBoxIn(focused: false, collapsed: false, inputFocused: true, place, MainHudLayout.ChatBar);
+        var hidden = MainHudLayout.ChatBoxIn(focused: false, collapsed: true, inputFocused: false, place, MainHudLayout.ChatBar);
+        var focused = MainHudLayout.ChatBoxIn(focused: true, collapsed: true, inputFocused: false, place, MainHudLayout.ChatBar);
 
         Assert.Equal(new Rectangle(place, MainHudLayout.ChatBox.Size), shown.Bounds);
         Assert.Equal(MainHudLayout.ChatShownRow, shown.Row);
         Assert.True(typing.LineArea < shown.LineArea);
-        Assert.Equal(MainHudLayout.ChatCollapsedRow, hidden.Frame);
-        Assert.True(hidden.Input.Bottom <= hidden.Row.Y);
-        Assert.Equal(MainHudLayout.ChatHideButton with { Y = hidden.Row.Y + MainHudLayout.CHAT_ROW_PAD }, hidden.Hide);
+        Assert.Equal(MainHudLayout.ChatBar, hidden.Bounds);
+        Assert.Equal(new Rectangle(0, 0, 632, 19), hidden.Frame);
+        Assert.True(hidden.Frame.Contains(hidden.Input));
+        Assert.True(hidden.Frame.Contains(hidden.Hide));
+        Assert.True(hidden.Input.Right < hidden.Hide.X);
 
         Assert.Equal(MainHudLayout.FocusedChat, focused.Bounds);
         Assert.Equal(new Rectangle(0, 0, 640, 14), focused.Input);
@@ -226,17 +228,104 @@ public sealed class FocusedChatTests : IDisposable
         Assert.Equal(MainHudLayout.ChatBox.Location, box.Place);
     }
 
-    //a hidden box drags by its row too, which is at the bottom of the box
+    //the bar of a hidden box has one place; the box shows again at its own place, also after a reset of that place
     [Fact]
-    public void AHiddenBoxDragsByItsRow()
+    public void AHiddenBoxKeepsItsPlaceAndItsBarDoesNotMove()
+    {
+        var box = NewBox(new Point(200, 60));
+        box.SetCollapsed(true);
+        Assert.Equal(MainHudLayout.ChatBar, BoundsOf(box));
+
+        box.SetCollapsed(false);
+        Assert.Equal(new Rectangle(new Point(200, 60), MainHudLayout.ChatBox.Size), BoundsOf(box));
+
+        box.SetCollapsed(true);
+        box.ResetPlace();
+        Assert.Equal(MainHudLayout.ChatBar, BoundsOf(box));
+
+        box.SetCollapsed(false);
+        Assert.Equal(MainHudLayout.ChatBox, BoundsOf(box));
+    }
+
+    //F in the middle of a drag: the place that the drag reached is saved, not the place of the bar
+    [Fact]
+    public void AHideDuringADragSavesThePlaceThatItReached()
     {
         var box = NewBox();
+        var moves = new List<Point>();
+        box.Moved += moves.Add;
+        var row = box.TabRow;
+        var start = new Point(row.ScreenX + 1, row.ScreenY + 1);
+
+        row.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left, ScreenX = start.X, ScreenY = start.Y });
+        row.OnMouseMove(new MouseMoveEvent { ScreenX = start.X + 20, ScreenY = start.Y - 20 });
         box.SetCollapsed(true);
+        row.OnMouseMove(new MouseMoveEvent { ScreenX = start.X + 90, ScreenY = start.Y - 90 });
+        row.OnMouseUp(new MouseUpEvent { Button = MouseButton.Left, ScreenX = start.X + 90, ScreenY = start.Y - 90 });
 
-        DragRow(box, new Point(30, -30));
+        var expected = MainHudLayout.ChatBox.Location + new Point(20, -20);
+        Assert.Equal([expected], moves);
+        Assert.Equal(expected, box.Place);
+        Assert.Equal(MainHudLayout.ChatBar, BoundsOf(box));
+    }
 
-        Assert.Equal(MainHudLayout.ChatBox.Location + new Point(30, -30), box.Place);
-        Assert.Equal(MainHudLayout.ChatCollapsedRow.Y, box.TabRow.Y);
+    //an open compact panel draws over the bar, so the bar takes the free part beside it, and the show button stays in reach
+    [Fact]
+    public void TheBarOfAHiddenBoxStaysClearOfOneCompactPanel()
+    {
+        var hud = NewHud();
+        hud.ChatBox.SetCollapsed(true);
+        var button = hud.ChatBox.Children.Single(child => child.Name == "hide_button");
+        var middle = () => new Point(button.ScreenX + button.Width / 2, button.ScreenY + button.Height / 2);
+
+        hud.Windows.Open(HudWindows.Inventory);
+        Assert.False(MainHudLayout.CompactRight.Intersects(BoundsOf(hud.ChatBox)));
+        Assert.True(BoundsOf(hud.ChatBox).Contains(middle()));
+        Assert.Equal(MainHudLayout.ChatBar.X, hud.ChatBox.X);
+
+        hud.Windows.SwapSides();
+        Assert.False(MainHudLayout.CompactLeft.Intersects(BoundsOf(hud.ChatBox)));
+        Assert.True(BoundsOf(hud.ChatBox).Contains(middle()));
+        Assert.Equal(MainHudLayout.ChatBar.Right, BoundsOf(hud.ChatBox).Right);
+
+        hud.Windows.Close(HudWindows.Inventory);
+        Assert.Equal(MainHudLayout.ChatBar, BoundsOf(hud.ChatBox));
+    }
+
+    //a shown box does not change with the panels, and its bar has the free place when it hides
+    [Fact]
+    public void ABoxThatHidesBesideAPanelTakesTheFreePart()
+    {
+        var hud = NewHud();
+        var shown = BoundsOf(hud.ChatBox);
+
+        hud.Windows.Open(HudWindows.Inventory);
+        Assert.Equal(shown, BoundsOf(hud.ChatBox));
+
+        hud.ChatBox.SetCollapsed(true);
+        Assert.Equal(MainHudLayout.ChatBarBeside(leftOpen: false, rightOpen: true), BoundsOf(hud.ChatBox));
+
+        hud.ChatBox.SetCollapsed(false);
+        Assert.Equal(shown, BoundsOf(hud.ChatBox));
+    }
+
+    //the toasts rise from the top of the bar, and from the bottom of the focused world also when the box is hidden
+    [Fact]
+    public void TheToastsClearTheBarOfAHiddenBox()
+    {
+        var hud = NewHud();
+
+        hud.ChatBox.SetCollapsed(true);
+        Assert.Equal(MainHudLayout.ChatBarToastStack, BoundsOf(hud.Toasts));
+
+        hud.SetChatFocused(true);
+        Assert.Equal(MainHudLayout.FocusedToastStack, BoundsOf(hud.Toasts));
+
+        hud.SetChatFocused(false);
+        Assert.Equal(MainHudLayout.ChatBarToastStack, BoundsOf(hud.Toasts));
+
+        hud.ChatBox.SetCollapsed(false);
+        Assert.Equal(MainHudLayout.ToastStack, BoundsOf(hud.Toasts));
     }
 
     //the place that the player left the box at comes back, kept in the world and the bottom area; no place is the default place

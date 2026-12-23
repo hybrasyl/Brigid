@@ -264,15 +264,12 @@ public sealed class ChatCustomTabTests : IDisposable
         Assert.False(Box.IsMarked("Party"));
     }
 
-    //the + button follows the tabs and clears the hide button, while the row has space and while the box is hidden
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ThePlusButtonFollowsTheTabs(bool collapsed)
+    //the + button follows the tabs and clears the max button, while the row has space
+    [Fact]
+    public void ThePlusButtonFollowsTheTabs()
     {
         Box.AddCustomTab(Tab("Party 12", ChatChannel.Group));
         Box.AddCustomTab(Tab("Guild 12", ChatChannel.Guild));
-        Box.SetCollapsed(collapsed);
 
         var last = Box.TabControls.Last();
         var plus = Box.AddTabButton;
