@@ -179,6 +179,7 @@ public class ReportSenderTests
     [Fact]
     public void ATestClient_NeverTakesTheRealAddress()
     {
+        Assert.Equal("BRIGID_REPORT_URL", ReportSender.URL_VARIABLE);
         Assert.Equal(GlobalSettings.ReportUrl, ReportSender.AddressFor(false, "http://127.0.0.1:9/")!.AbsoluteUri);
         Assert.Equal("http://127.0.0.1:9/", ReportSender.AddressFor(true, "http://127.0.0.1:9/")!.AbsoluteUri);
         Assert.Null(ReportSender.AddressFor(true, null));

@@ -17,7 +17,7 @@ namespace Brigid.Systems.Reports;
 /// </summary>
 internal sealed class ReportSender : IDisposable
 {
-    internal const string URL_VARIABLE = "BRIGID_ReportUrl";
+    internal const string URL_VARIABLE = "BRIGID_REPORT_URL";
     private const int REFERENCE_MAX = 32;
 
     //the answer is a short JSON object; a longer one is not from the report server
