@@ -1,0 +1,92 @@
+using Brigid.Systems.Reports;
+using Xunit;
+
+namespace Brigid.Tests;
+
+// The scrub takes the player's names, addresses and folders out of a report block (BRIG-229). The lines are of the form
+// that the client writes in its log.
+public class ReportScrubTests
+{
+    private static readonly ScrubFacts Facts = new(@"C:\Users\tom smith", "tom smith", "Aoife", "qa.hybrasyl.com");
+
+    [Theory]
+    [InlineData("mail tom.s+x@example.co.uk now", "mail <email> now")]
+    [InlineData("connect to 192.168.1.20:2610 failed", "connect to <ip>:2610 failed")]
+    [InlineData("connect to 10.0.0.7.", "connect to <ip>.")]
+    [InlineData(@"loaded E:\Dark Ages Dev\Repos\brigid\bin\SDL2.dll", "loaded …/SDL2.dll")]
+    [InlineData(@"at A.B() in E:\Dark Ages Dev\Repos\brigid\A.cs:line 12", "at A.B() in …/A.cs:line 12")]
+    [InlineData(@"packs from 'C:\Users\tom smith\AppData\Local\Erisco\assets'", "packs from '…/assets'")]
+    [InlineData(@"the logs are in E:\Dark Ages Dev\Repos\bin\", "the logs are in …/")]
+    [InlineData(@"\\nas\games\da\old\x.dat is cut", "…/x.dat is cut")]
+    [InlineData("packs from '/Users/al/Library/Application Support/Erisco/assets'", "packs from '…/assets'")]
+    [InlineData("read /home/al/.config/Erisco/brigid.cfg", "read …/brigid.cfg")]
+    [InlineData(@"folder C:\Users\alice", @"folder C:\Users\<user>")]
+    [InlineData(@"folder C:\\Users\\alice", @"folder C:\\Users\\<user>")]
+    [InlineData(@"folder C:\Users\tom smith is full", "folder <home> is full")]
+    [InlineData(@"folder C:\Users\tom smith.", "folder <home>.")]
+    [InlineData(@"folder ""C:\\Users\\tom smith""", @"folder ""<home>""")]
+    [InlineData(@"read C:\Users\tom smith\x.txt", "read …/x.txt")]
+    [InlineData(@"folder C:\Users\tom smith.CORP is full", @"folder C:\Users\<user> smith.CORP is full")]
+    [InlineData(@"to 'C:\Users\al\Erisco\kru\aoife\Aoife12221530.txt' is denied", "to '…/<character>12221530.txt' is denied")]
+    [InlineData("path=/home/al/games/dark ages (A=(unset), PATH=/home/al/games/dark ages, B=1)", "path=…/dark ages (A=(unset), PATH=…/dark ages, B=1)")]
+    [InlineData("probed: /opt/brigid/native/a.so, /opt/brigid/x/b.so", "probed: …/a.so, …/b.so")]
+    [InlineData("left assets in /home/al/x/A, because /home/al/x/B has them", "left assets in …/A, because …/B has them")]
+    [InlineData("folder /home/alice", "folder /home/<user>")]
+    [InlineData("folder:/Users/alice", "folder:/Users/<user>")]
+    [InlineData("owner TOM SMITH", "owner <user>")]
+    [InlineData("aoife logged in", "<character> logged in")]
+    [InlineData("Aoife's home", "<character>'s home")]
+    public void TakesOut(string line, string expected) => Assert.Equal(expected, ReportScrub.Scrub(line, Facts));
+
+    [Theory]
+    [InlineData("host=qa.hybrasyl.com:2610")]
+    [InlineData("lobby server changed to da0.kru.com:2610")]
+    [InlineData("see https://www.hybrasyl.com/a/b/c/d")]
+    [InlineData("see https://www.example.com/home/page")]
+    [InlineData("Brigid, Version=1.0.0.0, Culture=neutral")]
+    [InlineData("inbound opcode=0x3C handled=True state=World")]
+    [InlineData("aoifes and MacAoife")]
+    [InlineData(@"assetPath=E:\Games\Dark Ages (DA_HOST=(unset))")]
+    [InlineData("release 1.2.3 of 1.2.3.4.5")]
+    public void Keeps(string line) => Assert.Equal(line, ReportScrub.Scrub(line, Facts));
+
+    [Fact]
+    public void ANameThatIsAPartOfTheServerOrAnAddress_KeepsThem()
+    {
+        var facts = new ScrubFacts(null, "hybrasyl", "email", "qa.hybrasyl.com");
+
+        Assert.Equal(
+            "qa.hybrasyl.com https://hybrasyl.com/x <user> <email> <character>",
+            ReportScrub.Scrub("qa.hybrasyl.com https://hybrasyl.com/x hybrasyl a@b.cd email", facts));
+    }
+
+    [Fact]
+    public void AShortName_Stays()
+        => Assert.Equal("al and bo", ReportScrub.Scrub("al and bo", new ScrubFacts(null, "al", "bo", null)));
+
+    [Fact]
+    public void AHomeFolderInAnotherPlace_IsTakenOut()
+        => Assert.Equal("in <home> now", ReportScrub.Scrub(@"in D:\Me now", new ScrubFacts(@"D:\Me\", null, null, null)));
+
+    [Theory]
+    [InlineData(@"C:\Users\Tom Smith", @"in C:\Users\Tom Smith now")]
+    [InlineData(@"C:\Users\tsmith.CORP", @"in C:\Users\tsmith.CORP now")]
+    [InlineData(@"D:\Profiles\Staff\Thomas Smith", @"in D:\Profiles\Staff\Thomas Smith now")]
+    public void AHomeFolderThatIsNotTheAccountName_IsTakenOutWhole(string home, string line)
+        => Assert.Equal("in <home> now", ReportScrub.Scrub(line, new ScrubFacts(home, "tsmith", null, null)));
+
+    [Fact]
+    public void ANameWithRegexCharacters_IsPlainText()
+        => Assert.Equal("a.cd <user>", ReportScrub.Scrub("a.cd a+cd", new ScrubFacts(null, "a+cd", null, null)));
+
+    [Fact]
+    public void ALongLineOfSeparators_IsFast()
+    {
+        var line = string.Concat(Enumerable.Repeat("/a b", 250));
+        var log = string.Join('\n', Enumerable.Repeat(line, 100));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        ReportScrub.Scrub(log, Facts);
+
+        Assert.True(watch.ElapsedMilliseconds < 10_000, $"{watch.ElapsedMilliseconds} ms");
+    }
+}

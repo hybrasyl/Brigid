@@ -1,0 +1,98 @@
+#region
+using System.Net;
+using System.Text;
+using Brigid.Data.Utilities;
+#endregion
+
+namespace Brigid.Systems.Reports;
+
+/// <summary>What the client knows at the time of a report. The map is null before a map loads.</summary>
+internal sealed record ReportFacts(string Version, string ServerHost, int ServerPort, ReportPlace? Place);
+
+internal readonly record struct ReportPlace(int MapId, string MapName, int X, int Y);
+
+/// <summary>
+///     The block of facts that goes with a report. The player reads and changes it before the send. The log is its last
+///     section, under <see cref="LOG_HEADING" />, so that it can go and come back with the text above it kept.
+/// </summary>
+internal static class ReportBlock
+{
+    /// <summary>The most bytes of UTF-8 that the server takes.</summary>
+    internal const int MAX_BYTES = 32 * 1024;
+
+    internal const string LOG_HEADING = "--- The end of the log ---";
+
+    /// <summary>
+    ///     The facts, a line for each, with no log. The map name goes through the scrub, because a map can be named for a
+    ///     player.
+    /// </summary>
+    public static string Of(ReportFacts facts, ScrubFacts scrub)
+    {
+        var server = IPAddress.TryParse(facts.ServerHost.Trim('[', ']'), out _) ? "<ip>" : facts.ServerHost;
+        var place = facts.Place is { } at ? $"{ReportScrub.Scrub(at.MapName, scrub)} ({at.MapId}) at {at.X}, {at.Y}" : "none";
+
+        return $"App: Brigid {facts.Version}\nSystem: {OsFamily}\nServer: {server}:{facts.ServerPort}\nMap: {place}";
+    }
+
+    //the family only: a build number says more about the player than about the fault
+    private static string OsFamily
+        => OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : OperatingSystem.IsLinux() ? "Linux" : "other";
+
+    /// <summary>
+    ///     The block with <paramref name="log" /> as its last section, in place of the one that it has, cut to
+    ///     <see cref="MAX_BYTES" />, so that the player reads what goes.
+    /// </summary>
+    public static string WithLog(string block, string log) => Fit(Join(WithoutLog(block), log), MAX_BYTES);
+
+    private static string Join(string top, string log) => top.Length == 0 ? $"{LOG_HEADING}\n{log}" : $"{top}\n\n{LOG_HEADING}\n{log}";
+
+    /// <summary>The block up to its log section.</summary>
+    public static string WithoutLog(string block)
+    {
+        var heading = HeadingAt(block);
+
+        return heading < 0 ? block : block[..heading].TrimEnd();
+    }
+
+    /// <summary>
+    ///     The block in <paramref name="maxBytes" /> of UTF-8. The oldest lines of the log go first, because the fault is
+    ///     near the end; then the end of the text above it.
+    /// </summary>
+    public static string Fit(string block, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(block) <= maxBytes)
+            return block;
+
+        var top = WithoutLog(block);
+        var heading = HeadingAt(block);
+
+        if (heading >= 0)
+        {
+            var lines = block[heading..].Split('\n')[1..];
+            var room = maxBytes - Encoding.UTF8.GetByteCount(Join(top, string.Empty));
+            var first = lines.Length;
+
+            while ((first > 0) && (room >= Encoding.UTF8.GetByteCount(lines[first - 1]) + 1))
+                room -= Encoding.UTF8.GetByteCount(lines[--first]) + 1;
+
+            if (first < lines.Length)
+                return Join(top, string.Join('\n', lines[first..]));
+        }
+
+        return TextCut.ToBytes(top, maxBytes);
+    }
+
+    //the heading is a line of its own; the same words in a line of the player are not
+    private static int HeadingAt(string block)
+    {
+        for (var at = block.IndexOf(LOG_HEADING, StringComparison.Ordinal); at >= 0; at = block.IndexOf(LOG_HEADING, at + 1, StringComparison.Ordinal))
+        {
+            var end = at + LOG_HEADING.Length;
+
+            if (((at == 0) || (block[at - 1] == '\n')) && ((end == block.Length) || (block[end] == '\n')))
+                return at;
+        }
+
+        return -1;
+    }
+}
