@@ -23,6 +23,9 @@ public sealed class MissedKeys<TKey>(Func<long>? clock = null, IEqualityComparer
     /// <summary>The number of keys that missed and are not removed.</summary>
     public int Count => Missed.Count;
 
+    /// <summary>True when <paramref name="key" /> missed and is not removed, also when its retry time ended.</summary>
+    public bool Contains(TKey key) => Missed.ContainsKey(key);
+
     /// <summary>True while the time since the last miss of <paramref name="key" /> is less than its retry time.</summary>
     public bool IsWaiting(TKey key) => Missed.TryGetValue(key, out var miss) && (Clock() - miss.At < miss.Retry);
 

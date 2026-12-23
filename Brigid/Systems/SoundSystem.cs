@@ -71,11 +71,10 @@ public sealed class SoundSystem : IDisposable
     private bool AmbienceVolumeChangedInFade;
 
     private int CurrentMusicId = -1;
-    //true when only the first music pack takes the place of the current track: a pack gave it, or a pack entry for it
-    //did not load. a lower pack's entry is then that track again, or an entry that does not load
-    private bool CurrentMusicTakesOnlyFirstPack;
-    //the tracks that played while a music pack could not be read, so that PlayMusic of the track reads the packs again
-    private readonly MissedKeys<int> MusicMisses = new();
+    //the pack that gave the current track; null for the loose file
+    private AudioPack? CurrentMusicPack;
+    //the last track that PlayMusic asked for. it is the track that starts when a fade-out completes; 0 means "stop music"
+    private readonly WantedMusic Wanted = new();
     //pins the pack-supplied byte[] backing a streamed Mix_LoadMUS_RW handle; SDL streams from this memory for the
     //life of playback, so it must stay pinned until the matching Mix_FreeMusic. Default (not allocated) when the
     //current track came from a loose file via Mix_LoadMUS. Freed in lockstep with CurrentMusicPtr by FreeCurrentMusic.
@@ -85,8 +84,6 @@ public sealed class SoundSystem : IDisposable
     private bool IsDisposed;
     private bool MusicFadingOut;
     private int MusicVolumeValue = SdlMixer.MIX_MAX_VOLUME;
-    //music id queued to start once the current music's fade-out completes; 0 means "stop music"
-    private int PendingMusicId;
     private int SfxVolume = SdlMixer.MIX_MAX_VOLUME;
 
     /// <summary>
@@ -143,13 +140,11 @@ public sealed class SoundSystem : IDisposable
         if (IsDisposed || !Initialized)
             return;
 
+        Wanted.Want(musicId);
+
         //already mid-fade-out — just update what plays next once the fade completes
         if (MusicFadingOut)
-        {
-            PendingMusicId = musicId;
-
             return;
-        }
 
         //already playing the requested track: nothing to do, unless a music pack that could not be read gives the track
         //now (BRIG-227). then the fade-out below starts the track again from the pack
@@ -168,10 +163,9 @@ public sealed class SoundSystem : IDisposable
             return;
         }
 
-        //kick off the async fade-out; Update() will pick up the completion and start PendingMusicId
+        //kick off the async fade-out; Update() will pick up the completion and start the wanted track
         SdlMixer.Mix_FadeOutMusic(MUSIC_FADE_MS);
         MusicFadingOut = true;
-        PendingMusicId = musicId;
     }
 
     /// <summary>
@@ -401,11 +395,18 @@ public sealed class SoundSystem : IDisposable
 
             CurrentMusicId = -1;
 
-            if (PendingMusicId > 0)
-                StartMusic(PendingMusicId);
-
-            PendingMusicId = 0;
+            if (Wanted.Id > 0)
+                StartMusic(Wanted.Id);
         }
+
+        RetryMusic();
+    }
+
+    //a track with no other source starts, and the loose track or a lower pack's track gives way to the pack
+    private void RetryMusic()
+    {
+        if (!MusicFadingOut && Wanted.IsDue)
+            PlayMusic(Wanted.Id);
     }
 
     //claims an idle channel from the pool, setting its volume before any play begins (a channel that finished
@@ -597,7 +598,7 @@ public sealed class SoundSystem : IDisposable
 
         if (chunk == nint.Zero)
         {
-            if (!Chunks.IsWaiting(key))
+            if (!Chunks.WillLoadAgain(key))
                 DesiredAmbientId = -1;
 
             return;
@@ -658,35 +659,15 @@ public sealed class SoundSystem : IDisposable
         //prefer a .datf music pack override; a present id replaces the legacy loose .mus, a new id adds a track. the
         //walk asks each pack in the registry's order (priority, then registration order), and the first entry that loads
         //wins
-        var refused = false;
-
         var read = AudioPack.ReadFirst(
             AssetPackRegistry.MusicPacks,
             musicId,
-            bytes =>
-            {
-                //SDL streams from this memory for the life of playback, so keep it pinned until Mix_FreeMusic
-                pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-                var rw = Sdl.SDL_RWFromConstMem(pin.AddrOfPinnedObject(), bytes.Length);
+            bytes => TryLoadMusic(bytes, out handle, out pin),
+            out var pack);
 
-                if (rw != nint.Zero)
-                    //freesrc=1 frees the RWops at Mix_FreeMusic time; the backing byte[] stays pinned via `pin`
-                    handle = SdlMixer.Mix_LoadMUS_RW(rw, 1);
+        Wanted.Note(read);
 
-                if (handle != nint.Zero)
-                    return true;
-
-                //pack load failed: release the pin, then ask the next pack and finally the legacy loose-file path
-                pin.Free();
-                pin = default;
-                refused = true;
-
-                return false;
-            });
-
-        var fromPack = handle != nint.Zero;
-
-        if (!fromPack)
+        if (pack is null)
         {
             var path = DataPathResolver.Resolve(DataContext.DataPath, "music", $"{musicId}.mus");
 
@@ -695,51 +676,81 @@ public sealed class SoundSystem : IDisposable
         }
 
         if (handle == nint.Zero)
-        {
-            if (pin.IsAllocated)
-                pin.Free();
-
             return;
-        }
 
         CurrentMusicPtr = handle;
         CurrentMusicPin = pin; //default (not allocated) for the loose-file path
         CurrentMusicId = musicId;
-        CurrentMusicTakesOnlyFirstPack = fromPack || refused;
-        MusicMisses.Note(musicId, read);
+        CurrentMusicPack = pack;
 
         //Mix_FadeInMusic ramps from silence up to the current Mix_VolumeMusic over ms milliseconds
         SdlMixer.Mix_FadeInMusic(handle, -1, MUSIC_FADE_MS);
     }
 
     //true when the retry time of a music pack read that failed ended, and a pack now gives a track that takes the place
-    //of the current track by the rule of PackWalk.Replaces. the probe does not decode the entry, so an entry of the
-    //first pack that does not load starts the same track again one time
+    //of the current track
     private bool PackTrackReplacesCurrent()
     {
-        if (!MusicMisses.IsDue(CurrentMusicId))
+        if (!Wanted.IsDue)
             return false;
 
-        (var read, var hasEntry) = ProbeMusic(AssetPackRegistry.MusicPacks, CurrentMusicId);
+        var read = ProbeMusic(AssetPackRegistry.MusicPacks, CurrentMusicId, LoadsAsMusic, CurrentMusicPack, out var replaces);
 
-        if (PackWalk.Replaces(read, hasEntry, CurrentMusicTakesOnlyFirstPack))
+        if (!replaces)
+            Wanted.Note(read);
+
+        return replaces;
+    }
+
+    /// <summary>
+    ///     Reads the music packs for <paramref name="musicId" />, and says whether the track that <paramref name="loads" />
+    ///     takes replaces the track that plays, by the rule of <see cref="PackWalk.Replaces" />. The track of
+    ///     <paramref name="kept" />, the pack that gave the track that plays (null for the loose file), is that track again,
+    ///     also when it is now the first pack that answers. When a pack gave the track that plays, the walk stops at a pack
+    ///     that cannot be read: a lower pack's track cannot replace it, and the read of a track is several MB.
+    /// </summary>
+    internal static PackRead ProbeMusic(
+        IEnumerable<MusicPack> packs,
+        int musicId,
+        Func<byte[], bool> loads,
+        AudioPack? kept,
+        out bool replaces)
+    {
+        var read = AudioPack.ReadFirst(packs, musicId, loads, out var source, kept is not null);
+        replaces = PackWalk.Replaces(read, source is not null, kept is not null) && !ReferenceEquals(source, kept);
+
+        return read;
+    }
+
+    //gives the bytes to the mixer. SDL streams from this memory for the life of playback, so it stays pinned until
+    //Mix_FreeMusic; freesrc=1 frees the RWops at that time. when the mixer refuses the bytes, nothing stays pinned
+    private static bool TryLoadMusic(byte[] bytes, out nint handle, out GCHandle pin)
+    {
+        handle = nint.Zero;
+        pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        var rw = Sdl.SDL_RWFromConstMem(pin.AddrOfPinnedObject(), bytes.Length);
+
+        if (rw != nint.Zero)
+            handle = SdlMixer.Mix_LoadMUS_RW(rw, 1);
+
+        if (handle != nint.Zero)
             return true;
 
-        MusicMisses.Note(CurrentMusicId, read);
+        pin.Free();
+        pin = default;
 
         return false;
     }
 
-    /// <summary>
-    ///     Reads the music packs for <paramref name="musicId" /> with no decode: the result of the walk, and whether a pack
-    ///     gave an entry.
-    /// </summary>
-    internal static (PackRead Read, bool HasEntry) ProbeMusic(IEnumerable<MusicPack> packs, int musicId)
+    private static bool LoadsAsMusic(byte[] bytes)
     {
-        var hasEntry = false;
-        var read = AudioPack.ReadFirst(packs, musicId, _ => hasEntry = true);
+        if (!TryLoadMusic(bytes, out var handle, out var pin))
+            return false;
 
-        return (read, hasEntry);
+        SdlMixer.Mix_FreeMusic(handle);
+        pin.Free();
+
+        return true;
     }
 
     //frees the current streaming music handle and, if the track came from a .datf pack, the pinned byte[] backing it.

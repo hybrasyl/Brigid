@@ -59,11 +59,11 @@ public abstract class AudioPack : AssetPack
         }
     }
 
-    /// <inheritdoc />
-    /// <remarks>An audio pack covers ids: <c>sfx_1.wav</c> and <c>sfx_0001.mp3</c> are the same key.</remarks>
     /// <summary>True when the pack has an entry for <paramref name="id" />, whatever its extension.</summary>
     protected bool HasAudio(int id) => IdToEntry.ContainsKey(id);
 
+    /// <inheritdoc />
+    /// <remarks>An audio pack covers ids: <c>sfx_1.wav</c> and <c>sfx_0001.mp3</c> are the same key.</remarks>
     public override IEnumerable<string> CoverageKeys => IdToEntry.Keys.Select(id => id.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>
@@ -86,8 +86,21 @@ public abstract class AudioPack : AssetPack
     ///     that does not decode) are bad at each read, so they count as <see cref="PackRead.Missing" />, and the next pack is
     ///     asked. The result is the result of the walk (<see cref="PackWalk" />).
     /// </summary>
-    public static PackRead ReadFirst(IEnumerable<AudioPack> packs, int id, Func<byte[], bool> take)
+    public static PackRead ReadFirst(IEnumerable<AudioPack> packs, int id, Func<byte[], bool> take) => ReadFirst(packs, id, take, out _);
+
+    /// <summary>
+    ///     The walk of <see cref="ReadFirst(IEnumerable{AudioPack}, int, Func{byte[], bool})" />, with the pack whose entry
+    ///     <paramref name="take" /> took, or null. With <paramref name="stopAtUnreadable" /> it asks no pack after one that
+    ///     cannot be read.
+    /// </summary>
+    public static PackRead ReadFirst(
+        IEnumerable<AudioPack> packs,
+        int id,
+        Func<byte[], bool> take,
+        out AudioPack? source,
+        bool stopAtUnreadable = false)
     {
+        source = null;
         var walk = new PackWalk();
 
         foreach (var pack in packs)
@@ -98,7 +111,14 @@ public abstract class AudioPack : AssetPack
                 result = PackRead.Missing;
 
             if (walk.Take(result))
+            {
+                source = pack;
+
                 return walk.Found;
+            }
+
+            if (stopAtUnreadable && (result == PackRead.Unreadable))
+                break;
         }
 
         return walk.NotFound;

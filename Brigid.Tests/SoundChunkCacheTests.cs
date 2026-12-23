@@ -247,18 +247,20 @@ public sealed class SoundChunkCacheTests
         var cache = Cache(_ => new SoundLoad(reads++ < 2 ? nint.Zero : 10, true, reads <= 2 ? PackRead.Unreadable : PackRead.Found));
 
         Assert.Equal(nint.Zero, cache.Get(1));
-        Assert.True(cache.IsWaiting(1));
+        Assert.True(cache.WillLoadAgain(1));
 
         Now = MissedKeys<int>.RETRY_MS - 1;
         Assert.Equal(nint.Zero, cache.Get(1));
         Assert.Equal(1, reads);
 
+        //the retry time can end between a Get and this call: the ambient bed still waits
         Now = MissedKeys<int>.RETRY_MS;
+        Assert.True(cache.WillLoadAgain(1));
         Assert.Equal(nint.Zero, cache.Get(1));
         Assert.Equal(2, reads);
 
         Now += 2 * MissedKeys<int>.RETRY_MS;
         Assert.Equal(10, cache.Get(1));
-        Assert.False(cache.IsWaiting(1));
+        Assert.False(cache.WillLoadAgain(1));
     }
 }

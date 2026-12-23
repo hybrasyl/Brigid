@@ -40,10 +40,11 @@ internal sealed class SoundChunkCache<TKey>(
     internal bool Contains(TKey key) => Entries.ContainsKey(key);
 
     /// <summary>
-    ///     True while the last load of <paramref name="key" /> could not read a pack and its retry time has not ended. A
-    ///     caller that waits for the sound (the ambient bed) keeps waiting.
+    ///     True when the last load of <paramref name="key" /> could not read a pack, so a later <see cref="Get" /> loads it
+    ///     again. A caller that waits for the sound (the ambient bed) keeps waiting. It does not read the clock: the retry
+    ///     time can end between a <see cref="Get" /> and this call.
     /// </summary>
-    public bool IsWaiting(TKey key) => Misses.IsWaiting(key);
+    public bool WillLoadAgain(TKey key) => Misses.Contains(key);
 
     /// <summary>
     ///     The chunk of <paramref name="key" />, loaded at the first play and loaded again when its retry time ended. Zero
