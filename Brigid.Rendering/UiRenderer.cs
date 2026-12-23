@@ -32,7 +32,7 @@ public sealed class UiRenderer : IDisposable
     /// <summary>The SPF file of the legacy nation badges: frame <c>nationId - 1</c>.</summary>
     internal const string NATION_SPF = "_nui_nat.spf";
 
-    //the art that no pack gives: the national.dat frames, and the pack art that is cached only when a pack gives it
+    //the art that no pack gives: the national.dat frames
     private readonly Dictionary<string, CachedTexture2D> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly PackArtCache<(int SpriteId, byte Color), Art> Items;
@@ -41,6 +41,8 @@ public sealed class UiRenderer : IDisposable
     private readonly PackArtCache<ushort, Art> HalfSpells;
     private readonly PackArtCache<byte, Art> Nations;
     private readonly PackArtCache<string, Art> Fields;
+    private readonly PackArtCache<short, Art> TownMaps;
+    private readonly PackArtCache<byte, Art> LegendMarks;
     private readonly PackArtCache<(string File, int Frame), Art> EpfFrames;
     private readonly PackArtCache<(string File, int Frame), Art> SpfFrames;
 
@@ -69,6 +71,8 @@ public sealed class UiRenderer : IDisposable
         HalfSpells = NewCache<ushort>(ReadHalfSpell, LegacyHalfSpell);
         Nations = NewCache<byte>(ReadNation, LegacyNation);
         Fields = NewCache<string>(ReadField, LegacyField, StringComparer.OrdinalIgnoreCase);
+        TownMaps = NewCache<short>((id, out art) => PackArt(AssetPackRegistry.ReadTownMapImage(id, out var image), image, out art), static _ => null);
+        LegendMarks = NewCache<byte>((id, out art) => PackArt(AssetPackRegistry.ReadLegendMarkImage(id, out var image), image, out art), static _ => null);
         EpfFrames = NewCache<(string File, int Frame)>(ReadUiSprite, key => ArtOf(DataContext.UserControls.GetLegacyEpfImage(key.File, key.Frame), false), FileFrameComparer.Instance);
         SpfFrames = NewCache<(string File, int Frame)>(ReadUiSprite, key => ArtOf(DataContext.UserControls.GetLegacySpfImage(key.File, key.Frame), false), FileFrameComparer.Instance);
     }
@@ -131,6 +135,8 @@ public sealed class UiRenderer : IDisposable
         HalfSpells.Clear();
         Nations.Clear();
         Fields.Clear();
+        TownMaps.Clear();
+        LegendMarks.Clear();
         EpfFrames.Clear();
         SpfFrames.Clear();
         Tints.Clear();
@@ -164,6 +170,12 @@ public sealed class UiRenderer : IDisposable
 
         foreach ((var key, var art) in Fields.Entries)
             yield return ($"field:{key}", art.Texture);
+
+        foreach ((var key, var art) in TownMaps.Entries)
+            yield return ($"townmap:{key}", art.Texture);
+
+        foreach ((var key, var art) in LegendMarks.Entries)
+            yield return ($"legend:{key}", art.Texture);
 
         foreach ((var key, var art) in EpfFrames.Entries)
             yield return ($"epf:{key.File}:{key.Frame}", art.Texture);
@@ -343,29 +355,9 @@ public sealed class UiRenderer : IDisposable
     ///     ID, or null when no pack provides one — signalling the caller to fall back to the legacy
     ///     <c>national.dat</c> town-map composite. Unlike <see cref="GetFieldImage" /> there is no built-in art
     ///     fallback here (the legacy path is a multi-layer composite the control assembles itself), so absence must be
-    ///     distinguishable from a missing-texture placeholder. Only a pack image is cached, so a map with no pack image
-    ///     asks the packs again at the next call.
+    ///     distinguishable from a missing-texture placeholder.
     /// </summary>
-    public Texture2D? GetTownMapImage(short mapId)
-    {
-        var key = $"townmap:{mapId}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        AssetPackRegistry.ReadTownMapImage(mapId, out var modern);
-
-        if (modern is not null)
-            using (modern)
-            {
-                var texture = Convert(modern);
-                Cache[key] = texture;
-
-                return texture;
-            }
-
-        return null;
-    }
+    public Texture2D? GetTownMapImage(short mapId) => TownMaps.Get(mapId)?.Texture;
 
     /// <summary>The side of a half-size spell icon: the effect bars draw it.</summary>
     public const int HALF_SPELL_ICON = 15;
@@ -496,33 +488,8 @@ public sealed class UiRenderer : IDisposable
     ///     when no pack and no frame has the id (BRIG-151).
     /// </summary>
     public Texture2D? GetLegendMarkIcon(byte iconId)
-    {
-        var key = $"legend:{iconId}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        //modern path: pack PNG decoded via SkiaSharp
-        AssetPackRegistry.ReadLegendMarkImage(iconId, out var modernImage);
-
-        if (modernImage is not null)
-            try
-            {
-                var modernTex = Convert(modernImage);
-                Cache[key] = modernTex;
-
-                return modernTex;
-            }
-            finally
-            {
-                modernImage.Dispose();
-            }
-
-        //legacy path: frame iconId of legends.epf — GetEpfTexture caches under its own epf frame key, so we don't
-        //re-cache under "legend:{iconId}". The legend: key is reserved for modern-pack results, so a lookup that no pack
-        //answered asks the packs again at the next call. An id past the last frame gives null, not the missing texture.
-        return iconId < GetEpfFrameCount("legends.epf") ? GetEpfTexture("legends.epf", iconId) : null;
-    }
+        => LegendMarks.Get(iconId)?.Texture
+           ?? (iconId < GetEpfFrameCount("legends.epf") ? GetEpfTexture("legends.epf", iconId) : null);
 
     /// <summary>
     ///     Returns a cached copy of <paramref name="source" /> with a 50/50 blend of

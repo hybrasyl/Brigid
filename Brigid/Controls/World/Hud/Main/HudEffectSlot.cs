@@ -34,17 +34,23 @@ internal sealed class HudEffectSlot : UIElement
     /// <summary>The part of the time of the effect that has gone, from 0 to 1.</summary>
     public float Gone { get; private set; }
 
-    /// <summary>Shows the effect of <paramref name="icon" />; the texture is read again only for a new icon.</summary>
+    /// <summary>Shows the effect of <paramref name="icon" />; <see cref="Update" /> asks for the texture again.</summary>
     public void Show(ushort icon, float gone)
     {
-        if (Icon != icon)
-        {
-            Icon = icon;
-            IconTexture = IconSource(icon);
-        }
-
+        Icon = icon;
+        IconTexture = IconSource(icon);
         Gone = Math.Clamp(gone, 0f, 1f);
         Visible = true;
+    }
+
+    //the slot stays on the screen for the time of the effect, and the pack art can read after the fallback (BRIG-227). the
+    //renderer caches the icon
+    public override void Update(GameTime gameTime)
+    {
+        base.Update(gameTime);
+
+        if (Icon is { } icon)
+            IconTexture = IconSource(icon);
     }
 
     /// <summary>The part of an icon texture that the slot draws: at most the icon square, from the top left.</summary>
