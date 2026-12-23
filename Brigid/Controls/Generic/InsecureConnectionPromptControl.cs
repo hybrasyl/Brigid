@@ -87,7 +87,7 @@ public sealed class InsecureConnectionPromptControl : CenteredModalPanel
 
         //the close box is the refusal, so it says what it does. Escape reaches the same handler.
         CloseButton.SetText("Disconnect");
-        CloseButton.Width = DISCONNECT_W;
+        CloseButton.SetBounds(new Rectangle(CloseButton.X, CloseButton.Y, DISCONNECT_W, CloseButton.Height));
         RelayoutBottomBar();
 
         AddBottomBarButton("Continue", CONTINUE_W, AcceptRisk);
