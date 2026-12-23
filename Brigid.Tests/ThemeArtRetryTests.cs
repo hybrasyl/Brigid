@@ -1,7 +1,9 @@
 #region
 using System.Text;
+using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Data.AssetPacks;
+using Brigid.Definitions;
 using Brigid.Rendering;
 using SkiaSharp;
 using Xunit;
@@ -109,6 +111,114 @@ public sealed class ThemeArtRetryTests : IDisposable
         Assert.True(themed.DrawsThemeFrame);
         Assert.True(themed.Width > flat.Width);
     }
+
+    //the frame part reads while the menu is open, with a wider border than the menu has: the rows stay under their labels.
+    //the click is the first call after the retry time, because the hit test can be the read that gives the part
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AnOpenMenu_PicksTheEntryUnderThePointer_WhenItsFramePartReadsLater(int entry)
+    {
+        var picked = new List<int>();
+        var menu = OpenMenuWhileThePartFails(picked);
+        var label = menu.Children.OfType<UILabel>().Single(child => child.Text == $"entry {entry}");
+
+        Recover();
+        menu.OnClick(new ClickEvent
+        {
+            Button = MouseButton.Left,
+            ScreenX = label.ScreenX + label.Width / 2,
+            ScreenY = label.ScreenY + label.Height / 2
+        });
+
+        Assert.Equal([entry], picked);
+        Assert.False(menu.DrawsThemeFrame);
+    }
+
+    [Fact]
+    public void AMenu_TakesTheFrameThatReadLate_AtItsNextOpen()
+    {
+        var menu = OpenMenuWhileThePartFails([]);
+        var flatWidth = menu.Width;
+
+        Recover();
+        Assert.False(menu.DrawsThemeFrame);
+
+        ShowMenu(menu, []);
+        Assert.True(menu.DrawsThemeFrame);
+        Assert.True(menu.Width > flatWidth);
+    }
+
+    //a themed modal grows for the border in its constructor, and the world screen builds most of its modals one time: the
+    //late border moved the title and the bottom bar over the content
+    [Fact]
+    public void AThemedModal_KeepsItsFlatLayout_WhenItsFramePartReadsLater()
+    {
+        FontEngine.Initialize(0);
+        Install(
+            """{ "parts": { "frame.panel": { "file": "f.png", "slice": [15, 15, 15, 15] } } }""",
+            ("f.png", TestPacks.Png(SKColors.Red, 48)));
+        Fail();
+        using var modal = new ThemedModal();
+        var content = modal.ContentBounds;
+        Assert.True(modal.DrawsThemeFrame);
+
+        Recover();
+        modal.Show();
+        Assert.False(modal.DrawsThemeFrame);
+        Assert.Equal(content, modal.ContentBounds);
+
+        using var again = new ThemedModal();
+        Assert.True(again.DrawsThemeFrame);
+        Assert.Equal(content.Size, again.ContentBounds.Size);
+        Assert.True(again.Width > modal.Width);
+    }
+
+    private sealed class ThemedModal() : CenteredModalPanel("Title", 200, 100, true);
+
+    private void Recover()
+    {
+        Stream!.Failure = null;
+        Now += MissedKeys<string>.RETRY_MS;
+    }
+
+    private PopupMenu OpenMenuWhileThePartFails(List<int> picked)
+    {
+        FontEngine.Initialize(0);
+        InstallPopupFrame();
+        Fail();
+        var menu = new PopupMenu(3) { UseTheme = true };
+        ShowMenu(menu, picked);
+
+        return menu;
+    }
+
+    private static void ShowMenu(PopupMenu menu, List<int> picked)
+        => menu.Show(100, 100, "Title", [("entry 0", () => picked.Add(0)), ("entry 1", () => picked.Add(1)), ("entry 2", () => picked.Add(2))]);
+
+    [Fact]
+    public void ATooltipWithTheSameLines_TakesTheFrame_WhenItsPartReadsLater()
+    {
+        FontEngine.Initialize(0);
+        InstallPopupFrame();
+        Fail();
+        var tooltip = new TooltipFrame(100);
+        tooltip.SetLines([TooltipLine.Themed("a line", ThemeRoles.Text)]);
+        var flatWidth = tooltip.Width;
+
+        Stream!.Failure = null;
+        Now += MissedKeys<string>.RETRY_MS;
+        tooltip.PlaceAtCursor(10, 10);
+
+        Assert.True(tooltip.DrawsThemeFrame);
+        Assert.True(tooltip.Width > flatWidth);
+    }
+
+    private void InstallPopupFrame()
+        => Install(
+            """{ "parts": { "frame.popup": { "file": "f.png", "slice": [15, 15, 15, 15] } } }""",
+            ("f.png", TestPacks.Png(SKColors.Red, 48)));
 
     [Fact]
     public void ARecoveredPart_DropsItsNullTexture_AndStepsTheGeneration()
