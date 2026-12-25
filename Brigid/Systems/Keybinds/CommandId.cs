@@ -66,9 +66,9 @@ public enum CommandId
     // (Escape), the emote/slot number-row families, and the debug hotkeys stay literal in the handler — they
     // don't fit the one-command-one-chord model, so they're not rebindable via this catalog. The HUD tab
     // keys (Inventory/Skills/Spells/Chat/Stats/Tools) ARE rebindable: each has a base command (bare key) and,
-    // where it has an alternate panel, a separate Shift-variant command. Both route to
-    // WorldHud.HandleTabActivation: on the classic HUDs it keeps the stateful alt-panel logic
-    // (UseShiftKeyForAltPanels / re-press-to-alt). On the new HUD A, S, G and Shift+G open windows, F and
+    // where it has an alternate page, a separate Shift-variant command. Both route to
+    // MainHudControl.HandleTabActivation: on the retail layouts it selects a tab or its alternate page
+    // (UseShiftKeyForAltPanels, or a second press). On the new HUD A, S, G and Shift+G open windows, F and
     // Shift+F act on the chat box, and Shift+A, Shift+S, D, Shift+D and H do nothing (BRIG-156 D-E5). Base and
     // alt are independent bindings.
 
@@ -115,7 +115,7 @@ public enum CommandId
     /// <summary>No default key — focused chat of the new HUD and back (BRIG-216); the max and Windowed buttons work without it.</summary>
     World_FocusedChat,
 
-    /// <summary>No default key — the Help window of the new HUD (BRIG-153); the classic HUDs show the hotkey help. F1 stays the help merchant.</summary>
+    /// <summary>No default key — the Help window of the new HUD (BRIG-153); the retail layouts show the hotkey help. F1 stays the help merchant.</summary>
     World_ToggleHelp,
 
     /// <summary>Alt+J — start or stop the chat recording to a journal, as on retail (BRIG-155).</summary>

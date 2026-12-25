@@ -13,7 +13,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The Inspect window of the new HUD (BRIG-196, D47): another player, read-only, in place of the other-profile view
-///     (<c>OtherProfileTabControl</c>), which the classic HUDs keep. At the left the slots and the figure of the Equipment
+///     (<c>OtherProfileTabControl</c>), which the retail layouts keep. At the left the slots and the figure of the Equipment
 ///     window, read-only (<see cref="EquipmentSlotControl.ReadOnly" />); at the right the portrait, the fields of the
 ///     Details window (Name, Class, Species, Guild, Rank, Nation, Title) and the profile text. The title row of the panel has
 ///     the legend button, which opens the player's legend, and the group button G, which asks to join the player's group

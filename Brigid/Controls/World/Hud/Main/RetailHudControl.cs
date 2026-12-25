@@ -164,7 +164,7 @@ internal sealed class RetailHudControl : UIPanel
         Area.Inventory.Gold.PointerLeft += Tooltip.HideFor;
 
         //the chat keys focus the input, as on New: a click on the line does not, and over the world of Mini it goes to the world
-        ChatInput = new ChatInputControl(Rects.ChatInput) { TextStyle = Area.ChatView, IsHitTestVisible = false };
+        ChatInput = new ChatInputControl(Rects.ChatInput) { IsHitTestVisible = false };
         ChatInput.FocusChanged += focused => ChatInput.IsHitTestVisible = focused;
         AddChild(ChatInput);
 
@@ -225,8 +225,6 @@ internal sealed class RetailHudControl : UIPanel
 
     public void SetCoords(int x, int y) => TileText.Text = $"{x}, {y}";
 
-    public void SetWeight(int current, int max) => WeightText.Text = HudFormat.Weight(current, max);
-
     public void SetServerName(string name) => ServerName.Text = name;
 
     public void SetTransportSecure(bool secure) => SecureIcon.Visible = secure;
@@ -255,7 +253,7 @@ internal sealed class RetailHudControl : UIPanel
         ManaMeter.SetFill(attributes.CurrentMp, attributes.MaxMp);
         HealthText.Text = HealthMeter.Value = HudFormat.Number(attributes.CurrentHp);
         ManaText.Text = ManaMeter.Value = HudFormat.Number(attributes.CurrentMp);
-        SetWeight(attributes.CurrentWeight, attributes.MaxWeight);
+        WeightText.Text = HudFormat.Weight(attributes.CurrentWeight, attributes.MaxWeight);
         ShowMailMark();
         ButtonOf(RetailButton.Boards).IsMarked = attributes.HasUnreadMail;
         Area.Stats.ShowAttributes(attributes);

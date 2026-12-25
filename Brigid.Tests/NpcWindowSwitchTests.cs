@@ -913,7 +913,7 @@ public class NpcWindowSwitchTests
     }
 
     [Fact]
-    public void AClassicHudShowsEveryListInTheSession()
+    public void ARetailLayoutShowsEveryListInTheSession()
     {
         MainMenu();
         WithdrawList();

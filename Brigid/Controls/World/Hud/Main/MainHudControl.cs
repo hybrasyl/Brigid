@@ -2,7 +2,6 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
-using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.ViewPort;
 using Brigid.Systems;
 using Brigid.ViewModel;
@@ -17,17 +16,9 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     art. On a retail server it has two more layouts, Regular and Mini (BRIG-156 D-E9, <see cref="SetLayout" />). The
 ///     positions are in <see cref="MainHudLayout" /> and <see cref="RetailHudRects" />.
 /// </summary>
-/// <remarks>
-///     The legacy members of <see cref="IWorldHud" /> (the inventory, the ability panels, the chat display, the message
-///     history and the stats) are the panels of a classic HUD that never shows (D41). So the
-///     code that reaches <c>WorldHud.Inventory</c> and the others keeps working on this HUD, nothing of them shows, and
-///     nothing is wired twice. Each card replaces its member, and BRIG-156 E3 removes the rest. The chat input is that
-///     of the layout that shows. The legacy buttons are absent.
-/// </remarks>
-public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
+public sealed class MainHudControl : UIPanel, ITooltipHost
 {
     private readonly PlayerAttributes Attributes;
-    private readonly IWorldHud Classic;
     private readonly PersistentMessageControl PersistentMessage;
     private readonly HudTopBar TopBar;
     private readonly HudBarPanel BottomBar;
@@ -51,21 +42,18 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     /// </summary>
     public const int LAYER = -3;
 
-    /// <param name="classic">The classic HUD, whose panels this HUD returns for the legacy members.</param>
     /// <param name="clock">The source of the local time of the clock; null for the system clock.</param>
     /// <param name="attributes">The player's attributes; null for <see cref="WorldState.Attributes" />.</param>
     /// <param name="chat">The chat log of the chat box; null for <see cref="WorldState.Chat" />.</param>
     /// <param name="hotbar">The hotbar (BRIG-146); null for <see cref="WorldState.Hotbar" />.</param>
     /// <param name="retail">What the parts of the retail layouts show; null for the state of the player.</param>
     internal MainHudControl(
-        IWorldHud classic,
         TimeProvider? clock = null,
         PlayerAttributes? attributes = null,
         Chat? chat = null,
         Hotbar? hotbar = null,
         RetailHudSources? retail = null)
     {
-        Classic = classic;
         Attributes = attributes ?? WorldState.Attributes;
         Name = "main_hud";
         Width = ChaosGame.VIRTUAL_WIDTH;
@@ -179,7 +167,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         //a hidden HUD shows no tooltip, also when it shows again with the mouse still on the box
         VisibilityChanged += _ => Tooltip.Hide();
 
-        //the attributes can arrive before the world screen makes its HUDs
+        //the attributes can arrive before the world screen makes its HUD
         Attributes.Changed += OnAttributesChanged;
         OnAttributesChanged();
     }
@@ -420,7 +408,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         AbilityWedges.Dispose();
     }
 
-    //weight, gold, mail, health and mana come with the attributes, as on the classic HUD
+    //weight, gold, mail, health and mana come with the attributes
     private void OnAttributesChanged()
     {
         if (Attributes.Current is { } attrs)
@@ -511,16 +499,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         Retail.SetTransportSecure(secure);
     }
 
-    public void SetWeight(int current, int max)
-    {
-        TopBar.SetWeight(current, max);
-        Retail.SetWeight(current, max);
-    }
-
-    //the group button of New reads the group open state through its binding at each update (D18)
     /// <summary>The player's social status, which only the retail layouts show; the Community window of New has its own.</summary>
     internal void SetSocialStatus(SocialStatus status) => Retail.SetSocialStatus(status);
 
+    //the group button of New reads the group open state through its binding at each update (D18)
     public void SetGroupOpen(bool groupOpen) => Retail.SetGroupOpen(groupOpen);
 
     public void SetEffect(ushort icon, EffectColor color)
@@ -528,42 +510,16 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         EffectBar.SetEffect(icon, color);
         Retail.SetEffect(icon, color);
     }
-
-    //this HUD has no description line; the slot names that the classic HUD shows there go with the hidden panels
-    public void SetDescription(string? text) { }
-
-    //the server box raises ServerBoxClicked; it is not a prefab button
-    public UIButton? ServerBoxButton => null;
-    #endregion
-
-    #region The classic HUD's panels (D41)
-    public ChatPanel ChatDisplay => Classic.ChatDisplay;
-    public SystemMessagePanel MessageHistory => Classic.MessageHistory;
-    public ExtendedStatsPanel ExtendedStatsPanel => Classic.ExtendedStatsPanel;
-    public InventoryPanel Inventory => Classic.Inventory;
-    public Rectangle InventoryBounds => Classic.InventoryBounds;
-
-    //the orange bar of a retail layout has one line and no drag
-    public bool IsOrangeBarDragging => false;
-    public SkillBookPanel SkillBook => Classic.SkillBook;
-    public SkillBookPanel SkillBookAlt => Classic.SkillBookAlt;
-    public SpellBookPanel SpellBook => Classic.SpellBook;
-    public SpellBookPanel SpellBookAlt => Classic.SpellBookAlt;
-    public StatsPanel StatsPanel => Classic.StatsPanel;
-    public ToolsPanel Tools => Classic.Tools;
-
     #endregion
 
     #region The tabs
     /// <summary>The tab of the retail layouts that shows; New has no tabs, and keeps it.</summary>
     public HudTab ActiveTab => Retail.Tabs.ActiveTab;
 
-    public void ShowTab(HudTab tab) => Retail.Tabs.Show(tab);
-
     //one key for each window (BRIG-156 D-E5): A the Inventory window, S the Abilities window, F hides and shows the chat
     //box and Shift+F shows its System tab, G the Details window and Shift+G the Equipment window. Shift+A, Shift+S, D,
-    //Shift+D and H are the tab keys of the retail layouts, and do nothing on New. No key of New selects a hidden classic
-    //panel: the hotbar takes the number keys (BRIG-146). On a retail layout each tab key selects its tab, as on retail
+    //Shift+D and H are the tab keys of the retail layouts, and do nothing on New, where the hotbar takes the
+    //number keys (BRIG-146). On a retail layout each tab key selects its tab, as on retail
     public void HandleTabActivation(HudTab tab, bool shift)
     {
         if (Layout != HudLayout.New)
@@ -611,39 +567,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     internal static bool ActsOnTab(HudTab tab, bool shift)
         => (tab is HudTab.Chat or HudTab.Stats) || (!shift && (tab is HudTab.Inventory or HudTab.Skills));
 
-    public void ToggleExpand()
-    {
-        if (Layout != HudLayout.New)
-            Retail.Tabs.ToggleExpand();
-    }
-
     public bool CollapseExpanded() => (Layout != HudLayout.New) && Retail.Tabs.Collapse();
 
-    //a second A on a retail layout opens the status book; on New A closes the Inventory window
-    public event ClickedHandler? InventoryReactivated
-    {
-        add => Retail.Tabs.InventoryReactivated += value;
-        remove => Retail.Tabs.InventoryReactivated -= value;
-    }
-    #endregion
-
-    #region The legacy buttons, absent on this HUD
-    public UIButton? BulletinButton => null;
-    public UIButton? ChangeLayoutButton => null;
-    public UIButton? CharScreenshotButton => null;
-    public UIButton? EmoteButton => null;
-    public StatusIcon? EmoteStatusIcon => null;
-    public UIButton? ExpandButton => null;
-    public UIButton? GroupButton => null;
-    public UIButton? GroupIndicator => null;
-    public UIButton? HelpButton => null;
-    public UIButton?[] InventoryTabButtons => [];
-    public UIButton? LegendButton => null;
-    public MailButton? MailButton => null;
-    public UIButton? OptionButton => null;
-    public UIButton? ScreenshotButton => null;
-    public UIButton? SettingsButton => null;
-    public UIButton? TownMapButton => null;
-    public UIButton? UsersButton => null;
     #endregion
 }

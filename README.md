@@ -139,7 +139,7 @@ You can change each of these keys in Options → Keybinds.
 | Alt+Enter | Change the window size |
 | Ctrl, Ctrl+Alt or Alt with 1 to 0, - | Emotes |
 
-On the new HUD, the letter keys open its windows. For example, A opens the inventory, S and D the abilities, G the character details, Shift+G the equipment, W the mail, E the community and T the map. F hides and shows the chat box. The number keys use the hotbar.
+On the new HUD, the letter keys open its windows. For example, A opens the inventory, S the abilities, G the character details, Shift+G the equipment, W the mail, E the community and T the map. F hides and shows the chat box. The number keys use the hotbar.
 
 ## Differences from the retail client
 

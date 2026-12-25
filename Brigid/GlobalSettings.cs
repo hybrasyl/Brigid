@@ -47,7 +47,7 @@ public static class GlobalSettings
     /// <summary>
     ///     True when the connected lobby host is Kru's retail Dark Ages (e.g. <c>da0.kru.com</c>): the one rule for a retail
     ///     server. It gates the retail-only behaviour: the notice normalization (Kru's login notice uses a legacy fixed-width,
-    ///     TAB-delimited layout with literal "." spacer lines), the chat length, the HUDs and the Options tabs that show
+    ///     TAB-delimited layout with literal "." spacer lines), the chat length, the HUD layouts and the Options tabs that show
     ///     (BRIG-156 D-E9).
     /// </summary>
     public static bool IsCursed => ServerProfileKey.IsRetail(LobbyHost);

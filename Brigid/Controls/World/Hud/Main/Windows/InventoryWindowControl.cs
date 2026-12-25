@@ -363,7 +363,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
     }
 
     //the dispatcher sends no enter during a drag, and a leave to the slot under the pointer when a drag starts, so no item
-    //tooltip shows during a drag, as on the classic inventory
+    //tooltip shows during a drag
     private void OnPointerChanged(byte slot, bool entered)
     {
         if (entered)

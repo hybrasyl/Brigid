@@ -492,20 +492,6 @@ public sealed class UiRenderer : IDisposable
            ?? (iconId < GetEpfFrameCount("legends.epf") ? GetEpfTexture("legends.epf", iconId) : null);
 
     /// <summary>
-    ///     Returns a cached copy of <paramref name="source" /> with a 50/50 blend of
-    ///     <paramref name="tint" /> applied, used for cooldown overlays on skill/spell icons.
-    ///     Retail parity: <see cref="LegendColors.DimGray" /> (<c>legend.pal[0x18]</c>) is the
-    ///     dim base layer of <c>SkillInvItemPane::Render</c> (<c>FUN_004991d0</c>);
-    ///     <see cref="LegendColors.CornflowerBlue" /> (<c>legend.pal[0x58]</c>) is the upper-half
-    ///     overlay of the same method and the full-icon tint of <c>SpellInvItemPane::Render</c>.
-    ///     Keyed by <paramref name="sourceKey" /> + the packed tint color so the same source
-    ///     key can be tinted multiple colors without collision. Another source texture for the key (an icon that was read
-    ///     again) gives a new tint.
-    /// </summary>
-    public Texture2D GetCooldownTintedTexture(string sourceKey, Texture2D source, Color tint)
-        => Tints.Get($"cd_{tint.PackedValue:X8}:{sourceKey}", source, (Device, tint), static (s, at) => ImageUtil.BuildCooldownTintedCached(at.Device, s, at.tint));
-
-    /// <summary>
     ///     Returns a duotone (luminance-tinted) copy of a source texture, cached by (tint, sourceKey). The duotone
     ///     treatment converts each pixel to its Rec. 601 luminance and multiplies by the tint color — producing a
     ///     strong, recognizable state overlay (used for learnable/locked ability icons). Preserves alpha. Another source

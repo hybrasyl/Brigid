@@ -33,7 +33,7 @@ namespace Brigid.Controls.World.Popups.Exchange;
 ///     <para>
 ///         The new HUD shows an exchange in its Trade window (BRIG-199). With <c>showsOnStart</c> false the window does
 ///         not show itself at the start of an exchange, and its owner (the world screen's <c>TradeWindowSwitch</c>) shows
-///         it with <see cref="ShowCurrent" /> on a classic HUD. The window shows the state of <c>WorldState.Exchange</c>, your accept included, so both windows
+///         it with <see cref="ShowCurrent" /> on a retail layout. The window shows the state of <c>WorldState.Exchange</c>, your accept included, so both windows
 ///         agree.
 ///     </para>
 /// </summary>
@@ -175,7 +175,7 @@ public sealed class ExchangeControl : CenteredModalPanel
         OnCancel?.Invoke();
     }
 
-    /// <summary>Shows the exchange that is open, after a switch to a classic HUD. Nothing when no exchange is open.</summary>
+    /// <summary>Shows the exchange that is open, after a change to a retail layout. Nothing when no exchange is open.</summary>
     public void ShowCurrent()
     {
         if (!WorldState.Exchange.IsActive)

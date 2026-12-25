@@ -6,6 +6,7 @@ using Brigid.Controls.LobbyLogin;
 using Brigid.Data;
 using Brigid.DevModules;
 using Brigid.Screens;
+using Brigid.ViewModel;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
@@ -107,7 +108,7 @@ internal static class DriverCommands
 
     //the text of the orange bar messages in this session, oldest first
     private static JsonObject OrangeBar()
-        => new() { ["lines"] = new JsonArray(WorldState.Chat.GetOrangeBarHistory().Select(line => (JsonNode?)JsonValue.Create(line.Text)).ToArray()) };
+        => new() { ["lines"] = new JsonArray(WorldState.Chat.Entries.Where(entry => Chat.ShowsInOrangeBar(entry.Channel)).Select(entry => (JsonNode?)JsonValue.Create(entry.Text)).ToArray()) };
 
     //the text of the chat log entries, oldest first
     private static JsonObject ChatLog()

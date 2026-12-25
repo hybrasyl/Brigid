@@ -11,7 +11,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 /// <summary>
 ///     A slot of the Inventory window (BRIG-150): the <see cref="ThemeRoles.HudInventorySlot" /> part, the icon of the item,
 ///     and the count of a stack of more than one at the bottom right (<see cref="HudItemSlotControl" /> draws the rest). On
-///     an item a double click raises <see cref="UseRequested" />, as on the classic panel, and a drag carries an
+///     an item a double click raises <see cref="UseRequested" />, and a drag carries an
 ///     <see cref="ItemDragPayload" />; a drop of an item from another slot raises <see cref="SwapRequested" />. A slot past
 ///     the inventory size of today is dimmed and takes no item and no drop. A drop of another payload goes on to the window.
 ///     While the inventory is locked (<see cref="Locked" />) the slot shows dimmed, and a double click, a drag and a drop do

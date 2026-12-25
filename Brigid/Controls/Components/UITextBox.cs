@@ -232,21 +232,6 @@ public class UITextBox : UIElement
         }
     }
 
-    /// <summary>Persistent letter spacing stacked on the global tracking; see <see cref="TextElement.CharacterSpacing" />.</summary>
-    public float CharacterSpacing
-    {
-        get => TextElement.CharacterSpacing;
-
-        set
-        {
-            if (TextElement.CharacterSpacing.Equals(value))
-                return;
-
-            TextElement.CharacterSpacing = value;
-            InvalidateLayout();
-        }
-    }
-
     //the element's size and spacing reach every draw through here. Repeating the pair at each call site is what let
     //UILabel's equivalents get missed; one helper means there is nothing left to forget.
     private void DrawRun(SpriteBatch spriteBatch, Vector2 position, string text, Color color)
@@ -257,7 +242,7 @@ public class UITextBox : UIElement
             color,
             ColorCodesEnabled,
             size: FontSize,
-            characterSpacing: CharacterSpacing);
+            characterSpacing: TextElement.CharacterSpacing);
 
     //force ComputeLineLayout to re-run: it early-outs on unchanged width+text, and neither changes when only the
     //glyph metrics do
@@ -361,7 +346,7 @@ public class UITextBox : UIElement
 
             while (remaining.Length > 0)
             {
-                var lineEnd = TextRenderer.FindLineBreak(remaining, innerWidth, ColorCodesEnabled, FontSize, CharacterSpacing);
+                var lineEnd = TextRenderer.FindLineBreak(remaining, innerWidth, ColorCodesEnabled, FontSize, TextElement.CharacterSpacing);
                 var consumed = lineEnd;
 
                 while ((consumed < remaining.Length) && (remaining[consumed] == ' '))

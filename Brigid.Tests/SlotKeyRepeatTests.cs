@@ -8,7 +8,7 @@ namespace Brigid.Tests;
 
 // A held number key used its slot at each repeat of the OS: the buffer did not read the repeat flag, and the dispatcher
 // forgets the keys that it dispatched at each frame. One long press on a potion drank several. The repeat flag reaches
-// the key event now, and a slot key uses its slot once a press, on the new HUD and on the classic HUDs (Sabrael,
+// the key event now, and a slot key uses its slot once a press, on the new HUD and on the retail layouts (Sabrael,
 // 2026-11-19). Spacebar assail still takes the repeats.
 [Collection("UITextBoxFocus")]
 public sealed class SlotKeyRepeatTests

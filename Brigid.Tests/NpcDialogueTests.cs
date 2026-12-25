@@ -329,7 +329,7 @@ public sealed class NpcDialogueTests
     public void TheWindowTakesEachDialogue(DialogType type)
         => Assert.True(NpcMenuRoute.DialogueInWindow(true, Showing(Dialog(type, type == DialogType.DialogMenu ? new OptionsDialog { Options = ["A"] } : null))));
 
-    //BRIG-203: a menu's text entry that asks for gold shows in the Gold modal on the new HUD; a classic HUD, another text
+    //BRIG-203: a menu's text entry that asks for gold shows in the Gold modal on the new HUD; a retail layout, another text
     //entry, a dialogue's text entry and other states do not
     [Theory]
     [InlineData(true, MerchantOption.DepositGold, true)]

@@ -8,7 +8,7 @@ namespace Brigid.Systems;
 ///     Where an NPC menu shows, and what a double click on an inventory item does while it shows (BRIG-198). On the new HUD
 ///     a shop's buy or sell list shows in the Merchant window, a bank's withdraw or deposit list in the Vault window, and
 ///     every other list (learn, forget, repair, or another item list) in the NPC list window; a menu that is not a list,
-///     and every menu on a classic HUD, shows in the NPC session.
+///     and every menu on a retail layout, shows in the NPC session.
 /// </summary>
 internal static class NpcMenuRoute
 {

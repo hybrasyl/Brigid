@@ -439,6 +439,9 @@ public sealed class RetailHudControlTests : IDisposable
 
         Assert.Equal(("second", Color.Lime), (line.Text, line.ForegroundColor));
 
+        //a message wider than the line is cut, not squeezed
+        Assert.False(line.ShrinkToFit);
+
         Log.Clear();
         Assert.Equal(string.Empty, line.Text);
     }

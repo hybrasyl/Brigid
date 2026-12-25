@@ -9,7 +9,6 @@ using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.Generic;
 using Brigid.Data;
 using Brigid.Data.Repositories;
-using Brigid.Controls.World.Hud.Panel;
 using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Boards;
 using Brigid.Controls.World.Popups.Dialog;
@@ -155,7 +154,6 @@ public sealed partial class WorldScreen
     {
         GoldDrop.SetViewportBounds(ExchangeBounds);
         GoldDrop.ShowForExchange();
-        WorldHud.SetDescription($"Gold( {WorldState.Inventory.Gold} )");
     }
 
     //an inventory item offered to the exchange: nothing while the exchange takes no offers, or while a swap holds the slot,
@@ -245,7 +243,7 @@ public sealed partial class WorldScreen
     }
 
     //the dialogue shows on the new hud in the Gold modal for a gold entry (BRIG-203), else in the Dialogue window; and in
-    //the classic session on a classic hud or for a state that the window does not show (a list of the NPC's items)
+    //the classic session on a retail layout or for a state that the window does not show (a list of the NPC's items)
     private void ShowNpcDialogue()
     {
         var newHud = ShowsNewLayout;
@@ -254,7 +252,7 @@ public sealed partial class WorldScreen
         if (NpcMenuRoute.DialogueInGold(newHud, Dialogue, NpcMenus.GoldEntryShown))
         {
             HideNpcDialogue();
-            NpcGold.SetViewportBounds(WorldHud.ViewportBounds);
+            NpcGold.SetViewportBounds(MainHud.ViewportBounds);
             NpcGold.ShowForNpc(NpcMenus.GoldEntryShown == MerchantOption.DepositGold ? GoldAction.Deposit : GoldAction.Withdraw, Dialogue.Text);
 
             return;
@@ -348,7 +346,7 @@ public sealed partial class WorldScreen
 
         //beside the Emotes button, which is at the right edge of the world of a retail layout, and inside the world
         var button = MainHud.Retail.ButtonOf(RetailButton.Emotes);
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
         SocialStatusPicker.X = Math.Min(button.ScreenX, viewport.Right) - SocialStatusPicker.Width - 2;
         SocialStatusPicker.Y = Math.Min(button.ScreenY + button.Height, viewport.Bottom) - SocialStatusPicker.Height;
 
@@ -362,8 +360,7 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Closes all Q/W/E/R toggle panels except the one identified by <paramref name="except" />. Button
-    ///     deselection is handled by the OnClose/SessionClosed events the close raises.
+    ///     Closes all Q/W/E/R toggle panels except the one identified by <paramref name="except" />.
     /// </summary>
     private void ForceCloseOtherTogglePanels(Keys except)
     {
@@ -408,204 +405,18 @@ public sealed partial class WorldScreen
         public override void OnClick(ClickEvent e) => Screen.OnRootClick(e);
         public override void OnMouseScroll(MouseScrollEvent e) => Screen.OnRootMouseScroll(e);
         public override void OnDoubleClick(DoubleClickEvent e) => Screen.OnRootDoubleClick(e);
-        public override void OnDragMove(DragMoveEvent e) => Screen.OnRootDragMove(e);
         public override void OnDragDrop(DragDropEvent e) => Screen.OnRootDragDrop(e);
     }
 
     #endregion
 
-    #region HUD Panel Wiring
-    private void WireHudPanels(IWorldHud hud)
-    {
-        //layout/expand
-        if (hud.ChangeLayoutButton is not null)
-            hud.ChangeLayoutButton.Clicked += StepHudLayout;
-
-        if (hud.ExpandButton is not null)
-            hud.ExpandButton.Clicked += () => hud.ToggleExpand();
-
-        //action buttons
-        //option button toggles the pause menu (Escape/Q also open it); reflects open state via IsSelected
-        if (hud.OptionButton is not null)
-        {
-            hud.OptionButton.Clicked += () =>
-            {
-                if (PauseMenu.Visible)
-                    PauseMenu.Hide();
-                else
-                {
-                    hud.OptionButton!.IsSelected = true;
-                    PauseMenu.Show();
-                }
-            };
-
-            PauseMenu.OnClose += () => hud.OptionButton.IsSelected = false;
-        }
-
-        if (hud.HelpButton is not null)
-            hud.HelpButton.Clicked += () => HotkeyHelp.Show();
-
-        if (hud.SettingsButton is not null)
-            hud.SettingsButton.Clicked += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
-
-        if (hud.GroupButton is not null)
-            hud.GroupButton.Clicked += () =>
-            {
-                GroupPanel.ShowMembers();
-                Game.Connection.RequestSelfProfile();
-            };
-
-        if (hud.GroupIndicator is not null)
-            hud.GroupIndicator.Clicked += ToggleGroupOpen;
-
-        if (hud.UsersButton is not null)
-        {
-            hud.UsersButton.Clicked += () =>
-            {
-                if (WorldList.Visible)
-                {
-                    WorldList.Hide();
-
-                    return;
-                }
-
-                hud.UsersButton!.IsSelected = true;
-                WorldList.ExpectList();
-                Game.Connection.RequestWorldList();
-            };
-
-            WorldList.OnClose += () => hud.UsersButton.IsSelected = false;
-        }
-
-        WorldList.OnWhisperRequested += name => WorldHud.ChatInput.FocusWhisperTo(name);
-
-        if (hud.BulletinButton is not null)
-        {
-            hud.BulletinButton.Clicked += () =>
-            {
-                hud.BulletinButton!.IsSelected = true;
-                RequestBoardList();
-            };
-        }
-
-        hud.InventoryReactivated += () => RequestStatusBook(StatusBookTab.Equipment);
-
-        if (hud.LegendButton is not null)
-            hud.LegendButton.Clicked += () => RequestStatusBook(StatusBookTab.Legend);
-
-        if (hud.ServerBoxButton is not null)
-            hud.ServerBoxButton.Clicked += ToggleServerInfo;
-
-        if (hud.TownMapButton is not null)
-            hud.TownMapButton.Clicked += () =>
-            {
-                if (TownMapControl.Visible)
-                    TownMapControl.Hide();
-                else
-                {
-                    var player = WorldState.GetPlayerEntity();
-
-                    if (player is not null)
-                        TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);
-                }
-            };
-
-        if (hud.EmoteButton is not null)
-            hud.EmoteButton.Clicked += ToggleSocialStatusPicker;
-
-        if (hud.EmoteButton is not null)
-            SocialStatusPicker.OnClosed += () => hud.EmoteButton.IsSelected = false;
-
-        if (hud.CharScreenshotButton is not null)
-            hud.CharScreenshotButton.Clicked += () => Game.RequestScreenshot();
-
-        if (hud.MailButton is not null)
-        {
-            hud.MailButton.Clicked += () =>
-            {
-                hud.MailButton!.IsSelected = true;
-                RequestBoardList();
-            };
-        }
-
-        WireChatInput(hud.ChatInput);
-
-        //slot events
-        hud.Inventory.OnSlotClicked += HandleInventorySlotClicked;
-        hud.Inventory.OnSlotSwapped += (s, t) => Game.Connection.SwapSlot(PanelType.Inventory, s, t);
-        hud.Inventory.OnSlotDroppedOutside += HandleInventoryDropInViewport;
-        hud.SkillBook.OnSlotClicked += HandleSkillSlotClicked;
-        hud.SkillBook.OnSlotSwapped += (s, t) => Game.Connection.SwapSlot(PanelType.SkillBook, s, t);
-        hud.SkillBookAlt.OnSlotClicked += HandleSkillSlotClicked;
-        hud.SkillBookAlt.OnSlotSwapped += (s, t) => Game.Connection.SwapSlot(PanelType.SkillBook, s, t);
-        hud.SpellBook.OnSlotClicked += HandleSpellSlotClicked;
-        hud.SpellBook.OnSlotSwapped += (s, t) => Game.Connection.SwapSlot(PanelType.SpellBook, s, t);
-        hud.SpellBook.OnSlotDroppedOutside += HandleSpellSlotDropped;
-        hud.SpellBookAlt.OnSlotClicked += HandleSpellSlotClicked;
-        hud.SpellBookAlt.OnSlotSwapped += (s, t) => Game.Connection.SwapSlot(PanelType.SpellBook, s, t);
-        hud.SpellBookAlt.OnSlotDroppedOutside += HandleSpellSlotDropped;
-
-        //tools (h tab) — page 3 world abilities
-        hud.Tools.WorldSkills.OnSlotClicked += HandleSkillSlotClicked;
-        hud.Tools.WorldSkills.OnSlotSwapped += (s, t) => Game.Connection.SwapSlot(PanelType.SkillBook, s, t);
-        hud.Tools.WorldSpells.OnSlotClicked += HandleSpellSlotClicked;
-        hud.Tools.WorldSpells.OnSlotSwapped += (s, t) => Game.Connection.SwapSlot(PanelType.SpellBook, s, t);
-        hud.Tools.WorldSpells.OnSlotDroppedOutside += HandleSpellSlotDropped;
-
-        WireAbilityRightClicks(hud.SkillBook);
-        WireAbilityRightClicks(hud.SkillBookAlt);
-        WireAbilityRightClicks(hud.SpellBook);
-        WireAbilityRightClicks(hud.SpellBookAlt);
-        WireAbilityRightClicks(hud.Tools.WorldSkills);
-        WireAbilityRightClicks(hud.Tools.WorldSpells);
-
-        hud.StatsPanel.OnRaiseStat += stat => Game.Connection.RaiseStat(stat);
-
-        hud.StatsPanel.OnHoverEnter += count => WorldHud.SetDescription($"Level Up Point: {count}");
-        hud.StatsPanel.OnHoverExit += () => WorldHud.SetDescription(null);
-
-        hud.Inventory.OnSlotHoverEnter += HandleInventoryHoverEnter;
-        hud.Inventory.OnSlotHoverExit += HandleInventoryHoverExit;
-
-        foreach (var panel in new PanelBase[]
-                 {
-                     hud.Inventory,
-                     hud.SkillBook,
-                     hud.SkillBookAlt,
-                     hud.SpellBook,
-                     hud.SpellBookAlt,
-                     hud.Tools.WorldSkills,
-                     hud.Tools.WorldSpells
-                 })
-        {
-            panel.OnSlotHoverEnter += slot => WorldHud.SetDescription(slot.SlotName);
-            panel.OnSlotHoverExit += () => WorldHud.SetDescription(null);
-        }
-
-        //large hud: show a tooltip popup (matching the equipment tab's style) when hovering skill/spell slots so the
-        //full ability name + level details are visible above the slot
-        if (hud is LargeWorldHudControl largeHud)
-            foreach (var panel in new PanelBase[]
-                     {
-                         hud.SkillBook,
-                         hud.SkillBookAlt,
-                         hud.SpellBook,
-                         hud.SpellBookAlt,
-                         hud.Tools.WorldSkills,
-                         hud.Tools.WorldSpells
-                     })
-            {
-                panel.OnSlotHoverEnter += largeHud.ShowSlotTooltip;
-                panel.OnSlotHoverExit += largeHud.HideSlotTooltip;
-            }
-    }
-
+    #region HUD Wiring
     //the parts of the retail layouts (BRIG-156 D-E12): the uses, the swaps and the tooltips go where those of the windows
     //of New go, and each button does what its key does
     private void WireRetailLayout(RetailHudControl retail)
     {
         WireChatInput(retail.ChatInput);
-        MainHud.InventoryReactivated += () => RequestStatusBook(StatusBookTab.Equipment);
+        retail.Tabs.InventoryReactivated += () => RequestStatusBook(StatusBookTab.Equipment);
 
         var inventory = retail.Area.Inventory;
         inventory.Locked = () => Game.Connection.InventoryLocked;
@@ -636,11 +447,11 @@ public sealed partial class WorldScreen
 
     private void OpenChatTabEditor(ChatTab? tab)
     {
-        ChatTabEditor.SetViewportBounds(WorldHud.ViewportBounds);
+        ChatTabEditor.SetViewportBounds(MainHud.ViewportBounds);
         ChatTabEditor.Show(tab);
     }
 
-    //the sends of a chat input; each hud has its own input
+    //the sends of a chat input; New and the retail layouts have one each
     private void WireChatInput(ChatInputControl input)
     {
         input.MessageSent += msg => Game.Connection.SendPublicMessage(msg);
@@ -662,7 +473,7 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     A click on the player (Alt+click, or a click with the profile click on): on the new HUD the Details window, as a click
-    ///     on the player plate (D34; BRIG-156 D-E2), which asks for the self profile when it opens; on a classic HUD the
+    ///     on the player plate (D34; BRIG-156 D-E2), which asks for the self profile when it opens; on a retail layout the
     ///     status book.
     /// </summary>
     private void OpenOwnProfile()
@@ -674,7 +485,7 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Shows <paramref name="toast" /> on the new HUD (BRIG-162). While a classic HUD shows, while the new HUD is hidden,
+    ///     Shows <paramref name="toast" /> on the new HUD (BRIG-162). While a retail layout shows, while the new HUD is hidden,
     ///     or when the player turned toasts or the toast's source off, the text goes to the System chat tab, so the event is
     ///     not lost.
     /// </summary>
@@ -707,7 +518,7 @@ public sealed partial class WorldScreen
         ChatTabMenu.Hide();
     }
 
-    /// <summary>The new HUD's own controls; its legacy panels are the classic HUD's, which WireHudPanels wired.</summary>
+    /// <summary>The HUD's own controls: the parts of New, then those of the retail layouts.</summary>
     private void WireMainHud()
     {
         MainHud.ServerBoxClicked += ToggleServerInfo;
@@ -973,7 +784,7 @@ public sealed partial class WorldScreen
         windows.BindPanel(HudWindows.Quests, PlaceholderWindowControl.QuestLog());
         WireEventsWindow(windows);
 
-        //Group Recruitment and the unit frames (BRIG-200); the classic HUDs keep the group window
+        //Group Recruitment and the unit frames (BRIG-200); the retail layouts keep the group window
         GroupRecruitment = new GroupRecruitmentWindowControl(WorldState.Group);
         GroupRecruitment.Submitted += SendGroupBox;
         GroupRecruitment.RemoveRequested += RemoveGroupBox;
@@ -1009,7 +820,7 @@ public sealed partial class WorldScreen
         CommunityWindow.IgnoreRequested += OpenIgnoreModal;
         CommunityWindow.ListRequested += Game.Connection.RequestWorldList;
         CommunityWindow.StatusChanged += SetSocialStatus;
-        CommunityWindow.WhisperRequested += name => WorldHud.ChatInput.FocusWhisperTo(name);
+        CommunityWindow.WhisperRequested += name => MainHud.ChatInput.FocusWhisperTo(name);
         CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
         CommunityWindow.ShowStatus(WorldState.SocialStatus);
         windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.ShowSocialTab);
@@ -1042,7 +853,7 @@ public sealed partial class WorldScreen
     private void WireEventsWindow(HudWindowHost windows)
     {
         EventsWindow = new EventsWindowControl(WorldState.Events, listsEntries: !OnHybrasyl);
-        EventsWindow.RowClicked += (entry, state) => EventMetadataDetails.ShowEntry(entry, state, WorldHud.ViewportBounds);
+        EventsWindow.RowClicked += (entry, state) => EventMetadataDetails.ShowEntry(entry, state, MainHud.ViewportBounds);
 
         if (OnHybrasyl)
         {
@@ -1080,16 +891,16 @@ public sealed partial class WorldScreen
             InputDispatcher.Instance!.CancelDrag();
     }
 
-    /// <summary>True for the payload of a drag that names an inventory slot: an item of the Inventory window or of the classic inventory.</summary>
+    /// <summary>True for the payload of a drag that names an inventory slot: an item of an inventory of the HUD.</summary>
     internal static bool HoldsInventoryItem(object? payload)
-        => payload is ItemDragPayload or SlotDragPayload { SourcePanel: HudTab.Inventory };
+        => payload is ItemDragPayload;
 
-    //group open and closed, from the indicator of each hud: through UserOptions.Toggle, so the F4 settings panel and the
+    //group open and closed, from the button of each layout: through UserOptions.Toggle, so the F4 settings panel and the
     //status book indicator stay in step
     private void ToggleGroupOpen() => WorldState.UserOptions.Toggle(GROUP_OPEN_OPTION);
 
-    //the board list, where the mail is, for the board view of the hud that shows: the mail button of each hud, the
-    //bulletin button and F7 of a classic hud, and the Mail window
+    //the board list, where the mail is, for the board view of the layout that shows: the Mail button and F7
+    //of a retail layout, and the Mail window
     private void RequestBoardList() => BoardRequests.RequestBoardList();
 
     //the Mail window (BRIG-155) in place of the boards modal on the new HUD. It asks for the board list for its boxes; the
@@ -1197,7 +1008,7 @@ public sealed partial class WorldScreen
         MainHud.Windows.Open(HudWindows.Mail);
     }
 
-    //the connection details, from the server box of each hud
+    //the connection details, from the server box of each layout
     private void ToggleServerInfo()
     {
         if (ServerInfo.Visible)
@@ -1210,19 +1021,6 @@ public sealed partial class WorldScreen
         RefreshServerInfo();
         ServerInfo.Show();
         SendEchoProbe();
-    }
-
-    //both legacy huds: a board can close while the hud that opened it is hidden
-    private void ResetBulletinButtonSelection()
-    {
-        SmallHud.BulletinButton?.IsSelected = false;
-        LargeHud.BulletinButton?.IsSelected = false;
-    }
-
-    private void ResetMailButtonSelection()
-    {
-        SmallHud.MailButton?.IsSelected = false;
-        LargeHud.MailButton?.IsSelected = false;
     }
 
     //'/': the hud hides and shows again, on each layout (Q1)
@@ -1497,8 +1295,8 @@ public sealed partial class WorldScreen
         }
 
         //a chat box that has the focus would keep its chat mode while it is hidden
-        if (WorldHud.ChatInput.Mode != ChatMode.None)
-            WorldHud.ChatInput.Unfocus();
+        if (MainHud.ChatInput.Mode != ChatMode.None)
+            MainHud.ChatInput.Unfocus();
 
         MainHud.SetLayout(next);
         Game.Dispatcher.ReleaseHiddenCapture();
@@ -1530,7 +1328,7 @@ public sealed partial class WorldScreen
     /// </summary>
     private void PlaceForViewport()
     {
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
         Camera.Resize(viewport.Width, viewport.Height);
         UpdateCameraOffset(viewport);
         SystemMessagePane.SetViewportBounds(viewport);
@@ -1574,27 +1372,10 @@ public sealed partial class WorldScreen
             DarknessRenderer.Update(Camera, viewport, Lighting.Sources);
         }
 
-        //weather uses fresh viewport each frame via WorldHud.ViewportBounds, but snow needs an
+        //weather uses fresh viewport each frame via MainHud.ViewportBounds, but snow needs an
         //immediate respawn into the new bounds so particles don't clump at the old edges
         if (WeatherRenderer.IsActive)
             WeatherRenderer.Update(new GameTime(), viewport);
-    }
-
-    /// <summary>
-    ///     Calls an action on all HUD instances so they stay in sync regardless of which is visible.
-    /// </summary>
-    private void UpdateHuds<T>(Action<IWorldHud, T> op, T arg)
-    {
-        op(SmallHud, arg);
-        op(LargeHud, arg);
-        op(MainHud, arg);
-    }
-
-    private void UpdateHuds<T1, T2>(Action<IWorldHud, T1, T2> op, T1 arg1, T2 arg2)
-    {
-        op(SmallHud, arg1, arg2);
-        op(LargeHud, arg1, arg2);
-        op(MainHud, arg1, arg2);
     }
 
     /// <summary>
@@ -1634,41 +1415,6 @@ public sealed partial class WorldScreen
         ServerInfo.SetLatencyUnavailable("unavailable on a retail connection", false);
     }
 
-    private static class HudOps
-    {
-        public static readonly Action<IWorldHud, int, int> SetCoords =
-            static (h, x, y) => h.SetCoords(x, y);
-
-        public static readonly Action<IWorldHud, string> SetZoneName =
-            static (h, name) => h.SetZoneName(name);
-
-        public static readonly Action<IWorldHud, string> SetPlayerName =
-            static (h, name) => h.SetPlayerName(name);
-
-        public static readonly Action<IWorldHud, string> SetServerName =
-            static (h, name) => h.SetServerName(name);
-
-        public static readonly Action<IWorldHud, bool> SetTransportSecure =
-            static (h, secure) => h.SetTransportSecure(secure);
-
-        public static readonly Action<IWorldHud, bool> SetGroupOpen =
-            static (h, groupOpen) => h.SetGroupOpen(groupOpen);
-
-        public static readonly Action<IWorldHud, string> ShowPersistentMessage =
-            static (h, msg) => h.ShowPersistentMessage(msg);
-
-        //the legacy status icons are the first of each three frames of emot000.epf; read only when there is no new art
-        public static readonly Action<IWorldHud, SocialStatus> SetEmoteStatus = static (h, status) =>
-        {
-            if (h.EmoteButton is null || h.EmoteStatusIcon is null)
-                return;
-
-            h.EmoteStatusIcon.ShowOn(h.EmoteButton, status, () => UiRenderer.Instance?.GetEpfTexture("emot000.epf", (byte)status * 3));
-        };
-
-        public static readonly Action<IWorldHud, ushort, EffectColor> SetEffect =
-            static (h, icon, color) => h.SetEffect(icon, color);
-    }
     #endregion
 
     #region Options Dialog Wiring

@@ -16,8 +16,6 @@ public sealed class ServerSpecs(SmokeServer server)
     private const string MAIN_HUD = "main_hud";
     private const string NEW_LAYOUT = "main_hud/new_layout";
     private const string RETAIL_LAYOUT = "main_hud/retail_layout";
-    private const string CLASSIC_HUD = "GameHud";
-    private const string LARGE_HUD = "GameHudLarge";
     private const string OPTIONS = "options";
     private const string DETAILS_WINDOW = "details_window";
     private const string PAUSE_MENU = "pausemenu";
@@ -252,12 +250,10 @@ public sealed class ServerSpecs(SmokeServer server)
             {
                 await app.EnterWorldAsNewCharacterAsync();
                 await app.WaitForShownAsync(MAIN_HUD);
-                await AssertNoClassicHudAsync(app);
 
                 await app.PressAsync("OemQuestion", "shift");
                 Assert.False(await app.ShowsWithinAsync(NEW_LAYOUT, shown: false, Moment), "Shift+/ hid the new HUD");
                 Assert.False(await app.FindAsync(RETAIL_LAYOUT) is { Shown: true }, "Shift+/ shows a retail layout");
-                await AssertNoClassicHudAsync(app);
 
                 //F4 opens the Options, so the check of F3 finds them
                 await app.PressAsync("F3");
@@ -269,7 +265,6 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 await app.PressAsync("OemQuestion");
                 await app.WaitForHiddenAsync(MAIN_HUD);
-                await AssertNoClassicHudAsync(app);
                 await app.PressAsync("OemQuestion");
                 await app.WaitForShownAsync(MAIN_HUD);
 
@@ -293,12 +288,6 @@ public sealed class ServerSpecs(SmokeServer server)
                     Assert.True(await app.FindAsync(DETAILS_WINDOW) is { Shown: true }, $"{key} closed the Details window");
                 }
             });
-
-    private static async Task AssertNoClassicHudAsync(BrigidApp app)
-    {
-        Assert.False(await app.FindAsync(CLASSIC_HUD) is { Shown: true }, "the classic HUD shows");
-        Assert.False(await app.FindAsync(LARGE_HUD) is { Shown: true }, "the large HUD shows");
-    }
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
 

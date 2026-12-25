@@ -1,4 +1,3 @@
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
@@ -51,7 +50,7 @@ public sealed class MailWindowTests : IDisposable
 
     private (MainHudControl Hud, MailWindowControl Window) NewWindow()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
 
         //as the world screen binds it: each request is one line of Sent
@@ -841,7 +840,7 @@ public sealed class MailWindowTests : IDisposable
         Assert.True(Tool(window, "new").Enabled);
     }
 
-    //the boards modal of a classic HUD stays closed with no boards, so the host opens no board session
+    //the boards modal of a retail layout stays closed with no boards, so the host opens no board session
     [Fact]
     public void TheBoardsModalShowsNoEmptyBoardList()
     {

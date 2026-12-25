@@ -17,7 +17,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The Community window of the new HUD (BRIG-154, D46): a compact panel with the Social, Guild and Conquest tabs, in
-///     place of the Aisling list (<c>WorldListControl</c>), which the classic HUDs keep.
+///     place of the Aisling list (<c>WorldListControl</c>), which the retail layouts keep.
 ///     <para>
 ///         The Social tab has the Friends, Family and Ignore buttons, the social status (a drop-down with the status icons),
 ///         the filter row (the class, a level range, CL and Apply) and the world list. A row shows the status icon, the

@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
@@ -8,6 +7,7 @@ using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
+using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
@@ -18,14 +18,13 @@ namespace Brigid.Tests;
 [Collection("FontEngine")]
 public sealed class MainHudLayoutSwitchTests : IDisposable
 {
-    private readonly IWorldHud Classic = DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>();
     private readonly Chat Log = new();
     private readonly MainHudControl Hud;
 
     public MainHudLayoutSwitchTests()
     {
         FontEngine.Initialize(0);
-        Hud = new MainHudControl(Classic, chat: Log);
+        Hud = new MainHudControl(chat: Log);
     }
 
     public void Dispose() => Hud.Dispose();
@@ -169,7 +168,7 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
         Assert.Same(Hud.Retail.ChatInput, Hud.ChatInput);
         Assert.False(Hud.ScrollChat(1));
 
-        Hud.ShowTab(HudTab.Chat);
+        Hud.Retail.Tabs.Show(HudTab.Chat);
         Hud.Retail.Area.ChatView.Update(new GameTime());
         Assert.True(Hud.ScrollChat(1));
 
@@ -186,7 +185,9 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
         Hud.SetPlayerName("Sabrael");
         Hud.SetZoneName("Mileth");
         Hud.SetCoords(4, 3);
-        Hud.SetWeight(42, 120);
+        var attributes = new PlayerAttributes();
+        attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { CurrentWeight = 42, MaxWeight = 120 } });
+        Hud.ShowAttributes(attributes);
         Hud.SetServerName("Temuair");
         Hud.SetGroupOpen(true);
         Hud.SetEffect(7, EffectColor.White);
@@ -200,13 +201,13 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
 
     //the expand belongs to the retail layouts: Escape on New does not take it
     [Fact]
-    public void TheExpandWorksOnARetailLayoutOnly()
+    public void EscapeTakesTheExpandOnARetailLayoutOnly()
     {
-        Hud.ToggleExpand();
+        Hud.Retail.Tabs.ToggleExpand();
         Assert.False(Hud.CollapseExpanded());
 
         Hud.SetLayout(HudLayout.Mini);
-        Hud.ToggleExpand();
+        Hud.Retail.Tabs.ToggleExpand();
         Assert.True(Hud.CollapseExpanded());
         Assert.False(Hud.CollapseExpanded());
     }

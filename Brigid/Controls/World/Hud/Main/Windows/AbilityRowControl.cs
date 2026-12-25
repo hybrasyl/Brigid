@@ -69,7 +69,7 @@ internal sealed class AbilityRowControl : UIPanel
         e.Handled = true;
     }
 
-    //a left drag of a learned ability that is ready, as the classic slots: a drop casts a spell at once
+    //a left drag of a learned ability that is ready: a drop casts a spell at once
     public override void OnDragStart(DragStartEvent e)
     {
         if ((e.Button == MouseButton.Left) && Row is { Slot: { } slot } row && (CooldownOf(row) <= 0))

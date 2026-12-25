@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
@@ -32,8 +31,7 @@ public sealed class FocusedChatTests : IDisposable
 
     private MainHudControl NewHud()
     {
-        var classic = DispatchProxy.Create<IWorldHud, ButtonTooltipTests.NoHud>();
-        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
 
         return hud;

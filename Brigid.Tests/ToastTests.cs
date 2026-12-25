@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
@@ -470,8 +469,7 @@ public sealed class ToastStackTests : IDisposable
     [Fact]
     public void OnTheHudTheToastsAreAboveThePanelsAndUnderTheTooltip()
     {
-        var classic = DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>();
-        var hud = new MainHudControl(classic, chat: new Chat());
+        var hud = new MainHudControl(chat: new Chat());
         Owned.Add(hud);
 
         var children = hud.ChatBox.Parent!.Children.ToList();
@@ -487,8 +485,7 @@ public sealed class ToastStackTests : IDisposable
     [Fact]
     public void TheToastsAreAboveAFloatingWindow()
     {
-        var classic = DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>();
-        var hud = new MainHudControl(classic, chat: new Chat());
+        var hud = new MainHudControl(chat: new Chat());
         Owned.Add(hud);
 
         var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
@@ -585,7 +582,7 @@ internal static class ToastPress
 
 /// <summary>
 ///     A toast shows two lines, so a save notice gives its full text to the System chat tab, and its toast carries
-///     <c>InChat</c>. A toast that goes to that tab in place of a toast (a classic HUD, a HUD change, a toast that toasts
+///     <c>InChat</c>. A toast that goes to that tab in place of a toast (a retail layout, a HUD change, a toast that toasts
 ///     no longer admit) then adds no second line.
 /// </summary>
 [Collection("WorldState")]

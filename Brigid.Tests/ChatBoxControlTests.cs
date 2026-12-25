@@ -366,9 +366,7 @@ public sealed class ChatBoxControlTests : IDisposable
         var text = Box.Input.FindChild<UITextBox>("chat_text_box")!;
         var line = Box.View.ShownLines.Last();
 
-        Assert.Same(Box.View, Box.Input.TextStyle);
         Assert.Equal(line.FontSize, text.FontSize);
-        Assert.Equal(line.CharacterSpacing, text.CharacterSpacing);
         Assert.Equal(MainHudLayout.ChatInput, new Rectangle(Box.Input.X, Box.Input.Y, Box.Input.Width, Box.Input.Height));
     }
 

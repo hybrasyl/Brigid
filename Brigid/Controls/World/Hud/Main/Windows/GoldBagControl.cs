@@ -11,8 +11,8 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The gold bag of the Inventory window (BRIG-150): the <see cref="ThemeRoles.IconInventoryGoldBag" /> icon. A press
-///     and a move start a drag with a <see cref="GoldDragPayload" />, which drops or gives gold as the classic gold bag
-///     does. A click does nothing and does not reach the world under the window.
+///     and a move start a drag with a <see cref="GoldDragPayload" />, which drops or gives gold.
+///     A click does nothing and does not reach the world under the window.
 /// </summary>
 internal sealed class GoldBagControl : UIPanel
 {
