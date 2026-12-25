@@ -1677,7 +1677,10 @@ public sealed partial class WorldScreen
             }
 
             if (IsPursuitTarget(entity, Game.Connection.AislingId))
+            {
+                QueuedWalkDirection = null;
                 Pathfinding.SetEntityTarget(entity.Id);
+            }
 
             PendingDoubleClickEntityId = null;
             e.Handled = true;
@@ -2000,6 +2003,7 @@ public sealed partial class WorldScreen
         //don't pathfind to current position
         if ((tileX == player.TileX) && (tileY == player.TileY))
         {
+            QueuedWalkDirection = null;
             Pathfinding.Clear();
 
             return;
@@ -2011,6 +2015,7 @@ public sealed partial class WorldScreen
             return;
 
         //single right-click — pathfind to ground tile
+        QueuedWalkDirection = null;
         Pathfinding.Clear();
         PathfindToTile(player, tileX, tileY);
     }
