@@ -137,7 +137,9 @@ public class ReportSenderTests
     [InlineData(HttpStatusCode.BadRequest, "", ReportOutcome.Refused)]
     [InlineData(HttpStatusCode.RequestEntityTooLarge, "", ReportOutcome.Refused)]
     [InlineData(HttpStatusCode.TooManyRequests, "", ReportOutcome.TooMany)]
-    [InlineData(HttpStatusCode.Forbidden, "Just a moment...", ReportOutcome.Unreachable)]
+    [InlineData(HttpStatusCode.Unauthorized, "", ReportOutcome.Refused)]
+    [InlineData(HttpStatusCode.Forbidden, "Just a moment...", ReportOutcome.Refused)]
+    [InlineData(HttpStatusCode.NotFound, "", ReportOutcome.Refused)]
     [InlineData(HttpStatusCode.BadGateway, "", ReportOutcome.Unreachable)]
     public async Task EachAnswer_HasItsResult(HttpStatusCode status, string body, object expected)
         => Assert.Equal(expected, (object)(await Send(Answers(status, body))).Outcome);

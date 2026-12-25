@@ -98,7 +98,8 @@ internal sealed class ReportSender : IDisposable
         {
             HttpStatusCode.OK or HttpStatusCode.Created when ReferenceOf(body) is { } reference => new ReportResult(ReportOutcome.Stored, reference),
             HttpStatusCode.TooManyRequests => new ReportResult(ReportOutcome.TooMany, RetryAfter: WaitOf(retryAfter, now)),
-            HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge => new ReportResult(ReportOutcome.Refused),
+            HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+                or HttpStatusCode.RequestEntityTooLarge => new ReportResult(ReportOutcome.Refused),
             _ => new ReportResult(ReportOutcome.Unreachable)
         };
 
