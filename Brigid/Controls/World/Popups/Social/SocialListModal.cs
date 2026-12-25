@@ -106,7 +106,7 @@ internal sealed class SocialListModal : TooltipModal
 /// <summary>A row of a <see cref="SocialListModal" />: the name, then N and - at the right.</summary>
 internal sealed class SocialListRow : UIPanel
 {
-    private const int BUTTON = 16;
+    private const int BUTTON = ButtonTiers.SMALL;
     public const int GAP = 4;
 
     private readonly UILabel NameText;
@@ -140,7 +140,7 @@ internal sealed class SocialListRow : UIPanel
     /// </summary>
     internal static TextButton RowButton(UIPanel row, string name, string text, string tooltip, int place, Action onClick)
     {
-        var button = new TextButton(text, BUTTON, BUTTON)
+        var button = new TextButton(text, BUTTON, ButtonTier.Small)
         {
             Name = name,
             X = row.Width - place * (BUTTON + GAP),

@@ -15,7 +15,7 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     BRIG-145: the chat box of the new HUD. Its tabs are views of the one chat log; a tab that is not selected shows a
-///     mark for news; the hide button collapses it to its tab row; the input draws its text as the lines do.
+///     mark for news; the hide button puts a bar in its place; the input draws its text as the lines do.
 /// </summary>
 [Collection("FontEngine")]
 public sealed class ChatBoxControlTests : IDisposable
@@ -137,14 +137,15 @@ public sealed class ChatBoxControlTests : IDisposable
         var chat = Box.TabControls.Single(tab => tab.Name == "tab_chat");
         Box.SetCollapsed(true);
 
-        Assert.Equal(DialogPalette.SelectedText, chat.LabelColorForTests);
+        Assert.False(HideButton().IsMarked);
 
         Log.Add(ChatChannel.Say, "hello", Color.White);
 
         Assert.True(Box.IsMarked("Chat"));
-        Assert.Equal(DialogPalette.Title, chat.LabelColorForTests);
+        Assert.True(HideButton().IsMarked);
 
         Box.SetCollapsed(false);
+        Assert.False(HideButton().IsMarked);
         Assert.False(Box.IsMarked("Chat"));
         Assert.Equal(DialogPalette.SelectedText, chat.LabelColorForTests);
     }
@@ -223,28 +224,149 @@ public sealed class ChatBoxControlTests : IDisposable
         Assert.Equal(0, log.ListenerCountForTests);
     }
 
+    //BRIG-230: the hidden box is a bar over the bottom of the world, with no tab and no max button, and it takes the mouse
     [Fact]
-    public void HiddenTheTabRowIsAtTheBottomOfTheBoxAndTakesTheMouse()
+    public void HiddenTheBoxIsABarThatTakesTheMouse()
     {
+        Box.AddCustomTab(new ChatTab("Party", new HashSet<ChatChannel> { ChatChannel.Group }));
         Box.SetCollapsed(true);
 
-        var row = MainHudLayout.ChatCollapsedRow;
-        Assert.All(Box.TabControls, tab => Assert.Equal(row.Y + MainHudLayout.CHAT_ROW_PAD, tab.Y));
-        Assert.Equal(row.Y + MainHudLayout.CHAT_ROW_PAD, HideButton().Y);
+        Assert.Equal(MainHudLayout.ChatBar, new Rectangle(Box.X, Box.Y, Box.Width, Box.Height));
+        Assert.All(Box.TabControls, tab => Assert.False(tab.Visible, tab.Name));
+        Assert.False(Box.AddTabButton.Visible);
+        Assert.False(Box.MaximizeButton.Visible);
+        Assert.False(Box.TabRow.Visible);
+        Assert.True(HideButton().Visible);
+        Assert.True(Box.NewestLine.Visible);
 
-        //the row takes the mouse, also between the tabs; the rest of the box passes it to the world
-        var rowPoint = (Box.ScreenX + Box.Width - 40, Box.ScreenY + row.Y + 2);
-        var abovePoint = (Box.ScreenX + 40, Box.ScreenY + 20);
         UiClips.Lay(Box);
-        Assert.NotNull(InputDispatcher.HitTest(Box, rowPoint.Item1, rowPoint.Item2));
-        Assert.Null(InputDispatcher.HitTest(Box, abovePoint.Item1, abovePoint.Item2));
-        Assert.True(Box.IsPassThrough);
+        Assert.NotNull(InputDispatcher.HitTest(Box, Box.ScreenX + 300, Box.ScreenY + 5));
 
-        //the dispatcher's hit test reads the clip of a draw, so the test checks the backdrop that takes the row's clicks
-        var backdrop = Box.Children.Single(child => child.Name == "tab_row");
-        Assert.True(backdrop.IsHitTestVisible);
-        Assert.False(backdrop.IsPassThrough);
-        Assert.Equal(row, new Rectangle(backdrop.X, backdrop.Y, backdrop.Width, backdrop.Height));
+        Box.SetCollapsed(false);
+
+        Assert.Equal(MainHudLayout.ChatBox, new Rectangle(Box.X, Box.Y, Box.Width, Box.Height));
+        Assert.All(Box.TabControls, tab => Assert.True(tab.Visible, tab.Name));
+        Assert.True(Box.AddTabButton.Visible);
+        Assert.True(Box.MaximizeButton.Visible);
+        Assert.False(Box.NewestLine.Visible);
+    }
+
+    [Fact]
+    public void TheBarShowsTheNewestMessageOfTheSelectedTabInItsColour()
+    {
+        Log.Add(ChatChannel.Say, "first", Color.White);
+        Log.Add(ChatChannel.Whisper, "second", Color.Cyan);
+        Log.Add(ChatChannel.System, "notice", Color.Orange);
+        Box.SetCollapsed(true);
+        Assert.Equal(("second", Color.Cyan), Newest());
+
+        Log.Add(ChatChannel.Say, "two\nlines", Color.White);
+        Assert.Equal(("two lines", Color.White), Newest());
+
+        Box.Select("System");
+        Assert.Equal(("notice", Color.Orange), Newest());
+
+        Log.Clear();
+        Assert.Equal(string.Empty, Newest().Text);
+    }
+
+    //each face measures the message in its own width
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void AMessageWiderThanTheBarEndsInAnEllipsisBeforeTheButton(int face)
+    {
+        var text = string.Join(" ", Enumerable.Repeat("wide", 60));
+        Log.Add(ChatChannel.Say, text, Color.White);
+        Box.SetCollapsed(true);
+        Newest();
+
+        FontEngine.Instance.SetActiveFont(face);
+        var shown = Newest().Text;
+
+        Assert.EndsWith("…", shown);
+        Assert.StartsWith(shown[..^1], text);
+        Assert.True(Box.NewestLine.MeasureText(shown) <= Box.NewestLine.Width);
+        Assert.True(Box.NewestLine.X + Box.NewestLine.Width < HideButton().X);
+    }
+
+    [Fact]
+    public void InTheBarTheInputTakesThePlaceOfTheMessage()
+    {
+        Box.SetCollapsed(true);
+        Box.Input.Focus("Sabrael: ", Color.White);
+
+        Assert.False(Box.NewestLine.Visible);
+        Assert.True(Box.Input.X + Box.Input.Width < HideButton().X);
+        Assert.InRange(Box.Input.Y, 0, Box.Height - Box.Input.Height);
+
+        Box.Input.Unfocus();
+
+        Assert.True(Box.NewestLine.Visible);
+    }
+
+    //a tab counts what the player did not see: another tab was selected, or the box was hidden. A select or a show of the
+    //tab ends its count, and leaves the others
+    [Fact]
+    public void ATabCountsTheEntriesThatThePlayerDidNotSee()
+    {
+        Log.Add(ChatChannel.Say, "seen", Color.White);
+        Log.Add(ChatChannel.System, "one", Color.White);
+        Assert.Equal((0, 1), (Box.UnseenOf("Chat"), Box.UnseenOf("System")));
+
+        Box.SetCollapsed(true);
+        Log.Add(ChatChannel.System, "two", Color.White);
+        Log.Add(ChatChannel.Say, "a", Color.White);
+        Log.Add(ChatChannel.Say, "b", Color.White);
+        Assert.Equal((2, 2), (Box.UnseenOf("Chat"), Box.UnseenOf("System")));
+        Assert.Equal(["System: 2 new", "Chat: 2 new"], HideButton().TooltipLines!().Select(line => line.Text).Where(text => text.EndsWith("new")));
+
+        Box.SetCollapsed(false);
+        Assert.Equal((0, 2), (Box.UnseenOf("Chat"), Box.UnseenOf("System")));
+        Assert.DoesNotContain(HideButton().TooltipLines!(), line => line.Text.EndsWith("new"));
+
+        Box.Select("System");
+        Assert.Equal(0, Box.UnseenOf("System"));
+    }
+
+    //focused chat shows the lines also when the windowed box is hidden, so the selected tab is seen there
+    [Fact]
+    public void FocusedChatSeesTheSelectedTabOfAHiddenBox()
+    {
+        Box.SetCollapsed(true);
+        Log.Add(ChatChannel.Say, "a", Color.White);
+
+        Box.SetFocused(true);
+        Assert.Equal(0, Box.UnseenOf("Chat"));
+        Assert.False(Box.NewestLine.Visible);
+
+        Log.Add(ChatChannel.Say, "b", Color.White);
+        Box.SetFocused(false);
+        Assert.Equal(0, Box.UnseenOf("Chat"));
+        Assert.False(HideButton().IsMarked);
+    }
+
+    //the show button's mark goes with the last tab that has news: a removed tab, or a cleared log
+    [Fact]
+    public void ARemovedTabAndAClearedLogTakeTheirCounts()
+    {
+        var party = new ChatTab("Party", new HashSet<ChatChannel> { ChatChannel.Combat });
+        Box.AddCustomTab(party);
+        Box.Select("Combat");
+        Box.SetCollapsed(false);
+        Log.Add(ChatChannel.Combat, "hit", Color.White);
+        Assert.Equal((0, 1), (Box.UnseenOf("Combat"), Box.UnseenOf("Party")));
+
+        Box.SetCollapsed(true);
+        Assert.True(HideButton().IsMarked);
+        Box.RemoveCustomTab(party);
+        Assert.False(HideButton().IsMarked);
+
+        Log.Add(ChatChannel.Combat, "hit", Color.White);
+        Assert.True(HideButton().IsMarked);
+        Log.Clear();
+        Assert.False(HideButton().IsMarked);
+        Assert.Equal(0, Box.UnseenOf("Combat"));
     }
 
     [Fact]
@@ -333,7 +455,7 @@ public sealed class ChatBoxControlTests : IDisposable
     }
 
     [Fact]
-    public void HideCollapsesTheBoxToItsTabRow()
+    public void HideCollapsesTheBox()
     {
         var changes = 0;
         Box.StateChanged += () => changes++;
@@ -342,7 +464,7 @@ public sealed class ChatBoxControlTests : IDisposable
 
         Assert.True(Box.IsCollapsed);
         Assert.False(Box.View.Visible);
-        Assert.True(Box.IsPassThrough);
+        Assert.False(Box.Children.Single(child => child.Name == "max_button").Visible);
         Assert.Equal(ThemeRoles.IconChatShow, HideButton().Role);
         Assert.False(Box.Scroll(1));
         Assert.Equal(1, changes);
@@ -405,12 +527,11 @@ public sealed class ChatBoxControlTests : IDisposable
         Assert.Equal("y", Shown());
     }
 
-    //the mark is the title colour, also on a selected tab: a selected tab has a mark only while the box is hidden, and
-    //the mark is then the one sign of news. With no mark, a selected tab shows its selected colour
+    //the mark is the title colour; a selected tab shows its selected colour, marked or not
     [Fact]
     public void AMarkedTabShowsItsLabelInTheTitleColour()
     {
-        var tab = new SelectableTab("System", 40, 13);
+        var tab = new SelectableTab("System", 40, ButtonTier.Small);
         var label = tab.Children.OfType<UILabel>().Single();
 
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), label.ForegroundColor);
@@ -419,7 +540,7 @@ public sealed class ChatBoxControlTests : IDisposable
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextTitle), label.ForegroundColor);
 
         tab.IsSelected = true;
-        Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextTitle), label.ForegroundColor);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextSelected), label.ForegroundColor);
 
         tab.IsMarked = false;
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextSelected), label.ForegroundColor);
@@ -439,6 +560,13 @@ public sealed class ChatBoxControlTests : IDisposable
         Box.Input.ShowPrompt("Number of items to drop [ 0 - 100 ]: ", 3, _ => { });
         AssertRoomToType();
         Box.Input.Unfocus();
+    }
+
+    private (string Text, Color Color) Newest()
+    {
+        Box.NewestLine.Refresh();
+
+        return (Box.NewestLine.Text, Box.NewestLine.ForegroundColor);
     }
 
     private void AssertRoomToType()

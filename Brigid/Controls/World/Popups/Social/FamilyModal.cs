@@ -201,11 +201,11 @@ internal sealed class FamilyAddModal : TooltipModal
         RelationLabel.Text = "Relation";
         AddChild(RelationLabel);
 
-        OkButton = new TextButton("OK", ACTION_W, ROW) { Name = "ok" };
+        OkButton = new TextButton("OK", ACTION_W, ButtonTier.Normal) { Name = "ok" };
         OkButton.Clicked += Add;
         AddChild(OkButton);
 
-        CancelButton = new TextButton("Cancel", ACTION_W, ROW) { Name = "cancel" };
+        CancelButton = new TextButton("Cancel", ACTION_W, ButtonTier.Normal) { Name = "cancel" };
         CancelButton.Clicked += Hide;
         AddChild(CancelButton);
 
@@ -266,9 +266,9 @@ internal sealed class FamilyAddModal : TooltipModal
         RelationLabel.SetBounds(new Rectangle(content.X, relationY, LABEL_W, ROW));
         RelationBox.SetBounds(new Rectangle(content.X + LABEL_W, relationY, fieldWidth, RelationBox.Height));
 
-        var actionsY = relationY + ROW + GAP;
-        CancelButton.SetBounds(new Rectangle(content.Right - ACTION_W, actionsY, ACTION_W, ROW));
-        OkButton.SetBounds(new Rectangle(CancelButton.X - GAP - ACTION_W, actionsY, ACTION_W, ROW));
+        var actionsY = relationY + ROW + GAP + (ROW - ButtonTiers.NORMAL) / 2;
+        CancelButton.SetBounds(new Rectangle(content.Right - ACTION_W, actionsY, ACTION_W, ButtonTiers.NORMAL));
+        OkButton.SetBounds(new Rectangle(CancelButton.X - GAP - ACTION_W, actionsY, ACTION_W, ButtonTiers.NORMAL));
     }
 
     //the list is clipped to the modal, and the mouse that leaves it closes it, so the modal grows down at once to hold the

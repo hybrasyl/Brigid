@@ -337,11 +337,28 @@ public class MerchantWindowTests : IDisposable
         Assert.Equal("Item 1", window.Items.Rows[0].NameShown);
     }
 
+    //the categories scroll by their own rows, which are higher than the rows of the stock
+    [Theory]
+    [InlineData(16)]
+    [InlineData(20)]
+    public void TheLastCategoryShowsAtTheEndOfTheScroll(int count)
+    {
+        var window = NewWindow();
+        window.ShowBuy(Enumerable.Range(1, count).Select(i => Entry($"Item {i}", (uint)i, $"Category {i:D2}")).ToArray());
+
+        for (var i = 0; i < count; i++)
+            window.OnMouseScroll(new MouseScrollEvent { Delta = -1, ScreenX = window.ScreenX + 10 });
+
+        var last = window.Items.CategoryTabs.Last(tab => tab.Visible);
+        Assert.Equal($"Category {count:D2}", last.Children.OfType<UILabel>().Single().Text);
+        Assert.True(last.ScreenY + last.Height <= window.ScreenY + window.Height);
+    }
+
     //a greyed-out tab shows its label in the disabled colour, not only a refused click
     [Fact]
     public void AGreyedOutTabShowsTheDisabledColour()
     {
-        var tab = new SelectableTab("Sell", 56, 14);
+        var tab = new SelectableTab("Sell", 56, ButtonTier.Small);
         Owned.Add(tab);
 
         tab.SetEnabled(false);

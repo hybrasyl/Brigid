@@ -237,7 +237,7 @@ public sealed class PrimitiveGalleryTests : IDisposable
     [Fact]
     public void TheStateHooksTakeTheSampleOffTheMouse()
     {
-        var button = new TextButton("Hover", 70, 20);
+        var button = new TextButton("Hover", 70, ButtonTier.Normal);
         var box = new CheckBox();
 
         button.ShowState(true, false);

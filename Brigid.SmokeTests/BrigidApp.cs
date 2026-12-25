@@ -68,9 +68,13 @@ public sealed class BrigidApp : IAsyncDisposable
 
     /// <summary>
     ///     Starts the server when it is not running, then a client, and runs <paramref name="body" />. On a failure, the
-    ///     artifacts also have the server's log.
+    ///     artifacts also have the server's log. <paramref name="environment" /> adds variables to those of the client.
     /// </summary>
-    public static async Task RunAsync(SmokeServer? server, Func<BrigidApp, Task> body, [CallerMemberName] string testName = "")
+    public static async Task RunAsync(
+        SmokeServer? server,
+        Func<BrigidApp, Task> body,
+        [CallerMemberName] string testName = "",
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         //before the server: a bad data folder fails the test at once, not after a server start
         if (SmokeEnvironment.DataError is { } dataError)
@@ -79,7 +83,7 @@ public sealed class BrigidApp : IAsyncDisposable
         if (server is not null)
             await server.EnsureStartedAsync();
 
-        var app = await StartAsync(testName);
+        var app = await StartAsync(testName, environment);
 
         try
         {
@@ -107,7 +111,7 @@ public sealed class BrigidApp : IAsyncDisposable
         }
     }
 
-    private static async Task<BrigidApp> StartAsync(string testName)
+    private static async Task<BrigidApp> StartAsync(string testName, IReadOnlyDictionary<string, string>? environment)
     {
         var (clientDll, driverDll) = SmokeEnvironment.BuildPaths();
 
@@ -120,7 +124,7 @@ public sealed class BrigidApp : IAsyncDisposable
         try
         {
             PrepareRoot(root, driverDll);
-            app = new BrigidApp(root, CreateProcess(clientDll, root, out var pipe));
+            app = new BrigidApp(root, CreateProcess(clientDll, root, environment, out var pipe));
             app.Client.OutputDataReceived += (_, e) => app.Record(e.Data);
             app.Client.ErrorDataReceived += (_, e) => app.Record(e.Data);
             app.Client.Start();
@@ -188,7 +192,7 @@ public sealed class BrigidApp : IAsyncDisposable
                 File.Copy(pack, Path.Combine(assets, Path.GetFileName(pack)));
     }
 
-    private static Process CreateProcess(string clientDll, string root, out string pipe)
+    private static Process CreateProcess(string clientDll, string root, IReadOnlyDictionary<string, string>? environment, out string pipe)
     {
         //on Unix the pipe is a socket at $TMPDIR/CoreFxPipe_<name>, and macOS limits a socket path to 104 bytes with a
         //$TMPDIR of about 50 characters, so the name keeps 12 hex digits of the GUID
@@ -211,6 +215,9 @@ public sealed class BrigidApp : IAsyncDisposable
 
         //an SDL hint that SDL reads from the environment: the new window does not take the focus from the developer
         start.Environment["SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN"] = "1";
+
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            start.Environment[name] = value;
 
         return new Process { StartInfo = start, EnableRaisingEvents = true };
     }
@@ -306,6 +313,13 @@ public sealed class BrigidApp : IAsyncDisposable
     /// <summary>Clicks the virtual point (<paramref name="x" />, <paramref name="y" />).</summary>
     public Task ClickAtAsync(int x, int y, string button = "left", params string[] mods)
         => SendAsync("click", new JsonObject { ["x"] = x, ["y"] = y, ["button"] = button, ["mods"] = Array(mods) });
+
+    /// <summary>Drags with the left button from the virtual point <paramref name="from" /> to <paramref name="to" />.</summary>
+    public Task DragAsync((int X, int Y) from, (int X, int Y) to)
+        => SendAsync("click", new JsonObject { ["x"] = from.X, ["y"] = from.Y, ["toX"] = to.X, ["toY"] = to.Y });
+
+    /// <summary>Puts the pointer over the control at <paramref name="path" />, which must be shown.</summary>
+    public Task HoverAsync(string path) => SendAsync("hover", new JsonObject { ["path"] = path });
 
     /// <summary>Presses and releases <paramref name="key" /> (a MonoGame <c>Keys</c> name) with the modifiers held.</summary>
     public Task PressAsync(string key, params string[] mods)

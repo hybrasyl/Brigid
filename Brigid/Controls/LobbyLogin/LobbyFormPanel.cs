@@ -29,7 +29,7 @@ namespace Brigid.Controls.LobbyLogin;
 public abstract class LobbyFormPanel : CenteredModalPanel
 {
     protected const int LABEL_W = 72;
-    protected const int ROW_H = 18;
+    protected const int ROW_H = ButtonTiers.NORMAL;
     protected const int ROW_STRIDE = 24;
     protected const int STATUS_H = 36;
     protected const int ACTION_W = 64;

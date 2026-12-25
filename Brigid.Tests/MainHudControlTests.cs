@@ -245,13 +245,13 @@ public class MainHudControlTests : IDisposable
         Assert.Empty(classic.Calls);
     }
 
-    //BRIG-145: a drop or a click on the chat box does not reach the world; while hidden, only its tab row takes the mouse
+    //BRIG-145: a drop or a click on the chat box does not reach the world; while hidden, only its bar takes the mouse
     [Fact]
     public void TheChatBoxCoversTheWorldWhereItTakesTheMouse()
     {
         var (hud, _) = NewHud();
         var box = MainHudLayout.ChatBox;
-        var row = MainHudLayout.ChatCollapsedRow;
+        var bar = MainHudLayout.ChatBar;
 
         UiClips.Lay(hud);
         Assert.True(InputDispatcher.HitTest(hud, box.X + 40, box.Y + 30) is { } shown && IsIn(hud.ChatBox, shown));
@@ -261,7 +261,7 @@ public class MainHudControlTests : IDisposable
 
         UiClips.Lay(hud);
         Assert.False(InputDispatcher.HitTest(hud, box.X + 40, box.Y + 30) is { } above && IsIn(hud.ChatBox, above));
-        Assert.True(InputDispatcher.HitTest(hud, box.X + 40, box.Y + row.Y + 2) is { } onRow && IsIn(hud.ChatBox, onRow));
+        Assert.True(InputDispatcher.HitTest(hud, bar.Right - 100, bar.Y + 2) is { } onBar && IsIn(hud.ChatBox, onBar));
     }
 
     //BRIG-145: the chat input is the new HUD's own, in its chat box, and F and Shift+F act on the box

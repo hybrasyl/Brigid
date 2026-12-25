@@ -28,7 +28,7 @@ public sealed class ConfigPanelControl : FramePanel
     private const int TITLE_HEIGHT = TitleRowSizes.HEIGHT;
     private const int CLOSE_SIZE = TitleRowSizes.BUTTON;
 
-    private const int ROW_H = 16;
+    private const int ROW_H = ButtonTiers.NORMAL;
     private const int ROW_GAP = 4;
     private const int HEADER_H = 14;
     private const int SECTION_GAP = 8;
@@ -90,7 +90,7 @@ public sealed class ConfigPanelControl : FramePanel
         title.SetBounds(new Rectangle(x + TitleRowSizes.CLEAR, y, width - 2 * TitleRowSizes.CLEAR, TITLE_HEIGHT));
         AddChild(title);
 
-        CloseButton = new TextButton("X", CLOSE_SIZE, CLOSE_SIZE)
+        CloseButton = new TextButton("X", CLOSE_SIZE, ButtonTier.Small)
         {
             Name = "close",
             TooltipLines = ButtonTooltip.Text("Close"),
@@ -119,7 +119,7 @@ public sealed class ConfigPanelControl : FramePanel
         AddChild(Theme);
         y += ROW_H + ROW_GAP;
 
-        FontButton = new TextButton(ClientChoices.FontLabel(string.Empty), FONT_W, ROW_H) { Name = "font", X = x, Y = y };
+        FontButton = new TextButton(ClientChoices.FontLabel(string.Empty), FONT_W, ButtonTier.Normal) { Name = "font", X = x, Y = y };
         FontButton.Clicked += () => FontRequested?.Invoke();
         AddChild(FontButton);
 
@@ -138,7 +138,7 @@ public sealed class ConfigPanelControl : FramePanel
 
         //window: applied at once, as Alt+Enter does
         AddHeader("window_header", "Window", x, ref y, width);
-        WindowSize = new Stepper(STEPPER_W, ROW_H) { Name = "window_size", X = x, Y = y };
+        WindowSize = new Stepper(STEPPER_W, ButtonTier.Normal) { Name = "window_size", X = x, Y = y };
         WindowSize.Previous += () => WindowSizeStepped?.Invoke(-1);
         WindowSize.Next += () => WindowSizeStepped?.Invoke(1);
         AddChild(WindowSize);

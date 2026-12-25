@@ -296,7 +296,7 @@ public sealed class DiaryWindowTests : IDisposable
     {
         Note(Morning, "Plans", "Go north.");
         var (_, window) = NewWindow();
-        var button = new TextButton("?", 16, 16);
+        var button = new TextButton("?", 14, ButtonTier.Small);
         window.BindModeButton(button);
 
         Assert.Equal("Note", button.Text);

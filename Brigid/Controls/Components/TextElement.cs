@@ -14,7 +14,7 @@ namespace Brigid.Controls.Components;
 public sealed class TextElement
 {
     private int LastWrapWidth;
-    private int? LastFontSize;
+    private int LastDrawnSize;
     private float LastCharacterSpacing;
     private int LastFontGeneration = -1;
     private ShadowStyle LastShadowStyle;
@@ -40,6 +40,15 @@ public sealed class TextElement
     public int? FontSize { get; set; }
 
     /// <summary>
+    ///     The size rule of the text while <see cref="FontSize" /> is null. The size in pixels comes from the active face at
+    ///     each measurement and draw, so a change of face changes it.
+    /// </summary>
+    public TextSize TextSize { get; set; }
+
+    /// <summary>The glyph pixel size that measurement and drawing use.</summary>
+    internal int DrawnSize => FontSize ?? Rendering.FontEngine.Instance.SizeOf(TextSize);
+
+    /// <summary>
     ///     Persistent letter-spacing stacked on top of the face's tracking (<see cref="Rendering.FontEngine.TrackingOf" />), honoured by
     ///     measurement, wrapping and drawing alike. Pass <c>-TrackingOf()</c> to render at the face's natural advances.
     ///     Distinct from the per-call spacing shrink-to-fit passes to <see cref="Draw" />, which stacks on top of this.
@@ -52,7 +61,7 @@ public sealed class TextElement
     ///     drawing at an explicit size is what puts carets, selection rects and hit-tests out of step with the glyphs,
     ///     and it is a whole class of bug that cannot occur if the size never has to be passed by hand.
     /// </summary>
-    public int Measure(string text) => TextRenderer.MeasureWidth(text, FontSize, CharacterSpacing, ColorCodesEnabled);
+    public int Measure(string text) => TextRenderer.MeasureWidth(text, DrawnSize, CharacterSpacing, ColorCodesEnabled);
 
     /// <summary>
     ///     The caret index nearest to <paramref name="x" /> pixels from the start of <paramref name="text" />, for a
@@ -124,14 +133,14 @@ public sealed class TextElement
         var fontGeneration = Rendering.FontEngine.Instance.Generation;
 
         if ((text == Text) && (color == Color) && (WrapWidth == LastWrapWidth) && (ShadowStyle == LastShadowStyle)
-            && (FontSize == LastFontSize) && (CharacterSpacing.Equals(LastCharacterSpacing))
+            && (DrawnSize == LastDrawnSize) && (CharacterSpacing.Equals(LastCharacterSpacing))
             && (fontGeneration == LastFontGeneration))
             return;
 
         Text = text;
         Color = color;
         LastWrapWidth = WrapWidth;
-        LastFontSize = FontSize;
+        LastDrawnSize = DrawnSize;
         LastCharacterSpacing = CharacterSpacing;
         LastShadowStyle = ShadowStyle;
         LastFontGeneration = fontGeneration;
@@ -147,7 +156,7 @@ public sealed class TextElement
 
         if (WrapWidth > 0)
         {
-            WrappedLines = TextRenderer.WrapText(text, WrapWidth, FontSize, CharacterSpacing, ColorCodesEnabled);
+            WrappedLines = TextRenderer.WrapText(text, WrapWidth, DrawnSize, CharacterSpacing, ColorCodesEnabled);
             Width = WrapWidth;
             Height = Math.Max(TextRenderer.CHAR_HEIGHT, WrappedLines.Count * TextRenderer.CHAR_HEIGHT);
 
@@ -241,7 +250,7 @@ public sealed class TextElement
     {
         if (clipRect.IsEmpty)
         {
-            TextRenderer.DrawText(spriteBatch, position, text, color, ColorCodesEnabled, opacity, characterSpacing + CharacterSpacing, FontSize);
+            TextRenderer.DrawText(spriteBatch, position, text, color, ColorCodesEnabled, opacity, characterSpacing + CharacterSpacing, DrawnSize);
 
             return;
         }
@@ -259,7 +268,7 @@ public sealed class TextElement
                 ColorCodesEnabled,
                 opacity,
                 characterSpacing + CharacterSpacing,
-                FontSize);
+                DrawnSize);
 
             return;
         }
@@ -272,7 +281,7 @@ public sealed class TextElement
 
         if (clipRect.Contains(textBounds))
         {
-            TextRenderer.DrawText(spriteBatch, position, text, color, ColorCodesEnabled, opacity, characterSpacing + CharacterSpacing, FontSize);
+            TextRenderer.DrawText(spriteBatch, position, text, color, ColorCodesEnabled, opacity, characterSpacing + CharacterSpacing, DrawnSize);
 
             return;
         }
@@ -286,6 +295,6 @@ public sealed class TextElement
             ColorCodesEnabled,
             opacity,
             characterSpacing + CharacterSpacing,
-            FontSize);
+            DrawnSize);
     }
 }

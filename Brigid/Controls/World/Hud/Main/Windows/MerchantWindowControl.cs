@@ -39,7 +39,7 @@ internal sealed class MerchantWindowControl : HudWindowContent
         Name = "merchant_window";
         CanShow = canShow;
 
-        Tabs = new TabStrip(["Buy", "Sell"], MainHudLayout.MERCHANT_TAB_WIDTH, MainHudLayout.MERCHANT_TAB_HEIGHT) { Name = "tabs" };
+        Tabs = new TabStrip(["Buy", "Sell"], MainHudLayout.MERCHANT_TAB_WIDTH, ButtonTier.Small) { Name = "tabs" };
         Tabs.TabClicked += index => TabRequested?.Invoke(TabKinds[index]);
         AddChild(Tabs);
 

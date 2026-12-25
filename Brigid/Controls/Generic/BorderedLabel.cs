@@ -21,14 +21,18 @@ public class BorderedLabel : UILabel
 
     private bool PartDrawn;
 
-    public BorderedLabel()
+    /// <param name="tier">The height of the box and the size of the text.</param>
+    public BorderedLabel(ButtonTier tier)
     {
+        Height = tier.Height;
+        TextSize = tier.TextSize;
         PaddingLeft = TEXT_INSET;
         PaddingRight = TEXT_INSET;
         PaddingTop = 0;
         PaddingBottom = 0;
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Center;
+        CentersCapitals = true;
         SetForegroundRole(ThemeRoles.Text);
     }
 

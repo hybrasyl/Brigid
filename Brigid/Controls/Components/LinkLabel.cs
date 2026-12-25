@@ -23,13 +23,11 @@ public sealed class LinkLabel : UILabel
 
     public event Action? Clicked;
 
-    //this overrides Draw entirely rather than going through TextElement (it draws in an explicit FontStyle, which
-    //TextElement does not carry), so the inherited FontSize has to be honoured here by hand or it is silently inert
-    private int GlyphSize => FontSize ?? FontEngine.Instance.UiSize;
-
     /// <summary>Pixel width of the current text under <see cref="TextStyle" /> — use for hit-box sizing.</summary>
     public int MeasureTextWidth() => FontEngine.Instance.MeasureWidth(Text, GlyphSize, TextStyle);
 
+    //this overrides Draw entirely rather than going through TextElement (it draws in an explicit FontStyle, which
+    //TextElement does not carry), so the inherited size has to be honoured here by hand (GlyphSize) or it is silently inert
     public override void Draw(SpriteBatch spriteBatch)
     {
         if (!Visible || string.IsNullOrEmpty(Text))

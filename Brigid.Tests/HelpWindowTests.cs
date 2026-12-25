@@ -60,6 +60,32 @@ public sealed class HelpWindowTests : IDisposable
     private static string Label(HelpRow row) => row.Topic?.Title ?? row.Category;
 
     [Fact]
+    public void TheReportButtonIsUnderTheList_AtBothSizes_AndHelpStaysOpen()
+    {
+        var hud = NewHud();
+        var window = Bound(hud);
+        var requests = 0;
+        window.ReportRequested += () => requests++;
+        hud.Windows.Open(HudWindows.Help);
+
+        foreach (var size in new[] { MainHudLayout.LargePanel.Size, MainHudLayout.Screen.Size })
+        {
+            var height = size.Y - 60;
+            var layout = MainHudLayout.HelpIn(size.X - 12, height);
+
+            Assert.Equal(new Point(116, ButtonTiers.NORMAL), layout.Report.Size);
+            Assert.Equal(height, layout.Report.Bottom);
+            Assert.True(layout.Topics.Bottom < layout.Report.Y);
+            Assert.True(layout.Report.Right <= layout.Topics.Right);
+        }
+
+        Click(window.FindChild<TextButton>("report_button")!);
+
+        Assert.Equal(1, requests);
+        Assert.True(window.Visible);
+    }
+
+    [Fact]
     public void HelpIsAnHPanelWithAMaximizeButton()
     {
         Assert.Equal(HudPanelSize.LargeMaximizable, HudWindows.Help.Panel);

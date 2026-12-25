@@ -49,7 +49,7 @@ internal sealed class HudFloatingWindow : FramePanel
 
         if (!fixedPlace)
         {
-            var close = new TextButton("X", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close", X = PADDING, Y = buttonY, TooltipLines = ButtonTooltip.Text("Close") };
+            var close = new TextButton("X", TITLE_BUTTON_SIZE, ButtonTier.Small) { Name = "close", X = PADDING, Y = buttonY, TooltipLines = ButtonTooltip.Text("Close") };
             close.Clicked += () => CloseRequested?.Invoke();
             AddChild(close);
         }

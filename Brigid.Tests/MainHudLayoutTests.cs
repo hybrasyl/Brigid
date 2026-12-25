@@ -142,4 +142,17 @@ public class MainHudLayoutTests
         Assert.True(MainHudLayout.World.Contains(MainHudLayout.Toast));
         Assert.False(MainHudLayout.ChatBox.Intersects(MainHudLayout.Toast));
     }
+
+    //BRIG-230: 3 px from the left and the bottom of the world; the hidden box is a bar on the bottom of the world, and the
+    //toasts then rise from the top of the bar
+    [Fact]
+    public void TheChatBoxItsBarAndTheToastsOverTheBarHaveTheirPlaces()
+    {
+        var world = MainHudLayout.World;
+
+        Assert.Equal(new Rectangle(7, world.Bottom - 124, 251, 121), MainHudLayout.ChatBox);
+        Assert.Equal(new Rectangle(world.X, world.Bottom - 19, 632, 19), MainHudLayout.ChatBar);
+        Assert.Equal(MainHudLayout.ChatBar.Top, MainHudLayout.ChatBarToastStack.Bottom);
+        Assert.Equal(MainHudLayout.ToastStack.Size, MainHudLayout.ChatBarToastStack.Size);
+    }
 }

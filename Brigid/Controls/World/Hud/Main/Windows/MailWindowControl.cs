@@ -88,6 +88,9 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     /// <summary>The board of the sent mail on Hybrasyl: the Outbox opens it, and F7 does not.</summary>
     internal const ushort SENT_MAIL_BOARD_ID = 65534;
 
+    //the caret of Comic Shanns touches the top border of a Small button
+    internal const int CARET_DROP = 1;
+
     private static readonly MailBox Inbox = new(Board.MAIL_BOARD_ID, "Inbox");
     private static readonly MailBox NoOutbox = new(null, "Outbox");
     private static readonly MailBox Outbox = new(SENT_MAIL_BOARD_ID, "Outbox");
@@ -712,6 +715,7 @@ internal sealed class MailWindowControl : HudWindowContent, IBoardView
     private void ShowOriginalButton()
     {
         OriginalButton.SetText(OriginalHidden ? "V" : "^");
+        OriginalButton.TextDrop = OriginalHidden ? 0 : CARET_DROP;
         OriginalButton.TooltipLines = ButtonTooltip.Text(OriginalHidden ? "Show the original" : "Hide the original");
     }
 

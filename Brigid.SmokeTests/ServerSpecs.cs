@@ -14,6 +14,7 @@ public sealed class ServerSpecs(SmokeServer server)
     private const int WARP_X = 6;
     private const int WARP_Y = 4;
     private const string MAIN_HUD = "main_hud";
+    private const string CHAT_BOX = "main_hud/chat_box";
     private const string CLASSIC_HUD = "GameHud";
     private const string LARGE_HUD = "GameHudLarge";
     private const string OPTIONS = "options";
@@ -67,6 +68,64 @@ public sealed class ServerSpecs(SmokeServer server)
                 var corridor = await app.WaitForMapAsync(CORRIDOR_MAP_ID);
                 Assert.Equal("World", corridor.Connection);
             });
+
+    /// <summary>
+    ///     The Report window (BRIG-229) opens from the pause menu and from Help. A title with the letters of HUD keys goes in
+    ///     the title and opens nothing, a change of the kind keeps it, and the report goes to a small server of this spec.
+    /// </summary>
+    [ServerSmokeFact]
+    public async Task AReportGoesToTheReportServer()
+    {
+        await using var reports = new ReportServer();
+
+        await BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("Q");
+                await app.ClickAsync("pausemenu/report");
+                await app.WaitForShownAsync("report_window");
+                await app.WaitForHiddenAsync("pausemenu");
+
+                await app.FillAsync("report_window/fields/report_title", "qswag tests");
+                await app.FillAsync("report_window/fields/text", "the steps");
+
+                //FillAsync sends text and no key, so the keys go on their own
+                foreach (var key in (string[]) ["Q", "S", "W", "A", "G"])
+                    await app.PressAsync(key);
+
+                Assert.True((await app.FindAsync("report_window"))!.Shown);
+
+                foreach (var window in (string[]) ["pausemenu", "abilities_panel", "mail_panel", "inventory_panel", "details_panel"])
+                    Assert.False(Assert.IsType<ControlInfo>(await app.FindAsync(window)).Shown, window);
+
+                //the list opens under the box, a row for each kind
+                var kind = await app.WaitForShownAsync("report_window/kind");
+                await app.ClickAsync("report_window/kind");
+                await app.ClickAtAsync(kind.X + 20, kind.Y + 2 * kind.Height + kind.Height / 2);
+                await app.WaitForHiddenAsync("report_window/fields/block");
+                Assert.Equal("qswag tests", (await app.FindAsync("report_window/fields/report_title"))?.Text);
+
+                //a close keeps the text, and Help opens the same window
+                await app.ClickAsync("report_window/close");
+                await app.WaitForHiddenAsync("report_window");
+                await app.ClickAsync("main_hud/window_buttons/help");
+                await app.ClickAsync("report_button");
+                await app.WaitForShownAsync("report_window");
+                Assert.Equal("the steps", (await app.FindAsync("report_window/fields/text"))?.Text);
+
+                await app.ClickAsync("report_window/send");
+                await app.WaitForHiddenAsync("report_window");
+
+                var sent = Assert.Single(reports.Received);
+                Assert.Equal("qswag tests", sent["title"]!.GetValue<string>());
+                Assert.Equal("the steps", sent["text"]!.GetValue<string>());
+                Assert.Equal("feedback", sent["kind"]!.GetValue<string>());
+                Assert.Null(sent["details"]);
+            },
+            environment: new Dictionary<string, string> { ["BRIGID_REPORT_URL"] = reports.Url });
+    }
 
     /// <summary>Spec 5: Exit to Menu shows the login form, and the same character logs in again.</summary>
     [ServerSmokeFact]
@@ -235,6 +294,53 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.WaitForAsync(app.ChatAsync, lines => lines.Count > 0, "a chat line of the second character");
                 Assert.DoesNotContain(await app.ChatAsync(), text => text.Contains(line));
                 Assert.Equal(second.Name, (await app.StateAsync()).PlayerName);
+            });
+
+    /// <summary>
+    ///     Spec 12 (BRIG-230): the hidden chat box is a bar with the newest message, and its show button counts the messages
+    ///     that the player did not see. The box shows again at the place that the player moved it to.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AHiddenChatBoxShowsTheNewestMessageAndCountsIt()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.WaitForShownAsync(CHAT_BOX);
+
+                //the row is free between the + button and the max button
+                var max = (await app.FindAsync($"{CHAT_BOX}/max_button"))!;
+                var start = (await app.FindAsync(CHAT_BOX))!;
+                var grab = (max.X - 4, max.Y + max.Height / 2);
+                await app.DragAsync(grab, (grab.Item1 + 60, grab.Item2 - 80));
+                var moved = await app.WaitForAsync(() => app.FindAsync(CHAT_BOX), box => box!.X == start.X + 60, "the chat box to move");
+                Assert.Equal(start.Y - 80, moved!.Y);
+
+                await app.ClickAsync($"{CHAT_BOX}/hide_button");
+                await app.WaitForShownAsync($"{CHAT_BOX}/newest_line");
+                var bar = (await app.FindAsync(CHAT_BOX))!;
+                Assert.Equal((4, 632, 19), (bar.X, bar.Width, bar.Height));
+
+                var line = "smoke" + Guid.NewGuid().ToString("N")[..8];
+                await app.PressAsync("Enter");
+                await app.TypeAsync(line);
+                await app.PressAsync("Enter");
+                await app.WaitForAsync(
+                    () => app.FindAsync($"{CHAT_BOX}/newest_line"),
+                    newest => newest is { Shown: true, Text: { } text } && text.Contains(line),
+                    "the line in the bar");
+
+                await app.HoverAsync($"{CHAT_BOX}/hide_button");
+                await app.WaitForAsync(
+                    () => app.FindAsync($"{MAIN_HUD}/hud_tooltip"),
+                    tooltip => tooltip is { Shown: true, Text: { } text } && text.Contains("Chat: 1 new"),
+                    "the count of the Chat tab in the tooltip");
+
+                await app.ClickAsync($"{CHAT_BOX}/hide_button");
+                await app.WaitForShownAsync($"{CHAT_BOX}/tab_chat");
+                var shown = (await app.FindAsync(CHAT_BOX))!;
+                Assert.Equal((moved.X, moved.Y, moved.Width, moved.Height), (shown.X, shown.Y, shown.Width, shown.Height));
             });
 
     /// <summary>

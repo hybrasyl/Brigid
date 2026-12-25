@@ -1,0 +1,115 @@
+#region
+using System.Net;
+using System.Text.RegularExpressions;
+#endregion
+
+namespace Brigid.Systems.Reports;
+
+/// <summary>
+///     What the scrub takes out by its value: the home folder and the account name of the computer, and the character's
+///     name. <paramref name="ServerHost" /> stays as it is, also when a name is a part of it.
+/// </summary>
+internal sealed record ScrubFacts(string? HomeFolder, string? AccountName, string? CharacterName, string? ServerHost)
+{
+    public static ScrubFacts OfThisComputer(string? characterName, string? serverHost)
+        => new(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.UserName,
+            characterName,
+            serverHost);
+}
+
+/// <summary>
+///     Takes the names, the addresses and the folders of the player out of a report block, and the character's
+///     name. The order counts: the exact home folder goes before the path rules, because they keep the last part of a path,
+///     and that part can be the player's name.
+/// </summary>
+internal static partial class ReportScrub
+{
+    //a shorter name is a part of too many plain words
+    private const int NAME_MIN = 3;
+
+    //the end of a folder name that is known: a dot at the end of a sentence is not a part of it
+    private const string FOLDER_END = @"(?!\.?[\p{L}\p{N}_-])";
+
+    public static string Scrub(string text, ScrubFacts facts)
+    {
+        text = Email().Replace(text, "<email>");
+        text = Ipv4().Replace(text, "<ip>");
+        text = MaybeIpv6().Replace(text, static match => IPAddress.TryParse(match.Value, out _) ? "<ip>" : match.Value);
+        text = ScrubHomeFolder(text, facts.HomeFolder);
+        text = DeepHomePath().Replace(text, "…/");
+        text = DeepWindowsPath().Replace(text, "…/");
+        text = DeepPosixPath().Replace(text, "…/");
+        text = ScrubAccountFolder(text, facts.AccountName);
+        text = ScrubName(text, facts.AccountName, "<user>", @"(?![\p{L}\p{N}_])", facts.ServerHost);
+
+        //a journal is named by the character and the time, with nothing between them
+        return ScrubName(text, facts.CharacterName, "<character>", @"(?![\p{L}_])", facts.ServerHost);
+    }
+
+    private static string ScrubHomeFolder(string text, string? homeFolder)
+    {
+        homeFolder = homeFolder?.TrimEnd('/', '\\');
+
+        if (homeFolder is not { Length: >= NAME_MIN })
+            return text;
+
+        //a path in JSON has each separator two times
+        var pattern = string.Join(@"[\\/]+", homeFolder.Split('/', '\\').Select(Regex.Escape));
+
+        return Regex.Replace(text, $@"(?<![\w.]){pattern}{FOLDER_END}", "<home>", RegexOptions.IgnoreCase);
+    }
+
+    //the known name goes first, because an account name can have a space, and a rule cannot tell where such a name ends
+    private static string ScrubAccountFolder(string text, string? accountName)
+    {
+        var known = string.IsNullOrWhiteSpace(accountName) ? string.Empty : $"{Regex.Escape(accountName)}{FOLDER_END}|";
+
+        return Regex.Replace(
+            text,
+            $@"((?:(?<![A-Za-z])[A-Za-z]:[\\/]+Users|(?<![\w.])/(?:home|Users))[\\/]+)(?:{known}[^\\/\s""'<>|:]+)",
+            "$1<user>",
+            RegexOptions.IgnoreCase);
+    }
+
+    private static string ScrubName(string text, string? name, string mark, string nameEnd, string? serverHost)
+    {
+        name = name?.Trim();
+
+        if (name is not { Length: >= NAME_MIN })
+            return text;
+
+        //a web address, the server's name and the mark of an earlier rule match first and stay
+        var host = string.IsNullOrWhiteSpace(serverHost) ? string.Empty : $@"|(?<![\w.-]){Regex.Escape(serverHost)}(?![\w-])";
+
+        return Regex.Replace(
+            text,
+            $@"(?<keep>https?://[^\s]+|<(?:email|ip|home|user)>{host})|(?<![\p{{L}}\p{{N}}_]){Regex.Escape(name)}{nameEnd}",
+            match => match.Groups["keep"].Success ? match.Value : mark,
+            RegexOptions.IgnoreCase);
+    }
+
+    [GeneratedRegex(@"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")]
+    private static partial Regex Email();
+
+    //the version of an assembly in an exception has the form of an address
+    [GeneratedRegex(@"(?<![\w.])(?<!Version=)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w]|\.\d)")]
+    private static partial Regex Ipv4();
+
+    //a time of day has this form too, so the caller parses each match
+    [GeneratedRegex(@"(?<![\w:.])(?=[A-Fa-f:]*\d)[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?<=[0-9A-Fa-f]|::)(?:%\w+)?(?!\w|:[0-9A-Fa-f:])")]
+    private static partial Regex MaybeIpv6();
+
+    [GeneratedRegex(@"<home>(?:[\\/]+[^\\/:*?""<>|\r\n]+)*[\\/]+")]
+    private static partial Regex DeepHomePath();
+
+    //three parts or more after the drive or the share; a folder can have spaces in its name
+    [GeneratedRegex(@"(?:(?<![A-Za-z])[A-Za-z]:|(?<![\\\w:])\\\\[^\\/\s]+)(?:[\\/]+[^\\/:*?""<>|\r\n]+){2,}[\\/]+")]
+    private static partial Regex DeepWindowsPath();
+
+    //the characters before the first separator keep a web address whole. A separator after a space, a quote, a bracket,
+    //a comma or = starts another path of the same line, so the text between two paths stays.
+    [GeneratedRegex(@"(?<![\w:/.~>…-])(?:/[^/:""<>|\r\n]*[^/:""<>|\s=(\[,']){2,}/")]
+    private static partial Regex DeepPosixPath();
+}

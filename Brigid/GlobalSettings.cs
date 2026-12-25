@@ -41,6 +41,9 @@ public static class GlobalSettings
     /// <summary>Fallback releases page for the update notice when the API response carries no html_url.</summary>
     public const string ReleasesUrl = "https://github.com/hybrasyl/Brigid/releases";
 
+    /// <summary>The address that takes a player's report, which only the team reads (BRIG-229).</summary>
+    internal const string ReportUrl = "https://api.hybrasyl.com/v1/reports";
+
     /// <summary>Lobby server port. Defaults to 2610.</summary>
     public static int LobbyPort { get; private set; } = 2610;
 

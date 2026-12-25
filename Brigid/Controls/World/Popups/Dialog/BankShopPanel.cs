@@ -40,7 +40,7 @@ public sealed class BankShopPanel : FramePanel
     private const int VISIBLE_ROWS = 8;
     private const int BOTTOM_H = 30;
     private const int TAB_W = 78;
-    private const int TAB_H = 30;
+    private const int TAB_H = ButtonTiers.LARGE;
     private const int TAB_MAX_CHARS = (TAB_W - 6) / TextRenderer.CHAR_WIDTH;
     private const int ICON_SIZE = 32;
     private const int PANEL_WIDTH = 410;
@@ -136,12 +136,10 @@ public sealed class BankShopPanel : FramePanel
         {
             var slot = i;
 
-            var tab = new SelectableTab(string.Empty, TAB_W, TAB_H)
+            var tab = new SelectableTab(string.Empty, TAB_W, ButtonTier.Large)
             {
                 X = PADDING,
                 Y = ROWS_Y + i * ROW_H + (ROW_H - TAB_H) / 2,
-                Width = TAB_W,
-                Height = TAB_H,
                 Visible = false
             };
 
@@ -176,9 +174,9 @@ public sealed class BankShopPanel : FramePanel
         }
 
         //── bottom bar ──
-        var btnY = BOTTOM_Y + (BOTTOM_H - 18) / 2;
+        var btnY = BOTTOM_Y + (BOTTOM_H - ButtonTiers.NORMAL) / 2;
 
-        TabPrevButton = new TextButton("<", 16, 18)
+        TabPrevButton = new TextButton("<", 16, ButtonTier.Normal)
         {
             X = PADDING,
             Y = btnY
@@ -186,7 +184,7 @@ public sealed class BankShopPanel : FramePanel
         TabPrevButton.Clicked += () => ScrollTabs(TabScroll.ScrollBy(-1));
         AddChild(TabPrevButton);
 
-        TabNextButton = new TextButton(">", 16, 18)
+        TabNextButton = new TextButton(">", 16, ButtonTier.Normal)
         {
             X = PADDING + 18,
             Y = btnY
@@ -222,7 +220,7 @@ public sealed class BankShopPanel : FramePanel
         PageLabel.SetForegroundRole(ThemeRoles.Text);
         AddChild(PageLabel);
 
-        ItemPrevButton = new TextButton("<", 16, 18)
+        ItemPrevButton = new TextButton("<", 16, ButtonTier.Normal)
         {
             X = itemPrevX,
             Y = btnY
@@ -231,7 +229,7 @@ public sealed class BankShopPanel : FramePanel
         ItemPrevButton.Clicked += () => ScrollItems(ItemScroll.ScrollBy(-VISIBLE_ROWS));
         AddChild(ItemPrevButton);
 
-        ItemNextButton = new TextButton(">", 16, 18)
+        ItemNextButton = new TextButton(">", 16, ButtonTier.Normal)
         {
             X = itemNextX,
             Y = btnY
@@ -239,7 +237,7 @@ public sealed class BankShopPanel : FramePanel
         ItemNextButton.Clicked += () => ScrollItems(ItemScroll.ScrollBy(VISIBLE_ROWS));
         AddChild(ItemNextButton);
 
-        OkButton = new TextButton("OK", okW, 18)
+        OkButton = new TextButton("OK", okW, ButtonTier.Normal)
         {
             X = PANEL_WIDTH - PADDING - okW,
             Y = btnY

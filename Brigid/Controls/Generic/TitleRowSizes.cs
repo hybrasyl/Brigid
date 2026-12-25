@@ -15,7 +15,7 @@ public static class TitleRowSizes
     public const int HEIGHT = 16;
 
     /// <summary>The size of a square button in the title row.</summary>
-    public const int BUTTON = 14;
+    public const int BUTTON = ButtonTiers.SMALL;
 
     /// <summary>The gap between two buttons.</summary>
     public const int GAP = 2;

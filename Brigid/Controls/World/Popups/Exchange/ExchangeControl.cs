@@ -51,7 +51,7 @@ public sealed class ExchangeControl : CenteredModalPanel
     private const int LIST_H = MAX_VISIBLE_ITEMS * ITEM_ROW_HEIGHT + 2 * LIST_INSET;
     private const int LIST_Y = HEADER_H + 2;
     private const int GOLD_Y = LIST_Y + LIST_H + BAR + 6;
-    private const int GOLD_H = 18;
+    private const int GOLD_H = ButtonTiers.NORMAL;
     private const int GOLD_BUTTON_W = 56;
     private const int ACTION_W = 64;
     private const int BAR = ScrollBarControl.DEFAULT_WIDTH;
@@ -97,7 +97,7 @@ public sealed class ExchangeControl : CenteredModalPanel
         };
         AddChild(Theirs);
 
-        GoldButton = new TextButton("Gold", GOLD_BUTTON_W, GOLD_H)
+        GoldButton = new TextButton("Gold", GOLD_BUTTON_W, ButtonTier.Normal)
         {
             Name = "gold_button",
             X = COLUMN_W - GOLD_BUTTON_W,

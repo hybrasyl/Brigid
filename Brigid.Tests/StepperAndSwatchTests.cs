@@ -21,7 +21,7 @@ public class StepperAndSwatchTests
     [Fact]
     public void TheStepperRaisesPreviousAndNext()
     {
-        var stepper = new Stepper(120, 18);
+        var stepper = new Stepper(120, ButtonTier.Normal);
         var steps = new List<string>();
         stepper.Previous += () => steps.Add("previous");
         stepper.Next += () => steps.Add("next");
@@ -35,7 +35,7 @@ public class StepperAndSwatchTests
     [Fact]
     public void TheStepperShowsTheValueBetweenItsButtons()
     {
-        var stepper = new Stepper(120, 18);
+        var stepper = new Stepper(120, ButtonTier.Normal);
 
         stepper.SetValue("Style 3/18");
 

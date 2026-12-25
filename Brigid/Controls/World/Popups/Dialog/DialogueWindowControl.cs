@@ -58,13 +58,12 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     private const int GAP = 4;
     private const int PAGE_W = 40;
     private const int ACTION_W = 44;
-    //an option is a button 1 px shorter than the pitch: 16 px, 2 px above and below the 12 px line of text
-    internal const int ROW_H = 17;
+    //an option is a button 1 px shorter than the pitch, so the borders of two rows do not touch
+    internal const int ROW_H = ButtonTiers.NORMAL + 1;
 
-    //5 rows of 17 px keep the list at the 84 px of the wireframe
     internal const int OPTION_ROWS = 5;
 
-    private const int PAGE_H = 16;
+    private const int PAGE_H = ButtonTiers.SMALL;
 
     /// <summary>The height of the puzzle's image (the wireframe); the image fits in it with no change of aspect.</summary>
     public const int PUZZLE_IMAGE_H = 124;
@@ -98,7 +97,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         Options = new VirtualizedListView<DialogueChoice, DialogueChoiceRow>(
             new Rectangle(content.X, 0, content.Width, OPTION_ROWS * ROW_H),
             ROW_H,
-            (width, index) => new DialogueChoiceRow(width, ROW_H) { Name = $"option_{index}" },
+            (width, index) => new DialogueChoiceRow(width) { Name = $"option_{index}" },
             (row, slot) => row.Bind(slot))
         {
             Name = "options",
@@ -120,11 +119,11 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
         OkButton = AddBottomBarButton("OK", ACTION_W, Submit, "ok");
 
-        Previous = new TextButton("<", PAGE_W, PAGE_H) { Name = "previous" };
+        Previous = new TextButton("<", PAGE_W, ButtonTier.Small) { Name = "previous" };
         Previous.Clicked += () => PreviousRequested?.Invoke();
         AddChild(Previous);
 
-        Next = new TextButton(">", PAGE_W, PAGE_H) { Name = "next" };
+        Next = new TextButton(">", PAGE_W, ButtonTier.Small) { Name = "next" };
         Next.Clicked += () => NextRequested?.Invoke();
         AddChild(Next);
 
@@ -304,9 +303,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         ProtectedPrompt.SetBounds(new Rectangle(content.X, underTop, content.Width, DialogueProtectedPrompt.HEIGHT));
 
         Previous.X = content.X;
-        Previous.Y = BarButtonY;
+        Previous.Y = BarButtonY + (BAR_BUTTON_H - PAGE_H) / 2;
         Next.X = Previous.X + PAGE_W + GAP;
-        Next.Y = BarButtonY;
+        Next.Y = Previous.Y;
     }
 
     public override void Update(GameTime gameTime)
@@ -616,10 +615,10 @@ internal sealed class DialogueProtectedPrompt : UIPanel
 /// </summary>
 internal sealed class DialogueChoiceRow : BorderedLabel
 {
-    public DialogueChoiceRow(int width, int height)
+    public DialogueChoiceRow(int width)
+        : base(ButtonTier.Normal)
     {
         Width = width;
-        Height = Math.Max(1, height - 1);
         Visible = false;
     }
 
