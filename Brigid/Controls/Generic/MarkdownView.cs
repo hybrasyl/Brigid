@@ -130,7 +130,7 @@ public sealed class MarkdownView : FramePanel
         Height = bounds.Height;
 
         //title bar row, inset past the frame border
-        var inset = InsetFor(PADDING);
+        var inset = TakeInset(PADDING);
         TitleLabel.X = inset;
         TitleLabel.Y = inset + (TITLE_BAR_HEIGHT - TitleLabel.Height) / 2;
 

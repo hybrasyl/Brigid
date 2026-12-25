@@ -86,7 +86,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //Brigid.Definitions.DoorTable is an imperfect oracle — some entries have their (closed, open)
     //columns reversed relative to reality — so the server's explicit flag is the only reliable source for
     //the Alt+right-click context menu's Open/Close label.
-    private readonly DoorStates Doors = new();
+    private DoorStates Doors => Load.Doors;
     private readonly EntityOverlayManager Overlays = new();
     private readonly PathfindingState Pathfinding = new();
     private ScreenPathWorld PathWorld => field ??= new ScreenPathWorld(this);
@@ -135,8 +135,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private float MapDataIdleMs;
     private bool MapDataIncomplete;
 
-    //the rows of the map that the server streams; null when no map-data wait is active
-    private MapRowTracker? MapRows;
+    //the rows, the doors and the route grid of the map
+    private readonly MapLoad Load = new(BuildRouteGrid);
+    private MapRowTracker? MapRows => Load.Rows;
 
     //one modal for the whole board/mail flow (index -> list -> read/compose, Boards and Mail tabs)
     private BoardsModalControl BoardsModal = null!;
@@ -204,7 +205,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private MapLoadingBar MapLoading = null!;
     private bool MapPreloaded;
     private MapRenderer MapRenderer = null!;
-    private readonly RouteGrid Routes = new(BuildRouteGrid);
+    private RouteGrid Routes => Load.Routes;
 
     //overlay panels (rendered on top of hud)
     private PaperControl Notepad = null!;
@@ -537,7 +538,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
         NpcGold.OnCancel += CloseNpcDialogue;
-        NpcGold.PassesKey = e => Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud);
+        NpcGold.PassesKey = PassesGoldPrompt;
 
         ItemAmount = new ItemAmountControl
         {
@@ -973,8 +974,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         }
 
         //stop the bed before the disposals below. a stop that does not occur is audible (the bed plays on over
-        //the lobby), and StopAmbient cannot throw
+        //the lobby), and these two calls cannot throw
         Game.SoundSystem.StopAmbient();
+        Game.SoundSystem.ForgetSilentMusic();
 
         //the end of the session: after a logout, an item or an ability that is gone leaves the hotbar (an item's slot
         //showed dimmed until now). A lost connection can end between the removal and the add of an equip, so the screen

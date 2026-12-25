@@ -50,8 +50,8 @@ public sealed class SoundSystem : IDisposable
     private readonly Dictionary<int, SoundKey> ChannelToSoundKey = [];
     //inverse lookup: sound key → currently-playing channels, iterated on each PlaySound to fade out prior instances
     private readonly Dictionary<SoundKey, List<int>> SoundKeyToChannels = [];
-    //decoded Mix_Chunk pointers indexed by sound key, with a monotonic timestamp for LRU eviction
-    private readonly Dictionary<SoundKey, (nint Chunk, long Timestamp)> SoundCache = [];
+    //decoded Mix_Chunk pointers by sound key, evicted by least recent use, and read again after a pack read that failed
+    private readonly SoundChunkCache<SoundKey> Chunks;
     //same-frame dedup (e.g. AOE hitting multiple targets in one tick trying to play the same sound N times)
     private readonly HashSet<int> PlayedThisFrame = [];
 
@@ -71,6 +71,10 @@ public sealed class SoundSystem : IDisposable
     private bool AmbienceVolumeChangedInFade;
 
     private int CurrentMusicId = -1;
+    //the pack that gave the current track; null for the loose file
+    private AudioPack? CurrentMusicPack;
+    //the last track that PlayMusic asked for. it is the track that starts when a fade-out completes; 0 means "stop music"
+    private readonly WantedMusic Wanted = new();
     //pins the pack-supplied byte[] backing a streamed Mix_LoadMUS_RW handle; SDL streams from this memory for the
     //life of playback, so it must stay pinned until the matching Mix_FreeMusic. Default (not allocated) when the
     //current track came from a loose file via Mix_LoadMUS. Freed in lockstep with CurrentMusicPtr by FreeCurrentMusic.
@@ -80,10 +84,7 @@ public sealed class SoundSystem : IDisposable
     private bool IsDisposed;
     private bool MusicFadingOut;
     private int MusicVolumeValue = SdlMixer.MIX_MAX_VOLUME;
-    //music id queued to start once the current music's fade-out completes; 0 means "stop music"
-    private int PendingMusicId;
     private int SfxVolume = SdlMixer.MIX_MAX_VOLUME;
-    private long SoundCacheTimestamp;
 
     /// <summary>
     ///     True when the SDL2_mixer library, or a codec library it links, could not be loaded, so the client runs
@@ -94,6 +95,7 @@ public sealed class SoundSystem : IDisposable
     public SoundSystem()
     {
         ChannelFinishedDelegate = OnChannelFinished;
+        Chunks = new SoundChunkCache<SoundKey>(LoadSound, SdlMixer.Mix_FreeChunk, IsLive, MAX_CACHED_SOUNDS);
         InitializeMixer();
     }
 
@@ -120,11 +122,7 @@ public sealed class SoundSystem : IDisposable
 
         FreeCurrentMusic();
 
-        foreach (var entry in SoundCache.Values)
-            if (entry.Chunk != nint.Zero)
-                SdlMixer.Mix_FreeChunk(entry.Chunk);
-
-        SoundCache.Clear();
+        Chunks.Clear();
 
         SdlMixer.Mix_CloseAudio();
         SdlMixer.Mix_Quit();
@@ -142,16 +140,15 @@ public sealed class SoundSystem : IDisposable
         if (IsDisposed || !Initialized)
             return;
 
+        Wanted.Want(musicId);
+
         //already mid-fade-out — just update what plays next once the fade completes
         if (MusicFadingOut)
-        {
-            PendingMusicId = musicId;
-
             return;
-        }
 
-        //already playing the requested track — nothing to do
-        if (musicId == CurrentMusicId)
+        //already playing the requested track: nothing to do, unless a music pack that could not be read gives the track
+        //now (BRIG-227). then the fade-out below starts the track again from the pack
+        if ((musicId == CurrentMusicId) && !PackTrackReplacesCurrent())
             return;
 
         //stop request when nothing is currently playing: no fade needed
@@ -166,10 +163,9 @@ public sealed class SoundSystem : IDisposable
             return;
         }
 
-        //kick off the async fade-out; Update() will pick up the completion and start PendingMusicId
+        //kick off the async fade-out; Update() will pick up the completion and start the wanted track
         SdlMixer.Mix_FadeOutMusic(MUSIC_FADE_MS);
         MusicFadingOut = true;
-        PendingMusicId = musicId;
     }
 
     /// <summary>
@@ -187,7 +183,7 @@ public sealed class SoundSystem : IDisposable
             return;
 
         var key = SoundKey.Effect(soundId);
-        var chunk = GetOrLoadChunk(key);
+        var chunk = Chunks.Get(key);
 
         if (chunk == nint.Zero)
             return;
@@ -320,7 +316,7 @@ public sealed class SoundSystem : IDisposable
                 return;
             }
 
-            //put the fading channel into the sound-effect channel tracking for the fade. EvictOldest then does not
+            //put the fading channel into the sound-effect channel tracking for the fade. the cache (IsLive) then does not
             //free the chunk until the finish drain removes the channel. Mix_FreeChunk on a chunk that the audio
             //thread still mixes corrupts the mixer
             var key = SoundKey.Ambient(PlayingAmbientId);
@@ -377,6 +373,8 @@ public sealed class SoundSystem : IDisposable
                 SoundKeyToChannels.Remove(key);
         }
 
+        Chunks.FreeRetired();
+
         //try again to start a bed that did not start because every channel was busy
         if ((DesiredAmbientId >= 0) && (AmbientChannel < 0) && !AmbientOneShotDone)
             TryStartAmbient();
@@ -397,11 +395,18 @@ public sealed class SoundSystem : IDisposable
 
             CurrentMusicId = -1;
 
-            if (PendingMusicId > 0)
-                StartMusic(PendingMusicId);
-
-            PendingMusicId = 0;
+            if (Wanted.Id > 0)
+                StartMusic(Wanted.Id);
         }
+
+        RetryMusic();
+    }
+
+    //a track with no other source starts, and the loose track or a lower pack's track gives way to the pack
+    private void RetryMusic()
+    {
+        if (!MusicFadingOut && Wanted.IsDue)
+            PlayMusic(Wanted.Id);
     }
 
     //claims an idle channel from the pool, setting its volume before any play begins (a channel that finished
@@ -442,62 +447,14 @@ public sealed class SoundSystem : IDisposable
         return channel;
     }
 
-    private void EvictOldest()
-    {
-        while (SoundCache.Count > MAX_CACHED_SOUNDS)
-        {
-            SoundKey? oldestKey = null;
-            var oldestTime = long.MaxValue;
+    //a chunk plays while a channel of its key plays. the chunk of the playing bed is live but not in
+    //SoundKeyToChannels, so it needs its own check
+    private bool IsLive(SoundKey key) => SoundKeyToChannels.ContainsKey(key) || (key == SoundKey.Ambient(PlayingAmbientId));
 
-            foreach ((var key, var entry) in SoundCache)
-            {
-                //skip anything that's still audibly playing — Mix_FreeChunk on a live chunk corrupts the mixer.
-                //the chunk of the playing bed is live but not in SoundKeyToChannels, so it needs its own exemption
-                if (SoundKeyToChannels.ContainsKey(key) || (key == SoundKey.Ambient(PlayingAmbientId)))
-                    continue;
-
-                if (entry.Timestamp < oldestTime)
-                {
-                    oldestTime = entry.Timestamp;
-                    oldestKey = key;
-                }
-            }
-
-            //every cached sound is currently playing; defer eviction rather than risk crashing the mixer
-            if (oldestKey is not { } evict)
-                break;
-
-            var chunk = SoundCache[evict].Chunk;
-            SoundCache.Remove(evict);
-
-            if (chunk != nint.Zero)
-                SdlMixer.Mix_FreeChunk(chunk);
-        }
-    }
-
-    //resolves a decoded chunk for the key via the LRU cache, loading and evicting on miss. returns nint.Zero
-    //when the key has no audio anywhere
-    private nint GetOrLoadChunk(SoundKey key)
-    {
-        if (SoundCache.TryGetValue(key, out var cached))
-        {
-            SoundCache[key] = (cached.Chunk, SoundCacheTimestamp++);
-
-            return cached.Chunk;
-        }
-
-        var chunk = key.IsAmbient ? LoadAmbientChunk(key.Id) : LoadChunk(key.Id);
-
-        if (chunk == nint.Zero)
-            return nint.Zero;
-
-        SoundCache[key] = (chunk, SoundCacheTimestamp++);
-
-        if (SoundCache.Count > MAX_CACHED_SOUNDS)
-            EvictOldest();
-
-        return chunk;
-    }
+    private static SoundLoad LoadSound(SoundKey key)
+        => key.IsAmbient
+            ? LoadAmbientChunk(key.Id)
+            : LoadEffect(AssetPackRegistry.SfxPacks, key.Id, LoadChunkFromBytes, LoadLegacyChunk);
 
     private void InitializeMixer()
     {
@@ -534,27 +491,27 @@ public sealed class SoundSystem : IDisposable
         Initialized = true;
     }
 
-    private static nint LoadChunk(int soundId)
+    /// <summary>
+    ///     The chunk of a sound effect: the first pack entry that <paramref name="decode" /> decodes, else the legacy
+    ///     sound. A present id replaces the legacy sound, and a new id adds one. An entry that does not decode (corrupt, or
+    ///     a codec that the bundled SDL2_mixer does not have) passes to the next pack, then to the legacy sound, as an
+    ///     image entry that does not decode passes to the next pack.
+    /// </summary>
+    internal static SoundLoad LoadEffect(
+        IEnumerable<SfxPack> packs,
+        int soundId,
+        Func<byte[], nint> decode,
+        Func<int, nint> legacy)
     {
-        //prefer a .datf sound-effects pack override; a present id replaces the legend.dat sound, a new id adds one.
-        //the loop asks each pack in the registry's order (priority, then registration order), and the first entry that
-        //decodes wins
-        foreach (var pack in AssetPackRegistry.SfxPacks)
-        {
-            if (!pack.TryGetSfxBytes(soundId, out var packBytes) || (packBytes is not { Length: > 0 }))
-                continue;
+        var chunk = nint.Zero;
 
-            var packChunk = LoadChunkFromBytes(packBytes);
+        var read = AudioPack.ReadFirst(packs, soundId, bytes => (chunk = decode(bytes)) != nint.Zero);
 
-            if (packChunk != nint.Zero)
-                return packChunk;
+        return chunk != nint.Zero ? new SoundLoad(chunk, true, read) : new SoundLoad(legacy(soundId), false, read);
+    }
 
-            //pack entry present but undecodable (corrupt, or a codec the bundled SDL2_mixer wasn't built with —
-            //only mp3/wav are guaranteed) — ask the next pack, then fall through to the legacy sound rather than
-            //going silent, matching StartMusic's pack-decode-failure fallback and the image packs' "decode failure =
-            //not present" contract
-        }
-
+    private static nint LoadLegacyChunk(int soundId)
+    {
         if (!DatArchives.Legend.TryGetValue($"{soundId}.mp3", out var entry))
             return nint.Zero;
 
@@ -575,19 +532,26 @@ public sealed class SoundSystem : IDisposable
     }
 
     //an ambient bed has no legacy fallback: the ambient pack is the only source. there is no fallback to hide a
-    //bad entry, so log an entry that is in the pack but does not decode
-    private static nint LoadAmbientChunk(int ambientId)
+    //bad entry, so log an entry that is in the pack but does not decode. the one pack that has the id owns the bed.
+    //a read that failed gives no chunk and Unreadable, so the bed waits for the retry time of the cache
+    private static SoundLoad LoadAmbientChunk(int ambientId)
     {
+        var none = new SoundLoad(nint.Zero, false, PackRead.Missing);
         var pack = AmbientPackFor(ambientId);
 
-        if ((pack is null) || !pack.TryGetAmbientBytes(ambientId, out var bytes) || (bytes is null))
-            return nint.Zero;
+        if (pack is null)
+            return none;
+
+        var read = pack.ReadBytes(ambientId, out var bytes);
+
+        if ((read != PackRead.Found) || (bytes is null))
+            return none with { Read = read };
 
         if (bytes.Length == 0)
         {
             NoticeDebugLog.Write($"[audio] ambient pack '{pack.Manifest.PackId}' has amb_{ambientId}, but the entry is empty");
 
-            return nint.Zero;
+            return none;
         }
 
         var chunk = LoadChunkFromBytes(bytes);
@@ -595,7 +559,7 @@ public sealed class SoundSystem : IDisposable
         if (chunk == nint.Zero)
             NoticeDebugLog.Write($"[audio] ambient pack '{pack.Manifest.PackId}' has amb_{ambientId}, but it does not decode: {Sdl.GetError()}");
 
-        return chunk;
+        return chunk == nint.Zero ? none : new SoundLoad(chunk, true, PackRead.Found);
     }
 
     //the pack for both the bytes and the loop flag of a bed: the first pack that has the id owns it. use this one seam
@@ -624,15 +588,18 @@ public sealed class SoundSystem : IDisposable
     }
 
     //tries to start the desired bed. a missing asset and a play error do not change, so clear the desire: then the
-    //Update() retry does not try each frame. only a full channel pool can change, so then keep the desire, and
-    //Update() tries again on the next frame
+    //Update() retry does not try each frame. a full channel pool and a pack read that failed can change, so then keep
+    //the desire, and Update() tries again on the next frame; the cache does not read the pack again before the retry
+    //time
     private void TryStartAmbient()
     {
-        var chunk = GetOrLoadChunk(SoundKey.Ambient(DesiredAmbientId));
+        var key = SoundKey.Ambient(DesiredAmbientId);
+        var chunk = Chunks.Get(key);
 
         if (chunk == nint.Zero)
         {
-            DesiredAmbientId = -1;
+            if (!Chunks.WillLoadAgain(key))
+                DesiredAmbientId = -1;
 
             return;
         }
@@ -647,7 +614,7 @@ public sealed class SoundSystem : IDisposable
         SdlMixer.Mix_Volume(channel, AmbienceVolume);
 
         //loops = -1 repeats until a stop; 0 plays one time (a one-shot bed). the bed is not in the sound-effect
-        //channel tracking while it plays, so voice stealing does not touch it. EvictOldest exempts it by
+        //channel tracking while it plays, so voice stealing does not touch it. IsLive keeps its chunk in the cache by
         //PlayingAmbientId
         var loops = AmbientPackFor(DesiredAmbientId)?.Loops(DesiredAmbientId) == false ? 0 : -1;
 
@@ -690,30 +657,17 @@ public sealed class SoundSystem : IDisposable
         var pin = default(GCHandle);
 
         //prefer a .datf music pack override; a present id replaces the legacy loose .mus, a new id adds a track. the
-        //loop asks each pack in the registry's order (priority, then registration order), and the first entry that loads
+        //walk asks each pack in the registry's order (priority, then registration order), and the first entry that loads
         //wins
-        foreach (var pack in AssetPackRegistry.MusicPacks)
-        {
-            if (!pack.TryGetMusicBytes(musicId, out var bytes) || (bytes is not { Length: > 0 }))
-                continue;
+        var read = AudioPack.ReadFirst(
+            AssetPackRegistry.MusicPacks,
+            musicId,
+            bytes => TryLoadMusic(bytes, out handle, out pin),
+            out var pack);
 
-            //SDL streams from this memory for the life of playback, so keep it pinned until Mix_FreeMusic
-            pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-            var rw = Sdl.SDL_RWFromConstMem(pin.AddrOfPinnedObject(), bytes.Length);
+        Wanted.Note(read);
 
-            if (rw != nint.Zero)
-                //freesrc=1 frees the RWops at Mix_FreeMusic time; the backing byte[] stays pinned via `pin`
-                handle = SdlMixer.Mix_LoadMUS_RW(rw, 1);
-
-            if (handle != nint.Zero)
-                break;
-
-            //pack load failed — release the pin, then ask the next pack and finally the legacy loose-file path
-            pin.Free();
-            pin = default;
-        }
-
-        if (handle == nint.Zero)
+        if (pack is null)
         {
             var path = DataPathResolver.Resolve(DataContext.DataPath, "music", $"{musicId}.mus");
 
@@ -722,19 +676,91 @@ public sealed class SoundSystem : IDisposable
         }
 
         if (handle == nint.Zero)
-        {
-            if (pin.IsAllocated)
-                pin.Free();
-
             return;
-        }
 
         CurrentMusicPtr = handle;
         CurrentMusicPin = pin; //default (not allocated) for the loose-file path
         CurrentMusicId = musicId;
+        CurrentMusicPack = pack;
 
         //Mix_FadeInMusic ramps from silence up to the current Mix_VolumeMusic over ms milliseconds
         SdlMixer.Mix_FadeInMusic(handle, -1, MUSIC_FADE_MS);
+    }
+
+    /// <summary>
+    ///     Forgets the wanted track when no track plays: the world screen calls it at the end of the session, so a track of
+    ///     its map that could not be read does not start in the lobby at its retry. A track that plays goes on.
+    /// </summary>
+    public void ForgetSilentMusic()
+    {
+        if (CurrentMusicPtr == nint.Zero)
+            Wanted.Want(0);
+    }
+
+    //true when the retry time of a music pack read that failed ended, and a pack now gives a track that takes the place
+    //of the current track
+    private bool PackTrackReplacesCurrent()
+    {
+        if (!Wanted.IsDue)
+            return false;
+
+        var read = ProbeMusic(AssetPackRegistry.MusicPacks, CurrentMusicId, LoadsAsMusic, CurrentMusicPack, out var replaces);
+
+        if (!replaces)
+            Wanted.Note(read);
+
+        return replaces;
+    }
+
+    /// <summary>
+    ///     Reads the music packs for <paramref name="musicId" />, and says whether the track that <paramref name="loads" />
+    ///     takes replaces the track that plays, by the rule of <see cref="PackWalk.Replaces" />. The track of
+    ///     <paramref name="kept" />, the pack that gave the track that plays (null for the loose file), is that track again,
+    ///     also when it is now the first pack that answers. When a pack gave the track that plays, the walk stops at a pack
+    ///     that cannot be read: a lower pack's track cannot replace it, and the read of a track is several MB.
+    /// </summary>
+    internal static PackRead ProbeMusic(
+        IEnumerable<MusicPack> packs,
+        int musicId,
+        Func<byte[], bool> loads,
+        AudioPack? kept,
+        out bool replaces)
+    {
+        var read = AudioPack.ReadFirst(packs, musicId, loads, out var source, kept is not null);
+        replaces = PackWalk.Replaces(read, source is not null, kept is not null) && !ReferenceEquals(source, kept);
+
+        return read;
+    }
+
+    //gives the bytes to the mixer. SDL streams from this memory for the life of playback, so it stays pinned until
+    //Mix_FreeMusic; freesrc=1 frees the RWops at that time. when the mixer refuses the bytes, nothing stays pinned
+    private static bool TryLoadMusic(byte[] bytes, out nint handle, out GCHandle pin)
+    {
+        handle = nint.Zero;
+        pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        var rw = Sdl.SDL_RWFromConstMem(pin.AddrOfPinnedObject(), bytes.Length);
+
+        if (rw != nint.Zero)
+            handle = SdlMixer.Mix_LoadMUS_RW(rw, 1);
+
+        if (handle != nint.Zero)
+            return true;
+
+        pin.Free();
+        pin = default;
+
+        return false;
+    }
+
+    private static bool LoadsAsMusic(byte[] bytes)
+    {
+        if (!TryLoadMusic(bytes, out var handle, out var pin))
+            return false;
+
+        SdlMixer.Mix_FreeMusic(handle);
+        pin.Free();
+
+        return true;
     }
 
     //frees the current streaming music handle and, if the track came from a .datf pack, the pinned byte[] backing it.

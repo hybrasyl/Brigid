@@ -58,9 +58,6 @@ public sealed class AlertsPanel : FramePanel
     //the index of the first tab in the row
     private int WindowStart;
 
-    //the edge the body and the action row were last placed for
-    private int LaidOutEdge = -1;
-
     /// <summary>The alerts, in the order they were added.</summary>
     public IReadOnlyList<MenuAlert> Alerts => Items;
 
@@ -232,23 +229,21 @@ public sealed class AlertsPanel : FramePanel
 
     private int MaxScroll => Math.Max(0, Body.ContentHeight - Body.Height);
 
-    //the distance from the panel edge to the body and the action row: more inside a themed frame whose border is wider
-    private int Edge => InsetFor(PADDING);
-
     //the space that the body does not use: the tab row above it and the action row below it
-    private int ChromeHeight => BODY_TOP + PADDING / 2 + ACTION_HEIGHT + Edge;
+    private int ChromeHeight => BODY_TOP + PADDING / 2 + ACTION_HEIGHT + LaidOutInset;
 
-    //a panel becomes themed when it is added to the menu, after its constructor, so the edge is checked on each change
+    //places the body and the action row inside the frame, whose themed border can be wider than the padding. a panel becomes
+    //themed when it is added to the menu, after its constructor, so the inset is checked on each change
     private bool ApplyEdge()
     {
-        if (Edge == LaidOutEdge)
+        if (InsetFor(PADDING) == LaidOutInset)
             return false;
 
-        LaidOutEdge = Edge;
-        Body.X = Edge;
-        Body.Width = Width - 2 * Edge;
-        Actions.X = Edge;
-        Actions.Width = Width - 2 * Edge;
+        var edge = TakeInset(PADDING);
+        Body.X = edge;
+        Body.Width = Width - 2 * edge;
+        Actions.X = edge;
+        Actions.Width = Width - 2 * edge;
 
         return true;
     }
@@ -351,7 +346,7 @@ public sealed class AlertsPanel : FramePanel
     {
         Height = Math.Clamp(Body.ContentHeight + ChromeHeight, MIN_HEIGHT, MAX_HEIGHT);
         Body.Height = Height - ChromeHeight;
-        Actions.Y = Height - Edge - ACTION_HEIGHT;
+        Actions.Y = Height - LaidOutInset - ACTION_HEIGHT;
         Y = Bottom - Height;
         Body.ScrollY = Math.Min(Body.ScrollY, MaxScroll);
     }

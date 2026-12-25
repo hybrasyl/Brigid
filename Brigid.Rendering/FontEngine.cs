@@ -591,39 +591,7 @@ public sealed class FontEngine : ITextMeasurer
         Renderer.SpriteBatch = spriteBatch;
         Renderer.Clip = clip;
 
-        if (NativeScaleX == 1f && NativeScaleY == 1f)
-        {
-            face.GetFont(style, size)
-                .DrawText(
-                    Renderer,
-                    sanitized,
-                    PenOf(face, style, size, sanitized, position, 1f),
-                    color,
-                    0f,
-                    Vector2.Zero,
-                    null,
-                    0f,
-                    characterSpacing + face.Tracking);
-
-            return;
-        }
-
-        //native-resolution pass: rasterize glyphs at native pixel size, then scale the quads by the inverse of the pass
-        //transform so they land at the right virtual-space size — crisp at native res. characterSpacing is in virtual
-        //px, so scale it into the native font's horizontal space.
-        var nativeSize = NativeSizeOf(size, NativeScaleY);
-
-        face.GetFont(style, nativeSize)
-            .DrawText(
-                Renderer,
-                sanitized,
-                PenOf(face, style, nativeSize, sanitized, position, NativeScaleY),
-                color,
-                0f,
-                Vector2.Zero,
-                new Vector2(1f / NativeScaleX, 1f / NativeScaleY),
-                0f,
-                (characterSpacing + face.Tracking) * NativeScaleX);
+        LineOf(face, style, size, sanitized, position, characterSpacing, NativeScaleX, NativeScaleY).Draw(Renderer, color);
     }
 
     //the size in native px of text of a virtual size in a pass that scales by scaleY
@@ -633,21 +601,54 @@ public sealed class FontEngine : ITextMeasurer
     private static float CellOffsetOf(Face face, int size, float scaleY)
         => face.VerticalOffsetFor(NativeSizeOf(size, scaleY), scaleY);
 
-    //the pen of a line drawn at fontSize, which the pass scales down by scaleY: the position, moved onto the face's
-    //baseline when the first glyph comes from a fallback
-    private static Vector2 PenOf(Face face, FontStyle style, int fontSize, string text, Vector2 position, float scaleY)
-        => new(position.X, position.Y + (face.BaselineShift(style, fontSize, text) / scaleY));
+    //a line as a pass of this scale draws it: the glyphs rasterize at native pixel size, and the quads scale by the
+    //inverse of the pass, so they are crisp at the right virtual size. The pen is the position, moved onto the face's
+    //baseline when the first glyph comes from a fallback. characterSpacing is in virtual px.
+    private static PlacedLine LineOf(
+        Face face,
+        FontStyle style,
+        int size,
+        string text,
+        Vector2 position,
+        float characterSpacing,
+        float scaleX,
+        float scaleY)
+    {
+        var nativeSize = NativeSizeOf(size, scaleY);
+
+        return new PlacedLine(
+            face.GetFont(style, nativeSize),
+            text,
+            new Vector2(position.X, position.Y + (face.BaselineShift(style, nativeSize, text) / scaleY)),
+            new Vector2(1f / scaleX, 1f / scaleY),
+            (characterSpacing + face.Tracking) * scaleX);
+    }
 
     //the top and the bottom of the ink of text in the active face at size, in virtual px from the top of its line cell, as
     //the draw at a pass scale places it; for the tests
     internal (float Top, float Bottom) InkAsDrawn(string text, int size, float scale)
     {
         var face = Faces[ActiveIndex];
-        var fontSize = NativeSizeOf(size, scale);
-        var pen = PenOf(face, FontStyle.Regular, fontSize, text, new Vector2(0, CellOffsetOf(face, size, scale)), scale);
-        var ink = face.GetFont(FontStyle.Regular, fontSize).TextBounds(text, Vector2.Zero);
 
-        return (pen.Y + (ink.Y / scale), pen.Y + (ink.Y2 / scale));
+        return LineOf(face, FontStyle.Regular, size, text, new Vector2(0, CellOffsetOf(face, size, scale)), 0f, scale, scale).Ink;
+    }
+
+    //the draw and the test's ink read the same placement, so a test sees where the draw puts a line
+    private readonly record struct PlacedLine(DynamicSpriteFont Font, string Text, Vector2 Pen, Vector2 Scale, float Spacing)
+    {
+        //TextBounds scales the position that it takes, and DrawText does not
+        public (float Top, float Bottom) Ink
+        {
+            get
+            {
+                var ink = Font.TextBounds(Text, Vector2.Zero, Scale, Spacing);
+
+                return (Pen.Y + ink.Y, Pen.Y + ink.Y2);
+            }
+        }
+
+        public void Draw(IFontStashRenderer renderer, Color color)
+            => Font.DrawText(renderer, Text, Pen, color, 0f, Vector2.Zero, Scale, 0f, Spacing);
     }
 
     /// <summary>

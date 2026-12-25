@@ -243,4 +243,29 @@ public class ThemeTextureCacheTests
         Assert.Empty(Disposed);
         Assert.Equal(80, cache.PendingBytes);
     }
+
+    //BRIG-227: a theme part that reads after a failed read drops the textures of its role, the null ones too, so the next
+    //get makes them again; a texture waits out the delay, as at an eviction
+    [Fact]
+    public void RemoveWhere_TakesTheMatchingEntries_AndDisposesTheirValuesAfterTheDelay()
+    {
+        var cache = NewCache(16);
+
+        Get(cache, "panel@1:4");
+        Get(cache, "button@1:4");
+        cache.GetOrCreate("panel@2", static () => null);
+
+        cache.RemoveWhere(static key => key.StartsWith("panel", StringComparison.Ordinal));
+
+        Assert.Equal(1, cache.Count);
+        Assert.Equal(4, cache.Bytes);
+        Assert.Empty(Disposed);
+
+        Now += ThemeTextureCache<string, string>.DisposeDelayMs;
+        cache.EndFrame();
+        Assert.Equal(["panel@1:4"], Disposed);
+
+        Get(cache, "panel@1:4");
+        Assert.Equal(2, Created.Count(key => key == "panel@1:4"));
+    }
 }

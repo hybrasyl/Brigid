@@ -693,10 +693,19 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     Shows a save that did not go through (<see cref="SaveNotices" />): a System chat line with the full text and, on
-    ///     the new HUD, a toast whose click shows the System tab.
+    ///     the new HUD, a toast whose click shows the System tab. A hidden HUD shows, because the notice comes one time.
     /// </summary>
     public void ShowSaveNotice(GuardedFile file, SaveResult result)
-        => ShowToast(NoticeToast(MenuAlerts.NotSavedLine(file, result), MainHud.ChatBox.ShowSystemAt));
+    {
+        MainHud.SetWorldOnly(false);
+        ShowToast(NoticeToast(MenuAlerts.NotSavedLine(file, result), MainHud.ChatBox.ShowSystemAt));
+    }
+
+    /// <summary>True for a key of the HUD layout that the Gold prompt passes on: not a key that types a digit in its field.</summary>
+    internal static bool PassesGoldPrompt(KeyDownEvent e)
+        => e.Key is not (>= Keys.NumPad0 and <= Keys.NumPad9)
+           && !((e.Modifiers == KeyModifiers.None) && (e.Key is >= Keys.D0 and <= Keys.D9))
+           && (Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud));
 
     //a toast shows two lines of the notice, so the System chat tab holds all of it, and a click on the toast shows that line
     internal static Toast NoticeToast(string text, Action<long> showLine)
@@ -1370,7 +1379,7 @@ public sealed partial class WorldScreen
     {
         if (WorldHud == MainHud)
         {
-            if (MainHud.ChatBox.Scroll(e.Delta))
+            if (MainHud.ScrollChat(e.Delta))
                 e.Handled = true;
 
             return;
@@ -1471,7 +1480,8 @@ public sealed partial class WorldScreen
     //or the cancel of the target takes it first
     private static readonly CommandId[] HudCommands =
     [
-        ..TabCommands.SelectMany(static tab => tab.Alt is { } alt ? new[] { tab.Base, alt } : [tab.Base]),
+        ..TabCommands.Where(static tab => MainHudControl.ActsOnTab(tab.Tab, false)).Select(static tab => tab.Base),
+        ..TabCommands.Where(static tab => tab.Alt is not null && MainHudControl.ActsOnTab(tab.Tab, true)).Select(static tab => tab.Alt!.Value),
         ..HudWindows.All.Where(static window => window is { Panel: not null, Key: not null }).Select(static window => window.Key!.Value),
         CommandId.World_BoardList,
         CommandId.World_ToggleSocialStatus,

@@ -27,15 +27,14 @@ Resolution is **per asset**, not per pack:
 2. Hit → modern asset used.
 3. Miss, or decode failure → the next pack is asked; after the last pack, the legacy asset for that ID alone. Three types are exceptions: the first pack that covers a creature owns it, and a bad entry shows the placeholder; the first pack that has an ambient id owns that bed, and a bad entry gives no bed; and one `ui_theme` pack is active, so a part that it does not have takes the flat look (see "Several packs of one type, and conflicts").
 
-Decode failure is deliberately indistinguishable from absence (`AssetPack.TryGetImage` swallows read
-and decode errors), so a corrupt entry degrades to legacy instead of breaking a surface.
+Each read gives a `PackRead` (BRIG-227). An entry that is bad at each read (a bad deflate stream, a size past 256 MiB, an empty, cut or damaged image) is `Missing`, as an absent entry is, so a corrupt entry degrades to legacy instead of breaking a surface. An IO or permission failure is `Unreadable`: the surface shows the next pack or legacy, and its cache reads the entry again after a retry time (2 s, doubling to 64 s at most), so the pack art shows when the read succeeds, in a view that binds its art once at its next bind. The CRC of an entry is not checked. A lookup is `Unreadable` also when a lower pack gave the art, because the higher pack wins when it reads again.
 
 ---
 
 ## Load pipeline
 
 `Brigid.Data/AssetPacks/AssetPackRegistry.cs`, entered from `DataContext.Initialize()`
-(`Brigid.Data/DataContext.cs:61`) before any repository is constructed.
+(`Brigid.Data/DataContext.cs:44`) before any repository is constructed.
 
 ### Discovery location
 
@@ -165,19 +164,19 @@ behavioral difference.
 
 | `content_type`        | Entry pattern                                        | ID base            | Lookup                      | Legacy fallback                                   |
 | --------------------- | ---------------------------------------------------- | ------------------ | --------------------------- | ------------------------------------------------- |
-| `ability_icons`       | `{skill\|spell}{id:D4}.png`                          | 1                  | `TryGetIconImage`           | `skill001.epf` / `spell001.epf`                   |
-| `item_icons`          | `item{id:D5}.png`                                    | 1, to 32767        | `ItemIconSource.Load`       | item EPF sheets in `legend.dat`                   |
-| `nation_badges`       | `nation{id:D4}.png`                                  | 1                  | `TryGetBadgeImage`          | `_nui_nat.spf` frame `id - 1`                     |
-| `npc_portraits`       | manifest-declared filenames                          | n/a (keyed)        | `TryGetNpcIllustration`     | `npcbase.dat` SPF frame 0                         |
-| `static_tiles`        | `floor{id:D5}.png` / `wall{id:D5}.png`               | raw map tile id    | `TryGetFloor/WallImage`     | tileset / `stc{id:D5}.hpf`                        |
-| `legend_mark_icons`   | `legend{id:D4}.png`                                  | **0**              | `TryGetLegendMarkImage`     | `legends.epf` frame `id`                          |
-| `ui_sprite_overrides` | `{file.ext}/{frame:D4}.png`                          | frame 0            | `TryGetUiSprite`            | any `setoa.dat` / `cious.dat` EPF/SPF frame       |
+| `ability_icons`       | `{skill\|spell}{id:D4}.png`                          | 1                  | `ReadIconImage`             | `skill001.epf` / `spell001.epf`                   |
+| `item_icons`          | `item{id:D5}.png`                                    | 1, to 32767        | `ItemIconSource.ReadFromPacks` | item EPF sheets in `legend.dat`                   |
+| `nation_badges`       | `nation{id:D4}.png`                                  | 1                  | `ReadBadgeImage`            | `_nui_nat.spf` frame `id - 1`                     |
+| `npc_portraits`       | manifest-declared filenames                          | n/a (keyed)        | `ReadNpcIllustration`       | `npcbase.dat` SPF frame 0                         |
+| `static_tiles`        | `floor{id:D5}.png` / `wall{id:D5}.png`               | raw map tile id    | `ReadFloor/WallImage`       | tileset / `stc{id:D5}.hpf`                        |
+| `legend_mark_icons`   | `legend{id:D4}.png`                                  | **0**              | `ReadLegendMarkImage`       | `legends.epf` frame `id`                          |
+| `ui_sprite_overrides` | `{file.ext}/{frame:D4}.png`                          | frame 0            | `ReadUiSprite`              | any `setoa.dat` / `cious.dat` EPF/SPF frame       |
 | `creature_sprites`    | `creature_sprites/creature_{id:D5}/stand/{n\|e}_001.png` | 1              | `GetCreaturePackFor`        | creature MPF                                      |
 | `music`               | `music_{id}.{ext}`                                   | raw server id      | `MusicPacks`                | `{DataPath}/music/{id}.mus`                       |
 | `sound_effects`       | `sfx_{id}.{ext}`                                     | raw server id      | `SfxPacks`                  | `legend.dat` `{id}.mp3`                           |
 | `ambient_sounds`      | `amb_{id}.{ext}`                                     | ambient id, 1–255  | `GetAmbientPackFor`         | none — no pack entry means no bed                 |
-| `world_maps`          | `{fieldName}.png`                                    | named, not numeric | `TryGetFieldImage`          | `{field}.epf` + `{field}.pal` in `setoa.dat`      |
-| `town_maps`           | `town_{mapId:D5}.png`                                | raw map id         | `TryGetTownMapImage`, `TryGetTownMap` | `national.dat` `_t*` five-layer composite         |
+| `world_maps`          | `{fieldName}.png`                                    | named, not numeric | `ReadFieldImage`            | `{field}.epf` + `{field}.pal` in `setoa.dat`      |
+| `town_maps`           | `town_{mapId:D5}.png`                                | raw map id         | `ReadTownMapImage`, `ReadTownMap` | `national.dat` `_t*` five-layer composite         |
 | `ui_theme`            | `theme.json` + the files it names                    | role, not numeric  | `GetUiThemePack()` (active) | the flat `DialogPalette` look of the primitive    |
 
 All lookups are case-insensitive. Unless a section says otherwise, entries live at the ZIP root and
@@ -190,7 +189,7 @@ subfolders are ignored.
 `Brigid.Data/AssetPacks/IconPack.cs` — skill and spell icons.
 
 ```csharp
-return TryGetImage($"{prefix}{spriteId:D4}.png", out image);   // IconPack.cs:34
+return ReadImage($"{prefix}{spriteId:D4}.png", out image);     // IconPack.cs:33
 ```
 
 - Regex: `^(skill|spell)\d{4}\.png$`. Prefixes supplied by `UiRenderer.GetSkillIcon` / `GetSpellIcon`.
@@ -218,7 +217,7 @@ per ID; the client tints at render time (`CornflowerBlue` learnable, `DimGray` l
 
 ```csharp
 return HasEntry($"item{spriteId:D5}.png");
-return TryGetImage($"item{spriteId:D5}.png", out image);
+return ReadImage($"item{spriteId:D5}.png", out image);
 ```
 
 - Regex: `^item\d{5}\.png$`. **5 digits** — legacy IDs reach 15,965+, and modern icons use 20001–32767 (BRIG-77).
@@ -245,7 +244,7 @@ For a dyeable item with a non-zero server color byte, the client replaces the ra
 `Brigid.Data/AssetPacks/NationBadgePack.cs` — nation flag shown in the profile equipment tab.
 
 ```csharp
-return TryGetImage($"nation{nationId:D4}.png", out image);     // NationBadgePack.cs:30
+return ReadImage($"nation{nationId:D4}.png", out image);       // NationBadgePack.cs:30
 ```
 
 - Regex: `^nation\d{4}\.png$`. `byte nationId`, **1-based**. Guard: `nationId == 0` → miss.
@@ -297,8 +296,8 @@ Portraits must be **square**.
 `Brigid.Data/AssetPacks/StaticTilePack.cs` — in-viewport iso floor and wall tiles.
 
 ```csharp
-public bool TryGetFloorImage(int tileId, out SKImage? image) => TryGetImage($"floor{tileId:D5}.png", out image);
-public bool TryGetWallImage(int tileId, out SKImage? image)  => TryGetImage($"wall{tileId:D5}.png", out image);
+public PackRead ReadFloorImage(int tileId, out SKImage? image) => ReadImage($"floor{tileId:D5}.png", out image);
+public PackRead ReadWallImage(int tileId, out SKImage? image)  => ReadImage($"wall{tileId:D5}.png", out image);
 ```
 
 - Regex: `^(floor|wall)\d{5}\.png$`. Two independent ID namespaces at the ZIP root.
@@ -331,7 +330,7 @@ Manifest fields read: **none**. Art guidance: `docs/plans/brigid/reference/stati
 `Brigid.Data/AssetPacks/LegendMarkIconPack.cs` — small icons beside legend entries in the self profile.
 
 ```csharp
-=> TryGetImage($"legend{iconId:D4}.png", out image);           // LegendMarkIconPack.cs:26
+=> ReadImage($"legend{iconId:D4}.png", out image);             // LegendMarkIconPack.cs:26
 ```
 
 - Regex: `^legend\d{4}\.png$`. `byte iconId`, **0-based** — a deliberate deviation from the 1-based
@@ -351,7 +350,7 @@ client loads from `setoa.dat` (and `cious.dat` on the prefab path). The catch-al
 one pack can cover the entire interface.
 
 ```csharp
-return TryGetImage($"{fileName}/{frameIndex:D4}.png", out image);   // UiSpriteOverridePack.cs:34
+return ReadImage($"{fileName}/{frameIndex:D4}.png", out image);     // UiSpriteOverridePack.cs:33
 ```
 
 - Regex: `^[^/]+\.(epf|spf)/\d{4}\.png$` by convention — the folder name is whatever the caller
@@ -365,15 +364,16 @@ return TryGetImage($"{fileName}/{frameIndex:D4}.png", out image);   // UiSpriteO
 - Manifest fields read: **none**.
 - **Files that the client no longer reads (BRIG-217).** An override of `mouse.epf`, `scroll.epf`, `dlgframe.epf`, `_nsvr` or `_nloadm` with `_nloadb0`–`2` does nothing. Use the `ui_theme` parts: `cursor.pointer` and `cursor.hand` for the cursor; `scrollbar.up`, `scrollbar.down`, `scrollbar.left`, `scrollbar.right` and their `.pressed` parts for the scroll arrows; `frame.panel` for the markdown notice and the map loading window, with `progress.track` and `progress.fill` for its bar; the modal parts with `row.hover` and `row.selected` for the server list.
 
-**Three consuming call sites**, all in `Brigid.Data/Repositories/UiComponentRepository.cs`:
+**Four consuming call sites:**
 
-| ~Line | Method                             | Behavior                                                                   |
-| ----- | ---------------------------------- | -------------------------------------------------------------------------- |
-| 105   | `GetEpfImages(fileName)`           | Legacy frames render first, then each index is probed and substituted       |
-| 296   | `GetSpfImage(fileName, frameIndex)` | Pack probed first — the legacy SPF view is never loaded on a hit           |
-| 379   | `RenderFrame(imageName, frameIndex)` (private, prefab) | Probes `{stem}.epf/` then `{stem}.spf/` before the archive |
+| Method | Behavior |
+| --- | --- |
+| `UiRenderer.GetEpfTexture(fileName, frameIndex)` | Pack probed first, then `UiComponentRepository.GetLegacyEpfImage`; frames past `GetEpfFrameCount` give the missing texture |
+| `UiRenderer.GetSpfTexture(fileName, frameIndex)` | Pack probed first, then `UiComponentRepository.GetLegacySpfImage` |
+| `UiComponentRepository.ReadPrefabOverride(imageName, frameIndex)` (prefab sets) | Probes `{stem}.epf/` then `{stem}.spf/` before the archive |
+| `UiRenderer.ReadNationBadge(nationId)` | After the `nation_badges` packs, probes `_nui_nat.spf/` at frame `nationId - 1`, then the legacy frame |
 
-The key is identical on all three paths; the breakdown matters only when debugging a missed override.
+The key is identical on all four paths; the breakdown matters only when debugging a missed override. A frame that could not be read (BRIG-227) shows the legacy frame and is read again after the retry time: the `UiRenderer` frames and badges at their next get, and a prefab set at the next get of the set, so a panel shows the override when it is built again.
 
 **Typed packs win.** If both `legend_mark_icons` and `ui_sprite_overrides` cover `legends.epf` frame
 0, the typed pack's `legend0000.png` is used — typed lookups happen at a higher renderer layer than
@@ -419,12 +419,14 @@ const string STAND_INFIX = "/stand/";
   or Left`, pairing N↔W and E↔S.
 - `PairCount` is 1 or 2. `GetEntryName(0)` returns `NEntry ?? EEntry`; `GetEntryName(1)` returns
   `EEntry` only when `NEntry` is non-null.
-- API: `Covers(id)`, `GetPairCount(id)`, `TryGetFrame(id, pairIndex, out SKImage?)`.
+- API: `Covers(id)`, `GetPairCount(id)`, `ReadFrame(id, pairIndex, out SKImage?)`.
 - Overrides `DataContext.CreatureSprites.GetCreatureSprite` (legacy MPF).
 - Manifest fields read: **none**.
 
 **Offsets are computed, never declared.** `CreatureRenderer.LoadPackFrame` derives the anchor from
-`ComputePackUnionBbox(pack, spriteId, pairCount)`, cached in `PackCreatureUnionBboxCache`.
+the union box of the creature's frames (`PackCreatureCrops`, one box for each creature). A frame
+that cannot be read at the first use leaves the box short; it is read again after a wait, and when
+it grows the box, the creature's other frames are cut again to the new box.
 `GetAnimInfo` synthesizes static animation info via `SynthesizeStaticAnimInfo(pairCount)`, and
 `GetAverageTopOffset` for pack creatures is simply the decoded image height (bottom-center anchor).
 
@@ -449,8 +451,8 @@ music_{id}.{ext}
   share an ID.
 - **Extension is enforced**: `AllowedExtensions = { ogg, mp3, wav, flac, mus }` (case-insensitive);
   anything else is silently not indexed. Each bundled SDL2_mixer build decodes `mp3`, `ogg`, `wav` and `flac` (Windows and macOS: built-in minimp3, stb_vorbis and dr_flac; Linux: `ogg` and `flac` through the system libvorbisfile and libFLAC that the package declares). An entry that does not decode falls back to legacy.
-- API `TryGetMusicBytes(int musicId, out byte[]?)` — **raw bytes, no decode in the data layer.**
-- Overrides `SoundSystem.StartMusic` (`Brigid/Systems/SoundSystem.cs:433`) → legacy loose file
+- API `ReadBytes(int musicId, out byte[]?)` — **raw bytes, no decode in the data layer.** The client walks the packs through `AudioPack.ReadFirst`.
+- Overrides `SoundSystem.StartMusic` (`Brigid/Systems/SoundSystem.cs:650`) → legacy loose file
   `{DataPath}/music/{id}.mus`. The pack path pins the `byte[]` (`GCHandle.Alloc(..., Pinned)`) and
   uses `SDL_RWFromConstMem` + `Mix_LoadMUS_RW(rw, 1)`; on failure the pin is freed and it falls
   through to legacy. `musicId == 0` returns early.
@@ -470,8 +472,8 @@ sfx_{id}.{ext}
 - Regex: `^sfx_\d+\.(wav|ogg|mp3|flac)$`. Same root-only + plain-digit ID parsing as `music`.
 - **Extension list differs from `music`: no `mus`.** `AllowedExtensions = { wav, ogg, mp3, flac }`.
   All four formats decode on every platform (see `music`).
-- API `TryGetSfxBytes(int soundId, out byte[]?)`.
-- Overrides `SoundSystem.LoadChunk` (`Brigid/Systems/SoundSystem.cs:371`) → legacy `legend.dat`
+- API `ReadBytes(int soundId, out byte[]?)`; the client walks the packs through `AudioPack.ReadFirst`.
+- Overrides `SoundSystem.LoadEffect` (`Brigid/Systems/SoundSystem.cs:499`) → legacy `legend.dat`
   entry `{soundId}.mp3`. A present-but-undecodable entry falls through to legacy.
 - Manifest fields read: **none**.
 
@@ -487,7 +489,7 @@ amb_{id}.{ext}
 
 - Regex: `^amb_\d+\.(wav|ogg|mp3|flac)$`. Same root-only + plain-digit ID parsing as `music`. Taliesin writes `amb_{id:D4}`, for example `amb_0001.wav`.
 - `{id}` is an **ambient id**, a separate number space from the SFX id. `0` means no ambient, so ids are 1–255 (a byte, to agree with the planned per-map server field).
-- API `TryGetAmbientBytes(int ambientId, out byte[]?)` and `Loops(int ambientId)`.
+- API `ReadBytes(int ambientId, out byte[]?)`, which gives `Missing` for an id outside 1–255, and `Loops(int ambientId)`.
 - Consumed by `SoundSystem.StartAmbient`. **No legacy fallback:** an id with no entry is a silent no-op, and an entry that is empty or does not decode is silent too (the client writes one line to `notice-debug.log`). An entry outside 1–255 is ignored.
 - **Size:** the client decodes a whole entry to PCM in memory, with no size limit, as for `sound_effects`. At the mixer format (22050 Hz, 16-bit, stereo) one second is about 86 KB, so a 10 s bed is under 1 MB and a 5 min bed is about 26 MB. Make a bed a short loop, not a long recording.
 - Manifest field read: `covers.ambient_sounds`, keyed by ambient id. Only `{ "loop": false }` changes the default.
@@ -513,6 +515,7 @@ A one-shot bed does not play again while the same id stays the bed, also across 
   but matching saves a resample.
 - Keep SFX and ambient beds short — they decode into a small (64-entry) LRU cache. A long track belongs in `music`, which streams.
 - Malformed entries (corrupt file, non-integer/negative ID, wrong extension, file in a subfolder) are "not present". `music` and `sound_effects` then fall back to legacy; `ambient_sounds` has no legacy source, so the bed is silent. A bad file never breaks playback.
+- A pack entry that cannot be read (an IO or permission failure) is read again after its retry time (BRIG-227): a sound effect at its next play, music while the map still wants the track, which starts, or starts again when the pack track takes the place of the one that plays, and the ambient bed while the map still asks for it.
 
 ---
 
@@ -522,16 +525,16 @@ A one-shot bed does not play again while the same id stays the bed, also across 
 clickable destination nodes shown when the server sends opcode `0x2E` (`WorldMapPacket`).
 
 ```csharp
-public bool TryGetFieldImage(string fieldName, out SKImage? image) => TryGetImage($"{fieldName}.png", out image);
+public PackRead ReadFieldImage(string fieldName, out SKImage? image) => ReadImage($"{fieldName}.png", out image);
 ```
 
 - Regex: `^.+\.png$`. **Named, not numeric** — `{fieldName}` is the server-sent `ClientMap` string
   verbatim (e.g. `field001`), so there is no zero-padding rule. Case-insensitive, root only.
-- Overrides `UiRenderer.GetFieldImage` (`Brigid.Rendering/UiRenderer.cs:201`) → legacy
+- Overrides `UiRenderer.GetFieldImage` (`Brigid.Rendering/UiRenderer.cs:339`) → legacy
   `{field}.epf` + co-located `{field}.pal` from **`setoa.dat`** (frame 0 only, via
   `UiComponentRepository.GetFieldImage`). Note the palette is the field's own `.pal`, not the GUI
   palette. A miss on both paths yields `MissingTexture`.
-- Shares the legacy path's `Convert` + `Cache["field:{name}"]` flow, so the cached texture's
+- The pack image and the legacy image share one `PackArtCache` (`Fields`), so the cached texture's
   ownership contract is identical (`Convert` returns a `CachedTexture2D` whose `Dispose` is a no-op,
   which is why `WorldMap.ClearBackground` disposing it is harmless).
 - Manifest fields read: **none**.
@@ -555,12 +558,12 @@ Nodes are drawn by the client from server data and must **never** be baked into 
 map keyed by numeric map ID. Distinct from `world_maps` (the server-driven overworld field).
 
 ```csharp
-return TryGetImage($"town_{mapId:D5}.png", out image);         // TownMapPack.cs:38
+return ReadImage($"town_{mapId:D5}.png", out image);           // TownMapPack.cs:99
 ```
 
 - Regex: `^town_\d{5}\.png$`. `short mapId` = the client's `CurrentMapId`, 5-digit zero-padded
   (map 500 → `town_00500.png`). Guard: `mapId <= 0` → miss.
-- Overrides `UiRenderer.GetTownMapImage` (`Brigid.Rendering/UiRenderer.cs:240`), replacing the whole
+- Overrides `UiRenderer.GetTownMapImage` (`Brigid.Rendering/UiRenderer.cs:364`), replacing the whole
   legacy `national.dat` five-layer composite (`_t_back.spf` frame + `_t_icon.spf` bar +
   `_t{mapId}.spf` art + `_t{mapId}n.spf` name + `tmuser.epf` marker, positioned via `_tcoord.txt`).
 - Manifest fields read: `covers.town_maps["<mapId>"].projection` (BRIG-202), for the Map window of the new HUD only (see below).
@@ -623,7 +626,7 @@ so every themed button gets the same `button.normal` art. Roles ignore case.
 - `fonts.*` — a TTF or OTF entry.
 - A part, colour or font that is not valid is skipped and logged through `DataDiagnostics.Log`;
   the rest of the theme still loads. An unknown `fit` or `filter` keeps the part with the default.
-  Unknown keys are ignored. A pack with no `theme.json` registers with an empty theme.
+  Unknown keys are ignored. A pack with no `theme.json` registers with an empty theme. A pack whose `theme.json` cannot be read now (an IO or permission failure) registers with an empty theme too, and reads it again after its retry time, so the selected theme shows the flat look meanwhile, never another theme.
 
 Roles read by the primitives (`Brigid.Rendering/ThemeRoles.cs`): parts `frame.panel`, `button.normal`, `button.hover`, `button.pressed`, `button.disabled`, `tab.normal`, `tab.selected`, `dropdown.list`; colours `text`, `text.disabled`, `text.selected`, `text.title`, `text.error`, `divider`. The `DropDown` primitive draws its box with the button parts and its open list with `dropdown.list` (a list of 18 px rows, so a thin border; with no part it has the flat look). The character creator (`CharacterCreatorControl`) draws an error in its status line in `text.error`. The main menu (`MainMenuControl`) also reads parts `background.mainmenu` (normally `"fit": "cover"`; it fills the whole window, cropped to the window's aspect ratio) and `title.mainmenu` (art in place of the title text), and the font `title` (the display face for the title text, in place of Uncial Antiqua). A `title` font with no TrueType or OpenType signature, or one the parser refuses, is logged and the shipped face stays. The Story view (`StoryView`) reads each slide's `image` from `story.json` as a part name (`story.01` and so on; cover fit), and `background.story` behind its text and cutscene pages (else `background.mainmenu`). A slide with no part shows a placeholder frame with the part name. A themed vertical scroll bar (`ScrollBarControl`) reads `scrollbar.track` (normally sliced), `scrollbar.thumb` (drawn 2 px in from the track's long edges), `scrollbar.thumb.hover`, `scrollbar.thumb.pressed`, `scrollbar.up`, `scrollbar.up.pressed`, `scrollbar.down` and `scrollbar.down.pressed`. A themed horizontal bar (BRIG-126) reads its own parts, because the vertical art is upright: `scrollbar.htrack` (normally sliced), `scrollbar.hthumb` (drawn 2 px in from the track's top and bottom), `scrollbar.hthumb.hover`, `scrollbar.hthumb.pressed`, `scrollbar.left`, `scrollbar.left.pressed`, `scrollbar.right` and `scrollbar.right.pressed`. A piece the theme does not have keeps the flat look; the flat bar has the colours of the other primitives: a groove outlined in `border` (`divider` when there is nothing to scroll), a thumb and arrow boxes in the flat button fills, and an arrow with no part is a flat triangle in `text` (`text.disabled` when there is nothing to scroll) (BRIG-217). A button, tab, thumb or arrow state that is missing or does not decode uses the normal state. Cursor roles (BRIG-217): `cursor.pointer` (the cursor) and `cursor.hand` (over an entity in the world), read by `CursorArt` on every screen from the launcher on. A cursor draws at the size of its image at `density`, at most 64 by 64 logical px, at native resolution, with one scale on both axes, so it keeps its shape in a window that is not 4:3; give it a `hotspot`. With no part, Brigid's own cursor (16 by 16 logical px), never `mouse.epf`. A part that is larger than 64 logical px, has no visible pixel or does not decode is logged and gives Brigid's own cursor; a missing `cursor.hand` takes Brigid's own hand, not the theme's pointer.
 
@@ -645,8 +648,8 @@ Manifest fields read: **none** beyond the common ones.
 - **Entry index.** `AssetPack`'s constructor indexes every `entry.FullName` into a
   `Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase)`. Every lookup in every pack
   is therefore case-insensitive, and forward slash is the path separator regardless of platform.
-- **Decode contract.** `TryGetImage` = `TryGetEntryBytes` + `SKImage.FromEncodedData`. Read failures
-  and corrupt/non-image data are both reported as "not present". Nothing verifies PNG magic — any
+- **Decode contract.** `ReadImage` = `ReadEntry` + `SKImage.FromEncodedData`. Corrupt or non-image
+  data is `Missing`, as an absent entry is; a read failure is `Unreadable`, and the caller reads it again later. Nothing verifies PNG magic — any
   Skia-decodable format would in fact work despite the `.png` naming convention. Don't rely on that.
 - **Disposal.** The caller owns the returned `SKImage`. `AssetPack.Dispose()` disposes the
   `ZipArchive`. The registry keeps every registered pack for the life of the process.

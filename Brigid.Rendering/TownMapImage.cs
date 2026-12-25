@@ -38,16 +38,20 @@ public sealed class TownMapImage : IDisposable
     public TownMapProjection? Projection { get; }
 
     /// <summary>True for a <c>town_maps</c> pack image; false for the legacy composite.</summary>
-    internal bool FromPack { get; }
+    public bool FromPack { get; }
 
     /// <summary>
     ///     The town map of <paramref name="mapId" />, a map of <paramref name="mapWidth" /> × <paramref name="mapHeight" />
     ///     tiles: the pack image with its declared projection, else the standard one, else the legacy composite with the
-    ///     projection of its <c>_tcoord.txt</c> line. Null when the map has neither.
+    ///     projection of its <c>_tcoord.txt</c> line. Null when the map has neither. <paramref name="read" /> is the result
+    ///     of the pack read (BRIG-227): <see cref="PackRead.Unreadable" /> when a pack could not be read, so the caller
+    ///     loads the map again later.
     /// </summary>
-    public static TownMapImage? Load(short mapId, int mapWidth, int mapHeight)
+    public static TownMapImage? Load(short mapId, int mapWidth, int mapHeight, out PackRead read)
     {
-        if (AssetPackRegistry.TryGetTownMap(mapId, out var image, out var declared) && image is not null)
+        read = AssetPackRegistry.ReadTownMap(mapId, out var image, out var declared);
+
+        if (image is not null)
             return new TownMapImage(image, declared ?? TownMapProjection.Default(mapWidth, mapHeight, image.Width, image.Height), true);
 
         return LoadLegacy(mapId);

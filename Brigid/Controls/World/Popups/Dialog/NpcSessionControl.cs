@@ -70,6 +70,7 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
     private float ArrowAnimTimer;
     private bool OwnsPortraitTexture;
     private SpriteFrame? PortraitSpriteFrame;
+    private Func<SpriteFrame?>? PortraitFrameSource;
 
     //portrait texture (owned illustration or cached sprite frame)
     private Texture2D? PortraitTexture;
@@ -333,6 +334,7 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
 
         PortraitTexture = null;
         OwnsPortraitTexture = false;
+        PortraitFrameSource = null;
     }
 
     public override void Draw(SpriteBatch spriteBatch)
@@ -674,12 +676,17 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         NpcTileImage?.Visible = texture is not null && !ownsTexture;
     }
 
-    public void SetPortrait(SpriteFrame spriteFrame)
+    public void SetPortrait(SpriteFrame spriteFrame, Func<SpriteFrame?>? frameSource = null)
     {
         DisposePortrait();
+        ShowPortraitFrame(spriteFrame);
+        PortraitFrameSource = frameSource;
+    }
+
+    private void ShowPortraitFrame(SpriteFrame spriteFrame)
+    {
         PortraitTexture = spriteFrame.Texture;
         PortraitSpriteFrame = spriteFrame;
-        OwnsPortraitTexture = false;
 
         NpcTileImage?.Visible = spriteFrame.Texture is not null;
     }
@@ -847,6 +854,9 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
 
         if (!Visible || !Enabled)
             return;
+
+        if ((PortraitFrameSource?.Invoke() is { } portraitFrame) && (portraitFrame != PortraitSpriteFrame))
+            ShowPortraitFrame(portraitFrame);
 
         //animate scroll arrow buttons (flip frames every 500ms)
         var anyArrowVisible = ScrollUpButton is { Visible: true } || ScrollDownButton is { Visible: true };

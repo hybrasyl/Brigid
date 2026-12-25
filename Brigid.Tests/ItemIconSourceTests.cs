@@ -1,5 +1,4 @@
 #region
-using System.IO.Compression;
 using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using SkiaSharp;
@@ -21,31 +20,18 @@ public sealed class ItemIconSourceTests : IDisposable
 
     public void Dispose() => AssetPackRegistry.ResetForTest();
 
-    private static byte[] Png(SKColor color, int size = 32)
-    {
-        using var bitmap = new SKBitmap(size, size);
-        bitmap.Erase(color);
-        using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+    private static byte[] Png(SKColor color) => TestPacks.Png(color, 32);
 
-        return data.ToArray();
+    private static ItemImage? FromPacks(int sprite, byte color)
+    {
+        ItemIconSource.ReadFromPacks(sprite, color, out var image);
+
+        return image;
     }
 
     private static void RegisterItems(string packId, Dictionary<string, byte[]> entries, int[]? dyeable = null, int[]? noDye = null)
-    {
-        var stream = new MemoryStream();
-
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
-            foreach ((var name, var bytes) in entries)
-            {
-                using var entry = zip.CreateEntry(name).Open();
-                entry.Write(bytes);
-            }
-
-        stream.Position = 0;
-
-        Assert.True(AssetPackRegistry.RegisterForTest(
-            new ZipArchive(stream, ZipArchiveMode.Read),
+        => Assert.True(AssetPackRegistry.RegisterForTest(
+            TestPacks.Archive(entries).Archive,
             new AssetPackManifest
             {
                 SchemaVersion = 1,
@@ -53,7 +39,6 @@ public sealed class ItemIconSourceTests : IDisposable
                 ContentType = "item_icons",
                 Covers = new Dictionary<string, AssetPackCoverageEntry> { ["item_icons"] = new() { Dyeable = dyeable, NoDye = noDye } }
             }));
-    }
 
     private static SKColor ColorOf(ItemImage loaded)
     {
@@ -82,41 +67,40 @@ public sealed class ItemIconSourceTests : IDisposable
     public void SlotOffset_CentresTheIconInALegacySlot(int size, int expected) => Assert.Equal(expected, IconTexture.SlotOffset(size));
 
     [Fact]
-    public void Load_FindsAModernItem_FromTheWireValue()
+    public void ReadFromPacks_FindsAModernItem_FromTheWireValue()
     {
         RegisterItems("modern", new() { ["item20001.png"] = Png(SKColors.Red) });
 
-        var loaded = ItemIconSource.Load(ITEM_FLAG | 20001, 0);
+        var loaded = FromPacks(ITEM_FLAG | 20001, 0);
 
         Assert.NotNull(loaded);
-        Assert.True(loaded.Value.IsFromPack);
         Assert.Equal((0, 0), (loaded.Value.FrameLeft, loaded.Value.FrameTop));
         Assert.Equal(SKColors.Red, ColorOf(loaded.Value));
     }
 
     [Fact]
-    public void Load_AsksTheNextPack_WhenTheFirstEntryDoesNotDecode()
+    public void ReadFromPacks_AsksTheNextPack_WhenTheFirstEntryDoesNotDecode()
     {
         RegisterItems("broken", new() { ["item20001.png"] = "not a png"u8.ToArray() });
         RegisterItems("good", new() { ["item20001.png"] = Png(SKColors.Blue) });
 
-        var loaded = ItemIconSource.Load(20001, 0);
+        var loaded = FromPacks(20001, 0);
 
         Assert.NotNull(loaded);
         Assert.Equal(SKColors.Blue, ColorOf(loaded.Value));
     }
 
     [Fact]
-    public void Load_AsksTheNextPack_WhenTheFirstHasNoEntry()
+    public void ReadFromPacks_AsksTheNextPack_WhenTheFirstHasNoEntry()
     {
         RegisterItems("other", new() { ["item20002.png"] = Png(SKColors.Red) });
         RegisterItems("good", new() { ["item20001.png"] = Png(SKColors.Blue) });
 
-        Assert.Equal(SKColors.Blue, ColorOf(ItemIconSource.Load(20001, 0)!.Value));
+        Assert.Equal(SKColors.Blue, ColorOf(FromPacks(20001, 0)!.Value));
     }
 
     [Fact]
-    public void Load_TakesTheDyeDecision_FromThePackThatAnswered()
+    public void ReadFromPacks_TakesTheDyeDecision_FromThePackThatAnswered()
     {
         //the broken pack lists item 5 as dyeable. the good pack has ramp art but lists item 5 in no_dye, so the pack that
         //gives the image says no dye. a dye would need the game's dye table, which these tests do not load, so a
@@ -125,35 +109,94 @@ public sealed class ItemIconSourceTests : IDisposable
         RegisterItems("broken", new() { ["item00005.png"] = "not a png"u8.ToArray() }, dyeable: [5]);
         RegisterItems("good", new() { ["item00005.png"] = Png(ramp) }, noDye: [5]);
 
-        Assert.Equal(ramp, ColorOf(ItemIconSource.Load(5, 30)!.Value));
+        Assert.Equal(ramp, ColorOf(FromPacks(5, 30)!.Value));
     }
 
     [Fact]
-    public void Load_UsesThePackThatRegisteredFirst()
+    public void ReadFromPacks_UsesThePackThatRegisteredFirst()
     {
         RegisterItems("first", new() { ["item20001.png"] = Png(SKColors.Red) });
         RegisterItems("second", new() { ["item20001.png"] = Png(SKColors.Blue) });
 
-        Assert.Equal(SKColors.Red, ColorOf(ItemIconSource.Load(20001, 0)!.Value));
+        Assert.Equal(SKColors.Red, ColorOf(FromPacks(20001, 0)!.Value));
     }
 
     [Fact]
-    public void Load_LeavesAModernItemUndyed_EvenWithRampArt()
+    public void ReadFromPacks_LeavesAModernItemUndyed_EvenWithRampArt()
     {
         RegisterItems("modern", new() { ["item20001.png"] = Png(new SKColor(0x8F, 0x5B, 0xA3)) }, dyeable: [20001]);
 
-        var loaded = ItemIconSource.Load(20001, 5);
+        var loaded = FromPacks(20001, 5);
 
         Assert.NotNull(loaded);
         Assert.Equal(new SKColor(0x8F, 0x5B, 0xA3), ColorOf(loaded.Value));
     }
 
     [Fact]
-    public void Load_GivesNothing_ForSpriteZero()
+    public void ReadFromPacks_GivesNothing_ForSpriteZero()
     {
         RegisterItems("modern", new() { ["item20001.png"] = Png(SKColors.Red) });
 
-        Assert.Null(ItemIconSource.Load(0, 0));
-        Assert.Null(ItemIconSource.Load(ITEM_FLAG, 0));
+        Assert.Null(FromPacks(0, 0));
+        Assert.Null(FromPacks(ITEM_FLAG, 0));
+    }
+
+    [Fact]
+    public void AHigherPackThatCannotRead_GivesUnreadable_WithTheLowerPacksImage()
+    {
+        var higher = TestPacks.Register(
+            "item_icons",
+            "higher",
+            new() { ["item20001.png"] = Png(SKColors.Red) },
+            TestPacks.Manifest("item_icons", "higher", 200));
+        RegisterItems("lower", new() { ["item20001.png"] = Png(SKColors.Blue) });
+
+        higher.Failure = static () => new IOException("the disk is gone");
+
+        var read = ItemIconSource.ReadFromPacks(20001, 0, out var loaded);
+        Assert.Equal(PackRead.Unreadable, read);
+        Assert.Equal(SKColors.Blue, ColorOf(loaded!.Value));
+
+        higher.Failure = null;
+
+        read = ItemIconSource.ReadFromPacks(20001, 0, out loaded);
+        Assert.Equal(PackRead.Found, read);
+        Assert.Equal(SKColors.Red, ColorOf(loaded!.Value));
+    }
+
+    [Fact]
+    public void AnItemWithNoPackEntry_IsMissing()
+    {
+        RegisterItems("modern", new() { ["item20001.png"] = Png(SKColors.Red) });
+
+        Assert.Equal(PackRead.Missing, ItemIconSource.ReadFromPacks(20002, 0, out var image));
+        Assert.Null(image);
+    }
+
+    [Fact]
+    public void AnItemPackReadThatFailsOneTime_GivesThePackArtThroughTheCache_AfterTheRetryTime()
+    {
+        var now = 1_000L;
+        var stream = TestPacks.Register("item_icons", "modern", new() { ["item20001.png"] = Png(SKColors.Red) });
+        using var cache = new PackArtCache<int, SKImage>(
+            static (int sprite, out SKImage? image) =>
+            {
+                var read = ItemIconSource.ReadFromPacks(sprite, 0, out var loaded);
+                image = loaded?.Image;
+
+                return read;
+            },
+            static _ => null,
+            static image => image.Dispose(),
+            () => now);
+
+        stream.Failure = static () => new IOException("the disk is gone");
+        Assert.Null(cache.Get(20001));
+
+        stream.Failure = null;
+        Assert.Null(cache.Get(20001));
+
+        now += MissedKeys<int>.RETRY_MS;
+        Assert.Equal(32, cache.Get(20001)?.Width);
     }
 }

@@ -716,6 +716,7 @@ public sealed partial class WorldScreen
                 ToastsToChat();
                 HideChatBoxMenus();
                 InventoryLists.Hide();
+                Game.Dispatcher.ReleaseHiddenCapture();
             }
 
             PlaceForViewport();
@@ -842,6 +843,7 @@ public sealed partial class WorldScreen
             () => Exchange.Hide(),
             () => WorldHud == MainHud,
             Game.Connection.HoldsInventorySlot);
+        TradeWindows.AnswerNeeded += () => MainHud.SetWorldOnly(false);
 
         //the NPC windows (BRIG-198): their rules, and the menu state of the NPC that their requests go to
         NpcWindows = new NpcWindowSwitch(
@@ -1049,7 +1051,8 @@ public sealed partial class WorldScreen
         }
 
         var (width, height) = (MapFile?.Width ?? 0, MapFile?.Height ?? 0);
-        MapWindow.ShowMap((CurrentMapId, width, height), () => TownMapImage.Load(CurrentMapId, width, height), CurrentMapName);
+        var mapId = CurrentMapId;
+        MapWindow.ShowMap((mapId, width, height), () => (TownMapImage.Load(mapId, width, height, out var read), read), CurrentMapName);
     }
 
     //the swaps of a compact go out together and lock the inventory; a drag of an inventory item ends, because its slot
@@ -1487,6 +1490,7 @@ public sealed partial class WorldScreen
         var activeTab = WorldHud.ActiveTab;
 
         ((UIPanel)WorldHud).Visible = false;
+        Game.Dispatcher.ReleaseHiddenCapture();
         WorldHud = hud;
         ((UIPanel)WorldHud).Visible = true;
         WorldHud.ShowTab(activeTab);
