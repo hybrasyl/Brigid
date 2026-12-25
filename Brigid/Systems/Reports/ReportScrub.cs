@@ -1,4 +1,5 @@
 #region
+using System.Net;
 using System.Text.RegularExpressions;
 #endregion
 
@@ -35,6 +36,7 @@ internal static partial class ReportScrub
     {
         text = Email().Replace(text, "<email>");
         text = Ipv4().Replace(text, "<ip>");
+        text = MaybeIpv6().Replace(text, static match => IPAddress.TryParse(match.Value, out _) ? "<ip>" : match.Value);
         text = ScrubHomeFolder(text, facts.HomeFolder);
         text = DeepHomePath().Replace(text, "…/");
         text = DeepWindowsPath().Replace(text, "…/");
@@ -94,6 +96,10 @@ internal static partial class ReportScrub
     //the version of an assembly in an exception has the form of an address
     [GeneratedRegex(@"(?<![\w.])(?<!Version=)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w]|\.\d)")]
     private static partial Regex Ipv4();
+
+    //a time of day has this form too, so the caller parses each match
+    [GeneratedRegex(@"(?<![\w:.])(?=[A-Fa-f:]*\d)[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?<=[0-9A-Fa-f]|::)(?:%\w+)?(?!\w|:[0-9A-Fa-f:])")]
+    private static partial Regex MaybeIpv6();
 
     [GeneratedRegex(@"<home>(?:[\\/]+[^\\/:*?""<>|\r\n]+)*[\\/]+")]
     private static partial Regex DeepHomePath();

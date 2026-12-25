@@ -13,6 +13,10 @@ public class ReportScrubTests
     [InlineData("mail tom.s+x@example.co.uk now", "mail <email> now")]
     [InlineData("connect to 192.168.1.20:2610 failed", "connect to <ip>:2610 failed")]
     [InlineData("connect to 10.0.0.7.", "connect to <ip>.")]
+    [InlineData("connect to [2001:db8::1234]:443 failed", "connect to [<ip>]:443 failed")]
+    [InlineData("at 2001:0db8:85a3:0000:0000:8a2e:0370:7334.", "at <ip>.")]
+    [InlineData("fe80::1c2:9aff%eth0 and fe80::1: refused", "<ip> and <ip>: refused")]
+    [InlineData("from ::ffff:192.168.1.20", "from ::ffff:<ip>")]
     [InlineData(@"loaded E:\Dark Ages Dev\Repos\brigid\bin\SDL2.dll", "loaded …/SDL2.dll")]
     [InlineData(@"at A.B() in E:\Dark Ages Dev\Repos\brigid\A.cs:line 12", "at A.B() in …/A.cs:line 12")]
     [InlineData(@"packs from 'C:\Users\tom smith\AppData\Local\Erisco\assets'", "packs from '…/assets'")]
@@ -48,6 +52,8 @@ public class ReportScrubTests
     [InlineData("aoifes and MacAoife")]
     [InlineData(@"assetPath=E:\Games\Dark Ages (DA_HOST=(unset))")]
     [InlineData("release 1.2.3 of 1.2.3.4.5")]
+    [InlineData("12:34:56.789 a stall of 00:01:30 at 7:05:09")]
+    [InlineData("Foo::Bar, A::B and a:b:c")]
     public void Keeps(string line) => Assert.Equal(line, ReportScrub.Scrub(line, Facts));
 
     [Fact]
