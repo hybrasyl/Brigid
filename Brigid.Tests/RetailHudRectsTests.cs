@@ -26,7 +26,7 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Zone), 234, 464, 384, 476)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Tile), 170, 464, 218, 476)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Weight), 396, 464, 450, 476)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Latency), 592, 306, 604, 316)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Latency), 592, 316, 604, 326)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Expand), 557, 310, 578, 331)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.LayoutStep), 619, 310, 640, 331)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Legend), 568, 377, 586, 395)]

@@ -1,0 +1,474 @@
+#region
+using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud;
+using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Retail;
+using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Definitions;
+using Brigid.Models;
+using Brigid.Rendering;
+using Brigid.ViewModel;
+using Chaos.DarkAges.Definitions;
+using DALib.Networking.Packets.Server;
+using Microsoft.Xna.Framework;
+using Xunit;
+#endregion
+
+namespace Brigid.Tests;
+
+/// <summary>
+///     BRIG-156 phase 6: the parts of the retail layouts. Each tab shows its book, the inventory, the chat or the stats and
+///     raises the actions of the player; each part is at its rectangle, inside the screen, on Regular, on Mini and expanded.
+/// </summary>
+[Collection("FontEngine")]
+public sealed class RetailHudControlTests : IDisposable
+{
+    //the tests have no graphics device: an icon with no texture stands for each icon
+    private static readonly IconTexture FakeIcon = new(null!, 0, 0);
+
+    private readonly Chat Log = new();
+    private readonly Inventory Items = new();
+    private readonly SkillBook Skills = new();
+    private readonly SpellBook Spells = new();
+    private readonly HudTooltip Tooltip = new();
+    private readonly ClockWedgeCache Wedges = new(31);
+    private readonly RetailHudControl Hud;
+    private readonly List<string> Actions = [];
+    private bool Shift;
+
+    public RetailHudControlTests()
+    {
+        FontEngine.Initialize(0);
+        Hud = new RetailHudControl(new RetailHudSources(Log, Items, Skills, Spells), Tooltip, Wedges, _ => FakeIcon) { Visible = true, ShiftHeld = () => Shift };
+        Hud.ButtonClicked += button => Actions.Add(button.ToString());
+        Hud.ServerClicked += () => Actions.Add("server");
+        Hud.AbilityUseRequested += (isSpell, slot) => Actions.Add($"use {(isSpell ? "spell" : "skill")} {slot}");
+        Hud.AbilityDetailsRequested += (isSpell, slot) => Actions.Add($"details {(isSpell ? "spell" : "skill")} {slot}");
+        Hud.AbilitySwapRequested += (isSpell, from, to) => Actions.Add($"swap {(isSpell ? "spell" : "skill")} {from} {to}");
+        Hud.SetLayout(HudLayout.Regular);
+    }
+
+    public void Dispose()
+    {
+        Hud.Dispose();
+        Tooltip.Dispose();
+        Wedges.Dispose();
+    }
+
+    private T Part<T>(string name) where T : UIElement => Hud.FindChild<T>(name) ?? throw new InvalidOperationException(name);
+
+    private SelectableTab Tab(string name) => Part<SelectableTab>($"tab_{name}");
+
+    private static void Click(UIElement element, MouseButton button = MouseButton.Left) => element.OnClick(new ClickEvent { Button = button });
+
+    private static void DoubleClick(UIElement element) => element.OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
+
+    private static object? Drag(UIElement source)
+    {
+        var start = new DragStartEvent { Button = MouseButton.Left };
+        source.OnDragStart(start);
+
+        return start.Payload;
+    }
+
+    private static void Drop(UIElement target, object? payload) => target.OnDragDrop(new DragDropEvent { Payload = payload, Button = MouseButton.Left, DropTarget = target });
+
+    private static void Update(UIElement element) => element.Update(new GameTime());
+
+    private UIElement[] ShownTabs()
+        => Part<HudBarPanel>("tab_area").Children.Where(child => child.Visible).ToArray();
+
+    public static TheoryData<HudLayout, HudTab, bool> Places()
+    {
+        var places = new TheoryData<HudLayout, HudTab, bool>();
+
+        foreach (var layout in new[] { HudLayout.Regular, HudLayout.Mini })
+            foreach (var tab in RetailTabState.Row)
+                foreach (var expanded in new[] { false, true })
+                    places.Add(layout, tab, expanded);
+
+        return places;
+    }
+
+    //a part outside the screen, or a cell outside its area, would be cut
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void EachPartIsInsideItsPanel(HudLayout layout, HudTab tab, bool expanded)
+    {
+        Hud.SetLayout(layout);
+        Hud.Tabs.Show(tab);
+
+        if (expanded)
+            Hud.Tabs.ToggleExpand();
+
+        AssertInside(Hud);
+
+        static void AssertInside(UIPanel panel)
+        {
+            var area = new Rectangle(0, 0, panel.Width, panel.Height);
+
+            foreach (var child in panel.Children.Where(child => child.Visible))
+            {
+                Assert.True(area.Contains(child.Bounds), $"{panel.Name}/{child.Name} {child.Bounds} in {area}");
+
+                if (child is UIPanel inner and not (ButtonBase or SelectableTab or ChatLogView))
+                    AssertInside(inner);
+            }
+        }
+    }
+
+    [Fact]
+    public void EachPartHasAName()
+    {
+        UiAssert.NamedTree(Hud);
+        Assert.Equal(Enum.GetValues<RetailButton>().Length, Hud.Children.OfType<IconButton>().Count());
+    }
+
+    [Theory]
+    [InlineData("inventory", HudTab.Inventory, HudTab.Inventory)]
+    [InlineData("skills", HudTab.Skills, HudTab.SkillsAlt)]
+    [InlineData("spells", HudTab.Spells, HudTab.SpellsAlt)]
+    [InlineData("chat", HudTab.Chat, HudTab.MessageHistory)]
+    [InlineData("stats", HudTab.Stats, HudTab.ExtendedStats)]
+    [InlineData("tools", HudTab.Tools, HudTab.Tools)]
+    public void AClickSelectsATabAndAShiftClickItsSecondPage(string name, HudTab first, HudTab second)
+    {
+        //the tools show first, so that the click on the inventory is not a second one
+        Hud.Tabs.Show(first == HudTab.Tools ? HudTab.Chat : HudTab.Tools);
+
+        Click(Tab(name));
+        Assert.Equal(first, Hud.Tabs.ActiveTab);
+        Assert.Equal([$"tab_{name}"], Hud.Children.OfType<SelectableTab>().Where(tab => tab.IsSelected).Select(tab => tab.Name));
+
+        Shift = true;
+        Click(Tab(name));
+        Assert.Equal(second, Hud.Tabs.ActiveTab);
+        Assert.True(Tab(name).IsSelected);
+    }
+
+    [Theory]
+    [InlineData(HudTab.Inventory, "inventory_tab")]
+    [InlineData(HudTab.Skills, "skills_tab")]
+    [InlineData(HudTab.SkillsAlt, "skills_alt_tab")]
+    [InlineData(HudTab.Spells, "spells_tab")]
+    [InlineData(HudTab.SpellsAlt, "spells_alt_tab")]
+    [InlineData(HudTab.Stats, "stats_tab")]
+    [InlineData(HudTab.ExtendedStats, "extended_stats_tab")]
+    [InlineData(HudTab.Tools, "tool_skills,tool_spells")]
+    public void ATabShowsItsPartsOnly(HudTab tab, string parts)
+    {
+        Hud.Tabs.Show(tab);
+
+        Assert.Equal(parts, string.Join(',', ShownTabs().Select(part => part.Name)));
+    }
+
+    [Theory]
+    [InlineData(HudTab.Chat, "a word")]
+    [InlineData(HudTab.MessageHistory, "a notice")]
+    public void TheChatTabsShowTheirChannels(HudTab tab, string shown)
+    {
+        Log.Add(ChatChannel.Say, "a word", Color.White);
+        Log.Add(ChatChannel.System, "a notice", Color.White);
+
+        Hud.Tabs.Show(tab);
+        Update(Hud);
+
+        Assert.Equal([Hud.ChatView], ShownTabs());
+        Assert.Equal([shown], Hud.ChatView.ShownText.Where(text => text.Length > 0));
+    }
+
+    [Fact]
+    public void AnExpandKeepsTheScrollPositionOfTheChat()
+    {
+        Hud.SetLayout(HudLayout.Mini);
+        Hud.Tabs.Show(HudTab.Chat);
+
+        for (var line = 0; line < 100; line++)
+            Log.Add(ChatChannel.Say, $"line {line}", Color.White);
+
+        Update(Hud);
+        Assert.True(Hud.ScrollChat(20));
+        Update(Hud);
+        var last = Hud.ChatView.ShownText.Last();
+        Assert.NotEqual("line 99", last);
+
+        Hud.Tabs.ToggleExpand();
+        Update(Hud);
+        Assert.Equal(last, Hud.ChatView.ShownText.Last());
+
+        //another tab takes no wheel and keeps the place; the history starts the chat again at the newest line
+        Hud.Tabs.Show(HudTab.Skills);
+        Assert.False(Hud.ScrollChat(1));
+        Hud.Tabs.Show(HudTab.Chat);
+        Update(Hud);
+        Assert.Equal(last, Hud.ChatView.ShownText.Last());
+
+        Hud.Tabs.Show(HudTab.MessageHistory);
+        Hud.Tabs.Show(HudTab.Chat);
+        Update(Hud);
+        Assert.Equal("line 99", Hud.ChatView.ShownText.Last());
+    }
+
+    //the slots of each page are the slots that the number keys use (ClassicSlotUseOf)
+    [Theory]
+    [InlineData("skills_tab", false, 1, 36)]
+    [InlineData("skills_alt_tab", false, 37, 72)]
+    [InlineData("tool_skills", false, 73, 90)]
+    [InlineData("spells_tab", true, 1, 36)]
+    [InlineData("spells_alt_tab", true, 37, 72)]
+    [InlineData("tool_spells", true, 73, 90)]
+    public void AGridTakesTheActionsOfItsPageOfTheBook(string name, bool isSpell, int first, int last)
+    {
+        var from = (byte)(first + 1);
+        var kind = isSpell ? "spell" : "skill";
+
+        if (isSpell)
+            Spells.SetSlot(from, 5, "beag ioc (Lev:1/100)");
+        else
+            Skills.SetSlot(from, 5, "Assail (Lev:1/100)");
+
+        var grid = Hud.GridOf(name);
+        Update(grid);
+
+        Assert.Equal((first, last), (grid.SlotList[0].Slot, grid.SlotList[^1].Slot));
+
+        //the slots 36 and 72 of the wire hold no ability, and slot 90 is past the end of the skill book
+        Assert.Equal(name == "tool_spells", grid.SlotList[^1].Usable);
+        var slot = grid.SlotList[1];
+        Assert.NotNull(slot.Icon);
+
+        DoubleClick(slot);
+        Click(slot, MouseButton.Right);
+        var payload = Assert.IsType<AbilityDragPayload>(Drag(slot));
+        Assert.Equal((isSpell, from), (payload.IsSpell, payload.Slot));
+        Drop(grid.SlotList[0], payload);
+        Drop(slot, payload);
+        Drop(grid.SlotList[0], new AbilityDragPayload(!isSpell, from, null!));
+
+        if (!grid.SlotList[^1].Usable)
+            Drop(grid.SlotList[^1], payload);
+
+        Assert.Equal([$"use {kind} {from}", $"details {kind} {from}", $"swap {kind} {from} {first}"], Actions);
+
+        //an ability that is not ready takes no use and no drag
+        if (isSpell)
+            Spells.SetCooldown(from, 10);
+        else
+            Skills.SetCooldown(from, 10);
+
+        Update(grid);
+        DoubleClick(slot);
+        Assert.Equal(3, Actions.Count);
+        Assert.Null(Drag(slot));
+    }
+
+    [Fact]
+    public void TheInventoryTakesUseDragAndDropAndShowsTheGoldInItsLastCell()
+    {
+        var inventory = new RetailInventoryTab(Items, (_, _) => FakeIcon);
+        inventory.UseRequested += slot => Actions.Add($"use {slot}");
+        inventory.SwapRequested += (from, to) => Actions.Add($"swap {from} {to}");
+        inventory.HoverChanged += slot => Actions.Add($"hover {slot}");
+        Items.SetSlot(2, 10, DisplayColor.Default, "Apple", true, 3, 0, 0);
+        inventory.Refresh();
+
+        DoubleClick(inventory.SlotAt(2));
+        var payload = Assert.IsType<ItemDragPayload>(Drag(inventory.SlotAt(2)));
+        Drop(inventory.SlotAt(5), payload);
+        inventory.SlotAt(2).OnMouseEnter();
+        Items.ClearSlot(2);
+        inventory.Refresh();
+
+        Assert.Equal(["use 2", "swap 2 5", "hover 2", "hover "], Actions);
+
+        foreach (var (rows, last) in new[] { (1, 11), (3, 35), (5, 59) })
+        {
+            inventory.LayOut(rows);
+            Assert.Equal(last, inventory.Children.OfType<InventorySlotControl>().Count(slot => slot.Visible));
+            Assert.Equal(RetailTabLayout.InventoryCell(last, rows), inventory.Gold.Bounds);
+        }
+
+        inventory.Dispose();
+    }
+
+    [Fact]
+    public void ALockedInventoryTakesNoAction()
+    {
+        var inventory = new RetailInventoryTab(Items, (_, _) => FakeIcon) { Locked = () => true };
+        inventory.UseRequested += slot => Actions.Add($"use {slot}");
+        Items.SetSlot(2, 10, DisplayColor.Default, "Apple", true, 3, 0, 0);
+        inventory.Refresh();
+
+        DoubleClick(inventory.SlotAt(2));
+
+        Assert.Null(Drag(inventory.SlotAt(2)));
+        Assert.Empty(Actions);
+        inventory.Dispose();
+    }
+
+    private static PlayerAttributes Attributes(byte points = 0, bool mail = false)
+    {
+        var attributes = new PlayerAttributes();
+        attributes.Update(
+            new AttributesPacket
+            {
+                Primary = new PrimaryAttributes { Level = 12, MaxHp = 200, MaxMp = 100, Str = 7, UnspentPoints = points, CurrentWeight = 42, MaxWeight = 120 },
+                Current = new CurrentAttributes { Hp = 50, Mp = 100 },
+                Experience = new ExperienceAttributes { Gold = 1_234_567 },
+                UnreadMail = mail
+            });
+
+        return attributes;
+    }
+
+    [Fact]
+    public void TheAttributesShowInTheColumnsTheMetersAndTheTexts()
+    {
+        Hud.ShowAttributes(Attributes(mail: true));
+
+        Assert.Equal((0.25f, 1f), (Hud.HealthColumn.Fraction, Hud.ManaColumn.Fraction));
+        Assert.Equal(HudFormat.Number(50), Part<UILabel>("health_text").Text);
+        Assert.Equal(HudFormat.Weight(42, 120), Part<UILabel>("weight").Text);
+        Assert.Equal("1234567", Hud.StatsTab.ValueOf("GOLD"));
+        Assert.True(Hud.ButtonOf(RetailButton.MailMark).Visible);
+        Assert.True(Hud.ButtonOf(RetailButton.Boards).IsMarked);
+
+        Hud.ShowAttributes(Attributes());
+        Assert.False(Hud.ButtonOf(RetailButton.MailMark).Visible);
+        Assert.False(Hud.ButtonOf(RetailButton.Boards).IsMarked);
+    }
+
+    [Fact]
+    public void RegularShowsColumnsAndMiniShowsMeters()
+    {
+        foreach (var (layout, columns) in new[] { (HudLayout.Regular, true), (HudLayout.Mini, false) })
+        {
+            Hud.SetLayout(layout);
+
+            Assert.Equal((columns, columns), (Hud.HealthColumn.Visible, Hud.ManaColumn.Visible));
+            Assert.Equal((!columns, !columns), (Hud.HealthMeter.Visible, Hud.ManaMeter.Visible));
+            Assert.Equal((columns, columns), (Part<HudBox>("orange_bar").Visible, Part<HudBox>("server").Visible));
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, 0)]
+    [InlineData(0.001f, 1)]
+    [InlineData(0.5f, 50)]
+    [InlineData(0.999f, 99)]
+    [InlineData(1f, 100)]
+    public void AColumnFillsFromTheBottom(float fraction, int height)
+        => Assert.Equal(new Rectangle(5, 110 - height, 33, height), HudOrbColumn.FillIn(new Rectangle(5, 10, 33, 100), fraction));
+
+    [Fact]
+    public void AStatArrowRaisesOnePointAndGoesWithTheLastPoint()
+    {
+        var raised = new List<Stat>();
+        Hud.StatsTab.RaiseRequested += raised.Add;
+        Hud.ShowAttributes(Attributes(points: 1));
+        var arrow = Hud.StatsTab.ArrowOf(Stat.STR);
+        Assert.True(arrow.Visible);
+
+        arrow.PerformClick();
+        arrow.PerformClick();
+
+        Assert.Equal([Stat.STR], raised);
+        Assert.False(arrow.Visible);
+    }
+
+    [Fact]
+    public void TheOrangeLineShowsTheNewestMessageOfItsChannels()
+    {
+        Log.Add(ChatChannel.System, "first", Color.Red);
+        Log.Add(ChatChannel.System, "second", Color.Lime);
+        Log.Add(ChatChannel.Say, "a word", Color.White);
+        var line = Part<HudBox>("orange_bar").FindChild<UILabel>("orange_text")!;
+
+        Assert.Equal(("second", Color.Lime), (line.Text, line.ForegroundColor));
+
+        Log.Clear();
+        Assert.Equal(string.Empty, line.Text);
+    }
+
+    [Fact]
+    public void EachButtonAsksForItsActionAndExpandGrowsTheArea()
+    {
+        var asked = Enum.GetValues<RetailButton>().Where(button => button != RetailButton.Expand).ToArray();
+
+        foreach (var button in asked)
+            Hud.ButtonOf(button).PerformClick();
+
+        Part<HudBox>("server").OnClick(new ClickEvent { Button = MouseButton.Left });
+        Assert.Equal([..asked.Select(button => button.ToString()), "server"], Actions);
+
+        var area = Part<HudBarPanel>("tab_area");
+        var normal = area.Bounds;
+        Hud.ButtonOf(RetailButton.Expand).PerformClick();
+        Assert.True(area.Height > normal.Height);
+        Assert.Equal(normal.Bottom, area.Bounds.Bottom);
+
+        Assert.True(Hud.Tabs.Collapse());
+        Assert.Equal(normal, area.Bounds);
+        Assert.Equal(asked.Length + 1, Actions.Count);
+    }
+
+    [Fact]
+    public void AButtonShowsSelectedWhileItsWindowIsOpen()
+    {
+        Hud.IsOpen = button => button == RetailButton.Map;
+        Hud.SetGroupOpen(true);
+        Update(Hud);
+
+        Assert.Equal(["button_map", "button_groupopen"], Hud.Children.OfType<IconButton>().Where(button => button.IsSelected).Select(button => button.Name));
+    }
+
+    //the area is not opaque: a part under it would shine through
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void AnExpandedAreaHidesWhatItCovers(HudLayout layout)
+    {
+        Hud.SetLayout(layout);
+        Hud.ShowAttributes(Attributes(mail: true));
+        Hud.Tabs.ToggleExpand();
+        Hud.ShowAttributes(Attributes(mail: true));
+        var area = Part<HudBarPanel>("tab_area");
+
+        Assert.All(
+            Hud.Children.Where(part => part.Visible && (part is IconButton or HudBox or RoleIcon)),
+            part => Assert.False(area.Bounds.Intersects(part.Bounds), part.Name));
+
+        Hud.Tabs.Collapse();
+        Assert.All(Hud.Children.OfType<IconButton>(), button => Assert.True(button.Visible, button.Name));
+    }
+
+    //the area of Mini grows over the world, and its tabs and its chat input stay above it
+    [Fact]
+    public void TheTabsAndTheInputOfMiniMoveUpWithTheArea()
+    {
+        Hud.SetLayout(HudLayout.Mini);
+        var (tab, input) = (Tab("inventory").Y, Hud.ChatInput.Y);
+
+        Hud.Tabs.ToggleExpand();
+
+        Assert.Equal((tab - 128, input - 128), (Tab("inventory").Y, Hud.ChatInput.Y));
+        Assert.True(Tab("inventory").Bounds.Bottom <= Part<HudBarPanel>("tab_area").Y);
+
+        Hud.SetLayout(HudLayout.Regular);
+        Hud.Tabs.ToggleExpand();
+        Assert.Equal(RetailHudRects.Regular.ChatInput.Center, Hud.ChatInput.Bounds.Center);
+    }
+
+    [Fact]
+    public void TheEffectsShowDownTheRightEdge()
+    {
+        for (ushort icon = 1; icon <= RetailHudRects.EFFECT_SLOTS + 1; icon++)
+            Hud.SetEffect(icon, EffectColor.White);
+
+        var shown = Hud.EffectStrip.SlotList.Where(slot => slot.Visible).ToArray();
+        Assert.Equal(RetailHudRects.EFFECT_SLOTS, shown.Length);
+        Assert.All(shown.Zip(shown.Skip(1)), pair => Assert.True(pair.First.Bounds.Bottom < pair.Second.Y));
+        Assert.True(RetailHudRects.Effects.Y + shown[^1].Bounds.Bottom <= RetailHudRects.Regular.PauseMenu.Y);
+    }
+}

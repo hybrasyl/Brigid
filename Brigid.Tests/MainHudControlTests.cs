@@ -218,7 +218,8 @@ public class MainHudControlTests : IDisposable
         hud.ShowTab(HudTab.Chat);
         _ = hud.CollapseExpanded();
 
-        Assert.Equal(["get_Inventory", "get_ActiveTab", "ShowTab", "CollapseExpanded"], classic.Calls);
+        //the chat input, the tabs and the expand are its own; only the hidden panels are the classic HUD's
+        Assert.Equal(["get_Inventory"], classic.Calls);
     }
 
     //BRIG-156 D-E5: one key for each window. No tab key reaches the classic HUD; A, S, G and Shift+G open their windows

@@ -249,17 +249,8 @@ internal sealed class HotbarControl : UIPanel
 /// </summary>
 internal sealed class HotbarSlotControl : HudItemSlotControl
 {
-    private const int TEXT_HEIGHT = 12;
-
-    //the key label stays clear of the rim of the slot art, at the left and at the top
-    private const int KEY_INSET = 4;
-    private const int KEY_TOP = 2;
-
     private readonly ClockWedgeCache Wedges;
     private readonly Func<int> CurrentPage;
-    private readonly UILabel KeyText;
-
-    private readonly KeyLabelStamp KeysNamed = new();
 
     public HotbarSlotControl(int index, ClockWedgeCache wedges, Func<int> currentPage)
         : base(true, showsCount: true)
@@ -268,10 +259,7 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
         Wedges = wedges;
         CurrentPage = currentPage;
         Name = $"slot_{index}";
-
-        KeyText = HudText.Label("key", ThemeRoles.Text);
-        KeyText.Text = HotbarControl.KeyLabelOf(index);
-        AddChild(KeyText);
+        ShowKey(index);
     }
 
     /// <summary>The index of the slot, from 0.</summary>
@@ -282,11 +270,6 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
 
     /// <summary>The state of the entry when the slot read it.</summary>
     public HotbarEntryState State { get; private set; }
-
-    internal string KeyShown => KeyText.Text;
-
-    /// <summary>The place of the key label, in the slot.</summary>
-    internal Rectangle KeyBounds => KeyText.Bounds;
 
     internal bool ShowsDimmed => Dimmed;
 
@@ -316,23 +299,12 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     ///     (BRIG-227); the renderer caches the icon.</param>
     public void Show(HotbarEntry? entry, HotbarEntryState state, Func<HotbarEntry, HotbarEntryState, IconTexture?> iconSource)
     {
-        if (KeysNamed.Changed)
-        {
-            KeyText.Text = HotbarControl.KeyLabelOf(Index);
-            KeysNamed.Mark();
-        }
-
+        RefreshKey();
         Entry = entry;
         State = state;
 
         SetIcon(entry is null ? null : iconSource(entry, state));
         ShowCount(entry?.Kind == HotbarKind.Item ? state.Count : 0);
-    }
-
-    public override void SetBounds(Rectangle bounds)
-    {
-        base.SetBounds(bounds);
-        KeyText.SetBounds(new Rectangle(KEY_INSET, KEY_TOP, bounds.Width - KEY_INSET, TEXT_HEIGHT));
     }
 
     //a click on an empty slot does nothing, and does not reach the world under the hotbar

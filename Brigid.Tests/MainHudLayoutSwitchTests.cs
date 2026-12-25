@@ -3,9 +3,11 @@ using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Retail;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.ViewModel;
+using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
@@ -29,8 +31,6 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
     public void Dispose() => Hud.Dispose();
 
     private UIElement Part(string name) => Hud.FindChild<UIElement>(name) ?? throw new InvalidOperationException(name);
-
-    private List<string> Calls => ((MainHudControlTests.RecordingHud)(object)Classic).Calls;
 
     //an element shows only while each panel that holds it shows
     private bool Shows(UIElement element)
@@ -111,11 +111,10 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
     public void ATabKeyOnARetailLayoutOpensNoWindow()
     {
         Hud.SetLayout(HudLayout.Regular);
-        Calls.Clear();
 
         Hud.HandleTabActivation(HudTab.Stats, shift: false);
 
-        Assert.Equal([nameof(IWorldHud.HandleTabActivation)], Calls);
+        Assert.Equal(HudTab.Stats, Hud.ActiveTab);
         Assert.False(Hud.Windows.PanelFor(HudWindows.Details).Visible);
     }
 
@@ -167,10 +166,48 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
 
         Hud.SetLayout(HudLayout.Regular);
         Assert.False(Hud.DrawsChatInputOnTop);
+        Assert.Same(Hud.Retail.ChatInput, Hud.ChatInput);
         Assert.False(Hud.ScrollChat(1));
 
+        Hud.ShowTab(HudTab.Chat);
+        Hud.Retail.ChatView.Update(new GameTime());
+        Assert.True(Hud.ScrollChat(1));
+
         Hud.SetLayout(HudLayout.New);
+        Assert.Same(Hud.ChatBox.Input, Hud.ChatInput);
         Assert.True(Hud.ScrollChat(1));
         Hud.ChatBox.Input.Unfocus();
+    }
+
+    //a value that comes on one layout shows on the others after a change
+    [Fact]
+    public void AValueGoesToThePartsOfEachLayout()
+    {
+        Hud.SetPlayerName("Sabrael");
+        Hud.SetZoneName("Mileth");
+        Hud.SetCoords(4, 3);
+        Hud.SetWeight(42, 120);
+        Hud.SetServerName("Temuair");
+        Hud.SetGroupOpen(true);
+        Hud.SetEffect(7, EffectColor.White);
+
+        string TextOf(string name) => Hud.Retail.FindChild<UILabel>(name)!.Text;
+        Assert.Equal(("Sabrael", "Mileth", "4, 3", HudFormat.Weight(42, 120)), (TextOf("name"), TextOf("zone"), TextOf("tile"), TextOf("weight")));
+        Assert.Equal("Temuair", Hud.Retail.FindChild<HudBox>("server")!.FindChild<UILabel>("server_name")!.Text);
+        Assert.True(Hud.Retail.ButtonOf(RetailButton.GroupOpen).IsSelected);
+        Assert.Equal(7, Hud.Retail.EffectStrip.SlotList[0].Icon!.Value);
+    }
+
+    //the expand belongs to the retail layouts: Escape on New does not take it
+    [Fact]
+    public void TheExpandWorksOnARetailLayoutOnly()
+    {
+        Hud.ToggleExpand();
+        Assert.False(Hud.CollapseExpanded());
+
+        Hud.SetLayout(HudLayout.Mini);
+        Hud.ToggleExpand();
+        Assert.True(Hud.CollapseExpanded());
+        Assert.False(Hud.CollapseExpanded());
     }
 }

@@ -62,10 +62,15 @@ internal sealed record RetailHudRects
     /// <summary>The server name and the TLS icon; null on Mini, which has none.</summary>
     public Rectangle? Server { get; init; }
 
-    /// <summary>The upright effect strip at the right edge: ten slots of <see cref="EffectSlot" />. No control file has it.</summary>
-    public static readonly Rectangle Effects = new(618, 2, 22, 230);
+    /// <summary>The upright effect strip at the right edge: <see cref="EFFECT_SLOTS" /> slots above the buttons. No control file has it.</summary>
+    public static readonly Rectangle Effects = new(618, 2, 22, EFFECT_SLOTS * EFFECT_PITCH);
 
-    public static readonly Point EffectSlot = new(22, 23);
+    public const int EFFECT_SLOTS = 10;
+    private const int EFFECT_PITCH = 21;
+    private const int EFFECT_SIZE = 18;
+
+    /// <summary>The slot <paramref name="index" /> of the strip, from the top, in the coordinates of the strip.</summary>
+    public static Rectangle EffectSlotAt(int index) => new((Effects.Width - EFFECT_SIZE) / 2, index * EFFECT_PITCH, EFFECT_SIZE, EFFECT_SIZE);
 
     /// <summary>The strips of the frame around <see cref="World" />.</summary>
     public Rectangle TopEdge => new(0, 0, ChaosGame.VIRTUAL_WIDTH, World.Top);
@@ -99,7 +104,8 @@ internal sealed record RetailHudRects
         Zone = new Rectangle(234, 464, 150, 12),
         Tile = new Rectangle(170, 464, 48, 12),
         Weight = new Rectangle(396, 464, 54, 12),
-        Latency = new Rectangle(592, 306, 12, 10),
+        //at y 306 in the retail file, on the line between the world and the bottom area; here it is clear of the line
+        Latency = new Rectangle(592, 316, 12, 10),
         Expand = new Rectangle(557, 310, 21, 21),
         LayoutStep = new Rectangle(619, 310, 21, 21),
         Legend = new Rectangle(568, 377, 18, 18),

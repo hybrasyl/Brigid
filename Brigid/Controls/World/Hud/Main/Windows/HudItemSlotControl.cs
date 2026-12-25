@@ -23,9 +23,18 @@ internal abstract class HudItemSlotControl : UIPanel
     private const float DIM = 0.6f;
     private const int COUNT_HEIGHT = 12;
 
+    //the key label stays clear of the rim of the slot art, at the left and at the top
+    private const int KEY_INSET = 4;
+    private const int KEY_TOP = 2;
+    private const int KEY_HEIGHT = 12;
+
     private readonly UILabel? CountText;
     private bool IsDropTarget;
     private uint ShownCount;
+
+    private readonly KeyLabelStamp KeysNamed = new();
+    private UILabel? KeyText;
+    private int KeyIndex;
 
     /// <summary>True while the pointer is on the slot; a hide of the slot or its window ends it.</summary>
     public bool PointerOn { get; private set; }
@@ -54,6 +63,12 @@ internal abstract class HudItemSlotControl : UIPanel
     /// <summary>The count that the slot shows, or an empty string.</summary>
     internal string CountShown => CountText?.Text ?? string.Empty;
 
+    /// <summary>The number key that the slot shows, or an empty string.</summary>
+    internal string KeyShown => KeyText?.Text ?? string.Empty;
+
+    /// <summary>The place of the key label, in the slot.</summary>
+    internal Rectangle KeyBounds => KeyText?.Bounds ?? Rectangle.Empty;
+
     /// <summary>The slot part of the theme.</summary>
     protected abstract string SlotRole { get; }
 
@@ -76,9 +91,41 @@ internal abstract class HudItemSlotControl : UIPanel
         CountText.Text = count > 1 ? count.ToString(CultureInfo.InvariantCulture) : string.Empty;
     }
 
+    /// <summary>Shows the number key of <paramref name="index" /> (<see cref="HotbarControl.KeyLabelOf" />) at the top left.</summary>
+    internal void ShowKey(int index)
+    {
+        KeyIndex = index;
+
+        if (KeyText is null)
+        {
+            KeyText = HudText.Label("key", ThemeRoles.Text);
+            AddChild(KeyText);
+            PlaceKey(Width);
+        }
+
+        KeyText.Text = HotbarControl.KeyLabelOf(index);
+        KeysNamed.Mark();
+    }
+
+    /// <summary>Names the key again after a change of the keyboard layout.</summary>
+    protected void RefreshKey()
+    {
+        if (KeyText is not null && KeysNamed.Changed)
+            ShowKey(KeyIndex);
+    }
+
+    private void PlaceKey(int width) => KeyText?.SetBounds(new Rectangle(KEY_INSET, KEY_TOP, Math.Max(0, width - KEY_INSET), KEY_HEIGHT));
+
+    public override void Update(GameTime gameTime)
+    {
+        base.Update(gameTime);
+        RefreshKey();
+    }
+
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);
+        PlaceKey(bounds.Width);
         CountText?.SetBounds(new Rectangle(0, bounds.Height - COUNT_HEIGHT, bounds.Width - 1, COUNT_HEIGHT));
     }
 

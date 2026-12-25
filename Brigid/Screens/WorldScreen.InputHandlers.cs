@@ -63,7 +63,7 @@ public sealed partial class WorldScreen
 
     //the item under the pointer in an Inventory window of the new hud, or none. The lines are read at each update, so a
     //count or a durability that changes under the pointer stays current
-    private void ShowInventoryWindowTooltip(InventoryWindowControl window, byte? slot)
+    private void ShowInventoryWindowTooltip(UIElement window, byte? slot)
         => ShowWindowTooltip(
             window,
             slot is { } number
@@ -164,10 +164,7 @@ public sealed partial class WorldScreen
         if (BoardsModal.Visible)
             WorldState.Board.CloseSession();
         else
-        {
-            WorldHud.BulletinButton?.IsSelected = true;
             RequestBoardList();
-        }
     }
 
     /// <summary>
@@ -210,7 +207,6 @@ public sealed partial class WorldScreen
             WorldList.Close();
         else
         {
-            WorldHud.UsersButton?.IsSelected = true;
             WorldList.ExpectList();
             Game.Connection.RequestWorldList();
         }
@@ -886,8 +882,9 @@ public sealed partial class WorldScreen
                 return;
             }
 
-            //the panels and the movable inventory of the new hud close first, and the next escape opens the menu
-            if (ShowsNewLayout && (MainHud.ClosePanels() | InventorySwitch.Close()))
+            //the panels and the movable inventory of the new hud, or the expanded tab area of a retail layout, close first,
+            //and the next escape opens the menu
+            if (ShowsNewLayout ? MainHud.ClosePanels() | InventorySwitch.Close() : MainHud.CollapseExpanded())
             {
                 e.Handled = true;
 
@@ -981,16 +978,6 @@ public sealed partial class WorldScreen
         //stack guard: suppress all game hotkeys when a popup is active
         if (Game.Dispatcher.ControlStackCount > 0)
             return;
-
-        //escape — collapse any expanded HUD panel back to normal size. only consume
-        //the key when something was actually collapsed so it stays a no-op otherwise.
-        if (e.Key == Keys.Escape)
-        {
-            if (WorldHud.CollapseExpanded())
-                e.Handled = true;
-
-            return;
-        }
 
         //spacebar assail — fires on both initial press and os key-repeat keydowns
         //while held. sits after the stack guard so dialogs/menus block it; sits inside
@@ -1294,30 +1281,10 @@ public sealed partial class WorldScreen
         {
             var scrollDelta = scrollUp ? 1 : -1;
 
-            //the new hud's chat box; the classic chat display is hidden with the classic hud
-            if (ShowsNewLayout)
-            {
-                MainHud.ChatBox.Scroll(scrollDelta);
-                e.Handled = true;
+            MainHud.ScrollChat(scrollDelta);
+            e.Handled = true;
 
-                return;
-            }
-
-            if (WorldHud.ChatDisplay.Visible)
-            {
-                WorldHud.ChatDisplay.Scroll(scrollDelta);
-                e.Handled = true;
-
-                return;
-            }
-
-            if (WorldHud.MessageHistory.Visible)
-            {
-                WorldHud.MessageHistory.Scroll(scrollDelta);
-                e.Handled = true;
-
-                return;
-            }
+            return;
         }
 
         //player movement — arrow keys and zxcv, resolved from the registry (arrow = primary, zxcv = secondary).
@@ -1370,28 +1337,13 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Handles mouse scroll that bubbles up to the root panel (no child consumed it). Forwards to whichever chat-style
-    ///     HUD panel is currently visible so the player can scroll chat/system messages from anywhere on screen.
+    ///     A wheel turn that no control took scrolls the chat box, or the chat lines of a retail layout, from anywhere on the
+    ///     screen.
     /// </summary>
     private void OnRootMouseScroll(MouseScrollEvent e)
     {
-        if (ShowsNewLayout)
-        {
-            if (MainHud.ScrollChat(e.Delta))
-                e.Handled = true;
-
-            return;
-        }
-
-        if (WorldHud.ChatDisplay.Visible)
-        {
-            WorldHud.ChatDisplay.OnMouseScroll(e);
-
-            return;
-        }
-
-        if (WorldHud.MessageHistory.Visible)
-            WorldHud.MessageHistory.OnMouseScroll(e);
+        if (MainHud.ScrollChat(e.Delta))
+            e.Handled = true;
     }
 
     /// <summary>

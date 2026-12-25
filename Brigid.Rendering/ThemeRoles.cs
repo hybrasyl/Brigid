@@ -67,6 +67,9 @@ public static class ThemeRoles
     public const string HudHealthFill = "hud.health.fill";
     public const string HudManaTrack = "hud.mana.track";
     public const string HudManaFill = "hud.mana.fill";
+    //the full health and mana columns of the retail layout Regular (BRIG-156): the value clips them from the top
+    public const string HudOrbColumnHealth = "hud.orb_column.health";
+    public const string HudOrbColumnMana = "hud.orb_column.mana";
     public const string HudExperienceTrack = "hud.experience.track";
     public const string HudExperienceFill = "hud.experience.fill";
     public const string HudExperienceCapFill = "hud.experience.cap_fill";
@@ -241,7 +244,8 @@ public static class ThemeRoles
 
     /// <summary>The parts of the meters of the new HUD (BRIG-148), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudMeters =
-        [HudHealthTrack, HudHealthFill, HudManaTrack, HudManaFill, HudExperienceTrack, HudExperienceFill, HudExperienceCapFill];
+        [HudHealthTrack, HudHealthFill, HudManaTrack, HudManaFill, HudExperienceTrack, HudExperienceFill, HudExperienceCapFill,
+         HudOrbColumnHealth, HudOrbColumnMana];
 
     /// <summary>The parts of the effect bar of the new HUD (BRIG-147), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudEffects = [HudEffectBar, HudEffectSlot];

@@ -4,6 +4,7 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Retail;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.Generic;
 using Brigid.Data;
@@ -342,32 +343,20 @@ public sealed partial class WorldScreen
         {
             SocialStatusPicker.Hide();
 
-            WorldHud.EmoteButton?.IsSelected = false;
-
             return;
         }
 
-        var emoteBtn = WorldHud.EmoteButton;
+        //beside the Emotes button, which is at the right edge of the world of a retail layout, and inside the world
+        var button = MainHud.Retail.ButtonOf(RetailButton.Emotes);
         var viewport = WorldHud.ViewportBounds;
-
-        if (emoteBtn is not null)
-        {
-            SocialStatusPicker.X = emoteBtn.ScreenX - SocialStatusPicker.Width / 2 + emoteBtn.Width / 2;
-            SocialStatusPicker.Y = emoteBtn.ScreenY - SocialStatusPicker.Height - 2 + 24;
-        } else
-        {
-            //fallback positioning when no emote button exists
-            SocialStatusPicker.CenterHorizontallyIn(viewport);
-            SocialStatusPicker.Y = viewport.Y + viewport.Height - SocialStatusPicker.Height;
-        }
+        SocialStatusPicker.X = Math.Min(button.ScreenX, viewport.Right) - SocialStatusPicker.Width - 2;
+        SocialStatusPicker.Y = Math.Min(button.ScreenY + button.Height, viewport.Bottom) - SocialStatusPicker.Height;
 
         if (SocialStatusPicker.X < viewport.X)
             SocialStatusPicker.X = viewport.X;
 
         if ((SocialStatusPicker.X + SocialStatusPicker.Width) > (viewport.X + viewport.Width))
             SocialStatusPicker.X = viewport.X + viewport.Width - SocialStatusPicker.Width;
-
-        emoteBtn?.IsSelected = true;
 
         SocialStatusPicker.Show();
     }
@@ -391,11 +380,7 @@ public sealed partial class WorldScreen
             WorldList.Close();
 
         if ((except != Keys.R) && SocialStatusPicker.Visible)
-        {
             SocialStatusPicker.Hide();
-
-            WorldHud.EmoteButton?.IsSelected = false;
-        }
     }
 
     private void HideAllBoardControls()
@@ -615,6 +600,113 @@ public sealed partial class WorldScreen
             }
     }
 
+    //the parts of the retail layouts (BRIG-156 D-E12): the uses, the swaps and the tooltips go where those of the windows
+    //of New go, and each button does what its key does
+    private void WireRetailLayout(RetailHudControl retail)
+    {
+        WireChatInput(retail.ChatInput);
+        MainHud.InventoryReactivated += () => RequestStatusBook(StatusBookTab.Equipment);
+
+        var inventory = retail.InventoryTab;
+        inventory.Locked = () => Game.Connection.InventoryLocked;
+        inventory.UseRequested += UseOrOfferInventorySlot;
+        inventory.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
+        inventory.HoverChanged += slot => ShowInventoryWindowTooltip(inventory, slot);
+
+        retail.AbilityUseRequested += UseBookSlot;
+        retail.AbilityDetailsRequested += ShowCastablePopup;
+        retail.AbilitySwapRequested += (isSpell, from, to) => Game.Connection.SwapSlot(isSpell ? PanelType.SpellBook : PanelType.SkillBook, from, to);
+        retail.StatsTab.RaiseRequested += stat => Game.Connection.RaiseStat(stat);
+        retail.ButtonClicked += DoRetailButton;
+        retail.IsOpen = IsRetailWindowOpen;
+    }
+
+    private void DoRetailButton(RetailButton button)
+    {
+        switch (button)
+        {
+            case RetailButton.Legend:
+                RequestStatusBook(StatusBookTab.Legend);
+
+                break;
+
+            case RetailButton.Map:
+                ToggleTownMap();
+
+                break;
+
+            case RetailButton.Group:
+                OpenGroupWindow();
+
+                break;
+
+            case RetailButton.Settings:
+                OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+
+                break;
+
+            case RetailButton.Screenshot:
+                Game.RequestScreenshot();
+
+                break;
+
+            case RetailButton.Help:
+                ToggleHelp();
+
+                break;
+
+            case RetailButton.MailMark:
+                RequestBoardList();
+
+                break;
+
+            case RetailButton.GroupOpen:
+                ToggleGroupOpen();
+
+                break;
+
+            case RetailButton.PauseMenu:
+                TogglePauseMenu();
+
+                break;
+
+            case RetailButton.Boards:
+                ToggleBoards();
+
+                break;
+
+            case RetailButton.Community:
+                ToggleWorldList();
+
+                break;
+
+            case RetailButton.Emotes:
+                ToggleSocialStatus();
+
+                break;
+
+            case RetailButton.LayoutStep:
+                StepHudLayout();
+
+                break;
+        }
+    }
+
+    //the pressed look of a button whose window is open
+    private bool IsRetailWindowOpen(RetailButton button)
+        => button switch
+        {
+            RetailButton.Map       => TownMapControl.Visible,
+            RetailButton.Group     => GroupPanel.Visible,
+            RetailButton.Settings  => OptionsModal.Visible,
+            RetailButton.Help      => HotkeyHelp.Visible,
+            RetailButton.PauseMenu => PauseMenu.Visible,
+            RetailButton.Boards    => BoardsModal.Visible,
+            RetailButton.Community => WorldList.Visible,
+            RetailButton.Emotes    => SocialStatusPicker.Visible,
+            _                      => false
+        };
+
     private void OpenChatTabEditor(ChatTab? tab)
     {
         ChatTabEditor.SetViewportBounds(WorldHud.ViewportBounds);
@@ -734,7 +826,8 @@ public sealed partial class WorldScreen
             ClientSettings.Save();
         };
         MainHud.ChatBox.EmotesRequested += anchor => EmoteMenu.ShowGroups(anchor, PlayEmote);
-        WireChatInput(MainHud.ChatInput);
+        WireChatInput(MainHud.ChatBox.Input);
+        WireRetailLayout(MainHud.Retail);
 
         //a toast that waited for a place shows only when the player did not turn toasts or its source off meanwhile
         MainHud.Toasts.Queue.Admits = toast => ClientSettings.ShowsToast(toast.Source);
@@ -1455,7 +1548,6 @@ public sealed partial class WorldScreen
         var leavesNew = ShowsNewLayout && (next != HudLayout.New);
 
         MainHud.SetWorldOnly(false);
-        WorldHud.Inventory.ForceHoverExit();
 
         //New and the retail layouts have a view of the boards each, so a change ends the board session (BRIG-155). The Mail
         //window closes also with no session, and a reply to its request is dropped (BoardSession)
