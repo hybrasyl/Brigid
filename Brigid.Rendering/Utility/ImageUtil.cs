@@ -390,6 +390,21 @@ public static class ImageUtil
     }
 
     /// <summary>
+    ///     Returns a new <see cref="CachedTexture2D" /> copy of <paramref name="source" /> in two tones of
+    ///     <paramref name="tint" />, by the luminance of each pixel (<see cref="TextureConverter.LuminanceTintPixels" />).
+    /// </summary>
+    public static CachedTexture2D BuildDuotoneTintedCached(GraphicsDevice device, Texture2D source, Color tint)
+    {
+        using var scope = new PixelBufferScope(source);
+        TextureConverter.LuminanceTintPixels(scope.Pixels, scope.Count, tint);
+
+        var result = new CachedTexture2D(device, scope.Width, scope.Height);
+        scope.CommitTo(result);
+
+        return result;
+    }
+
+    /// <summary>
     ///     Returns a new 1×<paramref name="height" /> texture containing a linear vertical alpha gradient from
     ///     <paramref name="startAlpha" /> (top row) to <paramref name="endAlpha" /> (bottom row) over
     ///     <paramref name="baseColor" />'s RGB channels. Used for dialog darkening overlays.

@@ -12,40 +12,40 @@ namespace Brigid.Rendering;
 ///     Gives the image of an item sprite, for every item surface: ground items and the dialog portrait
 ///     (<see cref="ItemRenderer" />), and the inventory, bank, shop, item menu, exchange and equipment icons
 ///     (<see cref="UiRenderer.GetItemIcon" />). It removes the item flag of a wire value, asks the <c>item_icons</c>
-///     packs in their order (priority, then file name), and then reads the legacy EPF. A pack entry that does not
-///     decode passes the lookup to the next pack.
+///     packs in their order (priority, then file name) through <see cref="ReadFromPacks" />, and then reads the legacy
+///     EPF through <see cref="LoadFromLegacy" />. A pack entry that does not decode passes the lookup to the next pack.
+///     The caches of the surfaces keep the pack art and the legacy art apart, so they read the packs again after an
+///     unreadable result (<see cref="PackArtCache{TKey,TValue}" />).
 /// </summary>
 public static class ItemIconSource
 {
     /// <summary>
-    ///     Loads the image for <paramref name="sprite" /> with the server's dye <paramref name="color" />, or returns
-    ///     null when no pack and no legacy sheet has the sprite (and for sprite 0, which means no sprite). The caller
-    ///     owns the returned image.
+    ///     Asks the <c>item_icons</c> packs in their order for <paramref name="sprite" />, dyed with
+    ///     <paramref name="color" />. A pack that cannot read the entry does not stop the walk, but the result is then
+    ///     <see cref="PackRead.Unreadable" />, also with a later pack's image (<see cref="PackWalk" />). The caller owns
+    ///     the returned image.
     /// </summary>
-    public static ItemImage? Load(int sprite, byte color)
+    public static PackRead ReadFromPacks(int sprite, byte color, out ItemImage? image)
     {
+        image = null;
         var spriteId = ItemSpriteIds.ToSpriteId(sprite);
 
         if (spriteId == 0)
-            return null;
+            return PackRead.Missing;
+
+        var walk = new PackWalk();
 
         foreach (var pack in AssetPackRegistry.ItemPacks)
-            if (TryLoadFromPack(pack, spriteId, color, out var image))
-                return new ItemImage(image, true, 0, 0);
+        {
+            if (!pack.HasItem(spriteId) || !walk.Take(pack.ReadItemImage(spriteId, out var decoded)) || decoded is null)
+                continue;
 
-        return LoadFromLegacy(spriteId, color);
-    }
+            image = new ItemImage(DyeFromPack(pack, spriteId, decoded, color), 0, 0);
 
-    private static bool TryLoadFromPack(ItemPack pack, int spriteId, byte color, out SKImage image)
-    {
-        image = null!;
+            return walk.Found;
+        }
 
-        if (!pack.HasItem(spriteId) || !pack.TryGetItemImage(spriteId, out var decoded) || (decoded is null))
-            return false;
-
-        image = DyeFromPack(pack, spriteId, decoded, color);
-
-        return true;
+        return walk.NotFound;
     }
 
     //the pack that gives the image also decides the dye. gives the dyed image and disposes the source, or gives the
@@ -61,8 +61,17 @@ public static class ItemIconSource
         return dyed;
     }
 
-    private static ItemImage? LoadFromLegacy(int spriteId, byte color)
+    /// <summary>
+    ///     The legacy EPF image of <paramref name="sprite" />, dyed with <paramref name="color" />, or null when the legacy
+    ///     sheet does not have it (and for sprite 0). The caller owns the returned image.
+    /// </summary>
+    public static ItemImage? LoadFromLegacy(int sprite, byte color)
     {
+        var spriteId = ItemSpriteIds.ToSpriteId(sprite);
+
+        if (spriteId == 0)
+            return null;
+
         var palettized = DataContext.PanelSprites.GetItemSprite(spriteId);
 
         if (palettized is null)
@@ -73,12 +82,12 @@ public static class ItemIconSource
         var image = Graphics.RenderImage(palettized.Entity, palette);
 
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        return image is null ? null : new ItemImage(image, false, palettized.Entity.Left, palettized.Entity.Top);
+        return image is null ? null : new ItemImage(image, palettized.Entity.Left, palettized.Entity.Top);
     }
 }
 
 /// <summary>
-///     An item image and where it came from. A pack image is tightly cropped, so its frame offsets are 0. A legacy
-///     image keeps its EPF frame's Left/Top padding.
+///     An item image and its frame offsets. A pack image is tightly cropped, so its frame offsets are 0. A legacy image
+///     keeps its EPF frame's Left/Top padding.
 /// </summary>
-public readonly record struct ItemImage(SKImage Image, bool IsFromPack, int FrameLeft, int FrameTop);
+public readonly record struct ItemImage(SKImage Image, int FrameLeft, int FrameTop);

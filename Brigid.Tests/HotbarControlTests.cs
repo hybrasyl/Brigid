@@ -113,6 +113,20 @@ public class HotbarControlTests : IDisposable
     }
 
     [Fact]
+    public void TheKeyLabel_IsClearOfTheRimOfTheSlot()
+    {
+        var hotbar = NewHotbar();
+
+        Assert.All(
+            Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i)),
+            slot =>
+            {
+                Assert.Equal(new Point(4, 2), slot.KeyBounds.Location);
+                Assert.Equal(slot.Width, slot.KeyBounds.Right);
+            });
+    }
+
+    [Fact]
     public void TheHotbarShowsThePageThatShows()
     {
         var hotbar = NewHotbar();
@@ -536,27 +550,23 @@ public class HotbarControlTests : IDisposable
         Assert.False(Tooltip.Visible);
     }
 
-    //the icon is read once for each entry and icon, not at each update: a lookup that finds no icon is not cached
+    //the pack art of an icon can read after its fallback, while the entry does not change (BRIG-227)
     [Fact]
-    public void TheIconIsReadAgainOnlyWhenItChanges()
+    public void ASlotShowsTheIconThatItsSourceGivesNow()
     {
-        List<HotbarEntry> reads = [];
-        var hotbar = new HotbarControl(Model, Tooltip, (entry, _) => { reads.Add(entry); return FakeIcon; });
+        var fromPack = FakeIcon with { OffsetX = -1 };
+        var icon = FakeIcon;
+        var hotbar = new HotbarControl(Model, Tooltip, (_, _) => icon);
         Owned.Add(hotbar);
         Model.Set(0, 0, Assail);
         Update(hotbar);
+
+        Assert.Equal(FakeIcon, hotbar.SlotAt(0).Icon);
+
+        icon = fromPack;
         Update(hotbar);
 
-        Assert.Equal([Assail], reads);
-
-        Model.Set(0, 0, BeagIoc);
-        Update(hotbar);
-        Model.SetPage(1);
-        Update(hotbar);
-        Model.SetPage(0);
-        Update(hotbar);
-
-        Assert.Equal([Assail, BeagIoc, BeagIoc], reads);
+        Assert.Equal(fromPack, hotbar.SlotAt(0).Icon);
         Assert.Null(hotbar.SlotAt(1).Icon);
     }
 

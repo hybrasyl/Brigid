@@ -82,22 +82,22 @@ public sealed class CreaturePack : AssetPack
     /// <summary>
     ///     Loads the PNG for the given creature and pair-index. <paramref name="pairIndex" /> is 0 for the first
     ///     authored pair (n if present, else e) and 1 for the second authored pair (e, only valid when both pairs
-    ///     are present). Returns false if the pack doesn't cover this creature, the pair-index is out of range, or
-    ///     the PNG entry is missing or fails to decode. Caller owns the returned <see cref="SKImage" />.
+    ///     are present). A creature that the pack does not cover, or a pair-index out of range, is
+    ///     <see cref="PackRead.Missing" />. Caller owns the returned <see cref="SKImage" />.
     /// </summary>
-    public bool TryGetFrame(int spriteId, int pairIndex, out SKImage? image)
+    public PackRead ReadFrame(int spriteId, int pairIndex, out SKImage? image)
     {
         image = null;
 
         if (!Coverage.TryGetValue(spriteId, out var entry))
-            return false;
+            return PackRead.Missing;
 
         var entryName = entry.GetEntryName(pairIndex);
 
         if (entryName is null)
-            return false;
+            return PackRead.Missing;
 
-        return TryGetImage(entryName, out image);
+        return ReadImage(entryName, out image);
     }
 
     /// <summary>

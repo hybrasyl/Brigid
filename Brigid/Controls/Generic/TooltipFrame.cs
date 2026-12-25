@@ -127,10 +127,12 @@ public class TooltipFrame : FramePanel
         (X, Y) = TooltipPlacement.CursorAnchored(mouseX, mouseY, Width, Height);
     }
 
-    //a new face or window size wraps the lines again; a tooltip with no parent gets no update, so the callers check
+    //a new face or window size wraps the lines again, and a frame part that reads late with a wider border (BRIG-227) needs
+    //the new size: the same lines do not fit again on their own. a tooltip with no parent gets no update, so the callers
+    //check
     private void EnsureFitted()
     {
-        if (Fitted.Changed)
+        if (Fitted.Changed || !DrawsThemeFrame)
             Fit();
     }
 
@@ -148,8 +150,7 @@ public class TooltipFrame : FramePanel
             }
 
         Fitted.Mark();
-
-        var inset = InsetFor(PADDING);
+        var inset = TakeInset(PADDING);
 
         //1 px more than the text, so that a rounding difference does not clip the last glyph
         Width = 2 * inset + Math.Min(MaxTextWidth, widest) + 1;
@@ -168,12 +169,11 @@ public class TooltipFrame : FramePanel
         if ((ClipRect.Width <= 0) || (ClipRect.Height <= 0))
             return;
 
-        var inset = InsetFor(PADDING);
-        var y = ScreenY + inset;
+        var y = ScreenY + LaidOutInset;
 
         foreach (var (text, line) in Wrapped)
         {
-            TextRenderer.DrawText(spriteBatch, new Vector2(ScreenX + inset, y), text, RoleColor(line.Role, line.Color));
+            TextRenderer.DrawText(spriteBatch, new Vector2(ScreenX + LaidOutInset, y), text, RoleColor(line.Role, line.Color));
             y += TextRenderer.CHAR_HEIGHT;
         }
     }

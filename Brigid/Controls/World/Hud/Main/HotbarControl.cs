@@ -9,7 +9,6 @@ using Brigid.Models;
 using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
-using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #endregion
@@ -252,13 +251,13 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
 {
     private const int TEXT_HEIGHT = 12;
 
+    //the key label stays clear of the rim of the slot art, at the left and at the top
+    private const int KEY_INSET = 4;
+    private const int KEY_TOP = 2;
+
     private readonly ClockWedgeCache Wedges;
     private readonly Func<int> CurrentPage;
     private readonly UILabel KeyText;
-
-    //the slot reads the icon again only when the kind, the sprite or the colour changes; it keeps a read that found no
-    //icon too, because the renderer does not cache such a read
-    private (HotbarKind Kind, ushort Sprite, DisplayColor Color)? IconKey;
 
     private readonly KeyLabelStamp KeysNamed = new();
 
@@ -286,6 +285,9 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
 
     internal string KeyShown => KeyText.Text;
 
+    /// <summary>The place of the key label, in the slot.</summary>
+    internal Rectangle KeyBounds => KeyText.Bounds;
+
     internal bool ShowsDimmed => Dimmed;
 
     protected override string SlotRole => ThemeRoles.HudHotbarSlot;
@@ -310,7 +312,8 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     public event Action<int, bool>? PointerChanged;
 
     /// <summary>Shows <paramref name="entry" /> in <paramref name="state" />, or an empty slot for null.</summary>
-    /// <param name="iconSource">The icon of an entry in its state, read only when the icon changes.</param>
+    /// <param name="iconSource">The icon of an entry in its state. The slot asks at each update, because the pack art can read after the fallback
+    ///     (BRIG-227); the renderer caches the icon.</param>
     public void Show(HotbarEntry? entry, HotbarEntryState state, Func<HotbarEntry, HotbarEntryState, IconTexture?> iconSource)
     {
         if (KeysNamed.Changed)
@@ -322,21 +325,14 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
         Entry = entry;
         State = state;
 
-        (HotbarKind, ushort, DisplayColor)? key = entry is null ? null : (entry.Kind, state.Sprite, state.Color);
-
-        if (key != IconKey)
-        {
-            IconKey = key;
-            SetIcon(entry is null ? null : iconSource(entry, state));
-        }
-
+        SetIcon(entry is null ? null : iconSource(entry, state));
         ShowCount(entry?.Kind == HotbarKind.Item ? state.Count : 0);
     }
 
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);
-        KeyText.SetBounds(new Rectangle(2, 0, bounds.Width - 2, TEXT_HEIGHT));
+        KeyText.SetBounds(new Rectangle(KEY_INSET, KEY_TOP, bounds.Width - KEY_INSET, TEXT_HEIGHT));
     }
 
     //a click on an empty slot does nothing, and does not reach the world under the hotbar

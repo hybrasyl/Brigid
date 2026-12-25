@@ -1048,7 +1048,8 @@ public sealed partial class WorldScreen
         }
 
         var (width, height) = (MapFile?.Width ?? 0, MapFile?.Height ?? 0);
-        MapWindow.ShowMap((CurrentMapId, width, height), () => TownMapImage.Load(CurrentMapId, width, height), CurrentMapName);
+        var mapId = CurrentMapId;
+        MapWindow.ShowMap((mapId, width, height), () => (TownMapImage.Load(mapId, width, height, out var read), read), CurrentMapName);
     }
 
     //the swaps of a compact go out together and lock the inventory; a drag of an inventory item ends, because its slot

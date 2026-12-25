@@ -37,7 +37,8 @@ public class FramePanel : UIPanel
 
     /// <summary>
     ///     The distance from the panel edge to its content: <paramref name="padding" /> for the flat frame, or more when the
-    ///     themed border art is wider, so the content keeps clear of it.
+    ///     themed border art is wider, so the content keeps clear of it. It is the value now; a layout takes it through
+    ///     <see cref="TakeInset" /> and then uses <see cref="LaidOutInset" />.
     /// </summary>
     public int InsetFor(int padding) => ComputeInset(padding, FrameBorder);
 
@@ -60,11 +61,10 @@ public class FramePanel : UIPanel
     /// </summary>
     protected int GrowAroundContent(int padding)
     {
-        if (Grown)
+        if (LaidOutFor is not null)
             throw new InvalidOperationException("GrowAroundContent runs once, at the end of the constructor.");
 
-        Grown = true;
-        var extra = InsetFor(padding) - padding;
+        var extra = TakeInset(padding) - padding;
 
         if (extra <= 0)
             return 0;
@@ -81,15 +81,39 @@ public class FramePanel : UIPanel
         return extra;
     }
 
-    //GrowAroundContent ran; a second run would grow the panel again
-    private bool Grown;
+    /// <summary>
+    ///     The <see cref="InsetFor" /> of <paramref name="padding" /> for a layout that starts now. The panel keeps it: it draws
+    ///     the flat frame while its part needs a wider inset than this layout has (<see cref="DrawsThemeFrame" />). A layout
+    ///     takes the inset one time, and the draw and the hit test of the panel use <see cref="LaidOutInset" />.
+    /// </summary>
+    internal int TakeInset(int padding)
+    {
+        var inset = InsetFor(padding);
+        LaidOutFor = (padding, inset);
+
+        return inset;
+    }
+
+    /// <summary>The inset of the last <see cref="TakeInset" />, or 0 before it.</summary>
+    protected int LaidOutInset => LaidOutFor?.Inset ?? 0;
+
+    //the padding and the inset of the last TakeInset, or null for a panel that does not use it
+    private (int Padding, int Inset)? LaidOutFor;
+
+    /// <summary>
+    ///     True when the frame draws its theme part. A panel whose layout took its inset (<see cref="TakeInset" />,
+    ///     <see cref="GrowAroundContent" />) keeps its flat look while the themed frame needs a wider inset than that layout
+    ///     has: a frame part that reads after a read that could not reach its pack (BRIG-227) would draw its border art over
+    ///     the content. The panel takes the part at its next layout. Internal for the tests.
+    /// </summary>
+    internal bool DrawsThemeFrame => LaidOutFor is not { } laidOut || (InsetFor(laidOut.Padding) <= laidOut.Inset);
 
     //the flat border is part of the look
     protected internal override Color? DrawnBorderColor => BorderColor is null ? null : ThemeColor(ThemeRoles.Border);
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (TryDrawThemePart(spriteBatch, FrameRole, bounds))
+        if (DrawsThemeFrame && TryDrawThemePart(spriteBatch, FrameRole, bounds))
             return;
 
         base.DrawChrome(spriteBatch, bounds);

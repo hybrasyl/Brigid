@@ -7,7 +7,6 @@ using DALib.Definitions;
 using DALib.Drawing;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using SkiaSharp;
 #endregion
 
 namespace Brigid.Rendering;
@@ -37,21 +36,18 @@ public sealed class CreatureRenderer : IDisposable
     //uses the frame's visible top row, which differs from the bitmap top row when Top > 0 (transparent padding).
     private readonly Dictionary<int, int> AverageTopOffsetCache = [];
 
-    //per-pack-creature union bbox in source-image coordinates: the tightest rect that contains every visible pixel
-    //across all of this creature's pair-master frames. Every frame is cropped to this same rect so the anchor stays
-    //stable across frames (preserves relative position when phase 2 introduces multi-frame animation). Computed
-    //lazily on first frame request, cleared on map change.
-    private readonly Dictionary<int, (SKRectI Box, bool AllRead)> PackCreatureUnionBboxCache = [];
+    //the union box of each pack creature, to which every frame of it is cropped. Cleared on map change.
+    private readonly PackCreatureCrops PackCrops = new();
 
     //the pack frames that did not load, so a bad pack entry is not decoded again in each frame
     private readonly MissedKeys<(int SpriteId, int FrameIndex)> MissedPackFrames = new();
 
-    //the pack creatures with an empty union bbox (no frame read, or no visible pixel), so the frames of the creature
-    //are decoded once for each retry of the creature, not once for each retry of each frame
-    private readonly MissedKeys<int> MissedPackCreatures = new();
+    //the cached pack frames whose creature box grew after their crop: each one is cropped again at its next get, and
+    //keeps its old texture until a crop succeeds
+    private readonly HashSet<(int SpriteId, int FrameIndex)> StaleFrames = [];
 
-    //the frames that a grown union bbox replaced: a deferred batch can still hold their textures, so they are disposed
-    //at the next clear
+    //the frames that a new crop replaced: a deferred batch can still hold their textures, so they are disposed at the
+    //next clear
     private readonly List<SpriteFrame> RetiredFrames = [];
 
     //shared checkerboard frame served for any creature sprite that resolves in neither the pack nor legacy MPF.
@@ -69,9 +65,9 @@ public sealed class CreatureRenderer : IDisposable
     {
         FrameCache.DisposeAndClear();
         AverageTopOffsetCache.Clear();
-        PackCreatureUnionBboxCache.Clear();
+        PackCrops.Clear();
         MissedPackFrames.Clear();
-        MissedPackCreatures.Clear();
+        StaleFrames.Clear();
 
         foreach (var frame in RetiredFrames)
             frame.Dispose();
@@ -197,27 +193,23 @@ public sealed class CreatureRenderer : IDisposable
     /// <summary>
     ///     Returns the average height above the entity anchor reached by this sprite's frames, in pixels. Used by overlay
     ///     positioning to derive a stable "sprite top" that accounts for frame-to-frame variance without per-frame jitter.
-    ///     Cached per spriteId after the first call. Returns 0 if the sprite cannot be loaded. For pack-served
-    ///     creatures the value is simply the decoded image height (bottom-center anchor → entire image is above
-    ///     anchor).
+    ///     Cached per spriteId after the first call. Returns 0 if the sprite cannot be loaded. For a pack creature it is
+    ///     the height of its union box, which every cropped frame has (the anchor is at the bottom centre), with no frame
+    ///     read; a creature with no box yet shows the placeholder, and its height is not cached.
     /// </summary>
     public int GetAverageTopOffset(int spriteId)
     {
         if (AverageTopOffsetCache.TryGetValue(spriteId, out var cached))
             return cached;
 
-        if (AssetPackRegistry.GetCreaturePackFor(spriteId) is not null)
+        if (AssetPackRegistry.GetCreaturePackFor(spriteId) is { } pack)
         {
-            if (GetFrame(spriteId, 0)?.Texture is not { } packTexture)
-                return 0;
+            if (!PackCrops.TryGetBox(pack, spriteId, out var box))
+                return spriteId > 0 ? MISSING_CREATURE_SIZE : 0;
 
-            var height = packTexture.Height;
+            AverageTopOffsetCache[spriteId] = box.Height;
 
-            //the placeholder of a pack frame that missed is not cached: the frame can read at its retry
-            if (packTexture != MissingCreatureFrame?.Texture)
-                AverageTopOffsetCache[spriteId] = height;
-
-            return height;
+            return box.Height;
         }
 
         var palettized = DataContext.CreatureSprites.GetCreatureSprite(spriteId);
@@ -323,25 +315,37 @@ public sealed class CreatureRenderer : IDisposable
         var key = (spriteId, frameIndex);
 
         if (FrameCache.TryGetValue(key, out var cached))
+        {
+            if ((StaleFrames.Count > 0) && StaleFrames.Contains(key) && !MissedPackFrames.IsWaiting(key)
+                && AssetPackRegistry.GetCreaturePackFor(spriteId) is { } stalePack)
+                return CropAgain(stalePack, key, cached);
+
             return cached;
+        }
 
         //the first pack that covers the sprite owns the whole creature (frames, pair count, bounding box), so frames
         //from two packs never mix in one creature
         if (AssetPackRegistry.GetCreaturePackFor(spriteId) is { } pack)
         {
-            var packed = MissedPackFrames.Contains(key) ? null : LoadPackFrame(pack, spriteId, frameIndex);
-
-            if (packed is not null)
+            if (!MissedPackFrames.IsWaiting(key))
             {
-                FrameCache[key] = packed.Value;
+                var result = LoadPackFrame(pack, key, out var packed);
 
-                return packed;
+                if (packed is not null)
+                {
+                    FrameCache[key] = packed.Value;
+                    MissedPackFrames.Remove(key);
+
+                    return packed;
+                }
+
+                //a creature that waits has one retry time for all its frames, so the frame keeps no time of its own
+                if (result == PackCropResult.FrameFailed)
+                    MissedPackFrames.Add(key);
             }
 
             //pack claims the sprite but the entry is degenerate/undecodable — serve the placeholder rather than
             //letting the entity vanish (a malformed pack shouldn't be less visible than a missing one).
-            MissedPackFrames.Add(key);
-
             return spriteId > 0 ? GetMissingCreatureFrame() : null;
         }
 
@@ -382,207 +386,58 @@ public sealed class CreatureRenderer : IDisposable
     }
 
     /// <summary>
-    ///     Loads a frame from the modern <c>creature_sprites</c> pack. <paramref name="frameIndex" /> is interpreted
-    ///     as the pair-index (0 = first authored pair, 1 = second authored pair); higher indices return null.
-    ///     <para>
-    ///     Auto-trims pack PNGs at load by computing the per-creature union bbox — the tightest rectangle that
-    ///     contains every visible pixel across <em>all</em> of this creature's pair-master frames. Every frame is
-    ///     cropped to that same rectangle, so the bottom-center anchor stays stable across frames even when
-    ///     individual frames' silhouettes differ in size (e.g., an attack frame wider than the idle frame in a
-    ///     future multi-frame pack). The union bbox is cached per spriteId and cleared on map change.
-    ///     </para>
+    ///     Loads a frame from the modern <c>creature_sprites</c> pack. The frame index is the pair index (0 = first
+    ///     authored pair, 1 = second authored pair). Every frame of a creature is cropped to its union box
+    ///     (<see cref="PackCreatureCrops" />), so the bottom-center anchor stays the same in each frame. A frame that grows
+    ///     the box marks the other cached frames of the creature for another crop.
     /// </summary>
-    private SpriteFrame? LoadPackFrame(CreaturePack pack, int spriteId, int frameIndex)
+    private PackCropResult LoadPackFrame(CreaturePack pack, (int SpriteId, int FrameIndex) key, out SpriteFrame? frame)
     {
-        var pairCount = pack.GetPairCount(spriteId);
+        frame = null;
+        var result = PackCrops.Crop(pack, key.SpriteId, key.FrameIndex, out var cropped, out var grew);
 
-        if ((frameIndex < 0) || (frameIndex >= pairCount))
-            return null;
+        if (cropped is null)
+            return result;
 
-        if (!PackCreatureUnionBboxCache.TryGetValue(spriteId, out var unionBbox))
+        if (grew)
         {
-            if (MissedPackCreatures.Contains(spriteId))
-                return null;
+            AverageTopOffsetCache.Remove(key.SpriteId);
 
-            unionBbox = ComputePackUnionBbox(pack, spriteId, pairCount);
-
-            if (unionBbox.Box.IsEmpty)
-            {
-                MissedPackCreatures.Add(spriteId);
-
-                return null;
-            }
-
-            PackCreatureUnionBboxCache[spriteId] = unionBbox;
+            foreach (var other in FrameCache.Keys)
+                if ((other.SpriteId == key.SpriteId) && (other != key))
+                    StaleFrames.Add(other);
         }
 
-        if (!pack.TryGetFrame(spriteId, frameIndex, out var image) || image is null)
-            return null;
-
-        using (image)
+        using (cropped)
         {
-            if (!unionBbox.AllRead)
-                unionBbox = GrowForLateFrame(spriteId, unionBbox, FindAlphaBoundingBox(image));
-
-            using var cropped = CropTo(image, unionBbox.Box);
-
-            if (cropped is null)
-                return null;
-
             var texture = TextureConverter.ToTexture2D(cropped);
-
-            return new SpriteFrame(
-                texture,
-                CenterX: (short)(texture.Width / 2),
-                CenterY: (short)texture.Height,
-                Left: 0,
-                Top: 0);
+            frame = new SpriteFrame(texture, CenterX: (short)(texture.Width / 2), CenterY: (short)texture.Height, Left: 0, Top: 0);
         }
+
+        return result;
     }
 
-    /// <summary>
-    ///     Computes the union of all pair-master frame bboxes for a pack-served creature. The box is an empty rect if
-    ///     no frame contains any visible pixels (a degenerate, fully-transparent pack entry). <c>AllRead</c> is false
-    ///     when a frame could not be read, because the box then does not contain that frame.
-    /// </summary>
-    internal static (SKRectI Box, bool AllRead) ComputePackUnionBbox(CreaturePack pack, int spriteId, int pairCount)
+    //a frame cropped to a box that grew: the new crop replaces it, and a crop that fails keeps the old frame until its
+    //retry, so the creature does not change to the placeholder
+    private SpriteFrame CropAgain(CreaturePack pack, (int SpriteId, int FrameIndex) key, SpriteFrame cached)
     {
-        var allRead = true;
-        var minX = int.MaxValue;
-        var minY = int.MaxValue;
-        var maxX = int.MinValue;
-        var maxY = int.MinValue;
+        var result = LoadPackFrame(pack, key, out var cropped);
 
-        for (var i = 0; i < pairCount; i++)
+        if (cropped is not { } frame)
         {
-            if (!pack.TryGetFrame(spriteId, i, out var image) || image is null)
-            {
-                allRead = false;
+            if (result == PackCropResult.FrameFailed)
+                MissedPackFrames.Add(key);
 
-                continue;
-            }
-
-            using (image)
-            {
-                var bbox = FindAlphaBoundingBox(image);
-
-                if (bbox.IsEmpty)
-                    continue;
-
-                if (bbox.Left < minX)
-                    minX = bbox.Left;
-
-                if (bbox.Top < minY)
-                    minY = bbox.Top;
-
-                if (bbox.Right > maxX)
-                    maxX = bbox.Right;
-
-                if (bbox.Bottom > maxY)
-                    maxY = bbox.Bottom;
-            }
+            return cached;
         }
 
-        if (maxX <= minX)
-            return (SKRectI.Empty, allRead);
+        StaleFrames.Remove(key);
+        MissedPackFrames.Remove(key);
+        RetiredFrames.Add(cached);
+        FrameCache[key] = frame;
 
-        return (new SKRectI(minX, minY, maxX, maxY), allRead);
+        return frame;
     }
-
-    /// <summary>
-    ///     A frame of a creature whose union bbox does not contain every frame can read at its retry. When its pixels
-    ///     are outside the box, the box grows to hold them, and the frames of the old box decode again, so every frame
-    ///     of the creature has one crop and one anchor.
-    /// </summary>
-    private (SKRectI Box, bool AllRead) GrowForLateFrame(int spriteId, (SKRectI Box, bool AllRead) unionBbox, SKRectI frameBox)
-    {
-        var grown = GrowBox(unionBbox.Box, frameBox);
-
-        if (grown == unionBbox.Box)
-            return unionBbox;
-
-        unionBbox = (grown, false);
-        PackCreatureUnionBboxCache[spriteId] = unionBbox;
-        AverageTopOffsetCache.Remove(spriteId);
-
-        foreach (var key in FrameCache.Keys.Where(key => key.SpriteId == spriteId).ToList())
-        {
-            RetiredFrames.Add(FrameCache[key]);
-            FrameCache.Remove(key);
-        }
-
-        return unionBbox;
-    }
-
-    /// <summary>
-    ///     Crops a pack frame to the union bbox of its creature. The frames of a creature can have different sizes, so
-    ///     the box can go past a smaller frame; the part outside it is transparent, and every frame keeps the size and
-    ///     the anchor of the box.
-    /// </summary>
-    internal static SKImage? CropTo(SKImage image, SKRectI box)
-    {
-        if ((box.Right <= image.Width) && (box.Bottom <= image.Height))
-            return image.Subset(box);
-
-        using var surface = SKSurface.Create(new SKImageInfo(box.Width, box.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-
-        if (surface is null)
-            return null;
-
-        surface.Canvas.Clear(SKColors.Transparent);
-        surface.Canvas.DrawImage(image, -box.Left, -box.Top);
-
-        return surface.Snapshot();
-    }
-
-    /// <summary>
-    ///     The union bbox grown to hold the visible pixels of a frame. A frame with no visible pixel keeps the box.
-    /// </summary>
-    internal static SKRectI GrowBox(SKRectI unionBox, SKRectI frameBox)
-        => frameBox.IsEmpty ? unionBox : SKRectI.Union(unionBox, frameBox);
-
-    /// <summary>
-    ///     Scans a decoded <see cref="SKImage" /> for the tightest rectangle containing every pixel with non-zero
-    ///     alpha. Used by the per-creature union-bbox computation; the result is in source-image coordinates.
-    /// </summary>
-    private static SKRectI FindAlphaBoundingBox(SKImage image)
-    {
-        using var bitmap = SKBitmap.FromImage(image);
-        var width = bitmap.Width;
-        var height = bitmap.Height;
-        var minX = width;
-        var minY = height;
-        var maxX = -1;
-        var maxY = -1;
-
-        for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
-            if (bitmap.GetPixel(x, y).Alpha > 0)
-            {
-                if (x < minX)
-                    minX = x;
-
-                if (x > maxX)
-                    maxX = x;
-
-                if (y < minY)
-                    minY = y;
-
-                if (y > maxY)
-                    maxY = y;
-            }
-
-        if (maxX < 0)
-            return SKRectI.Empty;
-
-        return new SKRectI(minX, minY, maxX + 1, maxY + 1);
-    }
-
-    
-
-    
-
-    
 
     /// <summary>
     ///     Returns the walk frame count for a creature sprite, or null if the sprite cannot be loaded.

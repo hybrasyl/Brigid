@@ -18,7 +18,10 @@ public sealed class WorldMap : UIPanel
 {
     private readonly ConnectionManager Connection;
     private readonly List<WorldMapNode> NodeControls = [];
-    private Texture2D? BackgroundTexture;
+
+    //the renderer owns the background, and the draw asks for it each time, because the pack art can read after the fallback
+    //(BRIG-227)
+    private string? FieldName;
     private int HoveredNodeIndex = -1;
 
     public WorldMap(ConnectionManager connection)
@@ -30,12 +33,6 @@ public sealed class WorldMap : UIPanel
         Y = 0;
         Visible = false;
         ZIndex = 1;
-    }
-
-    private void ClearBackground()
-    {
-        BackgroundTexture?.Dispose();
-        BackgroundTexture = null;
     }
 
     private void ClearNodes()
@@ -50,7 +47,6 @@ public sealed class WorldMap : UIPanel
     public override void Dispose()
     {
         ClearNodes();
-        ClearBackground();
         base.Dispose();
     }
 
@@ -62,9 +58,9 @@ public sealed class WorldMap : UIPanel
         UpdateClipRect();
 
         //draw background image
-        if (BackgroundTexture is not null)
+        if (FieldName is not null)
             spriteBatch.Draw(
-                BackgroundTexture,
+                UiRenderer.Instance!.GetFieldImage(FieldName),
                 new Rectangle(
                     0,
                     0,
@@ -82,17 +78,14 @@ public sealed class WorldMap : UIPanel
         Visible = false;
         HoveredNodeIndex = -1;
         ClearNodes();
-        ClearBackground();
+        FieldName = null;
     }
-
-    private Texture2D LoadFieldImage(string fieldName) => UiRenderer.Instance!.GetFieldImage(fieldName);
 
     public void Show(WorldMapPacket args)
     {
         ClearNodes();
-        ClearBackground();
 
-        BackgroundTexture = LoadFieldImage(args.FieldName);
+        FieldName = args.FieldName;
         HoveredNodeIndex = -1;
 
         var nodes = args.Nodes.ToList();

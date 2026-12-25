@@ -65,6 +65,7 @@ public abstract class CenteredModalPanel : FramePanel
     private const int ROW_BUTTON_H = 16;
 
     private readonly UILabel TitleLabel;
+    private readonly bool Themed;
     private readonly bool TitleRow;
 
     //bottom-bar buttons in creation order (Close first in the band look), so RelayoutBottomBar can re-pack them.
@@ -76,14 +77,13 @@ public abstract class CenteredModalPanel : FramePanel
     //the viewport the panel is placed within; defaults to the full virtual screen until SetViewportBounds runs.
     private Rectangle Viewport = new(0, 0, ChaosGame.VIRTUAL_WIDTH, ChaosGame.VIRTUAL_HEIGHT);
 
-    //the inset the title, the dividers and the bottom bar were last placed for
-    private int LaidOutInset;
-
     /// <summary>
     ///     The distance from the panel edge to the content: <see cref="PADDING" />, or more inside a themed frame whose border
-    ///     art is wider. The title band and the bottom bar move in by the same extra amount.
+    ///     art is wider. The title band and the bottom bar move in by the same extra amount. A
+    ///     <see cref="ModalFrame.Themed" /> modal grows for the border in its constructor only, so it keeps the inset of
+    ///     that layout: a frame part that reads later (BRIG-227) shows when the modal is built again.
     /// </summary>
-    protected int Inset => TitleRow ? PADDING : InsetFor(PADDING);
+    protected int Inset => TitleRow ? PADDING : Themed ? LaidOutInset : InsetFor(PADDING);
 
     //how far the title band and the bottom bar sit from the top and bottom edges: 0 for the flat frame
     private int ChromeOffset => Inset - PADDING;
@@ -139,20 +139,24 @@ public abstract class CenteredModalPanel : FramePanel
         Visible = false;
         UsesControlStack = true;
         TitleRow = frame == ModalFrame.TitleRow;
+        Themed = frame == ModalFrame.Themed;
         Width = width;
         Height = height;
 
         if (frame != ModalFrame.Flat)
             UseTheme = true;
 
-        if (frame == ModalFrame.Themed)
+        //the title-row look has one inset under any theme, and draws the theme part at each width of its border
+        if (!TitleRow)
+            TakeInset(PADDING);
+
+        if (Themed)
         {
-            var extra = Inset - PADDING;
+            var extra = LaidOutInset - PADDING;
             Width += 2 * extra;
             Height += 2 * extra;
         }
 
-        LaidOutInset = Inset;
         PlaceInViewport();
 
         TitleLabel = new UILabel
@@ -342,10 +346,10 @@ public abstract class CenteredModalPanel : FramePanel
     /// </summary>
     private void EnsureFrameLayout()
     {
-        if (Inset == LaidOutInset)
+        if (TitleRow || (Inset == LaidOutInset))
             return;
 
-        LaidOutInset = Inset;
+        TakeInset(PADDING);
         PlaceTitle();
 
         PlaceBottomBarRow();

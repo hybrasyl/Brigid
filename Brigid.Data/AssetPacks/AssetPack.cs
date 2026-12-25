@@ -16,6 +16,12 @@ public abstract class AssetPack : IAssetPack
     private readonly ZipArchive Archive;
     private readonly Dictionary<string, ZipArchiveEntry> EntryIndex;
 
+    /// <summary>
+    ///     The largest entry that a read takes. A pack entry is one image, sound or font; a larger size is a bad or
+    ///     hostile archive, and a buffer of that size could end the client.
+    /// </summary>
+    public const long MAX_ENTRY_BYTES = 256L * 1024 * 1024;
+
     /// <inheritdoc />
     public AssetPackManifest Manifest { get; }
 
@@ -24,7 +30,7 @@ public abstract class AssetPack : IAssetPack
         Archive = archive;
         Manifest = manifest;
 
-        //pre-index entries by full name for case-insensitive, O(1) lookup; subclasses query via HasEntry / TryGetImage
+        //pre-index entries by full name for case-insensitive, O(1) lookup; subclasses query via HasEntry / ReadImage
         EntryIndex = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var entry in archive.Entries)
@@ -53,51 +59,86 @@ public abstract class AssetPack : IAssetPack
                                          && !name.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    ///     Reads the raw, undecoded bytes of the entry with the given name. Swallows read failures (treats them as
-    ///     "not present") so callers can fall back to legacy content cleanly. For non-image content (e.g. audio handed
-    ///     straight to SDL_mixer) where <see cref="TryGetImage" />'s PNG decode does not apply.
+    ///     Reads the raw, undecoded bytes of the entry with the given name, for content that is not an image (audio that
+    ///     goes to SDL_mixer, a font, <c>theme.json</c>). An IO or permission failure is <see cref="PackRead.Unreadable" />,
+    ///     because the next read can succeed. A bad entry is <see cref="PackRead.Missing" />, because it fails at each
+    ///     read: a bad deflate stream, a compression method that .NET does not read (both an
+    ///     <see cref="InvalidDataException" />), data that is shorter than the size in the archive, or a size past
+    ///     <see cref="MAX_ENTRY_BYTES" />, which is not read. The archive gives no more data than that size. The CRC of the
+    ///     archive is not checked: .NET does not check it for each entry, so data that it does not match is
+    ///     <see cref="PackRead.Found" />.
+    ///     <paramref name="bytes" /> is not null exactly when the result is <see cref="PackRead.Found" />.
     /// </summary>
-    protected bool TryGetEntryBytes(string entryName, out byte[]? bytes)
+    protected PackRead ReadEntry(string entryName, out byte[]? bytes)
     {
         bytes = null;
 
-        if (!EntryIndex.TryGetValue(entryName, out var entry))
-            return false;
+        if (!EntryIndex.TryGetValue(entryName, out var entry) || (entry.Length > MAX_ENTRY_BYTES))
+            return PackRead.Missing;
 
         try
         {
             using var entryStream = entry.Open();
-            using var ms = new MemoryStream();
-            entryStream.CopyTo(ms);
-            bytes = ms.ToArray();
+            var read = new byte[entry.Length];
+            entryStream.ReadExactly(read);
+            bytes = read;
 
-            return true;
-        }
-        catch
+            return PackRead.Found;
+        } catch (EndOfStreamException)
         {
-            bytes = null;
-
-            return false;
+            return PackRead.Missing;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return PackRead.Unreadable;
+        } catch (InvalidDataException)
+        {
+            return PackRead.Missing;
         }
     }
 
     /// <summary>
-    ///     Decodes the PNG entry with the given name. Swallows decode failures (treats corrupt or non-PNG entries as
-    ///     "not present") so the caller can fall back to legacy art cleanly. Caller owns disposal of the returned
-    ///     image.
+    ///     Decodes the image entry with the given name, as <see cref="ReadEntry" /> reads it. The full image is
+    ///     decoded here, so an entry that is empty, cut short or damaged is <see cref="PackRead.Missing" />, and its caller
+    ///     never shows a part of an image. <paramref name="image" /> is not null exactly when the result is
+    ///     <see cref="PackRead.Found" />. The caller owns the image.
     /// </summary>
-    protected bool TryGetImage(string entryName, out SKImage? image)
+    protected PackRead ReadImage(string entryName, out SKImage? image)
     {
         image = null;
 
-        //share the single entry-read-and-swallow path; SKImage.FromEncodedData returns null on non-PNG/corrupt
-        //data, so a decode failure is reported as "not present" just like a read failure
-        if (!TryGetEntryBytes(entryName, out var bytes) || bytes is null)
-            return false;
+        var read = ReadEntry(entryName, out var bytes);
 
-        image = SKImage.FromEncodedData(bytes);
+        if (read != PackRead.Found)
+            return read;
 
-        return image is not null;
+        image = Decode(bytes!);
+
+        return image is null ? PackRead.Missing : PackRead.Found;
+    }
+
+    //SKImage.FromEncodedData reads only the header and throws on an empty array, so a full decode finds a damaged image
+    private static SKImage? Decode(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+            return null;
+
+        using var data = SKData.CreateCopy(bytes);
+        using var codec = SKCodec.Create(data);
+
+        if (codec is null)
+            return null;
+
+        var info = codec.Info
+                        .WithColorType(SKImageInfo.PlatformColorType)
+                        .WithAlphaType(codec.Info.AlphaType == SKAlphaType.Opaque ? SKAlphaType.Opaque : SKAlphaType.Premul);
+        using var bitmap = new SKBitmap();
+
+        if (!bitmap.TryAllocPixels(info) || (codec.GetPixels(info, bitmap.GetPixels()) != SKCodecResult.Success))
+            return null;
+
+        //the decode above is only the check. the image keeps the encoded bytes and decodes when it draws, because a
+        //repository can hold many images that never show
+        return SKImage.FromEncodedData(data);
     }
 
     public virtual void Dispose() => Archive.Dispose();

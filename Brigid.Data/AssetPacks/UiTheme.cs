@@ -28,6 +28,32 @@ public enum UiThemeFilter
     Nearest
 }
 
+/// <summary>Where the main menu shows its title, the text or the art.</summary>
+public enum UiThemeTitlePlace
+{
+    /// <summary>The wide band at the top of the menu.</summary>
+    Top,
+
+    /// <summary>The centre of the screen, in an area whose size the theme can give.</summary>
+    Center
+}
+
+/// <summary>
+///     The area of the main menu title (<c>menu_title</c>). <see cref="Size" /> is the size of a centred area in logical
+///     pixels, or null for the default size. <see cref="Offset" /> moves a centred area from the centre of the screen, right
+///     and down. The band at the top uses neither.
+/// </summary>
+public sealed record UiThemeMenuTitle(UiThemeTitlePlace Place, SKSizeI? Size = null, SKPointI Offset = default)
+{
+    /// <summary>The largest area is the logical screen.</summary>
+    public const int MAX_WIDTH = 640;
+
+    public const int MAX_HEIGHT = 480;
+
+    /// <summary>The band at the top.</summary>
+    public static UiThemeMenuTitle Default { get; } = new(UiThemeTitlePlace.Top);
+}
+
 /// <summary>
 ///     One art part of a theme: the archive entry that holds the image and how to fit it. <see cref="Slice" /> is the
 ///     nine-slice inset in art pixels (left, top, right, bottom), or null for a part that scales as one image. When
@@ -57,13 +83,16 @@ public sealed class UiTheme
     public const int MAX_SLICE = 16384;
 
     /// <summary>A theme with no parts, colours or fonts. Every role falls back to the flat look.</summary>
-    public static UiTheme Empty { get; } = new(DEFAULT_DENSITY, UiThemeFilter.Linear, new(), new(), new());
+    public static UiTheme Empty { get; } = new(DEFAULT_DENSITY, UiThemeFilter.Linear, UiThemeMenuTitle.Default, new(), new(), new());
 
     /// <summary>Art pixels for each logical pixel. A part drawn at 4× density has 4 art pixels for each logical pixel.</summary>
     public float Density { get; }
 
     /// <summary>The filter for a part that does not set its own.</summary>
     public UiThemeFilter Filter { get; }
+
+    /// <summary>The area of the main menu title.</summary>
+    public UiThemeMenuTitle MenuTitle { get; }
 
     public IReadOnlyDictionary<string, UiThemePart> Parts { get; }
 
@@ -75,12 +104,14 @@ public sealed class UiTheme
     private UiTheme(
         float density,
         UiThemeFilter filter,
+        UiThemeMenuTitle menuTitle,
         Dictionary<string, UiThemePart> parts,
         Dictionary<string, SKColor> colors,
         Dictionary<string, string> fonts)
     {
         Density = density;
         Filter = filter;
+        MenuTitle = menuTitle;
         Parts = parts;
         Colors = colors;
         Fonts = fonts;
@@ -93,55 +124,54 @@ public sealed class UiTheme
     /// </summary>
     public static UiTheme? Parse(string json, Action<string>? warn = null)
     {
-        JsonDocument document;
-
         try
         {
-            document = JsonDocument.Parse(json);
-        } catch (JsonException ex)
+            using var document = JsonDocument.Parse(json);
+
+            return Parse(document.RootElement, warn);
+        } catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            //the parse takes an escape of half a surrogate pair; the read of that string or name throws the second type
             warn?.Invoke($"theme.json is not valid JSON: {ex.Message}");
 
             return null;
         }
+    }
 
-        using (document)
+    private static UiTheme? Parse(JsonElement root, Action<string>? warn)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
         {
-            var root = document.RootElement;
+            warn?.Invoke("theme.json is not a JSON object");
 
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                warn?.Invoke("theme.json is not a JSON object");
-
-                return null;
-            }
-
-            var density = DEFAULT_DENSITY;
-
-            if (root.TryGetProperty("density", out var densityElement))
-            {
-                if ((densityElement.ValueKind == JsonValueKind.Number)
-                    && densityElement.TryGetSingle(out var value)
-                    && float.IsFinite(value)
-                    && (value >= MIN_DENSITY)
-                    && (value <= MAX_DENSITY))
-                    density = value;
-                else
-                    warn?.Invoke($"density must be a number from {MIN_DENSITY} to {MAX_DENSITY}; using {DEFAULT_DENSITY}");
-            }
-
-            var filter = UiThemeFilter.Linear;
-
-            if (root.TryGetProperty("filter", out var filterElement))
-            {
-                if (TryParseFilter(filterElement, out var parsed))
-                    filter = parsed;
-                else
-                    warn?.Invoke("filter must be linear or nearest; using linear");
-            }
-
-            return new UiTheme(density, filter, ParseParts(root, warn), ParseColors(root, warn), ParseFonts(root, warn));
+            return null;
         }
+
+        var density = DEFAULT_DENSITY;
+
+        if (root.TryGetProperty("density", out var densityElement))
+        {
+            if ((densityElement.ValueKind == JsonValueKind.Number)
+                && densityElement.TryGetSingle(out var value)
+                && float.IsFinite(value)
+                && (value >= MIN_DENSITY)
+                && (value <= MAX_DENSITY))
+                density = value;
+            else
+                warn?.Invoke($"density must be a number from {MIN_DENSITY} to {MAX_DENSITY}; using {DEFAULT_DENSITY}");
+        }
+
+        var filter = UiThemeFilter.Linear;
+
+        if (root.TryGetProperty("filter", out var filterElement))
+        {
+            if (TryParseFilter(filterElement, out var parsed))
+                filter = parsed;
+            else
+                warn?.Invoke("filter must be linear or nearest; using linear");
+        }
+
+        return new UiTheme(density, filter, ParseMenuTitle(root, warn), ParseParts(root, warn), ParseColors(root, warn), ParseFonts(root, warn));
     }
 
     private static Dictionary<string, UiThemePart> ParseParts(JsonElement root, Action<string>? warn)
@@ -232,6 +262,52 @@ public sealed class UiTheme
         return true;
     }
 
+    private static UiThemeMenuTitle ParseMenuTitle(JsonElement root, Action<string>? warn)
+    {
+        if (!TryGetObject(root, "menu_title", warn, out var element))
+            return UiThemeMenuTitle.Default;
+
+        var place = UiThemeTitlePlace.Top;
+
+        if (element.TryGetProperty("place", out var placeElement))
+        {
+            var text = placeElement.ValueKind == JsonValueKind.String ? placeElement.GetString() : null;
+
+            if (string.Equals(text, "center", StringComparison.OrdinalIgnoreCase))
+                place = UiThemeTitlePlace.Center;
+            else if (!string.Equals(text, "top", StringComparison.OrdinalIgnoreCase))
+                warn?.Invoke("menu_title.place must be top or center; using top");
+        }
+
+        Span<int> pair = stackalloc int[2];
+        SKSizeI? size = null;
+
+        if (element.TryGetProperty("size", out var sizeElement))
+        {
+            if (TryParseWholeNumbers(sizeElement, pair)
+                && (pair[0] is >= 1 and <= UiThemeMenuTitle.MAX_WIDTH)
+                && (pair[1] is >= 1 and <= UiThemeMenuTitle.MAX_HEIGHT))
+                size = new SKSizeI(pair[0], pair[1]);
+            else
+                warn?.Invoke(
+                    $"menu_title.size must be two whole numbers, [width, height], from 1 to {UiThemeMenuTitle.MAX_WIDTH} and {UiThemeMenuTitle.MAX_HEIGHT}; using the default size");
+        }
+
+        var offset = SKPointI.Empty;
+
+        if (element.TryGetProperty("offset", out var offsetElement))
+        {
+            if (TryParseWholeNumbers(offsetElement, pair)
+                && (pair[0] is >= -UiThemeMenuTitle.MAX_WIDTH and <= UiThemeMenuTitle.MAX_WIDTH)
+                && (pair[1] is >= -UiThemeMenuTitle.MAX_HEIGHT and <= UiThemeMenuTitle.MAX_HEIGHT))
+                offset = new SKPointI(pair[0], pair[1]);
+            else
+                warn?.Invoke("menu_title.offset must be two whole numbers, [x, y], no larger than the screen; using no offset");
+        }
+
+        return new UiThemeMenuTitle(place, size, offset);
+    }
+
     private static bool TryParseFit(JsonElement element, out UiThemeFit fit)
     {
         fit = UiThemeFit.Stretch;
@@ -269,6 +345,10 @@ public sealed class UiTheme
 
     //an array of exactly values.Length whole numbers, each from 0 to MAX_SLICE art pixels
     private static bool TryParseInsets(JsonElement element, Span<int> values)
+        => TryParseWholeNumbers(element, values) && !values.ContainsAnyExceptInRange(0, MAX_SLICE);
+
+    //an array of exactly values.Length whole numbers
+    private static bool TryParseWholeNumbers(JsonElement element, Span<int> values)
     {
         if ((element.ValueKind != JsonValueKind.Array) || (element.GetArrayLength() != values.Length))
             return false;
@@ -276,12 +356,8 @@ public sealed class UiTheme
         var i = 0;
 
         foreach (var item in element.EnumerateArray())
-        {
-            if ((item.ValueKind != JsonValueKind.Number) || !item.TryGetInt32(out var value) || (value < 0) || (value > MAX_SLICE))
+            if ((item.ValueKind != JsonValueKind.Number) || !item.TryGetInt32(out values[i++]))
                 return false;
-
-            values[i++] = value;
-        }
 
         return true;
     }

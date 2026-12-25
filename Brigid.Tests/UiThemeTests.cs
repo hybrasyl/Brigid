@@ -49,6 +49,48 @@ public class UiThemeTests
         Assert.Equal("title.ttf", theme.Fonts["title"]);
     }
 
+    [Theory]
+    [InlineData("""{ }""", UiThemeTitlePlace.Top, null, null, 0)]
+    [InlineData("""{ "menu_title": { "place": "top" } }""", UiThemeTitlePlace.Top, null, null, 0)]
+    [InlineData("""{ "menu_title": { "place": "Center" } }""", UiThemeTitlePlace.Center, null, null, 0)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [640, 480] } }""", UiThemeTitlePlace.Center, 640, 480, 0)]
+    [InlineData("""{ "menu_title": { "place": "left", "size": [200, 100] } }""", UiThemeTitlePlace.Top, 200, 100, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [641, 100] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [100, 0] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [100.5, 100] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": [100] } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": { "place": "center", "size": "big" } }""", UiThemeTitlePlace.Center, null, null, 1)]
+    [InlineData("""{ "menu_title": "center" }""", UiThemeTitlePlace.Top, null, null, 1)]
+    public void Parse_ReadsTheAreaOfTheMenuTitle(string json, UiThemeTitlePlace place, int? width, int? height, int warnings)
+    {
+        var warned = new List<string>();
+        var theme = UiTheme.Parse(json, warned.Add);
+
+        Assert.NotNull(theme);
+        Assert.Equal(place, theme.MenuTitle.Place);
+        Assert.Equal(width, theme.MenuTitle.Size?.Width);
+        Assert.Equal(height, theme.MenuTitle.Size?.Height);
+        Assert.Equal(warnings, warned.Count);
+    }
+
+    [Theory]
+    [InlineData("""[-8, 16]""", -8, 16, 0)]
+    [InlineData("""[0, 481]""", 0, 0, 1)]
+    [InlineData("""[-641, 0]""", 0, 0, 1)]
+    [InlineData("""[1.5, 0]""", 0, 0, 1)]
+    [InlineData("""[1]""", 0, 0, 1)]
+    [InlineData("""5""", 0, 0, 1)]
+    public void Parse_ReadsTheOffsetOfTheMenuTitle(string offset, int x, int y, int warnings)
+    {
+        var warned = new List<string>();
+        var theme = UiTheme.Parse($$"""{ "menu_title": { "place": "center", "offset": {{offset}} } }""", warned.Add);
+
+        Assert.NotNull(theme);
+        Assert.Equal(UiThemeTitlePlace.Center, theme.MenuTitle.Place);
+        Assert.Equal(new SKPointI(x, y), theme.MenuTitle.Offset);
+        Assert.Equal(warnings, warned.Count);
+    }
+
     [Fact]
     public void Parse_RolesIgnoreCase()
     {
@@ -206,13 +248,13 @@ public class UiThemeTests
             ("button.png", Png(6, 4)),
             ("title.ttf", [1, 2, 3]));
 
-        Assert.True(pack.TryGetPartImage("BUTTON.NORMAL", out var part, out var image));
+        Assert.Equal(PackRead.Found, pack.ReadPartImage("BUTTON.NORMAL", out var part, out var image));
         Assert.Equal("button.png", part!.File);
         Assert.Equal(6, image!.Width);
         Assert.Equal(4, image.Height);
         image.Dispose();
 
-        Assert.True(pack.TryGetFontBytes("title", out var font));
+        Assert.Equal(PackRead.Found, pack.ReadFontBytes("title", out var font));
         Assert.Equal([1, 2, 3], font);
     }
 
@@ -223,11 +265,11 @@ public class UiThemeTests
             """{ "parts": { "missing": { "file": "missing.png" }, "broken": { "file": "broken.png" } } }""",
             ("broken.png", [0x89, 0x50, 0x4E, 0x47]));
 
-        Assert.False(pack.TryGetPartImage("missing", out var missing, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadPartImage("missing", out var missing, out _));
         Assert.Null(missing);
-        Assert.False(pack.TryGetPartImage("broken", out _, out _));
-        Assert.False(pack.TryGetPartImage("not.a.role", out _, out _));
-        Assert.False(pack.TryGetFontBytes("title", out _));
+        Assert.Equal(PackRead.Missing, pack.ReadPartImage("broken", out _, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadPartImage("not.a.role", out _, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadFontBytes("title", out _));
     }
 
     [Fact]
@@ -274,5 +316,17 @@ public class UiThemeTests
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
 
         return data.ToArray();
+    }
+
+    //the parse takes half a surrogate pair in an escape, and the read of the string or the name throws
+    [Theory]
+    [InlineData("""{ "fonts": { "title": "\uD800" } }""")]
+    [InlineData("""{ "parts": { "\uD800": { "file": "p.png" } } }""")]
+    public void ATheme_WithHalfASurrogatePair_GivesAWarning(string json)
+    {
+        var warnings = new List<string>();
+
+        Assert.Null(UiTheme.Parse(json, warnings.Add));
+        Assert.Single(warnings);
     }
 }

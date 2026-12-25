@@ -130,15 +130,18 @@ public class HudEffectBarTests : IDisposable
     public void TheSlotDrawsAtMostTheIconSquare(int width, int height, int drawnWidth, int drawnHeight)
         => Assert.Equal(new Rectangle(0, 0, drawnWidth, drawnHeight), HudEffectSlot.IconSourceRect(width, height));
 
+    //an effect can stay for minutes, and the pack art of its icon can read after the fallback (BRIG-227)
     [Fact]
-    public void TheIconIsReadOnceForAnEffect()
+    public void TheIconIsAskedAgainAtEachUpdate_OnlyForAShownEffect()
     {
         var bar = NewBar();
         bar.SetEffect(30, EffectColor.White);
-        bar.SetEffect(30, EffectColor.Red);
-        bar.SetEffect(30, EffectColor.Orange);
+        IconReads.Clear();
 
-        Assert.Equal([(ushort)30], IconReads);
+        bar.Update(new GameTime());
+        bar.Update(new GameTime());
+
+        Assert.Equal([(ushort)30, (ushort)30], IconReads);
     }
 
     //white is a full time and blue its last sixth; each band falls on a step of the wedge masks exactly
