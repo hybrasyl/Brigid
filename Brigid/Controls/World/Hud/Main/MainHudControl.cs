@@ -14,12 +14,12 @@ namespace Brigid.Controls.World.Hud.Main;
 
 /// <summary>
 ///     The new HUD (BRIG-127): a top bar, the game world and a bottom area, built on the themed primitives with no dat
-///     art. While it is built, Shift+/ selects it (D42), and the cards BRIG-145 to BRIG-150 fill the places that it keeps
-///     for their parts. The positions are in <see cref="MainHudLayout" />.
+///     art. On a retail server it has two more layouts, Regular and Mini (BRIG-156 D-E9, <see cref="SetLayout" />). The
+///     positions are in <see cref="MainHudLayout" /> and <see cref="RetailHudRects" />.
 /// </summary>
 /// <remarks>
 ///     The legacy members of <see cref="IWorldHud" /> (the inventory, the ability panels, the chat display, the message
-///     history, the stats and the effect bar) are the classic HUD's own panels, which stay hidden with it (D41). So the
+///     history, the stats and the effect bar) are the panels of a classic HUD that never shows (D41). So the
 ///     code that reaches <c>WorldHud.Inventory</c> and the others keeps working on this HUD, nothing of them shows, and
 ///     nothing is wired twice. Each card replaces its member, and BRIG-156 E3 removes the rest. The chat input is this HUD's
 ///     own, in its chat box (BRIG-145). The legacy buttons are absent.
@@ -35,6 +35,13 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     private readonly HudBarPanel RightEdge;
     private readonly DividerLine Divider;
     private readonly DividerLine EffectDivider;
+
+    //the parts that show on New only, the windows too: a retail layout hides them, and an open window stays open for New
+    private readonly UIPanel NewParts;
+
+    //the parts of the retail layouts
+    private readonly RetailHudControl Retail;
+
     /// <summary>The one tooltip of the HUD.</summary>
     internal HudTooltip Tooltip { get; }
 
@@ -61,28 +68,42 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         //the world area passes the mouse to the world; each bar takes it
         IsPassThrough = true;
 
+        //each layout has its own parts. The message of the server is under them, and the tooltip over them
+        PersistentMessage = new PersistentMessageControl(MainHudLayout.World) { Name = "persistent_message" };
+        AddChild(PersistentMessage);
+        NewParts = new UIPanel
+        {
+            Name = "new_layout",
+            Width = Width,
+            Height = Height,
+            IsPassThrough = true
+        };
+        AddChild(NewParts);
+        Retail = new RetailHudControl();
+        AddChild(Retail);
+
         Tooltip = new HudTooltip();
         TopBar = new HudTopBar(clock ?? TimeProvider.System, Tooltip);
         TopBar.ServerClicked += () => ServerBoxClicked?.Invoke();
         TopBar.MailClicked += () => MailClicked?.Invoke();
-        AddChild(TopBar);
+        NewParts.AddChild(TopBar);
         BottomBar = new HudBarPanel(ThemeRoles.HudBottomBar, MainHudLayout.BottomArea) { Name = "bottom_bar" };
-        AddChild(BottomBar);
+        NewParts.AddChild(BottomBar);
         LeftEdge = new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.LeftEdge) { Name = "left_edge" };
-        AddChild(LeftEdge);
+        NewParts.AddChild(LeftEdge);
         RightEdge = new HudBarPanel(ThemeRoles.HudSideEdge, MainHudLayout.RightEdge) { Name = "right_edge" };
-        AddChild(RightEdge);
+        NewParts.AddChild(RightEdge);
         Divider = new DividerLine(MainHudLayout.Divider) { Name = "divider" };
-        AddChild(Divider);
+        NewParts.AddChild(Divider);
         EffectDivider = new DividerLine(MainHudLayout.EffectDivider) { Name = "effect_divider" };
-        AddChild(EffectDivider);
+        NewParts.AddChild(EffectDivider);
 
         EffectBar = new HudEffectBar();
-        AddChild(EffectBar);
+        NewParts.AddChild(EffectBar);
 
         //the hotbar (BRIG-146)
         HotbarStrip = new HotbarControl(hotbar ?? WorldState.Hotbar, Tooltip, wedges: AbilityWedges);
-        AddChild(HotbarStrip);
+        NewParts.AddChild(HotbarStrip);
 
         //the meters (BRIG-148)
         HealthBar = new HudMeter("health_bar", MainHudLayout.HealthBar, ThemeRoles.HudHealthTrack, ThemeRoles.HudHealthFill, DialogPalette.HealthFill)
@@ -109,31 +130,28 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
                 Tooltip.ShowAbove(meter, ExperienceLines);
         };
         ExperienceBar.Left += Tooltip.Hide;
-        AddChild(HealthBar);
-        AddChild(ManaBar);
-        AddChild(ExperienceBar);
+        NewParts.AddChild(HealthBar);
+        NewParts.AddChild(ManaBar);
+        NewParts.AddChild(ExperienceBar);
         Plate = new HudPlayerPlate();
         Plate.Clicked += () => PlateClicked?.Invoke();
-        AddChild(Plate);
+        NewParts.AddChild(Plate);
         Windows = new HudWindowHost(() => SetWorldOnly(false));
-        AddChild(Windows.Row);
+        NewParts.AddChild(Windows.Row);
 
         //the chat box (BRIG-145); its max button shows focused chat, and its Windowed button the windowed box (BRIG-216).
         //The player can move it over the bottom area, so it is over the parts of the bottom area and under the panels
         ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
         ChatBox.FocusRequested += () => SetChatFocused(true);
         ChatBox.WindowedRequested += () => SetChatFocused(false);
-        AddChild(ChatBox);
-
-        PersistentMessage = new PersistentMessageControl(ViewportBounds) { Name = "persistent_message" };
-        AddChild(PersistentMessage);
+        NewParts.AddChild(ChatBox);
 
         //the unit frames (BRIG-200) are over the world and under the panels
         GroupFrames = new GroupFramesControl(WorldState.Group, Tooltip, ClientSettings.GroupFramesFolded);
-        AddChild(GroupFrames);
+        NewParts.AddChild(GroupFrames);
         foreach (var panel in Windows.Panels)
         {
-            AddChild(panel);
+            NewParts.AddChild(panel);
             panel.VisibilityChanged += ShowWhenOpened;
         }
 
@@ -143,7 +161,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         //the toasts (BRIG-162) are over the panels and the floating windows of the HUD, and the tooltip of the HUD is over
         //the toasts
         Toasts = new ToastStack { ZIndex = 1 };
-        AddChild(Toasts);
+        NewParts.AddChild(Toasts);
         Tooltip.ZIndex = 2;
         AddChild(Tooltip);
 
@@ -201,6 +219,27 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
             ChatFocusChanged?.Invoke(focused);
     }
 
+    /// <summary>The layout that shows (BRIG-156 D-E9).</summary>
+    public HudLayout Layout { get; private set; }
+
+    /// <summary>
+    ///     Shows the parts of <paramref name="layout" />. The windows and the chat box of New hide on a retail layout and
+    ///     keep their state. The world screen places the camera and its popups again.
+    /// </summary>
+    public void SetLayout(HudLayout layout)
+    {
+        Layout = layout;
+        var retail = RetailHudRects.Of(layout);
+
+        if (retail is not null)
+            Retail.Place(retail);
+
+        PersistentMessage.SetViewportBounds(retail?.World ?? MainHudLayout.World);
+        NewParts.Visible = retail is null;
+        Retail.Visible = retail is not null;
+        Tooltip.Hide();
+    }
+
     /// <summary>
     ///     True while / shows the world only (BRIG-156 Q1): every part of the HUD hides, the open windows too, and the world
     ///     takes the screen. A window that opens or the focus of the chat input shows the HUD again, and the world screen
@@ -223,8 +262,8 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         WorldOnlyChanged?.Invoke();
     }
 
-    /// <summary>Scrolls the chat box by a wheel turn over the world. Returns false when it did not move, or while the HUD is hidden.</summary>
-    internal bool ScrollChat(int delta) => !IsWorldOnly && ChatBox.Scroll(delta);
+    /// <summary>Scrolls the chat box by a wheel turn over the world. Returns false when it did not move, or while the player cannot see it.</summary>
+    internal bool ScrollChat(int delta) => !IsWorldOnly && NewParts.Visible && ChatBox.Scroll(delta);
 
     private void ShowWhenOpened(bool shown)
     {
@@ -299,7 +338,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     internal void AddFloatingWindow(HudFloatingWindow window)
     {
         FloatingWindows.Add(window);
-        AddChild(window);
+        NewParts.AddChild(window);
         window.VisibilityChanged += ShowWhenOpened;
     }
 
@@ -329,7 +368,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     ///     True while the chat input has the focus. The panels draw over the chat box (D30), but the player must see what
     ///     they type, so the focused input draws again over the panels (Sabrael, 2026-11-19).
     /// </summary>
-    internal bool DrawsChatInputOnTop => Visible && ChatBox.Visible && ChatBox.Input.Visible && ChatBox.Input.IsFocused;
+    internal bool DrawsChatInputOnTop => Visible && NewParts.Visible && ChatBox.Visible && ChatBox.Input.Visible && ChatBox.Input.IsFocused;
 
     /// <summary>
     ///     The children that the HUD draws after the others, in order: while the chat input draws on top, the input and then
@@ -411,6 +450,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     public Rectangle ViewportBounds
         => IsWorldOnly ? MainHudLayout.Screen
+            : RetailHudRects.Of(Layout) is { } retail ? retail.World
             : IsChatFocused ? MainHudLayout.FocusedWorld
             : MainHudLayout.World;
 
@@ -467,10 +507,17 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     //one key for each window (BRIG-156 D-E5): A the Inventory window, S the Abilities window, F hides and shows the chat
     //box and Shift+F shows its System tab, G the Details window and Shift+G the Equipment window. Shift+A, Shift+S, D,
-    //Shift+D and H are the tab keys of the retail layouts, and do nothing here. No key selects a hidden classic panel:
-    //the hotbar takes the number keys (BRIG-146)
+    //Shift+D and H are the tab keys of the retail layouts, and do nothing on New. No key of New selects a hidden classic
+    //panel: the hotbar takes the number keys (BRIG-146). On a retail layout each tab key selects its tab, as on retail
     public void HandleTabActivation(HudTab tab, bool shift)
     {
+        if (Layout != HudLayout.New)
+        {
+            Classic.HandleTabActivation(tab, shift);
+
+            return;
+        }
+
         switch (tab, shift)
         {
             case (HudTab.Inventory, false):
@@ -505,7 +552,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         }
     }
 
-    /// <summary>True for a tab key that does something on this HUD (<see cref="HandleTabActivation" />).</summary>
+    /// <summary>True for a tab key that does something on New (<see cref="HandleTabActivation" />).</summary>
     internal static bool ActsOnTab(HudTab tab, bool shift)
         => (tab is HudTab.Chat or HudTab.Stats) || (!shift && (tab is HudTab.Inventory or HudTab.Skills));
 

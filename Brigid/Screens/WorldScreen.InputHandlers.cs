@@ -154,7 +154,7 @@ public sealed partial class WorldScreen
     {
         ForceCloseOtherTogglePanels(Keys.W);
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             MainHud.Windows.Toggle(HudWindows.Mail);
 
@@ -181,7 +181,7 @@ public sealed partial class WorldScreen
     {
         ForceCloseOtherTogglePanels(Keys.R);
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             if (StatusKeyShowsSocialTab(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
                 CommunityWindow.ShowSocialTab();
@@ -199,7 +199,7 @@ public sealed partial class WorldScreen
     {
         ForceCloseOtherTogglePanels(Keys.E);
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             MainHud.Windows.Toggle(HudWindows.Community);
 
@@ -219,7 +219,7 @@ public sealed partial class WorldScreen
     //t: the town map, or the Map window on the new HUD
     private void ToggleTownMap()
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
             MainHud.Windows.Toggle(HudWindows.Map);
         else if (TownMapControl.Visible)
             TownMapControl.Hide();
@@ -230,7 +230,7 @@ public sealed partial class WorldScreen
     //the help key (no default key): the Help window on the new HUD, or the hotkey help on a classic HUD
     private void ToggleHelp()
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
             MainHud.Windows.Toggle(HudWindows.Help);
         else if (HotkeyHelp.Visible)
             HotkeyHelp.Hide();
@@ -241,7 +241,7 @@ public sealed partial class WorldScreen
     //y: the group window at its members tab, or Group Recruitment on the new HUD
     private void OpenGroupWindow()
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             ToggleGroupRecruitment();
 
@@ -348,9 +348,7 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     True when a drop that reached the root landed on the world: the dispatcher hit no element under it (or the root),
     ///     and it is in the world viewport. A drop on a window, a popup, a HUD bar or a gap of the hotbar hits that element.
-    ///     The classic HUDs draw their bar art themselves and pass the mouse through, so a drop on the art between their
-    ///     buttons hits nothing; the viewport keeps it off the tile behind the bar, also when an entity's hit box reaches
-    ///     under it.
+    ///     The viewport keeps a drop off the tile behind a bar, also when an entity's hit box reaches under it.
     /// </summary>
     internal static bool IsWorldDrop(UIElement? dropTarget, UIElement? root, Rectangle viewport, int x, int y)
         => ((dropTarget is null) || (dropTarget == root)) && viewport.Contains(x, y);
@@ -472,10 +470,10 @@ public sealed partial class WorldScreen
     //consumed where the press is used, and goes on where the press goes on
     private bool HandleSlotHotkey(KeyDownEvent e)
     {
-        if (SlotHotkeyOf(e, WorldHud == MainHud) is not { } index)
+        if (SlotHotkeyOf(e, ShowsNewLayout) is not { } index)
             return false;
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             if (UsesSlot(e))
                 MainHud.HotbarStrip.Use(index);
@@ -855,9 +853,9 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //a key of the new hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
+        //a key of the hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
         //cancels no trade that the player cannot see
-        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount, CastingSystem.IsTargeting))
+        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount, CastingSystem.IsTargeting, MainHud.Layout))
         {
             MainHud.SetWorldOnly(false);
             e.Handled = true;
@@ -889,7 +887,7 @@ public sealed partial class WorldScreen
             }
 
             //the panels and the movable inventory of the new hud close first, and the next escape opens the menu
-            if ((WorldHud == MainHud) && (MainHud.ClosePanels() | InventorySwitch.Close()))
+            if (ShowsNewLayout && (MainHud.ClosePanels() | InventorySwitch.Close()))
             {
                 e.Handled = true;
 
@@ -958,14 +956,14 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the other hud's
-        //window (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
+        //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the window of
+        //the next layout (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
         //takes only digits, so it passes the two keys on (NpcGold.PassesKey)
         if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow, NpcGold))
         {
             if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
             {
-                SwapHudLayout();
+                ToggleHud();
                 e.Handled = true;
 
                 return;
@@ -973,7 +971,7 @@ public sealed partial class WorldScreen
 
             if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
             {
-                ToggleMainHud();
+                StepHudLayout();
                 e.Handled = true;
 
                 return;
@@ -1165,7 +1163,7 @@ public sealed partial class WorldScreen
         //f7 — board list
         if (Keybinds.Matches(e, CommandId.World_BoardList))
         {
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
                 OpenMailOn(MailOpenTarget.FirstBoard);
             else
                 RequestBoardList();
@@ -1187,7 +1185,7 @@ public sealed partial class WorldScreen
         //f9 — ignore list management (toggle); on the new hud the Ignore modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_IgnoreList))
         {
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
                 OpenIgnoreModal();
             else if (WorldHud.ChatInput.Mode != ChatMode.None)
                 WorldHud.ChatInput.Unfocus();
@@ -1202,7 +1200,7 @@ public sealed partial class WorldScreen
         //f10 — friends list; on the new hud the Friends modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_FriendsList))
         {
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
                 OpenFriendsModal();
             else
                 OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
@@ -1213,7 +1211,7 @@ public sealed partial class WorldScreen
         }
 
         //no default key — focused chat of the new hud and back (BRIG-216)
-        if ((WorldHud == MainHud) && Keybinds.Matches(e, CommandId.World_FocusedChat))
+        if (ShowsNewLayout && Keybinds.Matches(e, CommandId.World_FocusedChat))
         {
             MainHud.SetChatFocused(!MainHud.IsChatFocused);
             e.Handled = true;
@@ -1297,7 +1295,7 @@ public sealed partial class WorldScreen
             var scrollDelta = scrollUp ? 1 : -1;
 
             //the new hud's chat box; the classic chat display is hidden with the classic hud
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
             {
                 MainHud.ChatBox.Scroll(scrollDelta);
                 e.Handled = true;
@@ -1377,7 +1375,7 @@ public sealed partial class WorldScreen
     /// </summary>
     private void OnRootMouseScroll(MouseScrollEvent e)
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             if (MainHud.ScrollChat(e.Delta))
                 e.Handled = true;
@@ -1475,18 +1473,9 @@ public sealed partial class WorldScreen
         => entity is { Type: ClientEntityType.Aisling or ClientEntityType.Creature, IsHidden: false }
            && (entity.Id != playerId);
 
-    //the keys that act on the new hud: the tab keys, the keys of its panel windows, and the other keys of its windows and
-    //its chat box. Escape is one of them only while no popup is open and no spell waits for a target, because the popup
-    //or the cancel of the target takes it first
-    private static readonly CommandId[] HudCommands =
+    //the keys of the chat, which is a part of each layout
+    private static readonly CommandId[] ChatCommands =
     [
-        ..TabCommands.Where(static tab => MainHudControl.ActsOnTab(tab.Tab, false)).Select(static tab => tab.Base),
-        ..TabCommands.Where(static tab => tab.Alt is not null && MainHudControl.ActsOnTab(tab.Tab, true)).Select(static tab => tab.Alt!.Value),
-        ..HudWindows.All.Where(static window => window is { Panel: not null, Key: not null }).Select(static window => window.Key!.Value),
-        CommandId.World_BoardList,
-        CommandId.World_ToggleSocialStatus,
-        CommandId.World_GroupPanel,
-        CommandId.World_FocusedChat,
         CommandId.World_ChatFocus,
         CommandId.World_Shout,
         CommandId.World_Whisper,
@@ -1494,12 +1483,36 @@ public sealed partial class WorldScreen
         CommandId.World_ChatScrollDown
     ];
 
+    //the keys that act on New: the tab keys and the keys of its windows. A window key of a retail layout opens a popup,
+    //which / does not hide
+    private static readonly CommandId[] NewLayoutCommands =
+    [
+        ..TabCommands.Where(static tab => MainHudControl.ActsOnTab(tab.Tab, false)).Select(static tab => tab.Base),
+        ..TabCommands.Where(static tab => tab.Alt is not null && MainHudControl.ActsOnTab(tab.Tab, true)).Select(static tab => tab.Alt!.Value),
+        ..HudWindows.All.Where(static window => window is { Panel: not null, Key: not null }).Select(static window => window.Key!.Value),
+        CommandId.World_BoardList,
+        CommandId.World_ToggleSocialStatus,
+        CommandId.World_GroupPanel,
+        CommandId.World_FocusedChat
+    ];
+
+    //the keys that act on a retail layout: each tab key selects a tab
+    private static readonly CommandId[] RetailLayoutCommands =
+    [
+        ..TabCommands.Select(static tab => tab.Base),
+        ..TabCommands.Where(static tab => tab.Alt is not null).Select(static tab => tab.Alt!.Value)
+    ];
+
     /// <summary>
-    ///     True when <paramref name="e" /> is a key of the new HUD, which shows a hidden HUD and does no more (Q1). A key
-    ///     that does not act on the HUD (a step, an assail, a slot of the hotbar, a popup) still works.
+    ///     True when <paramref name="e" /> is a key of the HUD in <paramref name="layout" />, which shows a hidden HUD and does
+    ///     no more (Q1). A key that does not act on the HUD (a step, an assail, a slot of the hotbar, a popup) still works.
+    ///     Escape is one of the keys only while no popup is open and no spell waits for a target, because the popup or the
+    ///     cancel of the target takes it first.
     /// </summary>
-    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount, bool targeting)
-        => ((e.Key == Keys.Escape) && (stackCount == 0) && !targeting) || HudCommands.Any(command => Keybinds.Matches(e, command));
+    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount, bool targeting, HudLayout layout)
+        => ((e.Key == Keys.Escape) && (stackCount == 0) && !targeting)
+           || ChatCommands.Any(command => Keybinds.Matches(e, command))
+           || (layout == HudLayout.New ? NewLayoutCommands : RetailLayoutCommands).Any(command => Keybinds.Matches(e, command));
 
     /// <summary>
     ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or

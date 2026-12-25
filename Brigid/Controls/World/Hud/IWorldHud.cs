@@ -9,8 +9,8 @@ using Microsoft.Xna.Framework;
 namespace Brigid.Controls.World.Hud;
 
 /// <summary>
-///     Common interface for both small and large HUD layouts. Allows WorldScreen to reference either layout
-///     interchangeably. Extract a shared base class once both implementations are stable.
+///     The members of the HUD that the world screen uses. <c>MainHudControl</c> is the HUD that shows; the two classic HUDs
+///     never show, and hold the panels that it forwards to until BRIG-156 phase 7, which removes this interface.
 /// </summary>
 public interface IWorldHud
 {

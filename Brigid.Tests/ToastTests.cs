@@ -474,11 +474,11 @@ public sealed class ToastStackTests : IDisposable
         var hud = new MainHudControl(classic, chat: new Chat());
         Owned.Add(hud);
 
-        var children = hud.Children.ToList();
+        var children = hud.ChatBox.Parent!.Children.ToList();
         var toasts = children.IndexOf(hud.Toasts);
 
         Assert.True(toasts > children.FindLastIndex(child => child is HudPanel));
-        Assert.True(toasts < children.FindIndex(child => child.Name == "hud_tooltip"));
+        AssertTheTooltipIsLast(hud);
         Assert.DoesNotContain(children, child => child.Name == "toast");
     }
 
@@ -493,13 +493,20 @@ public sealed class ToastStackTests : IDisposable
 
         var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
         hud.AddFloatingWindow(window);
-        hud.EnsureChildOrder();
+        ((UIPanel)hud.ChatBox.Parent!).EnsureChildOrder();
 
-        var children = hud.Children.ToList();
+        var children = hud.ChatBox.Parent!.Children.ToList();
         var toasts = children.IndexOf(hud.Toasts);
 
         Assert.True(toasts > children.IndexOf(window));
-        Assert.True(toasts < children.FindIndex(child => child is HudTooltip));
+        AssertTheTooltipIsLast(hud);
+    }
+
+    //the parts of the layouts, the toasts too, are under the tooltip of the HUD
+    private static void AssertTheTooltipIsLast(MainHudControl hud)
+    {
+        hud.EnsureChildOrder();
+        Assert.IsType<HudTooltip>(hud.Children[^1]);
     }
 }
 

@@ -14,6 +14,8 @@ public sealed class ServerSpecs(SmokeServer server)
     private const int WARP_X = 6;
     private const int WARP_Y = 4;
     private const string MAIN_HUD = "main_hud";
+    private const string NEW_LAYOUT = "main_hud/new_layout";
+    private const string RETAIL_LAYOUT = "main_hud/retail_layout";
     private const string CLASSIC_HUD = "GameHud";
     private const string LARGE_HUD = "GameHudLarge";
     private const string OPTIONS = "options";
@@ -239,7 +241,7 @@ public sealed class ServerSpecs(SmokeServer server)
 
     /// <summary>
     ///     Spec 11 (BRIG-156): a server other than retail shows only the new HUD. The world starts on it, Shift+/ does not
-    ///     change to a classic HUD, F3 opens no Macros tab, / hides the HUD and shows it again, and a window key and Escape
+    ///     change to a retail layout, F3 opens no Macros tab, / hides the HUD and shows it again, and a window key and Escape
     ///     show a hidden HUD and do no more: they open and close no window.
     /// </summary>
     [ServerSmokeFact]
@@ -253,7 +255,8 @@ public sealed class ServerSpecs(SmokeServer server)
                 await AssertNoClassicHudAsync(app);
 
                 await app.PressAsync("OemQuestion", "shift");
-                Assert.False(await app.ShowsWithinAsync(MAIN_HUD, shown: false, Moment), "Shift+/ hid the new HUD");
+                Assert.False(await app.ShowsWithinAsync(NEW_LAYOUT, shown: false, Moment), "Shift+/ hid the new HUD");
+                Assert.False(await app.FindAsync(RETAIL_LAYOUT) is { Shown: true }, "Shift+/ shows a retail layout");
                 await AssertNoClassicHudAsync(app);
 
                 //F4 opens the Options, so the check of F3 finds them

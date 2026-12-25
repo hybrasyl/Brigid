@@ -55,9 +55,9 @@ internal static class NpcMenuRoute
         => newHud && goldEntry is not null && (dialogue.State == NpcDialogueState.Prompt) && !dialogue.IsDialogOpcode;
 
     /// <summary>
-    ///     True when a HUD switch moves the open dialogue to the other window: a window of the new HUD (the Dialogue window
-    ///     or the Gold modal) shows it and the new HUD is a classic HUD, or the classic session shows and the new HUD is the
-    ///     new HUD and its window takes the state. A list of the NPC's items stays in the classic session.
+    ///     True when a change of layout moves the open dialogue to the other window: a window of New (the Dialogue window or
+    ///     the Gold modal) shows it and the next layout is a retail layout, or the classic session shows, the next layout is
+    ///     New, and its window takes the state. A list of the NPC's items stays in the classic session.
     /// </summary>
     public static bool DialogueMoves(bool newHud, bool windowShows, bool sessionShows, NpcDialogue dialogue)
         => dialogue.IsOpen && ((windowShows && !newHud) || (sessionShows && DialogueInWindow(newHud, dialogue)));

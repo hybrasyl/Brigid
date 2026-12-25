@@ -1,4 +1,5 @@
 #region
+using Brigid.Definitions;
 using Brigid.Systems;
 using Brigid.ViewModel;
 using Xunit;
@@ -16,6 +17,7 @@ public sealed class ChatBoxSettingsTests : IDisposable
     private readonly IReadOnlyList<ChatTab> SavedTabs = ClientSettings.ChatTabs;
     private readonly bool SavedFocused = ClientSettings.ChatFocused;
     private readonly (int X, int Y)? SavedPlace = ClientSettings.ChatBoxPlace;
+    private readonly HudLayout SavedLayout = ClientSettings.RetailHudLayout;
 
     public ChatBoxSettingsTests() => Directory.CreateDirectory(Root);
 
@@ -26,7 +28,39 @@ public sealed class ChatBoxSettingsTests : IDisposable
         ClientSettings.ChatTabs = SavedTabs;
         ClientSettings.ChatFocused = SavedFocused;
         ClientSettings.ChatBoxPlace = SavedPlace;
+        ClientSettings.RetailHudLayout = SavedLayout;
         Directory.Delete(Root, true);
+    }
+
+    //BRIG-156 D-E13: a retail server opens on the layout that the player used last
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void TheRetailLayoutComesBackFromTheFile(HudLayout layout)
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.RetailHudLayout = layout;
+        ClientSettings.Save(path);
+
+        ClientSettings.RetailHudLayout = HudLayout.New;
+        ClientSettings.Load(path);
+
+        Assert.Equal(layout, ClientSettings.RetailHudLayout);
+    }
+
+    [Theory]
+    [InlineData("Large")]
+    [InlineData("7")]
+    [InlineData("2")]
+    public void ALayoutThatIsNotKnownIsSkipped(string value)
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        File.WriteAllLines(path, [$"RetailHudLayout: {value}"]);
+        ClientSettings.RetailHudLayout = HudLayout.New;
+
+        ClientSettings.Load(path);
+
+        Assert.Equal(HudLayout.New, ClientSettings.RetailHudLayout);
     }
 
     //BRIG-216: focused chat and the place of the windowed box come back; no place writes no line, and a bad place is skipped

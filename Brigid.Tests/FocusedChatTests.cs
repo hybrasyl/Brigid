@@ -166,7 +166,7 @@ public sealed class FocusedChatTests : IDisposable
         Assert.True(box.Place.Y + MainHudLayout.ChatBox.Height > MainHudLayout.World.Bottom);
 
         var hud = NewHud();
-        var children = hud.Children.ToList();
+        var children = hud.ChatBox.Parent!.Children.ToList();
         Assert.True(children.IndexOf(hud.ChatBox) > children.IndexOf(hud.HotbarStrip));
         Assert.True(children.IndexOf(hud.ChatBox) < children.IndexOf(hud.Windows.Panels.First()));
     }

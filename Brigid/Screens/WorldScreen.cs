@@ -194,8 +194,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //the user option of the group open state (the server's group toggle)
     private const int GROUP_OPEN_OPTION = 12;
 
-    //the classic and the large hud show on a retail server only (BRIG-156 D-E9); the lobby host does not change in a world
-    private readonly HudLayoutSwitch HudSwitch = new(GlobalSettings.IsCursed);
+    //true while the new hud shows, false while a retail layout does
+    private bool ShowsNewLayout => MainHud.Layout == HudLayout.New;
     private LargeWorldHudControl LargeHud = null!;
     private TileClickTracker LeftClickTracker;
     private readonly LightingSystem Lighting = new();
@@ -285,7 +285,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
     //tile cursor: dashed ellipse drawn on the hovered tile
     private Texture2D? TileCursorTexture;
-    private IWorldHud WorldHud = null!;
+    private IWorldHud WorldHud => MainHud;
     private WorldListControl WorldList = null!;
     private CommunityWindowControl CommunityWindow = null!;
     private EventsWindowControl EventsWindow = null!;
@@ -307,7 +307,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         = "The Mail window has a mail that is not sent. Send it or discard it with D in the Inbox, or wait for the answer to its send. Then send the text by mail.";
 
     //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
-    private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
+    private IBoardView BoardView => ShowsNewLayout ? MailWindow : BoardsModal;
 
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
@@ -352,10 +352,11 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     {
         Device = graphicsDevice;
 
-        //create the hud layouts. On retail '/' swaps the classic and the large hud, and shift+/ changes to the new hud and
-        //back; on any other server only the new hud shows (HudSwitch). zindex=-1 so hud frames render behind all popup panels
+        //MainHud is the hud that shows, in one of its layouts. The two classic huds never show: they hold the panels
+        //that the retail layouts still use, until BRIG-156 phase 7. zindex=-1 so hud frames render behind all popup panels
         SmallHud = new WorldHudControl
         {
+            Visible = false,
             ZIndex = -1
         };
 
@@ -364,18 +365,19 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
             Visible = false,
             ZIndex = -1
         };
-        //the new hud shows the classic hud's panels while its own parts are built (BRIG-127 D41)
+        //the legacy members of the hud are the panels of the hidden classic hud (BRIG-127 D41)
         MainHud = new MainHudControl(SmallHud)
         {
-            Visible = false,
             ZIndex = MainHudControl.LAYER
         };
-        WorldHud = SmallHud;
+
+        //the retail layouts show on a retail server only (BRIG-156 D-E9); the lobby host does not change in a world
+        MainHud.SetLayout(HudLayoutSwitch.Start(GlobalSettings.IsCursed, ClientSettings.RetailHudLayout));
 
         var viewport = WorldHud.ViewportBounds;
 
-        //shared floating system-message pane at Root: the classic and the large hud show it, and its fade timer keeps
-        //ticking across their swaps. ActivateHud moves it to the viewport, and hides and empties it on the new hud.
+        //shared floating system-message pane at Root: the retail layouts show it, and its fade timer keeps
+        //ticking across a step between them. PlaceForViewport moves it to the viewport, and hides and empties it on New and while / hides the hud.
         SystemMessagePane = new SystemMessagePaneControl(viewport)
         {
             ZIndex = -1
@@ -830,10 +832,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WireHudPanels(LargeHud);
         WireMainHud();
 
-        //off retail the world starts on the new hud. The switch goes through ActivateHud, after the wiring, so the start
-        //places the camera and the popups and shows the state of each window as a later switch does
-        if (HudFor(HudSwitch.Active) != WorldHud)
-            ActivateHud(HudFor(HudSwitch.Active));
+        //after the wiring, so the start places the camera and the popups and shows the state of each window as a later
+        //change of layout does
+        ActivateLayout(MainHud.Layout);
 
         //once, not for each hud: each reset clears both legacy huds, and UnloadContent removes each one once
         WorldState.Board.SessionClosed += ResetBulletinButtonSelection;

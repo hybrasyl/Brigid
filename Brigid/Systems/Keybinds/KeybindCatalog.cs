@@ -68,8 +68,8 @@ public static class KeybindCatalog
         new(CommandId.World_MacroMenu, "Macros (retail)", KeybindSection.Panels),
         new(CommandId.World_Settings, "Settings", KeybindSection.Panels),
         new(CommandId.World_KeybindMenu, "Keybinds", KeybindSection.Panels),
-        new(CommandId.World_SwapHudLayout, "Hide HUD / Swap HUD", KeybindSection.Panels),
-        new(CommandId.World_ToggleMainHud, "New HUD (retail)", KeybindSection.Panels),
+        new(CommandId.World_SwapHudLayout, "Hide HUD", KeybindSection.Panels),
+        new(CommandId.World_ToggleMainHud, "HUD Layout (retail)", KeybindSection.Panels),
         new(CommandId.World_FocusedChat, "Focused Chat", KeybindSection.Panels),
         new(CommandId.World_ToggleHelp, "Help Window", KeybindSection.Panels),
 

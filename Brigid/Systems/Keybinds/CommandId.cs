@@ -106,10 +106,10 @@ public enum CommandId
     World_IgnoreList,
     World_FriendsList,
 
-    /// <summary>/ — on the new HUD hide and show the HUD (BRIG-156 Q1); on a classic HUD swap the compact and the expanded HUD.</summary>
+    /// <summary>/ — hide and show the HUD, on each layout (BRIG-156 Q1). The name is in the saved key files.</summary>
     World_SwapHudLayout,
 
-    /// <summary>Shift+/ — on a retail server change to the new HUD and back (BRIG-144, BRIG-156); it does nothing on another server.</summary>
+    /// <summary>Shift+/ — on a retail server step the layouts New, Regular and Mini (BRIG-156 D-E13); it does nothing on another server. The name is in the saved key files.</summary>
     World_ToggleMainHud,
 
     /// <summary>No default key — focused chat of the new HUD and back (BRIG-216); the max and Windowed buttons work without it.</summary>

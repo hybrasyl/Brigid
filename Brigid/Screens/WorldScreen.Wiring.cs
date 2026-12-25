@@ -247,7 +247,7 @@ public sealed partial class WorldScreen
     //the classic session on a classic hud or for a state that the window does not show (a list of the NPC's items)
     private void ShowNpcDialogue()
     {
-        var newHud = WorldHud == MainHud;
+        var newHud = ShowsNewLayout;
 
         //the modal's question is the NPC's text, which gives the gold in the vault; a new entry starts with an empty field
         if (NpcMenuRoute.DialogueInGold(newHud, Dialogue, NpcMenus.GoldEntryShown))
@@ -280,11 +280,11 @@ public sealed partial class WorldScreen
         RenderNpcSessionPortrait();
     }
 
-    //a hud switch moves an open dialogue to the window of the other hud, with the answer that the player typed and did
+    //a change of layout moves an open dialogue to the window of the next layout, with the answer that the player typed and did
     //not send; a list of the classic session stays there
     private void MoveNpcDialogue()
     {
-        if (!NpcMenuRoute.DialogueMoves(WorldHud == MainHud, DialogueWindow.Visible || NpcGold.Visible, NpcSession.Visible, Dialogue))
+        if (!NpcMenuRoute.DialogueMoves(ShowsNewLayout, DialogueWindow.Visible || NpcGold.Visible, NpcSession.Visible, Dialogue))
             return;
 
         var typed = NpcAnswerFields().Select(field => field.Text).ToList();
@@ -434,7 +434,7 @@ public sealed partial class WorldScreen
     {
         //layout/expand
         if (hud.ChangeLayoutButton is not null)
-            hud.ChangeLayoutButton.Clicked += SwapHudLayout;
+            hud.ChangeLayoutButton.Clicked += StepHudLayout;
 
         if (hud.ExpandButton is not null)
             hud.ExpandButton.Clicked += () => hud.ToggleExpand();
@@ -648,7 +648,7 @@ public sealed partial class WorldScreen
     /// </summary>
     private void OpenOwnProfile()
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
             MainHud.Windows.Open(HudWindows.Details);
         else
             RequestStatusBook(StatusBookTab.Equipment);
@@ -661,7 +661,7 @@ public sealed partial class WorldScreen
     /// </summary>
     private void ShowToast(Toast toast)
     {
-        if ((WorldHud == MainHud) && !MainHud.IsWorldOnly && ClientSettings.ShowsToast(toast.Source))
+        if (ShowsNewLayout && !MainHud.IsWorldOnly && ClientSettings.ShowsToast(toast.Source))
             MainHud.Toasts.Add(toast);
         else
             ToastToChat(toast);
@@ -705,7 +705,7 @@ public sealed partial class WorldScreen
 
         MainHud.SetChatFocused(ClientSettings.ChatFocused);
 
-        //'/' hides the new hud (Q1): its toasts go to the System tab, the menus of the chat box and the lists of the
+        //'/' hides the hud (Q1): its toasts go to the System tab, the menus of the chat box and the lists of the
         //inventory close with it, and the world takes the screen
         MainHud.WorldOnlyChanged += () =>
         {
@@ -725,7 +725,7 @@ public sealed partial class WorldScreen
             ClientSettings.Save();
             HideChatBoxMenus();
 
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
                 PlaceForViewport();
         };
         MainHud.ChatBox.Moved += place =>
@@ -839,7 +839,7 @@ public sealed partial class WorldScreen
                     Exchange.ShowCurrent();
             },
             () => Exchange.Hide(),
-            () => WorldHud == MainHud,
+            () => ShowsNewLayout,
             Game.Connection.HoldsInventorySlot);
         TradeWindows.AnswerNeeded += () => MainHud.SetWorldOnly(false);
 
@@ -1205,30 +1205,28 @@ public sealed partial class WorldScreen
         LargeHud.MailButton?.IsSelected = false;
     }
 
-    //'/': the new hud hides and shows again (Q1); on retail the classic and the large hud swap
-    private void SwapHudLayout()
+    //'/': the hud hides and shows again, on each layout (Q1)
+    private void ToggleHud() => MainHud.SetWorldOnly(!MainHud.IsWorldOnly);
+
+    //shift+/: the next layout on retail, which the next world on retail opens on; nothing on any other server
+    private void StepHudLayout()
     {
-        if (HudSwitch.SlashHides)
-            MainHud.SetWorldOnly(!MainHud.IsWorldOnly);
-        else if (HudSwitch.Swap())
-            ActivateHud(HudFor(HudSwitch.Active));
+        var next = HudLayoutSwitch.Next(GlobalSettings.IsCursed, MainHud.Layout);
+
+        if (next == MainHud.Layout)
+            return;
+
+        ClientSettings.RetailHudLayout = next;
+        ClientSettings.Save();
+        ActivateLayout(next);
     }
 
-    //shift+/: on retail the new hud, and back to the hud that showed before it; nothing on any other server
-    private void ToggleMainHud()
+    /// <summary>Shows New for a window that only New has. The layout that the player picked stays in the settings.</summary>
+    private void ShowNewLayout()
     {
-        if (HudSwitch.ToggleMain())
-            ActivateHud(HudFor(HudSwitch.Active));
+        if (!ShowsNewLayout)
+            ActivateLayout(HudLayout.New);
     }
-
-    private IWorldHud HudFor(HudLayout layout)
-        => layout switch
-        {
-            HudLayout.Classic => SmallHud,
-            HudLayout.Large   => LargeHud,
-            HudLayout.Main    => MainHud,
-            _                 => throw new UnreachableException()
-        };
 
     //the panel and the movable window of the inventory raise the same events, and the world screen does the same with each
     private void WireInventoryWindow(InventoryWindowControl window)
@@ -1449,71 +1447,59 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Shows <paramref name="hud" /> in place of the current HUD, and moves the camera and each popup that is placed in
-    ///     the world area to its viewport.
+    ///     Shows the layout <paramref name="next" />, and moves the camera and each popup that is placed in the world area to
+    ///     its viewport.
     /// </summary>
-    private void ActivateHud(IWorldHud hud)
+    private void ActivateLayout(HudLayout next)
     {
-        //only the active new hud hides, so this leaves it. It ends the hide before the switch hides it, because the hide
-        //writes Visible too: the new hud shows when it is active next
+        var leavesNew = ShowsNewLayout && (next != HudLayout.New);
+
         MainHud.SetWorldOnly(false);
         WorldHud.Inventory.ForceHoverExit();
 
-        //each hud has its own view of the boards, so a switch ends the board session (BRIG-155). The Mail window closes
-        //also with no session, and a reply to its request is dropped (BoardSession)
+        //New and the retail layouts have a view of the boards each, so a change ends the board session (BRIG-155). The Mail
+        //window closes also with no session, and a reply to its request is dropped (BoardSession)
         if (WorldState.Board.IsSessionOpen)
             WorldState.Board.CloseSession();
 
         MainHud.Windows.Close(HudWindows.Mail);
         MainHud.Windows.Close(HudWindows.Diary);
 
-        //the panels and the movable inventory of the new hud stay open while it is hidden, so they end their hover and the
-        //lists close here. A hidden hud does not update, so its toasts would wait: they go to the System tab, as a toast
-        //does on a classic hud
-        if (WorldHud == MainHud)
+        //the panels and the movable inventory of New stay open while a retail layout hides them, but the lists close here.
+        //A hidden stack does not update, so its toasts would wait: they go to the System tab
+        if (leavesNew)
         {
             InventoryLists.Hide();
 
-            //an NPC's list does not show on a classic hud, so the NPC windows close, and the menu state ends
+            //an NPC's list has no window on a retail layout, so the NPC windows close, and the menu state ends
             NpcWindows.CloseAll();
 
             ToastsToChat();
         }
 
-        //a chat box that has the focus would keep its chat mode while its hud is hidden
+        //a chat box that has the focus would keep its chat mode while it is hidden
         if (WorldHud.ChatInput.Mode != ChatMode.None)
             WorldHud.ChatInput.Unfocus();
 
-        var activeTab = WorldHud.ActiveTab;
-
-        ((UIPanel)WorldHud).Visible = false;
+        MainHud.SetLayout(next);
         Game.Dispatcher.ReleaseHiddenCapture();
-        WorldHud = hud;
-        ((UIPanel)WorldHud).Visible = true;
-        WorldHud.ShowTab(activeTab);
 
-        //the new hud shows these messages in its chat tabs (BRIG-127 D10); the hidden pane does not fade, so it empties
-        SystemMessagePane.Visible = WorldHud != MainHud;
-
-        if (!SystemMessagePane.Visible)
-            SystemMessagePane.Clear();
-
-        //the chat tab menu and editor belong to the new hud's chat box
-        if (WorldHud != MainHud)
+        //the chat tab menu and editor belong to the chat box of New
+        if (!ShowsNewLayout)
         {
             HideChatBoxMenus();
             ChatTabEditor.Hide();
         } else
         {
-            //the new hud has the Community window in place of the classic Aisling list; a Community window that stayed
-            //open asks for the list again
+            //New has the Community window in place of the classic Aisling list; a Community window that stayed open asks
+            //for the list again
             WorldList.Close();
 
             if (MainHud.Windows.PanelFor(HudWindows.Community).Visible)
                 CommunityWindow.ShowSocialTab();
         }
 
-        //one window shows an open exchange: the Trade window shows with the new hud, the classic window on the others
+        //one window shows an open exchange: the Trade window on New, the classic window on a retail layout
         TradeWindows.HudChanged();
 
         PlaceForViewport();
@@ -1529,6 +1515,13 @@ public sealed partial class WorldScreen
         Camera.Resize(viewport.Width, viewport.Height);
         UpdateCameraOffset(viewport);
         SystemMessagePane.SetViewportBounds(viewport);
+
+        //New shows these messages in its chat tabs (BRIG-127 D10), and / shows the world alone; the hidden pane does not
+        //fade, so it empties
+        SystemMessagePane.Visible = !ShowsNewLayout && !MainHud.IsWorldOnly;
+
+        if (!SystemMessagePane.Visible)
+            SystemMessagePane.Clear();
         MapLoading.CenterIn(viewport);
 
         PauseMenu.SetViewportBounds(viewport);

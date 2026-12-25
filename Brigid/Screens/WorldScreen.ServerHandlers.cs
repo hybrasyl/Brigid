@@ -536,7 +536,7 @@ public sealed partial class WorldScreen
             menu.Menu is OptionsWithArgumentMenu withArgs ? withArgs.Argument : null,
             menu.Menu is PlayerItemListMenu playerItems ? playerItems.Slots : null);
 
-        switch (NpcWindows.WindowFor(WorldHud == MainHud))
+        switch (NpcWindows.WindowFor(ShowsNewLayout))
         {
             //a list of an NPC window that the player closed does not show
             case NpcMenuWindow.None:
@@ -846,7 +846,7 @@ public sealed partial class WorldScreen
                 var info = recruit.Info;
                 var sourceName = info.RecruiterName;
 
-                if (WorldHud == MainHud)
+                if (ShowsNewLayout)
                     ShowGroupBox(sourceName, info);
                 else if (sourceName.EqualsI(WorldState.PlayerName))
                 {
@@ -1092,7 +1092,7 @@ public sealed partial class WorldScreen
                         .ToList();
 
         //the new hud shows another player in the Inspect window (BRIG-196); the classic huds keep the other-profile view
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             ShowInspect(args, marks);
 
@@ -1479,12 +1479,10 @@ public sealed partial class WorldScreen
 
         //a changed Diary note saves when the exit is confirmed, so a cancelled exit keeps the choice with the player. A
         //save that fails stops the exit, so the note is not lost: the Diary shows the note with its error line, and the
-        //player saves it again or discards the change. The Diary is a window of the new hud, so a classic hud changes to it
+        //player saves it again or discards the change. The Diary is a window of the new hud, so a retail layout changes to New
         if (!ConfirmsExit(ExitFlow, DiaryWindow))
         {
-            if (WorldHud != MainHud)
-                ToggleMainHud();
-
+            ShowNewLayout();
             MainHud.Windows.Open(HudWindows.Diary);
 
             DiaryNotice.Show(NOTE_NOT_SAVED_EXIT);

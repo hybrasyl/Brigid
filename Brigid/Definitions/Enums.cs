@@ -59,6 +59,19 @@ public enum LobbyStart
     Offline
 }
 
+/// <summary>The layouts of the HUD (BRIG-156 D-E9). The settings file keeps the name of a value.</summary>
+public enum HudLayout
+{
+    /// <summary>The new HUD: the one layout on a server other than retail.</summary>
+    New,
+
+    /// <summary>The retail HUD of the regular size, on a retail server only.</summary>
+    Regular,
+
+    /// <summary>The retail HUD with the larger world and the bottom strip of one row, on a retail server only.</summary>
+    Mini
+}
+
 /// <summary>
 ///     Identifies which panel is active in the shared "center bottom" tab area of the HUD. Only one tab panel is visible
 ///     at a time.

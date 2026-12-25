@@ -7,8 +7,8 @@ namespace Brigid.Rendering;
 /// <summary>
 ///     Where the camera puts the player in the world area of a HUD. The classic HUD (616 × 308) was set by hand to put the
 ///     player tile 178 px below the top of its world area, and the large HUD (616 × 424) to 208 px. One rule gives both:
-///     the tile moves 30 px for each 116 px of height, from the classic HUD. A new HUD between them (the main HUD, 347 px
-///     tall) gets a place between them. Across, the tile is half a tile left of the centre, so its middle is on the centre.
+///     the tile moves 30 px for each 116 px of height, from the classic HUD. The world areas of the HUD layouts are
+///     between those two heights, and get a place between them. Across, the tile is half a tile left of the centre, so its middle is on the centre.
 /// </summary>
 internal static class CameraPlacement
 {

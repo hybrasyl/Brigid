@@ -157,7 +157,7 @@ public class MainHudControlTests : IDisposable
         var (hud, _) = NewHud();
 
         foreach (var name in new[] { "top_bar", "bottom_bar", "left_edge", "right_edge" })
-            Assert.True(hud.Children.Single(child => child.Name == name).IsHitTestVisible, name);
+            Assert.True(hud.FindChild<Brigid.Controls.Components.UIElement>(name)!.IsHitTestVisible, name);
     }
 
     //the four surfaces each draw a theme part, so a theme can draw one frame around the world
@@ -170,7 +170,7 @@ public class MainHudControlTests : IDisposable
         hud.AddFloatingWindow(window);
         window.MoveTo(new Microsoft.Xna.Framework.Point(200, 100));
 
-        Assert.Same(hud, window.Parent);
+        Assert.Same(hud.ChatBox.Parent, window.Parent);
         UiClips.Lay(hud);
         Assert.False(InputDispatcher.HitTest(hud, window.ScreenX + 10, window.ScreenY + 10) is { } hidden && IsIn(window, hidden));
 
@@ -179,12 +179,13 @@ public class MainHudControlTests : IDisposable
         UiClips.Lay(hud);
         Assert.True(InputDispatcher.HitTest(hud, window.ScreenX + 10, window.ScreenY + 10) is { } shown && IsIn(window, shown));
 
-        hud.EnsureChildOrder();
-        var order = hud.Children.ToList();
+        window.Parent!.EnsureChildOrder();
+        var order = window.Parent.Children.ToList();
         var lastPanel = order.FindLastIndex(child => child is HudPanel);
 
         Assert.True(order.IndexOf(window) > lastPanel, "a panel draws over the floating window");
-        Assert.True(order.FindIndex(child => child is HudTooltip) > order.IndexOf(window), "the floating window draws over the tooltip");
+        hud.EnsureChildOrder();
+        Assert.IsType<HudTooltip>(hud.Children[^1]);
     }
 
     [Fact]
@@ -192,7 +193,7 @@ public class MainHudControlTests : IDisposable
     {
         var (hud, _) = NewHud();
 
-        string RoleOf(string name) => Assert.IsAssignableFrom<HudBarPanel>(hud.Children.Single(child => child.Name == name)).Role;
+        string RoleOf(string name) => Assert.IsAssignableFrom<HudBarPanel>(hud.FindChild<Brigid.Controls.Components.UIElement>(name)!).Role;
 
         Assert.Equal(ThemeRoles.HudTopBar, RoleOf("top_bar"));
         Assert.Equal(ThemeRoles.HudBottomBar, RoleOf("bottom_bar"));

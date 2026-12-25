@@ -286,7 +286,7 @@ public class HudEffectBarTests : IDisposable
 
         Assert.Equal([new HudEffect(300, EffectColor.Red)], hud.EffectBar.Effects);
 
-        var divider = hud.Children.Single(child => child.Name == "effect_divider");
+        var divider = hud.FindChild<Brigid.Controls.Components.UIElement>("effect_divider")!;
         Assert.Equal(MainHudLayout.EffectDivider, new Rectangle(divider.X, divider.Y, divider.Width, divider.Height));
         Assert.Empty(((MainHudControlTests.RecordingHud)(object)classic).Calls);
     }
