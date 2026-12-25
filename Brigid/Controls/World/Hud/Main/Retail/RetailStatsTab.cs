@@ -13,7 +13,7 @@ using Microsoft.Xna.Framework;
 namespace Brigid.Controls.World.Hud.Main.Retail;
 
 /// <summary>
-///     The Stats tab of a retail layout, or its second page (BRIG-156 D-E12): a caption and a value in each cell, at the
+///     The two pages of the Stats tab of a retail layout (BRIG-156 D-E12): a caption and a value in each cell, at the
 ///     places of the retail panels (<c>_nstatus</c>, and <c>_nstatur</c> for the one row of Mini). While the player has stat
 ///     points, an arrow at the right of each stat raises it at once, as on retail.
 /// </summary>
@@ -88,17 +88,14 @@ internal sealed class RetailStatsTab : UIPanel
     private readonly StatRaise Raise;
     private readonly IconButton[] Arrows = new IconButton[StatRaise.Stats.Length];
     private readonly List<(UILabel Caption, UILabel Value)> Labels = [];
-    private readonly bool IsExtended;
     private IReadOnlyList<Cell> Cells = [];
     private PlayerAttributes? Shown;
 
-    /// <param name="extended">True for the second page, which has no arrows.</param>
     /// <param name="raise">The stat points; null for new ones.</param>
-    public RetailStatsTab(bool extended, StatRaise? raise = null)
+    public RetailStatsTab(StatRaise? raise = null)
     {
-        IsExtended = extended;
         Raise = raise ?? new StatRaise();
-        Name = extended ? "extended_stats_tab" : "stats_tab";
+        Name = "stats_tab";
         IsPassThrough = true;
 
         for (var i = 0; i < Main.Count; i++)
@@ -124,7 +121,7 @@ internal sealed class RetailStatsTab : UIPanel
             AddChild(arrow);
         }
 
-        LayOut(3);
+        LayOut(3, false);
     }
 
     /// <summary>A click on the arrow of a stat: the world screen sends one point.</summary>
@@ -141,10 +138,13 @@ internal sealed class RetailStatsTab : UIPanel
 
     internal IconButton ArrowOf(Stat stat) => Arrows[Array.IndexOf(StatRaise.Stats, stat)];
 
-    /// <summary>Shows the page of three rows, or the page of the one row of Mini.</summary>
-    public void LayOut(int rows)
+    /// <summary>
+    ///     Shows the first page, or with <paramref name="extended" /> the second one, which has no arrows, for the three rows
+    ///     or the one row of Mini.
+    /// </summary>
+    public void LayOut(int rows, bool extended)
     {
-        Cells = (IsExtended, rows) switch
+        Cells = (extended, rows) switch
         {
             (false, 1) => MainRow,
             (true, 1)  => ExtendedRow,

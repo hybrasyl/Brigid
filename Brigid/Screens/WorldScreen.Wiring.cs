@@ -607,105 +607,32 @@ public sealed partial class WorldScreen
         WireChatInput(retail.ChatInput);
         MainHud.InventoryReactivated += () => RequestStatusBook(StatusBookTab.Equipment);
 
-        var inventory = retail.InventoryTab;
+        var inventory = retail.Area.Inventory;
         inventory.Locked = () => Game.Connection.InventoryLocked;
         inventory.UseRequested += UseOrOfferInventorySlot;
         inventory.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
         inventory.HoverChanged += slot => ShowInventoryWindowTooltip(inventory, slot);
 
-        retail.AbilityUseRequested += UseBookSlot;
-        retail.AbilityDetailsRequested += ShowCastablePopup;
-        retail.AbilitySwapRequested += (isSpell, from, to) => Game.Connection.SwapSlot(isSpell ? PanelType.SpellBook : PanelType.SkillBook, from, to);
-        retail.StatsTab.RaiseRequested += stat => Game.Connection.RaiseStat(stat);
-        retail.ButtonClicked += DoRetailButton;
-        retail.IsOpen = IsRetailWindowOpen;
+        retail.Area.AbilityUseRequested += UseBookSlot;
+        retail.Area.AbilityDetailsRequested += ShowCastablePopup;
+        retail.Area.AbilitySwapRequested += (isSpell, from, to) => Game.Connection.SwapSlot(isSpell ? PanelType.SpellBook : PanelType.SkillBook, from, to);
+        retail.Area.Stats.RaiseRequested += stat => Game.Connection.RaiseStat(stat);
+
+        retail.Bind(RetailButton.Legend, () => RequestStatusBook(StatusBookTab.Legend));
+        retail.Bind(RetailButton.Map, ToggleTownMap, () => TownMapControl.Visible);
+        retail.Bind(RetailButton.Group, OpenGroupWindow, () => GroupPanel.Visible);
+        retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings), () => OptionsModal.Visible);
+        retail.Bind(RetailButton.Screenshot, Game.RequestScreenshot);
+        retail.Bind(RetailButton.Help, ToggleHelp, () => HotkeyHelp.Visible);
+        retail.Bind(RetailButton.MailMark, RequestBoardList);
+        retail.Bind(RetailButton.GroupOpen, ToggleGroupOpen);
+        retail.Bind(RetailButton.PauseMenu, TogglePauseMenu, () => PauseMenu.Visible);
+        retail.Bind(RetailButton.Boards, ToggleBoards, () => BoardsModal.Visible);
+        retail.Bind(RetailButton.Community, ToggleWorldList, () => WorldList.Visible);
+        retail.Bind(RetailButton.Emotes, ToggleSocialStatus, () => SocialStatusPicker.Visible);
+        retail.Bind(RetailButton.LayoutStep, StepHudLayout);
+        Debug.Assert(!retail.Unbound.Any(), "a button of the retail layouts has no action");
     }
-
-    private void DoRetailButton(RetailButton button)
-    {
-        switch (button)
-        {
-            case RetailButton.Legend:
-                RequestStatusBook(StatusBookTab.Legend);
-
-                break;
-
-            case RetailButton.Map:
-                ToggleTownMap();
-
-                break;
-
-            case RetailButton.Group:
-                OpenGroupWindow();
-
-                break;
-
-            case RetailButton.Settings:
-                OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
-
-                break;
-
-            case RetailButton.Screenshot:
-                Game.RequestScreenshot();
-
-                break;
-
-            case RetailButton.Help:
-                ToggleHelp();
-
-                break;
-
-            case RetailButton.MailMark:
-                RequestBoardList();
-
-                break;
-
-            case RetailButton.GroupOpen:
-                ToggleGroupOpen();
-
-                break;
-
-            case RetailButton.PauseMenu:
-                TogglePauseMenu();
-
-                break;
-
-            case RetailButton.Boards:
-                ToggleBoards();
-
-                break;
-
-            case RetailButton.Community:
-                ToggleWorldList();
-
-                break;
-
-            case RetailButton.Emotes:
-                ToggleSocialStatus();
-
-                break;
-
-            case RetailButton.LayoutStep:
-                StepHudLayout();
-
-                break;
-        }
-    }
-
-    //the pressed look of a button whose window is open
-    private bool IsRetailWindowOpen(RetailButton button)
-        => button switch
-        {
-            RetailButton.Map       => TownMapControl.Visible,
-            RetailButton.Group     => GroupPanel.Visible,
-            RetailButton.Settings  => OptionsModal.Visible,
-            RetailButton.Help      => HotkeyHelp.Visible,
-            RetailButton.PauseMenu => PauseMenu.Visible,
-            RetailButton.Boards    => BoardsModal.Visible,
-            RetailButton.Community => WorldList.Visible,
-            RetailButton.Emotes    => SocialStatusPicker.Visible,
-            _                      => false
-        };
 
     private void OpenChatTabEditor(ChatTab? tab)
     {

@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #endregion
@@ -8,8 +9,8 @@ namespace Brigid.Controls.World.Hud.Main.Retail;
 
 /// <summary>
 ///     The health or mana column of Regular (BRIG-156 D-E12): a tube of orbs that fills from the bottom, as on retail. The
-///     theme part of its role is the full column, clipped at the value, over the flat tube. With no part, each orb shows its
-///     colour under the fill line and a dim shade above it. The colour carries meaning, so it stays literal.
+///     theme part of the fill is the full column, clipped at the value, over the part of the track. With no part for the fill,
+///     each orb shows its colour under the fill line and a dim shade above it. The colour carries meaning, so it stays literal.
 /// </summary>
 internal sealed class HudOrbColumn : UIPanel
 {
@@ -20,13 +21,16 @@ internal sealed class HudOrbColumn : UIPanel
     private const int PITCH = 14;
     private const float DIM = 0.3f;
 
-    private readonly string Role;
+    //the span of each row of an orb, from its left edge
+    private static readonly (int X, int Width)[] Spans = Enumerable.Range(0, ORB).Select(SpanOf).ToArray();
+
+    private readonly string FillRole;
     private readonly Color Fill;
 
-    public HudOrbColumn(string name, string role, Color fill)
+    public HudOrbColumn(string name, string fillRole, Color fill)
     {
         Name = name;
-        Role = role;
+        FillRole = fillRole;
         Fill = fill;
         BackgroundColor = DialogPalette.MeterTrack;
         BorderColor = DialogPalette.Divider;
@@ -39,17 +43,12 @@ internal sealed class HudOrbColumn : UIPanel
     public void SetFill(uint current, uint max) => Fraction = HudMeter.FractionOf(current, max);
 
     /// <summary>
-    ///     The full part of <paramref name="bounds" /> at <paramref name="fraction" />, from the bottom. A value between 0 and
-    ///     1 fills 1 px at least and leaves 1 px at least, so a hurt player does not look dead or healthy.
+    ///     The full part of <paramref name="bounds" /> at <paramref name="fraction" />, from the bottom
+    ///     (<see cref="ProgressBarControl.FillLength" />).
     /// </summary>
     internal static Rectangle FillIn(Rectangle bounds, float fraction)
     {
-        var height = fraction switch
-        {
-            <= 0 => 0,
-            >= 1 => bounds.Height,
-            _    => Math.Clamp((int)MathF.Round(bounds.Height * fraction), Math.Min(1, bounds.Height), Math.Max(1, bounds.Height - 1))
-        };
+        var height = ProgressBarControl.FillLength(bounds.Height, fraction);
 
         return new Rectangle(bounds.X, bounds.Bottom - height, bounds.Width, height);
     }
@@ -76,9 +75,10 @@ internal sealed class HudOrbColumn : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        base.DrawChrome(spriteBatch, bounds);
+        if (!TryDrawThemePart(spriteBatch, ThemeRoles.HudOrbColumnTrack, bounds))
+            base.DrawChrome(spriteBatch, bounds);
 
-        if (TryDrawThemePart(spriteBatch, Role, bounds, shown: FillIn(bounds, Fraction)))
+        if (TryDrawThemePart(spriteBatch, FillRole, bounds, shown: FillIn(bounds, Fraction)))
             return;
 
         //the fill runs over the orbs, not the tube, so each part of the value moves the line
@@ -91,7 +91,7 @@ internal sealed class HudOrbColumn : UIPanel
 
             for (var y = 0; y < ORB; y++)
             {
-                var (x, width) = SpanOf(y);
+                var (x, width) = Spans[y];
                 DrawRectClipped(spriteBatch, new Rectangle(orb.X + x, orb.Y + y, width, 1), orb.Y + y >= line ? Fill : Color.Lerp(DialogPalette.MeterTrack, Fill, DIM));
             }
         }

@@ -149,6 +149,13 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
         Dirty = true;
     }
 
+    /// <summary>Goes back to the newest entry.</summary>
+    public void ScrollToNewest()
+    {
+        Window.ScrollToNewest();
+        Dirty = true;
+    }
+
     /// <summary>Shows the entry with <paramref name="sequence" /> at the bottom (<see cref="ChatLogWindow.ScrollToSequence" />).</summary>
     public void ScrollToSequence(long sequence)
     {

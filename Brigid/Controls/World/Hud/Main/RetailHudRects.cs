@@ -1,4 +1,5 @@
 #region
+using Brigid.Controls.World.Hud.Main.Retail;
 using Brigid.Definitions;
 using Microsoft.Xna.Framework;
 #endregion
@@ -36,25 +37,9 @@ internal sealed record RetailHudRects
     public required Rectangle Tile { get; init; }
     public required Rectangle Weight { get; init; }
     public required Rectangle Latency { get; init; }
-    public required Rectangle Expand { get; init; }
-    public required Rectangle LayoutStep { get; init; }
-    public required Rectangle Legend { get; init; }
-    public required Rectangle Map { get; init; }
-    public required Rectangle Group { get; init; }
-    public required Rectangle Settings { get; init; }
-    public required Rectangle Screenshot { get; init; }
-    public required Rectangle Help { get; init; }
 
-    /// <summary>The mark of unread mail.</summary>
-    public required Rectangle MailMark { get; init; }
-
-    /// <summary>The mark and button of the group open state.</summary>
-    public required Rectangle GroupOpen { get; init; }
-
-    public required Rectangle PauseMenu { get; init; }
-    public required Rectangle Boards { get; init; }
-    public required Rectangle Community { get; init; }
-    public required Rectangle Emotes { get; init; }
+    /// <summary>The rectangle of each button.</summary>
+    public required IReadOnlyDictionary<RetailButton, Rectangle> Buttons { get; init; }
 
     /// <summary>The line of the newest System message; null on Mini, which has none.</summary>
     public Rectangle? OrangeBar { get; init; }
@@ -106,20 +91,23 @@ internal sealed record RetailHudRects
         Weight = new Rectangle(396, 464, 54, 12),
         //at y 306 in the retail file, on the line between the world and the bottom area; here it is clear of the line
         Latency = new Rectangle(592, 316, 12, 10),
-        Expand = new Rectangle(557, 310, 21, 21),
-        LayoutStep = new Rectangle(619, 310, 21, 21),
-        Legend = new Rectangle(568, 377, 18, 18),
-        Map = new Rectangle(590, 377, 18, 18),
-        Group = new Rectangle(612, 377, 18, 18),
-        Settings = new Rectangle(568, 407, 18, 18),
-        Screenshot = new Rectangle(590, 407, 18, 18),
-        Help = new Rectangle(612, 407, 18, 18),
-        MailMark = new Rectangle(81, 464, 21, 15),
-        GroupOpen = new Rectangle(103, 464, 21, 15),
-        PauseMenu = new Rectangle(620, 218, 18, 18),
-        Boards = new Rectangle(620, 240, 18, 18),
-        Community = new Rectangle(620, 262, 18, 18),
-        Emotes = new Rectangle(620, 284, 18, 18),
+        Buttons = new Dictionary<RetailButton, Rectangle>
+        {
+            [RetailButton.Expand] = new Rectangle(557, 310, 21, 21),
+            [RetailButton.LayoutStep] = new Rectangle(619, 310, 21, 21),
+            [RetailButton.Legend] = new Rectangle(568, 377, 18, 18),
+            [RetailButton.Map] = new Rectangle(590, 377, 18, 18),
+            [RetailButton.Group] = new Rectangle(612, 377, 18, 18),
+            [RetailButton.Settings] = new Rectangle(568, 407, 18, 18),
+            [RetailButton.Screenshot] = new Rectangle(590, 407, 18, 18),
+            [RetailButton.Help] = new Rectangle(612, 407, 18, 18),
+            [RetailButton.MailMark] = new Rectangle(81, 464, 21, 15),
+            [RetailButton.GroupOpen] = new Rectangle(103, 464, 21, 15),
+            [RetailButton.PauseMenu] = new Rectangle(620, 218, 18, 18),
+            [RetailButton.Boards] = new Rectangle(620, 240, 18, 18),
+            [RetailButton.Community] = new Rectangle(620, 262, 18, 18),
+            [RetailButton.Emotes] = new Rectangle(620, 284, 18, 18)
+        },
         OrangeBar = new Rectangle(91, 316, 436, 12),
         Server = new Rectangle(564, 461, 72, 12)
     };
@@ -149,20 +137,23 @@ internal sealed record RetailHudRects
         Tile = new Rectangle(587, 462, 48, 12),
         Weight = new Rectangle(532, 462, 54, 12),
         Latency = new Rectangle(299, 416, 12, 10),
-        Expand = new Rectangle(533, 411, 21, 21),
-        LayoutStep = new Rectangle(619, 411, 21, 21),
-        Legend = new Rectangle(320, 412, 18, 18),
-        Map = new Rectangle(342, 412, 18, 18),
-        Group = new Rectangle(364, 412, 18, 18),
-        Settings = new Rectangle(464, 412, 18, 18),
-        Screenshot = new Rectangle(486, 412, 18, 18),
-        Help = new Rectangle(508, 412, 18, 18),
-        MailMark = new Rectangle(392, 412, 18, 18),
-        GroupOpen = new Rectangle(414, 412, 18, 18),
-        PauseMenu = new Rectangle(620, 324, 18, 18),
-        Boards = new Rectangle(620, 346, 18, 18),
-        Community = new Rectangle(620, 368, 18, 18),
-        Emotes = new Rectangle(620, 390, 18, 18)
+        Buttons = new Dictionary<RetailButton, Rectangle>
+        {
+            [RetailButton.Expand] = new Rectangle(533, 411, 21, 21),
+            [RetailButton.LayoutStep] = new Rectangle(619, 411, 21, 21),
+            [RetailButton.Legend] = new Rectangle(320, 412, 18, 18),
+            [RetailButton.Map] = new Rectangle(342, 412, 18, 18),
+            [RetailButton.Group] = new Rectangle(364, 412, 18, 18),
+            [RetailButton.Settings] = new Rectangle(464, 412, 18, 18),
+            [RetailButton.Screenshot] = new Rectangle(486, 412, 18, 18),
+            [RetailButton.Help] = new Rectangle(508, 412, 18, 18),
+            [RetailButton.MailMark] = new Rectangle(392, 412, 18, 18),
+            [RetailButton.GroupOpen] = new Rectangle(414, 412, 18, 18),
+            [RetailButton.PauseMenu] = new Rectangle(620, 324, 18, 18),
+            [RetailButton.Boards] = new Rectangle(620, 346, 18, 18),
+            [RetailButton.Community] = new Rectangle(620, 368, 18, 18),
+            [RetailButton.Emotes] = new Rectangle(620, 390, 18, 18)
+        }
     };
 
     /// <summary>The rectangles of <paramref name="layout" />, or null for the new HUD, whose rectangles are in <see cref="MainHudLayout" />.</summary>

@@ -19,10 +19,10 @@ namespace Brigid.Controls.World.Hud.Main;
 /// </summary>
 /// <remarks>
 ///     The legacy members of <see cref="IWorldHud" /> (the inventory, the ability panels, the chat display, the message
-///     history, the stats and the effect bar) are the panels of a classic HUD that never shows (D41). So the
+///     history and the stats) are the panels of a classic HUD that never shows (D41). So the
 ///     code that reaches <c>WorldHud.Inventory</c> and the others keeps working on this HUD, nothing of them shows, and
-///     nothing is wired twice. Each card replaces its member, and BRIG-156 E3 removes the rest. The chat input is this HUD's
-///     own, in its chat box (BRIG-145). The legacy buttons are absent.
+///     nothing is wired twice. Each card replaces its member, and BRIG-156 E3 removes the rest. The chat input is that
+///     of the layout that shows. The legacy buttons are absent.
 /// </remarks>
 public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 {
@@ -518,6 +518,9 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     }
 
     //the group button of New reads the group open state through its binding at each update (D18)
+    /// <summary>The player's social status, which only the retail layouts show; the Community window of New has its own.</summary>
+    internal void SetSocialStatus(SocialStatus status) => Retail.SetSocialStatus(status);
+
     public void SetGroupOpen(bool groupOpen) => Retail.SetGroupOpen(groupOpen);
 
     public void SetEffect(ushort icon, EffectColor color)

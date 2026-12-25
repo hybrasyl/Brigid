@@ -841,6 +841,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WorldState.Board.SessionClosed += ResetMailButtonSelection;
 
         //with new status art, the HUDs show the status at once; with none, they keep the prefab frame until a pick
+        MainHud.SetSocialStatus(SocialStatusPicker.CurrentStatus);
+
         if (StatusIcon.HasArt(SocialStatusPicker.CurrentStatus))
             UpdateHuds(HudOps.SetEmoteStatus, SocialStatusPicker.CurrentStatus);
 

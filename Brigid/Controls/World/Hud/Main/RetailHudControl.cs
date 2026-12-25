@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main.Retail;
+using Brigid.Data.Repositories;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
@@ -9,7 +10,6 @@ using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main;
@@ -20,7 +20,7 @@ internal sealed record RetailHudSources(Chat Chat, Inventory Inventory, SkillBoo
 /// <summary>
 ///     The parts of the HUD that show on a retail layout only (BRIG-156 D-E10, D-E12): the frame around the world, the tab
 ///     area with its tabs, the chat input, the health and mana columns or meters, the texts, the effect strip and the
-///     buttons. <see cref="SetLayout" /> puts them at the rectangles of Regular or Mini. The world screen gives each value to
+///     buttons, whose actions the world screen gives through <see cref="Bind" />. <see cref="SetLayout" /> puts them at the rectangles of Regular or Mini. The world screen gives each value to
 ///     <see cref="MainHudControl" />, which passes it on to the parts of each layout, and does the actions of the events.
 /// </summary>
 internal sealed class RetailHudControl : UIPanel
@@ -36,22 +36,6 @@ internal sealed class RetailHudControl : UIPanel
 
     private const int INPUT_HEIGHT = 14;
 
-    //a tab of 23 px has room for two letters; the tooltip has the name
-    private static readonly string[] TabTexts = ["In", "Sk", "Sp", "Ch", "St", "To"];
-
-    private static readonly (string Name, CommandId Command)[] TabNames =
-    [
-        ("Inventory", CommandId.World_TabInventory),
-        ("Skills", CommandId.World_TabSkills),
-        ("Spells", CommandId.World_TabSpells),
-        ("Chat", CommandId.World_TabChat),
-        ("Stats", CommandId.World_TabStats),
-        ("Tools", CommandId.World_TabTools)
-    ];
-
-    private static readonly ChatTab ChatLines = new("Chat", Enum.GetValues<ChatChannel>().Where(Chat.ShowsInChatPanel).ToHashSet());
-    private static readonly ChatTab HistoryLines = new("History", Enum.GetValues<ChatChannel>().Where(Chat.ShowsInOrangeBar).ToHashSet());
-
     private readonly HudTooltip Tooltip;
     private readonly Chat Log;
 
@@ -60,7 +44,6 @@ internal sealed class RetailHudControl : UIPanel
     private readonly HudBarPanel RightEdge;
     private readonly HudBarPanel BottomBar;
     private readonly HudBarPanel TabRowSurface;
-    private readonly HudBarPanel TabArea;
 
     private readonly HudBox OrangeBox;
     private readonly UILabel OrangeLine;
@@ -78,15 +61,12 @@ internal sealed class RetailHudControl : UIPanel
 
     private readonly SelectableTab[] TabRow = new SelectableTab[RetailTabState.Row.Count];
     private readonly Dictionary<RetailButton, IconButton> Buttons = [];
-    private readonly RetailAbilityGrid[] Grids;
-    private readonly (HudTab Tab, UIElement Part)[] TabParts;
+    private readonly Dictionary<RetailButton, Func<bool>> OpenStates = [];
 
-    private RetailHudRects Rects = RetailHudRects.Regular;
+    private PlayerAttributes? Attributes;
+    private string StatusText = "Social status";
     private long? LatencyMs;
-    private (uint Current, uint Max) HealthNow;
-    private (uint Current, uint Max) ManaNow;
     private bool GroupIsOpen;
-    private bool HasMail;
 
     /// <param name="sources">What the parts show.</param>
     /// <param name="tooltip">The tooltip of the HUD.</param>
@@ -119,12 +99,12 @@ internal sealed class RetailHudControl : UIPanel
         ServerName = ServerBox.AddLabel("server_name", Rectangle.Empty, HorizontalAlignment.Left);
         SecureIcon = new RoleIcon { Name = "secure", Role = ThemeRoles.IconHudSecure, Visible = false };
         ServerBox.AddChild(SecureIcon);
-        ServerBox.Entered += box => Tooltip.ShowAbove(box, ServerLines);
+        ServerBox.Entered += box => Tooltip.ShowAbove(box, () => ServerLines(clickable: true));
         ServerBox.Left += Tooltip.Hide;
         ServerBox.Clicked += () => ServerClicked?.Invoke();
 
         LatencyIcon = new RoleIcon { Name = "latency", Role = HudTopBar.LatencyRoleOf(null), IsHitTestVisible = true };
-        LatencyIcon.PointerEntered += icon => Tooltip.ShowAbove(icon, ServerLines);
+        LatencyIcon.PointerEntered += icon => Tooltip.ShowAbove(icon, () => ServerLines(clickable: false));
         LatencyIcon.PointerLeft += Tooltip.HideFor;
         AddChild(LatencyIcon);
 
@@ -135,10 +115,10 @@ internal sealed class RetailHudControl : UIPanel
         HealthText = AddText("health_text", ThemeRoles.Text, HorizontalAlignment.Center);
         ManaText = AddText("mana_text", ThemeRoles.Text, HorizontalAlignment.Center);
 
-        HealthColumn = AddColumn("health_column", ThemeRoles.HudOrbColumnHealth, DialogPalette.HealthFill, () => MeterLine("Health", HealthNow));
-        ManaColumn = AddColumn("mana_column", ThemeRoles.HudOrbColumnMana, DialogPalette.ManaFill, () => MeterLine("Mana", ManaNow));
-        HealthMeter = AddMeter("health_meter", ThemeRoles.HudHealthTrack, ThemeRoles.HudHealthFill, DialogPalette.HealthFill, () => MeterLine("Health", HealthNow));
-        ManaMeter = AddMeter("mana_meter", ThemeRoles.HudManaTrack, ThemeRoles.HudManaFill, DialogPalette.ManaFill, () => MeterLine("Mana", ManaNow));
+        HealthColumn = AddColumn("health_column", ThemeRoles.HudOrbColumnHealthFill, DialogPalette.HealthFill, HealthLine);
+        ManaColumn = AddColumn("mana_column", ThemeRoles.HudOrbColumnManaFill, DialogPalette.ManaFill, ManaLine);
+        HealthMeter = AddMeter("health_meter", ThemeRoles.HudHealthTrack, ThemeRoles.HudHealthFill, DialogPalette.HealthFill, HealthLine);
+        ManaMeter = AddMeter("mana_meter", ThemeRoles.HudManaTrack, ThemeRoles.HudManaFill, DialogPalette.ManaFill, ManaLine);
 
         EffectStrip = new HudEffectBar(
             "effect_strip",
@@ -157,19 +137,20 @@ internal sealed class RetailHudControl : UIPanel
         AddButton(RetailButton.PauseMenu, ThemeRoles.IconWindowMenu, "Menu", CommandId.World_TogglePauseMenu);
         AddButton(RetailButton.Boards, ThemeRoles.IconWindowMail, "Boards and mail", CommandId.World_ToggleBoard);
         AddButton(RetailButton.Community, ThemeRoles.IconWindowCommunity, "Aisling list", CommandId.World_ToggleWorldList);
-        AddButton(RetailButton.Emotes, ThemeRoles.IconChatEmotes, "Social status", CommandId.World_ToggleSocialStatus);
+        AddButton(RetailButton.Emotes, ThemeRoles.IconChatEmotes, HudTooltip.WithKey(() => StatusText, CommandId.World_ToggleSocialStatus));
         AddButton(RetailButton.Expand, ThemeRoles.IconChatMaximize, () => Tabs.IsExpanded ? "Make the tabs smaller" : "Expand the tabs");
         AddButton(RetailButton.LayoutStep, ThemeRoles.IconPanelSwapSides, "Next layout", CommandId.World_ToggleMainHud);
+
+        Bind(RetailButton.Expand, () => Tabs.ToggleExpand(), () => Tabs.IsExpanded);
 
         TabRowSurface = AddSurface(ThemeRoles.HudBottomBar, "tab_row_surface");
 
         for (var i = 0; i < TabRow.Length; i++)
         {
-            var (name, command) = TabNames[i];
-            var target = RetailTabState.Row[i];
-            var tab = new SelectableTab(TabTexts[i], 0, 0) { Name = $"tab_{name.ToLowerInvariant()}" };
+            var (target, text, name, command) = RetailTabState.Row[i];
+            var tab = new SelectableTab(text, 0, 0) { Name = $"tab_{name.ToLowerInvariant()}" };
             var lines = HudTooltip.WithKey(() => name, command);
-            tab.Clicked += () => Tabs.Activate(target, ShiftHeld());
+            tab.ClickedWith += click => Tabs.Activate(target, click.Shift);
             tab.Hovered += () => Tooltip.ShowAbove(tab, lines);
             tab.Unhovered += () => Tooltip.HideFor(tab);
             TabRow[i] = tab;
@@ -177,52 +158,13 @@ internal sealed class RetailHudControl : UIPanel
         }
 
         //the tab area is over the orange bar and the buttons, which an expanded area covers, as on retail
-        TabArea = AddSurface(ThemeRoles.HudBox, "tab_area");
-        InventoryTab = new RetailInventoryTab(sources.Inventory);
-        InventoryTab.Gold.PointerEntered += bag => Tooltip.ShowAbove(bag, () => [TooltipLine.Themed($"Gold: {HudFormat.Number(Gold)}", ThemeRoles.Text)]);
-        InventoryTab.Gold.PointerLeft += Tooltip.HideFor;
-
-        Grids =
-        [
-            RetailAbilityGrid.ForSkills("skills_tab", sources.Skills, 0, tooltip, wedges, iconSource: abilityIcon),
-            RetailAbilityGrid.ForSkills("skills_alt_tab", sources.Skills, 1, tooltip, wedges, iconSource: abilityIcon),
-            RetailAbilityGrid.ForSpells("spells_tab", sources.Spells, 0, tooltip, wedges, iconSource: abilityIcon),
-            RetailAbilityGrid.ForSpells("spells_alt_tab", sources.Spells, 1, tooltip, wedges, iconSource: abilityIcon),
-            RetailAbilityGrid.ForSkills("tool_skills", sources.Skills, 2, tooltip, wedges, half: true, iconSource: abilityIcon),
-            RetailAbilityGrid.ForSpells("tool_spells", sources.Spells, 2, tooltip, wedges, half: true, iconSource: abilityIcon)
-        ];
-
-        foreach (var grid in Grids)
-        {
-            grid.UseRequested += (isSpell, slot) => AbilityUseRequested?.Invoke(isSpell, slot);
-            grid.DetailsRequested += (isSpell, slot) => AbilityDetailsRequested?.Invoke(isSpell, slot);
-            grid.SwapRequested += (isSpell, from, to) => AbilitySwapRequested?.Invoke(isSpell, from, to);
-        }
-
-        ChatView = new ChatLogView(sources.Chat, RetailTabLayout.ChatLines(3), RetailTabLayout.ChatLines(3).Height);
-        StatsTab = new RetailStatsTab(extended: false);
-        ExtendedStatsTab = new RetailStatsTab(extended: true);
-
-        TabParts =
-        [
-            (HudTab.Inventory, InventoryTab),
-            (HudTab.Skills, Grids[0]),
-            (HudTab.SkillsAlt, Grids[1]),
-            (HudTab.Spells, Grids[2]),
-            (HudTab.SpellsAlt, Grids[3]),
-            (HudTab.Tools, Grids[4]),
-            (HudTab.Tools, Grids[5]),
-            (HudTab.Chat, ChatView),
-            (HudTab.MessageHistory, ChatView),
-            (HudTab.Stats, StatsTab),
-            (HudTab.ExtendedStats, ExtendedStatsTab)
-        ];
-
-        foreach (var part in TabParts.Select(tab => tab.Part).Distinct())
-            TabArea.AddChild(part);
+        Area = new RetailTabArea(Tabs, sources, tooltip, wedges, abilityIcon);
+        AddChild(Area);
+        Area.Inventory.Gold.PointerEntered += bag => Tooltip.ShowAbove(bag, () => [TooltipLine.Themed($"Gold: {HudFormat.Number(Attributes?.Gold ?? 0)}", ThemeRoles.Text)]);
+        Area.Inventory.Gold.PointerLeft += Tooltip.HideFor;
 
         //the chat keys focus the input, as on New: a click on the line does not, and over the world of Mini it goes to the world
-        ChatInput = new ChatInputControl(Rects.ChatInput) { TextStyle = ChatView, IsHitTestVisible = false };
+        ChatInput = new ChatInputControl(Rects.ChatInput) { TextStyle = Area.ChatView, IsHitTestVisible = false };
         ChatInput.FocusChanged += focused => ChatInput.IsHitTestVisible = focused;
         AddChild(ChatInput);
 
@@ -237,52 +179,45 @@ internal sealed class RetailHudControl : UIPanel
 
     public ChatInputControl ChatInput { get; }
 
-    internal RetailInventoryTab InventoryTab { get; }
-    internal ChatLogView ChatView { get; }
-    internal RetailStatsTab StatsTab { get; }
-    internal RetailStatsTab ExtendedStatsTab { get; }
+    /// <summary>The tab area, with the part of each tab.</summary>
+    public RetailTabArea Area { get; }
+
     internal HudOrbColumn HealthColumn { get; }
     internal HudOrbColumn ManaColumn { get; }
     internal HudMeter HealthMeter { get; }
     internal HudMeter ManaMeter { get; }
     internal HudEffectBar EffectStrip { get; }
 
-    private uint Gold;
-
-    /// <summary>The state of a button whose window can be open; the world screen gives it.</summary>
-    public Func<RetailButton, bool> IsOpen { get; set; } = static _ => false;
-
-    /// <summary>True while Shift is down; a test gives its own.</summary>
-    internal Func<bool> ShiftHeld { get; set; } = static () => InputBuffer.IsKeyHeld(Keys.LeftShift) || InputBuffer.IsKeyHeld(Keys.RightShift);
-
-    /// <summary>A click on a button; <see cref="RetailButton.Expand" /> does not raise it.</summary>
-    public event Action<RetailButton>? ButtonClicked;
+    private RetailHudRects Rects => RetailHudRects.Of(Tabs.Layout) ?? RetailHudRects.Regular;
 
     /// <summary>A click on the server box: the connection details.</summary>
     public event Action? ServerClicked;
 
-    /// <summary>A double click on an ability: whether it is a spell, and its slot.</summary>
-    public event Action<bool, byte>? AbilityUseRequested;
+    /// <summary>
+    ///     Gives <paramref name="button" /> its action, and the state of the window that it opens, which gives its pressed look.
+    /// </summary>
+    public void Bind(RetailButton button, Action click, Func<bool>? isOpen = null)
+    {
+        ButtonOf(button).Clicked += () => click();
+        OpenStates[button] = isOpen ?? (static () => false);
+    }
 
-    /// <summary>A right click on an ability: its castable popup.</summary>
-    public event Action<bool, byte>? AbilityDetailsRequested;
-
-    /// <summary>An ability dropped on another slot of its book.</summary>
-    public event Action<bool, byte, byte>? AbilitySwapRequested;
+    /// <summary>The buttons that have no action yet; <see cref="RetailButton.Expand" /> has its own.</summary>
+    internal IEnumerable<RetailButton> Unbound => Buttons.Keys.Where(button => !OpenStates.ContainsKey(button));
 
     internal IconButton ButtonOf(RetailButton button) => Buttons[button];
-
-    internal RetailAbilityGrid GridOf(string name) => Grids.First(grid => grid.Name == name);
 
     /// <summary>Puts each part at its place in <paramref name="layout" />, which is Regular or Mini.</summary>
     public void SetLayout(HudLayout layout)
     {
-        Rects = RetailHudRects.Of(layout) ?? throw new ArgumentOutOfRangeException(nameof(layout), layout, "not a retail layout");
+        if (RetailHudRects.Of(layout) is null)
+            throw new ArgumentOutOfRangeException(nameof(layout), layout, "not a retail layout");
+
         Tabs.SetLayout(layout);
     }
 
     /// <summary>Scrolls the chat lines, or the message history, while one of them shows. Returns false when it did not move.</summary>
-    public bool ScrollChat(int delta) => Visible && ChatView.Visible && ChatView.Scroll(delta);
+    public bool ScrollChat(int delta) => Visible && Area.ChatView.Visible && Area.ChatView.Scroll(delta);
 
     public void SetPlayerName(string name) => NameText.Text = name;
 
@@ -302,13 +237,18 @@ internal sealed class RetailHudControl : UIPanel
         ButtonOf(RetailButton.GroupOpen).IsSelected = open;
     }
 
+    /// <summary>Shows the player's social status on the Emotes button, as on retail.</summary>
+    public void SetSocialStatus(SocialStatus status)
+    {
+        ButtonOf(RetailButton.Emotes).Role = StatusIcon.RoleFor(status) ?? ThemeRoles.IconChatEmotes;
+        StatusText = $"Social status: {UiComponentRepository.GetSocialStatusName(status)}";
+    }
+
     public void SetEffect(ushort icon, EffectColor color) => EffectStrip.SetEffect(icon, color);
 
     public void ShowAttributes(PlayerAttributes attributes)
     {
-        HealthNow = (attributes.CurrentHp, attributes.MaxHp);
-        ManaNow = (attributes.CurrentMp, attributes.MaxMp);
-        Gold = attributes.Gold;
+        Attributes = attributes;
         HealthColumn.SetFill(attributes.CurrentHp, attributes.MaxHp);
         ManaColumn.SetFill(attributes.CurrentMp, attributes.MaxMp);
         HealthMeter.SetFill(attributes.CurrentHp, attributes.MaxHp);
@@ -316,11 +256,9 @@ internal sealed class RetailHudControl : UIPanel
         HealthText.Text = HealthMeter.Value = HudFormat.Number(attributes.CurrentHp);
         ManaText.Text = ManaMeter.Value = HudFormat.Number(attributes.CurrentMp);
         SetWeight(attributes.CurrentWeight, attributes.MaxWeight);
-        HasMail = attributes.HasUnreadMail;
         ShowMailMark();
-        ButtonOf(RetailButton.Boards).IsMarked = HasMail;
-        StatsTab.ShowAttributes(attributes);
-        ExtendedStatsTab.ShowAttributes(attributes);
+        ButtonOf(RetailButton.Boards).IsMarked = attributes.HasUnreadMail;
+        Area.Stats.ShowAttributes(attributes);
     }
 
     public override void Update(GameTime gameTime)
@@ -334,9 +272,9 @@ internal sealed class RetailHudControl : UIPanel
             LatencyIcon.Role = HudTopBar.LatencyRoleOf(latency);
         }
 
-        foreach (var (id, button) in Buttons)
-            if (id is not (RetailButton.GroupOpen or RetailButton.Expand))
-                button.IsSelected = IsOpen(id);
+        foreach (var (id, isOpen) in OpenStates)
+            if (id != RetailButton.GroupOpen)
+                ButtonOf(id).IsSelected = isOpen();
 
         base.Update(gameTime);
     }
@@ -361,7 +299,7 @@ internal sealed class RetailHudControl : UIPanel
         LeftEdge.SetBounds(Rects.LeftEdge);
         RightEdge.SetBounds(Rects.RightEdge);
         BottomBar.SetBounds(Rects.BottomArea);
-        TabArea.SetBounds(area);
+        Area.LayOut(area);
         TabRowSurface.Visible = raised > 0;
         TabRowSurface.SetBounds(new Rectangle(area.X, Rects.BottomArea.Y - raised, area.Width, TAB_ROW_HEIGHT));
 
@@ -395,7 +333,7 @@ internal sealed class RetailHudControl : UIPanel
 
         foreach (var (id, button) in Buttons)
         {
-            button.SetBounds(RectOf(id));
+            button.SetBounds(Rects.Buttons[id]);
             button.Visible = !IsCovered(button);
         }
 
@@ -407,65 +345,18 @@ internal sealed class RetailHudControl : UIPanel
         for (var i = 0; i < TabRow.Length; i++)
         {
             TabRow[i].SetBounds(Raise(Rects.Tabs[i], raised));
-            TabRow[i].IsSelected = RetailTabState.BaseOf(Tabs.ActiveTab) == RetailTabState.Row[i];
+            TabRow[i].IsSelected = RetailTabState.BaseOf(Tabs.ActiveTab) == RetailTabState.Row[i].Tab;
         }
-
-        ShowTab(area);
     }
 
     //the area is not opaque, so what an expanded area covers hides
-    private bool IsCovered(UIElement part) => Tabs.IsExpanded && TabArea.Bounds.Intersects(part.Bounds);
+    private bool IsCovered(UIElement part) => Tabs.IsExpanded && Area.Bounds.Intersects(part.Bounds);
 
     private void ShowMailMark()
     {
         var mark = ButtonOf(RetailButton.MailMark);
-        mark.Visible = HasMail && !IsCovered(mark);
+        mark.Visible = Attributes is { HasUnreadMail: true } && !IsCovered(mark);
     }
-
-    private void ShowTab(Rectangle area)
-    {
-        foreach (var part in TabParts.Select(tab => tab.Part).Distinct())
-            part.Visible = TabParts.Any(tab => (tab.Part == part) && (tab.Tab == Tabs.ActiveTab));
-
-        foreach (var panel in (UIPanel[])[InventoryTab, StatsTab, ExtendedStatsTab, ..Grids])
-            panel.SetBounds(new Rectangle(0, 0, area.Width, area.Height));
-
-        InventoryTab.LayOut(Tabs.Rows);
-        StatsTab.LayOut(Tabs.Rows);
-        ExtendedStatsTab.LayOut(Tabs.Rows);
-
-        foreach (var grid in Grids)
-            grid.LayOut(Tabs.Rows);
-
-        if (!ChatView.Visible)
-            return;
-
-        var lines = RetailTabLayout.ChatLines(Tabs.Rows);
-        ChatView.Place(lines, lines.Height);
-
-        //the lines of the other tab open at the newest; the same lines keep their scroll position
-        ChatView.ShowTab(Tabs.ActiveTab == HudTab.Chat ? ChatLines : HistoryLines);
-    }
-
-    private Rectangle RectOf(RetailButton button)
-        => button switch
-        {
-            RetailButton.Legend     => Rects.Legend,
-            RetailButton.Map        => Rects.Map,
-            RetailButton.Group      => Rects.Group,
-            RetailButton.Settings   => Rects.Settings,
-            RetailButton.Screenshot => Rects.Screenshot,
-            RetailButton.Help       => Rects.Help,
-            RetailButton.MailMark   => Rects.MailMark,
-            RetailButton.GroupOpen  => Rects.GroupOpen,
-            RetailButton.PauseMenu  => Rects.PauseMenu,
-            RetailButton.Boards     => Rects.Boards,
-            RetailButton.Community  => Rects.Community,
-            RetailButton.Emotes     => Rects.Emotes,
-            RetailButton.Expand     => Rects.Expand,
-            RetailButton.LayoutStep => Rects.LayoutStep,
-            _                       => throw new ArgumentOutOfRangeException(nameof(button), button, null)
-        };
 
     private void ShowNewest(ChatEntry entry)
     {
@@ -478,16 +369,14 @@ internal sealed class RetailHudControl : UIPanel
 
     private void ClearNewest() => OrangeLine.Text = string.Empty;
 
-    private IReadOnlyList<TooltipLine> ServerLines()
-    {
-        var lines = HudTopBar.ServerLinesOf(ServerName.Text, LatencyMs, SecureIcon.Visible);
+    private IReadOnlyList<TooltipLine> ServerLines(bool clickable) => HudTopBar.ServerLinesOf(ServerName.Text, LatencyMs, SecureIcon.Visible, clickable);
 
-        //Mini has no box to click
-        return Rects.Server is null ? lines.Take(lines.Count - 1).ToArray() : lines;
-    }
+    private IReadOnlyList<TooltipLine> HealthLine() => MeterLine("Health", Attributes?.CurrentHp ?? 0, Attributes?.MaxHp ?? 0);
 
-    private static IReadOnlyList<TooltipLine> MeterLine(string name, (uint Current, uint Max) value)
-        => [TooltipLine.Themed($"{name} {HudFormat.Meter(value.Current, value.Max)}", ThemeRoles.Text)];
+    private IReadOnlyList<TooltipLine> ManaLine() => MeterLine("Mana", Attributes?.CurrentMp ?? 0, Attributes?.MaxMp ?? 0);
+
+    private static IReadOnlyList<TooltipLine> MeterLine(string name, uint current, uint max)
+        => [TooltipLine.Themed($"{name} {HudFormat.Meter(current, max)}", ThemeRoles.Text)];
 
     private static Rectangle Raise(Rectangle rect, int by) => new(rect.X, rect.Y - by, rect.Width, rect.Height);
 
@@ -560,14 +449,6 @@ internal sealed class RetailHudControl : UIPanel
     private void AddButton(RetailButton id, string icon, Func<IReadOnlyList<TooltipLine>> lines)
     {
         var button = new IconButton(icon, Rectangle.Empty) { Name = $"button_{id.ToString().ToLowerInvariant()}", TooltipLines = lines };
-
-        button.Clicked += () =>
-        {
-            if (id == RetailButton.Expand)
-                Tabs.ToggleExpand();
-            else
-                ButtonClicked?.Invoke(id);
-        };
 
         Buttons[id] = button;
         AddChild(button);

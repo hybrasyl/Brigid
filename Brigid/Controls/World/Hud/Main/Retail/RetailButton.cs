@@ -1,6 +1,6 @@
 namespace Brigid.Controls.World.Hud.Main.Retail;
 
-/// <summary>A button of a retail layout (BRIG-156 D-E12). The world screen does the action of each one but <see cref="Expand" />.</summary>
+/// <summary>A button of a retail layout (BRIG-156 D-E12). The world screen gives the action of each one but <see cref="Expand" /> (<see cref="RetailHudControl.Bind" />).</summary>
 internal enum RetailButton
 {
     Legend,

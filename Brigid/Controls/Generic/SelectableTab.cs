@@ -29,6 +29,9 @@ public sealed class SelectableTab : UIPanel
 
     public event ClickedHandler? Clicked;
 
+    /// <summary>The same left click as <see cref="Clicked" />, with its event, for a host that reads the modifier keys.</summary>
+    public event Action<MouseEvent>? ClickedWith;
+
     /// <summary>
     ///     Raised on a right click at a screen point, so that a host can open a menu for the tab there. With no handler, a
     ///     right click does nothing.
@@ -172,6 +175,7 @@ public sealed class SelectableTab : UIPanel
             return;
 
         Clicked?.Invoke();
+        ClickedWith?.Invoke(e);
         e.Handled = true;
     }
 }

@@ -194,10 +194,10 @@ internal sealed class HudTopBar : HudBarPanel
         ClockLabel.Text = gameTime;
     }
 
-    private IReadOnlyList<TooltipLine> ServerLines() => ServerLinesOf(ServerName.Text, LatencyMs, SecureIcon.Visible);
+    private IReadOnlyList<TooltipLine> ServerLines() => ServerLinesOf(ServerName.Text, LatencyMs, SecureIcon.Visible, clickable: true);
 
-    /// <summary>The tooltip of the server: its name, the latency and the TLS line.</summary>
-    internal static IReadOnlyList<TooltipLine> ServerLinesOf(string server, long? latencyMs, bool secure)
+    /// <summary>The tooltip of the server: its name, the latency and the TLS line, and the click of a part that takes one.</summary>
+    internal static IReadOnlyList<TooltipLine> ServerLinesOf(string server, long? latencyMs, bool secure, bool clickable)
     {
         List<TooltipLine> lines =
         [
@@ -208,7 +208,8 @@ internal sealed class HudTopBar : HudBarPanel
         if (secure)
             lines.Add(Line("Secure connection (TLS)"));
 
-        lines.Add(TooltipLine.Themed("Click for the connection details", ThemeRoles.TextDisabled));
+        if (clickable)
+            lines.Add(TooltipLine.Themed("Click for the connection details", ThemeRoles.TextDisabled));
 
         return lines;
     }

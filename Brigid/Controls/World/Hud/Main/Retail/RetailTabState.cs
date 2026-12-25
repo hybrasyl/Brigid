@@ -1,9 +1,13 @@
 #region
 using Brigid.Definitions;
 using Brigid.Systems;
+using Brigid.Systems.Keybinds;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main.Retail;
+
+/// <summary>A tab of the row. A tab of 23 px has room for two letters, so the tooltip gives the name.</summary>
+internal sealed record RetailTab(HudTab Tab, string Text, string Name, CommandId Command);
 
 /// <summary>
 ///     The tab of a retail layout that shows, and whether its area is expanded (BRIG-156 D-E13), with the rules of the
@@ -13,7 +17,15 @@ namespace Brigid.Controls.World.Hud.Main.Retail;
 internal sealed class RetailTabState
 {
     /// <summary>The tabs of the row, in the order of <see cref="RetailHudRects.Tabs" />.</summary>
-    public static readonly IReadOnlyList<HudTab> Row = [HudTab.Inventory, HudTab.Skills, HudTab.Spells, HudTab.Chat, HudTab.Stats, HudTab.Tools];
+    public static readonly IReadOnlyList<RetailTab> Row =
+    [
+        new(HudTab.Inventory, "In", "Inventory", CommandId.World_TabInventory),
+        new(HudTab.Skills, "Sk", "Skills", CommandId.World_TabSkills),
+        new(HudTab.Spells, "Sp", "Spells", CommandId.World_TabSpells),
+        new(HudTab.Chat, "Ch", "Chat", CommandId.World_TabChat),
+        new(HudTab.Stats, "St", "Stats", CommandId.World_TabStats),
+        new(HudTab.Tools, "To", "Tools", CommandId.World_TabTools)
+    ];
 
     private bool Expanded;
 
@@ -36,6 +48,9 @@ internal sealed class RetailTabState
 
     /// <summary>The tab, the expanded state or the layout changed.</summary>
     public event Action? Changed;
+
+    /// <summary>The player used a tab key or clicked a tab, after its change; also for the tab that shows already.</summary>
+    public event Action? Activated;
 
     /// <summary>The Inventory key or tab again while the Inventory shows: the world screen opens the equipment.</summary>
     public event ClickedHandler? InventoryReactivated;
@@ -103,6 +118,8 @@ internal sealed class RetailTabState
 
                 break;
         }
+
+        Activated?.Invoke();
     }
 
     public void Show(HudTab tab)

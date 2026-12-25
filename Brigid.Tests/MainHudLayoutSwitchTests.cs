@@ -170,7 +170,7 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
         Assert.False(Hud.ScrollChat(1));
 
         Hud.ShowTab(HudTab.Chat);
-        Hud.Retail.ChatView.Update(new GameTime());
+        Hud.Retail.Area.ChatView.Update(new GameTime());
         Assert.True(Hud.ScrollChat(1));
 
         Hud.SetLayout(HudLayout.New);

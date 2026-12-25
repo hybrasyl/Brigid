@@ -41,7 +41,7 @@ public sealed class RetailTabStateTests : IDisposable
 
         Tabs.Activate(key, shift);
         Assert.Equal(shown, Tabs.ActiveTab);
-        Assert.Contains(RetailTabState.BaseOf(shown), RetailTabState.Row);
+        Assert.Contains(RetailTabState.BaseOf(shown), RetailTabState.Row.Select(tab => tab.Tab));
     }
 
     [Theory]

@@ -23,55 +23,41 @@ internal readonly record struct RetailAbility(ushort Sprite, string? Name, float
 /// </summary>
 internal sealed class RetailAbilityGrid : UIPanel
 {
-    /// <summary>The slots of a page of a book.</summary>
-    public const int PAGE = 36;
-
     private const int ROWS = 3;
 
     private readonly Func<byte, RetailAbility> Read;
     private readonly Func<ushort, IconTexture?> IconSource;
     private readonly HudTooltip Tooltip;
     private readonly RetailAbilitySlotControl[] Slots;
-    private readonly int Columns;
-    private readonly int Left;
 
-    /// <param name="page">The page of the book, from 0.</param>
-    /// <param name="columns">The cells of a row: 12, or 6 for a half of the Tools tab.</param>
-    /// <param name="left">The x of the first cell in the tab area.</param>
-    /// <param name="firstKey">The number key of the first cell, from 0; each cell of the first row has the next key.</param>
     private RetailAbilityGrid(
-        string name,
-        bool isSpell,
-        int page,
+        RetailAbilityPage page,
         int lastSlot,
         Func<byte, RetailAbility> read,
         HudTooltip tooltip,
         ClockWedgeCache wedges,
-        int columns,
-        int left,
-        int firstKey,
         Func<ushort, IconTexture?>? iconSource)
     {
-        Name = name;
+        var isSpell = page.IsSpell;
+        Name = page.Name;
         IsPassThrough = true;
+        Page = page;
         Read = read;
         Tooltip = tooltip;
-        Columns = columns;
-        Left = left;
         IconSource = iconSource ?? (isSpell ? static sprite => UiRenderer.Instance?.GetSpellIcon(sprite) : static sprite => UiRenderer.Instance?.GetSkillIcon(sprite));
-        Slots = new RetailAbilitySlotControl[columns * ROWS];
+        Slots = new RetailAbilitySlotControl[page.Columns * ROWS];
 
         for (var i = 0; i < Slots.Length; i++)
         {
-            var number = page * PAGE + i + 1;
-            var slot = new RetailAbilitySlotControl(isSpell, (byte)number, (number % PAGE != 0) && (number <= lastSlot), wedges);
+            var number = page.SlotAt(i);
+            var slot = new RetailAbilitySlotControl(isSpell, number, (number % RetailAbilityPage.SLOTS != 0) && (number <= lastSlot), wedges);
             slot.UseRequested += used => UseRequested?.Invoke(isSpell, used);
             slot.DetailsRequested += asked => DetailsRequested?.Invoke(isSpell, asked);
             slot.SwapRequested += (from, to) => SwapRequested?.Invoke(isSpell, from, to);
             slot.PointerChanged += Point;
 
-            if (i < columns)
-                slot.ShowKey(firstKey + i);
+            if (i < page.Columns)
+                slot.ShowKey(page.FirstKey + i);
 
             Slots[i] = slot;
             AddChild(slot);
@@ -80,46 +66,22 @@ internal sealed class RetailAbilityGrid : UIPanel
         LayOut(ROWS);
     }
 
-    public static RetailAbilityGrid ForSkills(
-        string name,
-        SkillBook book,
-        int page,
-        HudTooltip tooltip,
-        ClockWedgeCache wedges,
-        bool half = false,
-        Func<ushort, IconTexture?>? iconSource = null)
+    public static RetailAbilityGrid ForSkills(RetailAbilityPage page, SkillBook book, HudTooltip tooltip, ClockWedgeCache wedges, Func<ushort, IconTexture?>? iconSource = null)
         => new(
-            name,
-            false,
             page,
             SkillBook.MAX_SLOTS,
             slot => new RetailAbility(book.GetSlot(slot).Sprite, book.GetSlot(slot).Name, book.GetCooldownPercent(slot)),
             tooltip,
             wedges,
-            half ? RetailTabLayout.TOOL_COLUMNS : RetailTabLayout.COLUMNS,
-            RetailTabLayout.ABILITY_X,
-            0,
             iconSource);
 
-    public static RetailAbilityGrid ForSpells(
-        string name,
-        SpellBook book,
-        int page,
-        HudTooltip tooltip,
-        ClockWedgeCache wedges,
-        bool half = false,
-        Func<ushort, IconTexture?>? iconSource = null)
+    public static RetailAbilityGrid ForSpells(RetailAbilityPage page, SpellBook book, HudTooltip tooltip, ClockWedgeCache wedges, Func<ushort, IconTexture?>? iconSource = null)
         => new(
-            name,
-            true,
             page,
             SpellBook.MAX_SLOTS,
             slot => new RetailAbility(book.GetSlot(slot).Sprite, book.GetSlot(slot).Name, book.GetCooldownPercent(slot)),
             tooltip,
             wedges,
-            half ? RetailTabLayout.TOOL_COLUMNS : RetailTabLayout.COLUMNS,
-            half ? RetailTabLayout.TOOL_SPELL_X : RetailTabLayout.ABILITY_X,
-            half ? RetailTabLayout.TOOL_COLUMNS : 0,
             iconSource);
 
     /// <summary>A double click on an ability: whether it is a spell, and its slot.</summary>
@@ -131,6 +93,9 @@ internal sealed class RetailAbilityGrid : UIPanel
     /// <summary>An ability of the first slot dropped on the second slot of the same book.</summary>
     public event Action<bool, byte, byte>? SwapRequested;
 
+    /// <summary>The page that the grid shows.</summary>
+    internal RetailAbilityPage Page { get; }
+
     internal IReadOnlyList<RetailAbilitySlotControl> SlotList => Slots;
 
     /// <summary>Shows the first <paramref name="rows" /> rows; a page has three at most.</summary>
@@ -138,8 +103,8 @@ internal sealed class RetailAbilityGrid : UIPanel
     {
         for (var i = 0; i < Slots.Length; i++)
         {
-            Slots[i].Visible = i < rows * Columns;
-            Slots[i].SetBounds(RetailTabLayout.AbilityCell(i, Columns, Left, rows));
+            Slots[i].Visible = i < rows * Page.Columns;
+            Slots[i].SetBounds(RetailTabLayout.AbilityCell(i, Page.Columns, Page.Left, rows));
         }
     }
 

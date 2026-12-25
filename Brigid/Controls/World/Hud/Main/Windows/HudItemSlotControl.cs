@@ -12,8 +12,8 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The base of a slot of the new HUD that shows an icon (the Inventory slot of BRIG-150, the Equipment slot of BRIG-151,
-///     the hotbar slot of BRIG-146): the slot part (else a dark box with a border), the icon or the empty-slot art of the
-///     subclass, the count of a stack for a subclass that shows one, what the subclass draws over the icon
+///     the hotbar slot of BRIG-146) and of the retail layouts (the ability slots of BRIG-156): the slot part (else a dark box with a border), the icon or the empty-slot art of the
+///     subclass, the count of a stack for a subclass that shows one, the number key of a slot that has one, what the subclass draws over the icon
 ///     (<see cref="DrawOverIcon" />), the dim (<see cref="Dimmed" />, by default a slot that takes nothing), and the border
 ///     of a drop target while a drag that the slot takes is over it. By default a single click does nothing and does not reach the world under the slot; a left drag of an icon carries the
 ///     payload of the subclass, and a subclass with no payload starts no drag. The icon is a cached texture of <see cref="UiRenderer" />; the slot does not own it.
