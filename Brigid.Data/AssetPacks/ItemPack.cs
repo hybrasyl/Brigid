@@ -7,7 +7,7 @@ namespace Brigid.Data.AssetPacks;
 
 /// <summary>
 ///     An item-icon asset pack backed by a <c>.datf</c> ZIP archive. Exposes per-ID lookup via
-///     <see cref="TryGetItemImage" /> and a dye-eligibility check via <see cref="IsDyeable" />.
+///     <see cref="ReadItemImage" /> and a dye-eligibility check via <see cref="IsDyeable" />.
 ///     Filename convention: <c>item{spriteId:D5}.png</c> at the archive root (e.g. <c>item00001.png</c>,
 ///     <c>item13688.png</c>) — 5-digit zero-padded, 1-based. Decoded <see cref="SKImage" /> results must be disposed
 ///     by the caller; typical pattern is to run them through
@@ -80,14 +80,13 @@ public sealed class ItemPack : AssetPack
     /// </summary>
     /// <param name="spriteId">The 1-based item sprite ID.</param>
     /// <param name="image">Decoded image on success. Caller owns disposal.</param>
-    /// <returns>True if the entry was found and decoded successfully.</returns>
-    public bool TryGetItemImage(int spriteId, out SKImage? image)
+    public PackRead ReadItemImage(int spriteId, out SKImage? image)
     {
         image = null;
 
         if (spriteId <= 0)
-            return false;
+            return PackRead.Missing;
 
-        return TryGetImage($"item{spriteId:D5}.png", out image);
+        return ReadImage($"item{spriteId:D5}.png", out image);
     }
 }

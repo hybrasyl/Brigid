@@ -12,6 +12,9 @@ public static class SmokeFlows
 {
     private static readonly TimeSpan ServerWait = TimeSpan.FromSeconds(30);
 
+    /// <summary>The text box of the profile text editor.</summary>
+    public const string PROFILE_TEXT = "profiletext/editor/text";
+
     /// <summary>
     ///     A new character for this run: a name of 4 to 12 letters and a password of 8 letters and digits, the server's
     ///     rules. A smoke server starts with no characters, so a random name does not collide.
@@ -143,18 +146,29 @@ public static class SmokeFlows
         throw new TimeoutException($"three presses of {key} did not give {what}; the last value was {await app.StateAsync()}");
     }
 
-    /// <summary>Opens Options at the Macros tab (F3) and waits for the first macro box.</summary>
-    public static async Task OpenMacrosAsync(this BrigidApp app)
+    /// <summary>
+    ///     Opens the profile text editor: G opens the Details window of the new HUD, and a click on its profile text opens
+    ///     the editor, which has the focus in its text box. A server other than retail shows only the new HUD (BRIG-156).
+    /// </summary>
+    public static async Task OpenProfileEditorAsync(this BrigidApp app)
     {
-        await app.PressAsync("F3");
-        await app.WaitForShownAsync("Macro0");
+        var details = await app.FindAsync("details_window");
+
+        if (details is not { Shown: true })
+        {
+            await app.PressAsync("G");
+            details = await app.WaitForShownAsync("details_window");
+        }
+
+        await app.ClickAsync(details.Path + "/profile_text");
+        await app.WaitForShownAsync(PROFILE_TEXT);
     }
 
-    /// <summary>Closes Options with its Close button. The macros commit when Options closes.</summary>
-    public static async Task CloseOptionsAsync(this BrigidApp app)
+    /// <summary>Clicks Save in the profile text editor, which saves the text, and waits for the editor to close.</summary>
+    public static async Task SaveProfileTextAsync(this BrigidApp app)
     {
-        await app.ClickAsync("OptionsModalControl/close");
-        await app.WaitForAsync(() => app.FindAsync("OptionsModalControl"), options => options is { Shown: false }, "Options to close");
+        await app.ClickAsync("profiletext/save");
+        await app.WaitForHiddenAsync("profiletext");
     }
 
     /// <summary>Clicks Exit to Menu in the pause menu and OK, and waits for the login form.</summary>

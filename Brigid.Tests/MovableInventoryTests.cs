@@ -460,19 +460,16 @@ public class MovableInventoryTests : IDisposable
         Assert.Equal($"True ({window.X}, {window.Y})", saves[^1]);
     }
 
-    //at the start the window opens when the settings have it open, with no shown event: the new hud may not show yet
+    //at the start the window opens when the settings have it open
     [Fact]
     public void ARememberedWindowOpensAtTheStartAtItsPlace()
     {
         var (inventorySwitch, _, window, saves) = NewSwitch(open: true, place: (40, 60));
-        var shown = 0;
-        inventorySwitch.WindowShown += () => shown++;
 
         inventorySwitch.Restore();
 
         Assert.True(window.Visible);
         Assert.Equal(new Point(40, 60), new Point(window.X, window.Y));
-        Assert.Equal(0, shown);
         Assert.Empty(saves);
     }
 

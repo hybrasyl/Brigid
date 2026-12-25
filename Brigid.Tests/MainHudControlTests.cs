@@ -26,12 +26,9 @@ public class MainHudControlTests : IDisposable
     {
         public List<string> Calls { get; } = [];
 
-        public List<object?[]> Arguments { get; } = [];
-
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             Calls.Add(targetMethod!.Name);
-            Arguments.Add(args ?? []);
 
             var type = targetMethod.ReturnType;
 
@@ -47,11 +44,17 @@ public class MainHudControlTests : IDisposable
             hud.Dispose();
     }
 
+    private readonly Dictionary<MainHudControl, Chat> Chats = [];
+
+    private Chat ChatOf(MainHudControl hud) => Chats[hud];
+
     private (MainHudControl Hud, RecordingHud Classic) NewHud()
     {
         var classic = DispatchProxy.Create<IWorldHud, RecordingHud>();
-        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: new Chat());
+        var chat = new Chat();
+        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: chat);
         Huds.Add(hud);
+        Chats[hud] = chat;
 
         return (hud, (RecordingHud)(object)classic);
     }
@@ -211,33 +214,35 @@ public class MainHudControlTests : IDisposable
         _ = hud.Inventory;
         _ = hud.ChatInput;
         _ = hud.ActiveTab;
-        hud.HandleTabActivation(HudTab.Chat, false);
         hud.ShowTab(HudTab.Chat);
-        hud.HandleTabActivation(HudTab.Spells, true);
         _ = hud.CollapseExpanded();
 
-        Assert.Equal(
-            ["get_Inventory", "get_ActiveTab", "ShowTab", "HandleTabActivation", "CollapseExpanded"],
-            classic.Calls);
+        Assert.Equal(["get_Inventory", "get_ActiveTab", "ShowTab", "CollapseExpanded"], classic.Calls);
     }
 
-    //BRIG-149: S, D and H reach the classic HUD with their own tab, and open the Abilities window; a forward of the
-    //Inventory tab for them kept every test green
+    //BRIG-156 D-E5: one key for each window. No tab key reaches the classic HUD; A, S, G and Shift+G open their windows
+    //and close them at a second press, and Shift+A, Shift+S, D, Shift+D and H open nothing
     [Theory]
-    [InlineData(HudTab.Skills, false)]
-    [InlineData(HudTab.Skills, true)]
-    [InlineData(HudTab.Spells, false)]
-    [InlineData(HudTab.Spells, true)]
-    [InlineData(HudTab.Tools, false)]
-    public void TheAbilityKeysForwardTheirOwnTabAndOpenTheAbilitiesWindow(HudTab tab, bool shift)
+    [InlineData(HudTab.Inventory, false, "Inventory")]
+    [InlineData(HudTab.Inventory, true, null)]
+    [InlineData(HudTab.Skills, false, "Abilities")]
+    [InlineData(HudTab.Skills, true, null)]
+    [InlineData(HudTab.Spells, false, null)]
+    [InlineData(HudTab.Spells, true, null)]
+    [InlineData(HudTab.Stats, false, "Details")]
+    [InlineData(HudTab.Stats, true, "Equipment")]
+    [InlineData(HudTab.Tools, false, null)]
+    public void EachTabKeyOpensItsWindowOnlyAndReachesNoClassicPanel(HudTab tab, bool shift, string? window)
     {
         var (hud, classic) = NewHud();
 
         hud.HandleTabActivation(tab, shift);
+        Assert.Equal(window is null ? [] : [window], hud.Windows.Panels.Where(panel => panel.Visible).Select(panel => panel.Window.Name));
 
-        Assert.Equal(["HandleTabActivation"], classic.Calls);
-        Assert.Equal([tab, shift], classic.Arguments.Single());
-        Assert.True(hud.Windows.PanelFor(HudWindows.Abilities).Visible);
+        hud.HandleTabActivation(tab, shift);
+        Assert.DoesNotContain(hud.Windows.Panels, panel => panel.Visible);
+
+        Assert.Empty(classic.Calls);
     }
 
     //BRIG-145: a drop or a click on the chat box does not reach the world; while hidden, only its tab row takes the mouse
@@ -306,6 +311,124 @@ public class MainHudControlTests : IDisposable
         Assert.Null(hud.EmoteButton);
         Assert.Null(hud.MailButton);
         Assert.Empty(hud.InventoryTabButtons);
+    }
+
+    //BRIG-156 Q1: / hides every part of the HUD, the open windows too, and the world takes the screen
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHiddenHudGivesTheWorldTheScreen(bool chatFocused)
+    {
+        var (hud, _) = NewHud();
+        hud.SetChatFocused(chatFocused);
+        var shown = hud.ViewportBounds;
+        var changes = 0;
+        hud.WorldOnlyChanged += () => changes++;
+
+        hud.SetWorldOnly(true);
+        Assert.True(hud.IsWorldOnly);
+        Assert.False(hud.Visible);
+        Assert.Equal(MainHudLayout.Screen, hud.ViewportBounds);
+
+        hud.SetWorldOnly(true);
+        Assert.Equal(1, changes);
+
+        hud.SetWorldOnly(false);
+        Assert.False(hud.IsWorldOnly);
+        Assert.True(hud.Visible);
+        Assert.Equal(shown, hud.ViewportBounds);
+        Assert.Equal(2, changes);
+    }
+
+    //the wheel over the world scrolls the chat, but not the chat of a hidden HUD, which the player cannot see
+    [Fact]
+    public void AHiddenHudDoesNotScrollItsChat()
+    {
+        var (hud, _) = NewHud();
+        hud.ChatBox.ShowSystem();
+
+        for (var line = 0; line < 60; line++)
+            ChatOf(hud).Add(ChatChannel.System, $"line {line}", Microsoft.Xna.Framework.Color.White);
+
+        hud.SetWorldOnly(true);
+        Assert.False(hud.ScrollChat(3));
+
+        hud.SetWorldOnly(false);
+        Assert.True(hud.ScrollChat(3));
+    }
+
+    //a window that opens under a hidden HUD shows the HUD (a key of the HUD shows it before, HiddenHudKeyTests)
+    [Fact]
+    public void AWindowThatOpensWhileTheHudIsHiddenShowsTheHud()
+    {
+        var (hud, _) = NewHud();
+        var inventory = hud.Windows.PanelFor(HudWindows.Inventory);
+
+        hud.SetWorldOnly(true);
+        hud.HandleTabActivation(HudTab.Inventory, false);
+
+        Assert.False(hud.IsWorldOnly);
+        Assert.True(inventory.Visible);
+    }
+
+    //a server reply that opens a window that is open already (the Merchant of another NPC) shows the HUD
+    [Fact]
+    public void AnOpenOfAnOpenWindowShowsTheHud()
+    {
+        var (hud, _) = NewHud();
+        hud.Windows.Open(HudWindows.Inventory);
+
+        hud.SetWorldOnly(true);
+        hud.Windows.Open(HudWindows.Inventory);
+
+        Assert.False(hud.IsWorldOnly);
+        Assert.True(hud.Windows.PanelFor(HudWindows.Inventory).Visible);
+    }
+
+    [Fact]
+    public void AFloatingWindowThatOpensWhileTheHudIsHiddenShowsTheHud()
+    {
+        var (hud, _) = NewHud();
+        var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
+        hud.AddFloatingWindow(window);
+
+        hud.SetWorldOnly(true);
+        window.Visible = true;
+
+        Assert.False(hud.IsWorldOnly);
+    }
+
+    //a window that the hide hides does not show the HUD again
+    [Fact]
+    public void TheHideDoesNotShowTheHudAgain()
+    {
+        var (hud, _) = NewHud();
+        hud.HandleTabActivation(HudTab.Inventory, false);
+        var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
+        hud.AddFloatingWindow(window);
+        window.Visible = true;
+
+        hud.SetWorldOnly(true);
+
+        Assert.True(hud.IsWorldOnly);
+    }
+
+    //the chat keys focus the input of a hidden HUD; the HUD shows, so the player sees what they type
+    [Fact]
+    public void AFocusedChatInputShowsTheHud()
+    {
+        var (hud, _) = NewHud();
+
+        hud.SetWorldOnly(true);
+        hud.ChatBox.Input.Focus("Sabrael: ", Microsoft.Xna.Framework.Color.White);
+
+        try
+        {
+            Assert.False(hud.IsWorldOnly);
+        } finally
+        {
+            hud.ChatBox.Input.Unfocus();
+        }
     }
 
     //true when the element is the panel or in it

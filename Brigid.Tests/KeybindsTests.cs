@@ -288,6 +288,49 @@ public sealed class KeybindsTests
         }
     }
 
+    //BRIG-156 D-E5: no tab command goes, so a saved binding of each one still loads
+    [Fact]
+    public void ASavedBindingOfEachTabCommandStillLoads()
+    {
+        Keybinds.ResetAll();
+        var tempDir = Path.Combine(Path.GetTempPath(), "brigid-keybinds-test-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(tempDir, Keybinds.FILE_NAME);
+        var commands = Brigid.Screens.WorldScreen.TabCommands.SelectMany(t => t.Alt is { } alt ? new[] { t.Base, alt } : [t.Base]).ToList();
+        var catalog = KeybindCatalog.Entries.Where(entry => entry.Section == KeybindCatalog.KeybindSection.HudTabs).Select(entry => entry.Id);
+        Assert.Equal(catalog.Order(), commands.Order());
+        var chords = commands.Select((_, index) => new KeyChord(Keys.F1 + index, ChordMods.Ctrl | ChordMods.Alt)).ToList();
+
+        try
+        {
+            for (var i = 0; i < commands.Count; i++)
+                Keybinds.SetBinding(commands[i], chords[i]);
+
+            Assert.Equal(SaveResult.Saved, Keybinds.Save(file));
+            Keybinds.ResetAll();
+
+            //the file keys a binding by the name of its command, so a renamed command would not load from a player's file
+            var text = File.ReadAllText(file);
+
+            foreach (var name in (string[])
+                     [
+                         "World_TabInventory", "World_TabInventoryExpand", "World_TabSkills", "World_TabSkillsAlt", "World_TabSpells",
+                         "World_TabSpellsAlt", "World_TabChat", "World_TabChatHistory", "World_TabStats", "World_TabStatsExtended",
+                         "World_TabTools"
+                     ])
+                Assert.Contains($"\"{name}\"", text);
+
+            Keybinds.Load(file);
+
+            Assert.Equal(chords, commands.Select(command => Keybinds.Effective(command).Primary));
+        } finally
+        {
+            Keybinds.ResetAll();
+
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     //writes a keybinds file that binds Paste to Shift+F12, and resets the binds
     private static void WriteBindsFile(string path)
     {

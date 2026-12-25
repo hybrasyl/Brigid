@@ -219,7 +219,7 @@ public sealed class StoryView : UIPanel
         else
             TextFrame.Width = Width - 2 * MARGIN;
 
-        var inset = TextFrame.InsetFor(FRAME_PADDING);
+        var inset = TextFrame.TakeInset(FRAME_PADDING);
 
         Text.X = inset;
         Text.Y = inset;

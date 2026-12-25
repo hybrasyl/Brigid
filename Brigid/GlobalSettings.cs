@@ -45,10 +45,10 @@ public static class GlobalSettings
     public static int LobbyPort { get; private set; } = 2610;
 
     /// <summary>
-    ///     True when the connected lobby host is Kru's retail Dark Ages (e.g. <c>da0.kru.com</c>). Kru's login notice uses a
-    ///     legacy fixed-width, TAB-delimited layout with literal "." spacer lines that must be reflowed for display; Hybrasyl
-    ///     (and other modern hosts) send clean newline-delimited notices that should be shown verbatim. Used to gate the
-    ///     retail-only notice normalization.
+    ///     True when the connected lobby host is Kru's retail Dark Ages (e.g. <c>da0.kru.com</c>): the one rule for a retail
+    ///     server. It gates the retail-only behaviour: the notice normalization (Kru's login notice uses a legacy fixed-width,
+    ///     TAB-delimited layout with literal "." spacer lines), the chat length, the HUDs and the Options tabs that show
+    ///     (BRIG-156 D-E9).
     /// </summary>
     public static bool IsCursed => ServerProfileKey.IsRetail(LobbyHost);
 

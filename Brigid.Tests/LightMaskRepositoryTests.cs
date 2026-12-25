@@ -66,6 +66,28 @@ public sealed class LightMaskRepositoryTests
         Assert.False(first.Lights);
     }
 
+    //BRIG-227: an EPF with no frames gave null, which the cache does not keep, so the lighting pass parsed the EPF
+    //again in each frame
+    [Fact]
+    public void Get_GivesAnEmptyMaskForAnEpfWithNoFrames_AndReadsItOnce()
+    {
+        var reads = 0;
+        var repository = new LightMaskRepository(name =>
+        {
+            reads++;
+
+            return LightMaskRepository.FromFrames(name, []);
+        });
+
+        var first = repository.Get(LanternSize.Small);
+        var second = repository.Get(LanternSize.Small);
+
+        Assert.Equal(1, reads);
+        Assert.Same(first, second);
+        Assert.Equal((0, 0, 0), (first!.Width, first.Height, first.Pixels.Length));
+        Assert.False(first.Lights);
+    }
+
     [Theory]
     [InlineData(0, 4)]
     [InlineData(4, 0)]

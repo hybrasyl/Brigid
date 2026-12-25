@@ -9,7 +9,6 @@ using Brigid.Models;
 using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
-using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #endregion
@@ -260,10 +259,6 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     private readonly Func<int> CurrentPage;
     private readonly UILabel KeyText;
 
-    //the slot reads the icon again only when the kind, the sprite or the colour changes; it keeps a read that found no
-    //icon too, because the renderer does not cache such a read
-    private (HotbarKind Kind, ushort Sprite, DisplayColor Color)? IconKey;
-
     private readonly KeyLabelStamp KeysNamed = new();
 
     public HotbarSlotControl(int index, ClockWedgeCache wedges, Func<int> currentPage)
@@ -317,7 +312,8 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
     public event Action<int, bool>? PointerChanged;
 
     /// <summary>Shows <paramref name="entry" /> in <paramref name="state" />, or an empty slot for null.</summary>
-    /// <param name="iconSource">The icon of an entry in its state, read only when the icon changes.</param>
+    /// <param name="iconSource">The icon of an entry in its state. The slot asks at each update, because the pack art can read after the fallback
+    ///     (BRIG-227); the renderer caches the icon.</param>
     public void Show(HotbarEntry? entry, HotbarEntryState state, Func<HotbarEntry, HotbarEntryState, IconTexture?> iconSource)
     {
         if (KeysNamed.Changed)
@@ -329,14 +325,7 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
         Entry = entry;
         State = state;
 
-        (HotbarKind, ushort, DisplayColor)? key = entry is null ? null : (entry.Kind, state.Sprite, state.Color);
-
-        if (key != IconKey)
-        {
-            IconKey = key;
-            SetIcon(entry is null ? null : iconSource(entry, state));
-        }
-
+        SetIcon(entry is null ? null : iconSource(entry, state));
         ShowCount(entry?.Kind == HotbarKind.Item ? state.Count : 0);
     }
 

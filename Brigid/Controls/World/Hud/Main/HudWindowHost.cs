@@ -36,8 +36,13 @@ internal sealed class HudWindowHost
     //what a window card does when its panel opens and closes
     private sealed record PanelBinding(Action? Opened, Action? Closed);
 
-    public HudWindowHost()
+    //shows the HUD when it is hidden, before a server reply opens a panel that is open already
+    private readonly Action? ShowHud;
+
+    /// <param name="showHud">Shows the HUD when it is hidden. <see cref="Open" /> calls it.</param>
+    public HudWindowHost(Action? showHud = null)
     {
+        ShowHud = showHud;
         Row = new UIPanel { Name = "window_buttons", IsPassThrough = true };
         Row.SetBounds(MainHudLayout.WindowButtons);
 
@@ -231,6 +236,7 @@ internal sealed class HudWindowHost
     public void Open(HudWindow window)
     {
         Require(window, panel: true);
+        ShowHud?.Invoke();
         Host.Open(window.Id, window.Panel!.Value);
         PlacePanels();
     }

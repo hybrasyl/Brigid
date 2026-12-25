@@ -83,7 +83,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //Brigid.Definitions.DoorTable is an imperfect oracle — some entries have their (closed, open)
     //columns reversed relative to reality — so the server's explicit flag is the only reliable source for
     //the Alt+right-click context menu's Open/Close label.
-    private readonly DoorStates Doors = new();
+    private DoorStates Doors => Load.Doors;
     private readonly EntityOverlayManager Overlays = new();
     private readonly PathfindingState Pathfinding = new();
     private ScreenPathWorld PathWorld => field ??= new ScreenPathWorld(this);
@@ -132,8 +132,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private float MapDataIdleMs;
     private bool MapDataIncomplete;
 
-    //the rows of the map that the server streams; null when no map-data wait is active
-    private MapRowTracker? MapRows;
+    //the rows, the doors and the route grid of the map
+    private readonly MapLoad Load = new(BuildRouteGrid);
+    private MapRowTracker? MapRows => Load.Rows;
 
     //one modal for the whole board/mail flow (index -> list -> read/compose, Boards and Mail tabs)
     private BoardsModalControl BoardsModal = null!;
@@ -190,7 +191,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //the user option of the group open state (the server's group toggle)
     private const int GROUP_OPEN_OPTION = 12;
 
-    private readonly HudLayoutSwitch HudSwitch = new();
+    //the classic and the large hud show on a retail server only (BRIG-156 D-E9); the lobby host does not change in a world
+    private readonly HudLayoutSwitch HudSwitch = new(GlobalSettings.IsCursed);
     private LargeWorldHudControl LargeHud = null!;
     private TileClickTracker LeftClickTracker;
     private readonly LightingSystem Lighting = new();
@@ -199,7 +201,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private MapLoadingBar MapLoading = null!;
     private bool MapPreloaded;
     private MapRenderer MapRenderer = null!;
-    private readonly RouteGrid Routes = new(BuildRouteGrid);
+    private RouteGrid Routes => Load.Routes;
 
     //overlay panels (rendered on top of hud)
     private PaperControl Notepad = null!;
@@ -348,8 +350,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     {
         Device = graphicsDevice;
 
-        //create the hud layouts — '/' swaps the classic and the large hud, and shift+/ changes to the new hud and back
-        //zindex=-1 so hud frames render behind all popup panels
+        //create the hud layouts. On retail '/' swaps the classic and the large hud, and shift+/ changes to the new hud and
+        //back; on any other server only the new hud shows (HudSwitch). zindex=-1 so hud frames render behind all popup panels
         SmallHud = new WorldHudControl
         {
             ZIndex = -1
@@ -431,8 +433,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD
         //(-1). No SetViewportBounds call: it keeps the default full-window viewport and centers on the window
         //rather than the play-area viewport.
-        OptionsModal = new OptionsModalControl
+        OptionsModal = new OptionsModalControl(retailTabs: GlobalSettings.IsCursed)
         {
+            Name = "options",
             ZIndex = 10
         };
         OptionsModal.SettingsRequested += () => Game.Connection.SendOptionToggle(UserOption.Request);
@@ -531,7 +534,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
         NpcGold.OnCancel += CloseNpcDialogue;
-        NpcGold.PassesKey = e => Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud);
+        NpcGold.PassesKey = PassesGoldPrompt;
 
         ItemAmount = new ItemAmountControl
         {
@@ -825,6 +828,11 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WireHudPanels(LargeHud);
         WireMainHud();
 
+        //off retail the world starts on the new hud. The switch goes through ActivateHud, after the wiring, so the start
+        //places the camera and the popups and shows the state of each window as a later switch does
+        if (HudFor(HudSwitch.Active) != WorldHud)
+            ActivateHud(HudFor(HudSwitch.Active));
+
         //once, not for each hud: each reset clears both legacy huds, and UnloadContent removes each one once
         WorldState.Board.SessionClosed += ResetBulletinButtonSelection;
         WorldState.Board.SessionClosed += ResetMailButtonSelection;
@@ -961,8 +969,9 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         }
 
         //stop the bed before the disposals below. a stop that does not occur is audible (the bed plays on over
-        //the lobby), and StopAmbient cannot throw
+        //the lobby), and these two calls cannot throw
         Game.SoundSystem.StopAmbient();
+        Game.SoundSystem.ForgetSilentMusic();
 
         //the end of the session: after a logout, an item or an ability that is gone leaves the hotbar (an item's slot
         //showed dimmed until now). A lost connection can end between the removal and the add of an equip, so the screen

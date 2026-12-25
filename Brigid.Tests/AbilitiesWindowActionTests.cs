@@ -18,8 +18,8 @@ namespace Brigid.Tests;
 /// <summary>
 ///     BRIG-149: the actions of the Abilities window. A left click uses a learned ability and does nothing on one that the
 ///     player can learn; a right click asks for the details of either; a drag of a learned ability carries its kind and
-///     slot; the cooldown of the book drives the swipe; on the new HUD the ability keys open and close the window and
-///     still select the hidden classic panel.
+///     slot; the cooldown of the book drives the swipe; on the new HUD S opens and closes the window, the other ability keys
+///     do nothing, and no key selects a hidden classic panel.
 /// </summary>
 [Collection("FontEngine")]
 public class AbilitiesWindowActionTests : IDisposable
@@ -173,23 +173,25 @@ public class AbilitiesWindowActionTests : IDisposable
 
     private static bool AbilitiesOpen(MainHudControl hud) => hud.Windows.Panels.Single(panel => panel.Window == HudWindows.Abilities).Visible;
 
+    //Shift+S, D, Shift+D and H are the tab keys of the retail layouts: on the new HUD they do nothing, so S then D
+    //leaves the window open
     [Theory]
-    [InlineData(HudTab.Skills, false)]
     [InlineData(HudTab.Skills, true)]
     [InlineData(HudTab.Spells, false)]
     [InlineData(HudTab.Spells, true)]
     [InlineData(HudTab.Tools, false)]
-    public void TheAbilityKeysOpenAndCloseTheWindowAndSelectTheClassicPanel(HudTab tab, bool shift)
+    public void TheRetailAbilityKeysDoNothing(HudTab tab, bool shift)
     {
         var hud = NewHud(out var classic);
 
         hud.HandleTabActivation(tab, shift);
-        Assert.True(AbilitiesOpen(hud));
-
-        hud.HandleTabActivation(tab, shift);
         Assert.False(AbilitiesOpen(hud));
 
-        Assert.Equal(["HandleTabActivation", "HandleTabActivation"], classic.Calls);
+        hud.HandleTabActivation(HudTab.Skills, false);
+        hud.HandleTabActivation(tab, shift);
+        Assert.True(AbilitiesOpen(hud));
+
+        Assert.Empty(classic.Calls);
     }
 
     [Fact]

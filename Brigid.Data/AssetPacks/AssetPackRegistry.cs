@@ -23,16 +23,17 @@ namespace Brigid.Data.AssetPacks;
 ///     and the pack that a lookup asks first.
 ///     </para>
 ///     <para>
-///     There are four kinds of lookup. For a key that is one image, the registry gives a <c>TryGet…</c> lookup that
-///     decodes the image and asks the next pack when the decode fails. For a key with several values that must come
-///     from one pack (a creature: its frames, its pair count and its bounding box; an ambient bed: its sound and its loop
-///     flag), the first pack that covers the key owns it (<see cref="GetCreaturePackFor" />,
-///     <see cref="GetAmbientPackFor" />), and an entry of that pack that does not decode shows the placeholder or gives
-///     no bed. When only the caller can tell whether an entry works, or must keep a second decision with the pack
-///     that answered, the caller goes through the ordered <c>…Packs</c> sequence itself: audio, which SDL decodes, and
-///     items, whose dye the pack that gives the image decides (<c>ItemIconSource</c>). A UI theme is the fourth kind:
-///     themes are alternatives, not layers, so one theme is active (<see cref="GetUiThemePack" />) and a part that it
-///     does not have takes the flat look, never the part of another theme.
+///     There are four kinds of lookup. For a key that is one image, the registry gives a <c>Read…</c> lookup that
+///     decodes the image and asks the next pack when it is not found; its <see cref="PackRead" /> follows <see
+///     cref="PackWalk" />, so a caller keeps a fallback for good only for <see cref="PackRead.Missing" />. For a key
+///     with several values that must come from one pack (a creature: its frames, its pair count and its bounding box;
+///     an ambient bed: its sound and its loop flag), the first pack that covers the key owns it (<see
+///     cref="GetCreaturePackFor" />, <see cref="GetAmbientPackFor" />), and an entry of that pack that does not decode
+///     shows the placeholder or gives no bed. When only the caller can tell whether an entry works, or must keep a
+///     second decision with the pack that answered, the caller goes through the ordered <c>…Packs</c> sequence itself:
+///     audio, which SDL decodes, and items, whose dye the pack that gives the image decides (<c>ItemIconSource</c>). A
+///     UI theme is the fourth kind: themes are alternatives, not layers, so one theme is active (<see
+///     cref="GetUiThemePack" />) and a part that it does not have takes the flat look, never the part of another theme.
 ///     </para>
 ///     <para>
 ///     Adding a new pack type is one factory entry in <see cref="Factories" /> plus its typed accessors.
@@ -161,7 +162,7 @@ public static class AssetPackRegistry
         var registeredBefore = RegisteredCount;
 
         foreach (var path in paths)
-            TryRegisterPack(path);
+            TryRegisterPack(Path.GetFileName(path), () => ZipFile.OpenRead(path));
 
         if (paths.Count == 0)
         {
@@ -294,62 +295,64 @@ public static class AssetPackRegistry
     public static bool HasStaticTilePacks => Packs.TryGetValue("static_tiles", out var list) && (list.Count > 0);
 
     /// <summary>The first <c>ability_icons</c> pack that decodes <c>{prefix}{id:D4}.png</c>. The caller owns the image.</summary>
-    public static bool TryGetIconImage(string prefix, int spriteId, out SKImage? image)
-        => TryFirstImage("ability_icons", (prefix, spriteId), static (IconPack pack, (string Prefix, int Id) key, out SKImage? img) => pack.TryGetIconImage(key.Prefix, key.Id, out img), out image);
+    public static PackRead ReadIconImage(string prefix, int spriteId, out SKImage? image)
+        => ReadFirstImage("ability_icons", (prefix, spriteId), static (IconPack pack, (string Prefix, int Id) key, out SKImage? img) => pack.ReadIconImage(key.Prefix, key.Id, out img), out image);
 
     /// <summary>The first <c>nation_badges</c> pack that decodes the badge. The caller owns the image.</summary>
-    public static bool TryGetBadgeImage(byte nationId, out SKImage? image)
-        => TryFirstImage("nation_badges", nationId, static (NationBadgePack pack, byte key, out SKImage? img) => pack.TryGetBadgeImage(key, out img), out image);
+    public static PackRead ReadBadgeImage(byte nationId, out SKImage? image)
+        => ReadFirstImage("nation_badges", nationId, static (NationBadgePack pack, byte key, out SKImage? img) => pack.ReadBadgeImage(key, out img), out image);
 
     /// <summary>The first <c>npc_portraits</c> pack that gives a valid illustration for the key. The caller owns the image.</summary>
-    public static bool TryGetNpcIllustration(string portraitKey, out SKImage? image)
-        => TryFirstImage("npc_portraits", portraitKey, static (NpcPortraitPack pack, string key, out SKImage? img) => pack.TryGetIllustration(key, out img), out image);
+    public static PackRead ReadNpcIllustration(string portraitKey, out SKImage? image)
+        => ReadFirstImage("npc_portraits", portraitKey, static (NpcPortraitPack pack, string key, out SKImage? img) => pack.ReadIllustration(key, out img), out image);
 
     /// <summary>The first <c>static_tiles</c> pack that decodes the floor tile. The caller owns the image.</summary>
-    public static bool TryGetFloorImage(int tileId, out SKImage? image)
-        => TryFirstImage("static_tiles", tileId, static (StaticTilePack pack, int key, out SKImage? img) => pack.TryGetFloorImage(key, out img), out image);
+    public static PackRead ReadFloorImage(int tileId, out SKImage? image)
+        => ReadFirstImage("static_tiles", tileId, static (StaticTilePack pack, int key, out SKImage? img) => pack.ReadFloorImage(key, out img), out image);
 
     /// <summary>The first <c>static_tiles</c> pack that decodes the wall tile. The caller owns the image.</summary>
-    public static bool TryGetWallImage(int tileId, out SKImage? image)
-        => TryFirstImage("static_tiles", tileId, static (StaticTilePack pack, int key, out SKImage? img) => pack.TryGetWallImage(key, out img), out image);
+    public static PackRead ReadWallImage(int tileId, out SKImage? image)
+        => ReadFirstImage("static_tiles", tileId, static (StaticTilePack pack, int key, out SKImage? img) => pack.ReadWallImage(key, out img), out image);
 
     /// <summary>The first <c>legend_mark_icons</c> pack that decodes the icon. The caller owns the image.</summary>
-    public static bool TryGetLegendMarkImage(byte iconId, out SKImage? image)
-        => TryFirstImage("legend_mark_icons", iconId, static (LegendMarkIconPack pack, byte key, out SKImage? img) => pack.TryGetLegendMarkImage(key, out img), out image);
+    public static PackRead ReadLegendMarkImage(byte iconId, out SKImage? image)
+        => ReadFirstImage("legend_mark_icons", iconId, static (LegendMarkIconPack pack, byte key, out SKImage? img) => pack.ReadLegendMarkImage(key, out img), out image);
 
     /// <summary>
     ///     The first <c>ui_sprite_overrides</c> pack that decodes the frame. The key is the file name with its extension
     ///     and the frame, so one file can take frames from two packs. The caller owns the image.
     /// </summary>
-    public static bool TryGetUiSprite(string fileName, int frameIndex, out SKImage? image)
-        => TryFirstImage("ui_sprite_overrides", (fileName, frameIndex), static (UiSpriteOverridePack pack, (string File, int Frame) key, out SKImage? img) => pack.TryGetSprite(key.File, key.Frame, out img), out image);
+    public static PackRead ReadUiSprite(string fileName, int frameIndex, out SKImage? image)
+        => ReadFirstImage("ui_sprite_overrides", (fileName, frameIndex), static (UiSpriteOverridePack pack, (string File, int Frame) key, out SKImage? img) => pack.ReadSprite(key.File, key.Frame, out img), out image);
 
     /// <summary>The first <c>world_maps</c> pack that decodes the field background. The caller owns the image.</summary>
-    public static bool TryGetFieldImage(string fieldName, out SKImage? image)
-        => TryFirstImage("world_maps", fieldName, static (WorldMapPack pack, string key, out SKImage? img) => pack.TryGetFieldImage(key, out img), out image);
+    public static PackRead ReadFieldImage(string fieldName, out SKImage? image)
+        => ReadFirstImage("world_maps", fieldName, static (WorldMapPack pack, string key, out SKImage? img) => pack.ReadFieldImage(key, out img), out image);
 
     /// <summary>The first <c>town_maps</c> pack that decodes the town map. The caller owns the image.</summary>
-    public static bool TryGetTownMapImage(short mapId, out SKImage? image)
-        => TryFirstImage("town_maps", mapId, static (TownMapPack pack, short key, out SKImage? img) => pack.TryGetTownMapImage(key, out img), out image);
+    public static PackRead ReadTownMapImage(short mapId, out SKImage? image)
+        => ReadFirstImage("town_maps", mapId, static (TownMapPack pack, short key, out SKImage? img) => pack.ReadTownMapImage(key, out img), out image);
 
     /// <summary>
     ///     The town map image of <paramref name="mapId" />, from the first <c>town_maps</c> pack that gives one, with the
     ///     projection that the same pack declares for it, or null (BRIG-202). A bad entry passes to the next pack.
     /// </summary>
-    public static bool TryGetTownMap(short mapId, out SKImage? image, out TownMapProjection? projection)
+    public static PackRead ReadTownMap(short mapId, out SKImage? image, out TownMapProjection? projection)
     {
+        var walk = new PackWalk();
+
         foreach (var pack in TownMapPacks)
-            if (pack.TryGetTownMapImage(mapId, out image) && (image is not null))
+            if (walk.Take(pack.ReadTownMapImage(mapId, out image)))
             {
                 projection = pack.ProjectionFor(mapId);
 
-                return true;
+                return walk.Found;
             }
 
         image = null;
         projection = null;
 
-        return false;
+        return walk.NotFound;
     }
 
     /// <summary>
@@ -433,17 +436,18 @@ public static class AssetPackRegistry
 
     private static void UpdateActiveUiTheme() => ActiveUiTheme = ResolveUiTheme(SelectedUiThemeId);
 
-    private static void TryRegisterPack(string path)
+    //internal for the tests, which open an archive in memory
+    internal static void TryRegisterPack(string fileName, Func<ZipArchive> open)
     {
         ZipArchive? archive = null;
 
         try
         {
-            archive = ZipFile.OpenRead(path);
+            archive = open();
 
             if (ReadManifest(archive, out var problem) is not { } manifest)
             {
-                LogWarning($"pack {Path.GetFileName(path)} {problem}; skipping");
+                LogWarning($"pack {fileName} {problem}; skipping");
                 archive.Dispose();
 
                 return;
@@ -451,7 +455,7 @@ public static class AssetPackRegistry
 
             if (GetRegistrationRejection(manifest, GetDuplicateRejection) is { } rejection)
             {
-                LogWarning($"pack {Path.GetFileName(path)} {rejection}; skipping");
+                LogWarning($"pack {fileName} {rejection}; skipping");
                 archive.Dispose();
 
                 return;
@@ -462,7 +466,7 @@ public static class AssetPackRegistry
         catch (Exception ex)
         {
             //swallow to keep startup resilient; a single bad pack mustn't prevent launch
-            LogWarning($"failed to open pack {Path.GetFileName(path)}: {ex.GetType().Name}: {ex.Message}");
+            LogWarning($"failed to open pack {fileName}: {ex.GetType().Name}: {ex.Message}");
             archive?.Dispose();
         }
     }
@@ -500,7 +504,8 @@ public static class AssetPackRegistry
     ///     registration through <see cref="GetRegistrationRejection" />. A folder that is absent or cannot be read gives an
     ///     empty list. Internal for the tests.
     ///     <para>
-    ///         Two packs can differ from the registered list. A pack whose content fails when it loads is listed, and it
+    ///         Two packs can differ from the registered list. A pack whose content fails when it loads (a
+    ///         <c>theme.json</c> that cannot be read, for example) is listed, and it
     ///         keeps its <c>pack_id</c> from a later pack with the same id. On the first start after an upgrade, the themes
     ///         that are still in the legacy <c>hybrasyl-data</c> folder are not listed; <see cref="Initialize" /> moves them
     ///         to the assets folder.
@@ -732,22 +737,24 @@ public static class AssetPackRegistry
     private static IEnumerable<T> PacksOf<T>(string contentType) where T : class, IAssetPack
         => Packs.TryGetValue(contentType, out var list) ? list.OfType<T>() : [];
 
-    private delegate bool ImageLookup<in TPack, in TKey>(TPack pack, TKey key, out SKImage? image);
+    private delegate PackRead ImageLookup<in TPack, in TKey>(TPack pack, TKey key, out SKImage? image);
 
-    //asks each pack of the type in order. a pack that has no entry, or whose entry does not decode, gives false, and
-    //the loop asks the next pack. the lookups are static lambdas with the key as an argument, so a call allocates
-    //nothing: some callers run every frame
-    private static bool TryFirstImage<TPack, TKey>(string contentType, TKey key, ImageLookup<TPack, TKey> lookup, out SKImage? image)
+    //asks each pack of the type in order, to the first that gives the image (PackWalk). a pack that has no entry, or whose
+    //entry does not decode or cannot be read, does not stop the walk. the lookups are static lambdas with the key as an
+    //argument, so a call allocates nothing: some callers run every frame
+    private static PackRead ReadFirstImage<TPack, TKey>(string contentType, TKey key, ImageLookup<TPack, TKey> lookup, out SKImage? image)
         where TPack : class, IAssetPack
     {
+        var walk = new PackWalk();
+
         if (Packs.TryGetValue(contentType, out var list))
             foreach (var pack in list)
-                if (pack is TPack typed && lookup(typed, key, out image) && (image is not null))
-                    return true;
+                if ((pack is TPack typed) && walk.Take(lookup(typed, key, out image)))
+                    return walk.Found;
 
         image = null;
 
-        return false;
+        return walk.NotFound;
     }
 
     //through the data-layer log seam, so that the lines reach notice-debug.log and not only stderr

@@ -18,6 +18,9 @@ public sealed class MessageTable
 
     private MessageTable(string[] lines) => Lines = lines;
 
+    /// <summary>A table with no lines: each <see cref="Get" /> gives the empty string.</summary>
+    public static MessageTable Empty { get; } = new([]);
+
     /// <summary>The string at the given 1-based line, or empty if out of range / the table failed to load.</summary>
     public string Get(int line) => line >= 1 && line <= Lines.Length ? Lines[line - 1] : string.Empty;
 
@@ -25,7 +28,7 @@ public sealed class MessageTable
     public static MessageTable Load()
     {
         if (!DatArchives.National.TryGetValue("msg.tbl", out var entry))
-            return new MessageTable([]);
+            return Empty;
 
         //CP949 like the other legacy .tbl files; msg.tbl content is ASCII, so this decodes cleanly either way.
         var encoding = CodePagesEncodingProvider.Instance.GetEncoding(949) ?? Encoding.UTF8;

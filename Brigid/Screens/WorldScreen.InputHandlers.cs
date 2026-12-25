@@ -392,8 +392,9 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     HUD tab-switch commands, resolver-driven so the keys are rebindable. Each tab has a base command
     ///     (switches to the tab) and, where it has an alternate panel, a Shift-variant command (or null for
-    ///     Tools). Both route to <see cref="WorldHudControl.HandleTabActivation" />, which keeps the stateful
-    ///     alt-panel logic; the <c>shift</c> argument is simply "this was the alternate-panel command".
+    ///     Tools). Both route to <see cref="IWorldHud.HandleTabActivation" />: the classic HUDs keep the stateful
+    ///     alt-panel logic, and the new HUD opens its windows (BRIG-156 D-E5); the <c>shift</c> argument is simply
+    ///     "this was the alternate-panel command".
     /// </summary>
     internal static readonly (CommandId Base, CommandId? Alt, HudTab Tab)[] TabCommands =
     [
@@ -692,10 +693,19 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     Shows a save that did not go through (<see cref="SaveNotices" />): a System chat line with the full text and, on
-    ///     the new HUD, a toast whose click shows the System tab.
+    ///     the new HUD, a toast whose click shows the System tab. A hidden HUD shows, because the notice comes one time.
     /// </summary>
     public void ShowSaveNotice(GuardedFile file, SaveResult result)
-        => ShowToast(NoticeToast(MenuAlerts.NotSavedLine(file, result), MainHud.ChatBox.ShowSystemAt));
+    {
+        MainHud.SetWorldOnly(false);
+        ShowToast(NoticeToast(MenuAlerts.NotSavedLine(file, result), MainHud.ChatBox.ShowSystemAt));
+    }
+
+    /// <summary>True for a key of the HUD layout that the Gold prompt passes on: not a key that types a digit in its field.</summary>
+    internal static bool PassesGoldPrompt(KeyDownEvent e)
+        => e.Key is not (>= Keys.NumPad0 and <= Keys.NumPad9)
+           && !((e.Modifiers == KeyModifiers.None) && (e.Key is >= Keys.D0 and <= Keys.D9))
+           && (Keybinds.Matches(e, CommandId.World_SwapHudLayout) || Keybinds.Matches(e, CommandId.World_ToggleMainHud));
 
     //a toast shows two lines of the notice, so the System chat tab holds all of it, and a click on the toast shows that line
     internal static Toast NoticeToast(string text, Action<long> showLine)
@@ -840,6 +850,16 @@ public sealed partial class WorldScreen
         if (Keybinds.Matches(e, CommandId.World_ToggleRecording))
         {
             ToggleRecording();
+            e.Handled = true;
+
+            return;
+        }
+
+        //a key of the new hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
+        //cancels no trade that the player cannot see
+        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount, CastingSystem.IsTargeting))
+        {
+            MainHud.SetWorldOnly(false);
             e.Handled = true;
 
             return;
@@ -1022,7 +1042,8 @@ public sealed partial class WorldScreen
 
         //tab panel switching — blocked while dragging the orange bar. Resolver-driven (rebindable): the base
         //command switches to the tab, the alt-variant command selects its alternate panel; both go through
-        //HandleTabActivation, which keeps the stateful UseShiftKeyForAltPanels / re-press-to-alt logic.
+        //HandleTabActivation, which keeps the stateful UseShiftKeyForAltPanels / re-press-to-alt logic on the
+        //classic HUDs. A key with no action on the new HUD is still consumed there.
         if (!WorldHud.IsOrangeBarDragging)
         {
             foreach (var (baseCmd, altCmd, tab) in TabCommands)
@@ -1113,10 +1134,11 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //f3 — macro menu
+        //f3 — macro menu; the Macros tab shows on retail only (D-E4), so off retail the key does nothing until BRIG-235
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
             OptionsModal.Show(OptionsModalControl.OptionsTab.Macros);
+
             e.Handled = true;
 
             return;
@@ -1356,7 +1378,7 @@ public sealed partial class WorldScreen
     {
         if (WorldHud == MainHud)
         {
-            if (MainHud.ChatBox.Scroll(e.Delta))
+            if (MainHud.ScrollChat(e.Delta))
                 e.Handled = true;
 
             return;
@@ -1451,6 +1473,32 @@ public sealed partial class WorldScreen
     internal static bool IsPursuitTarget([NotNullWhen(true)] WorldEntity? entity, uint playerId)
         => entity is { Type: ClientEntityType.Aisling or ClientEntityType.Creature, IsHidden: false }
            && (entity.Id != playerId);
+
+    //the keys that act on the new hud: the tab keys, the keys of its panel windows, and the other keys of its windows and
+    //its chat box. Escape is one of them only while no popup is open and no spell waits for a target, because the popup
+    //or the cancel of the target takes it first
+    private static readonly CommandId[] HudCommands =
+    [
+        ..TabCommands.Where(static tab => MainHudControl.ActsOnTab(tab.Tab, false)).Select(static tab => tab.Base),
+        ..TabCommands.Where(static tab => tab.Alt is not null && MainHudControl.ActsOnTab(tab.Tab, true)).Select(static tab => tab.Alt!.Value),
+        ..HudWindows.All.Where(static window => window is { Panel: not null, Key: not null }).Select(static window => window.Key!.Value),
+        CommandId.World_BoardList,
+        CommandId.World_ToggleSocialStatus,
+        CommandId.World_GroupPanel,
+        CommandId.World_FocusedChat,
+        CommandId.World_ChatFocus,
+        CommandId.World_Shout,
+        CommandId.World_Whisper,
+        CommandId.World_ChatScrollUp,
+        CommandId.World_ChatScrollDown
+    ];
+
+    /// <summary>
+    ///     True when <paramref name="e" /> is a key of the new HUD, which shows a hidden HUD and does no more (Q1). A key
+    ///     that does not act on the HUD (a step, an assail, a slot of the hotbar, a popup) still works.
+    /// </summary>
+    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount, bool targeting)
+        => ((e.Key == Keys.Escape) && (stackCount == 0) && !targeting) || HudCommands.Any(command => Keybinds.Matches(e, command));
 
     /// <summary>
     ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or

@@ -235,8 +235,8 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>The client's own app folder, as the client resolves it.</summary>
     public async Task<string> AppRootAsync() => (await SendAsync("paths"))["appRoot"]!.GetValue<string>();
 
-    /// <summary>The path of the character's <c>Macro.cfg</c>, as the client resolves it; null before the first world entry.</summary>
-    public async Task<string?> MacroFileAsync() => (await SendAsync("paths"))["macroFile"]?.GetValue<string>();
+    /// <summary>The path of the character's <c>profile.txt</c>, as the client resolves it; null before the first world entry.</summary>
+    public async Task<string?> ProfileFileAsync() => (await SendAsync("paths"))["profileFile"]?.GetValue<string>();
 
     /// <summary>The point at the centre of the world tile (<paramref name="x" />, <paramref name="y" />).</summary>
     public async Task<TilePoint> TileAsync(int x, int y)
@@ -372,6 +372,13 @@ public sealed partial class BrigidApp : IAsyncDisposable
         return met ? last : null;
     }
 
+    /// <summary>
+    ///     True when the control at <paramref name="path" /> is shown, or not shown, as <paramref name="shown" /> says,
+    ///     before <paramref name="timeout" /> ends. For a check that an action does not show or hide it.
+    /// </summary>
+    public async Task<bool> ShowsWithinAsync(string path, bool shown, TimeSpan timeout)
+        => (await PollAsync(() => FindAsync(path), control => control is { Shown: true } == shown, timeout)).Met;
+
     //reads the probe until the condition is true or the time ends, and gives the last value read
     private static async Task<(bool Met, T Last)> PollAsync<T>(Func<Task<T>> probe, Func<T, bool> condition, TimeSpan timeout)
     {
@@ -398,6 +405,10 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>Waits until the control at <paramref name="path" /> is shown, and returns it.</summary>
     public async Task<ControlInfo> WaitForShownAsync(string path, TimeSpan? timeout = null)
         => (await WaitForAsync(() => FindAsync(path), control => control is { Shown: true }, $"the control {path} to show", timeout))!;
+
+    /// <summary>Waits until the control at <paramref name="path" /> is not shown, or is gone.</summary>
+    public Task WaitForHiddenAsync(string path, TimeSpan? timeout = null)
+        => WaitForAsync(() => FindAsync(path), control => control is not { Shown: true }, $"the control {path} to hide", timeout);
 
     private Task<JsonObject> SendAsync(string command, JsonObject? arguments = null)
     {

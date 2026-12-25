@@ -6,7 +6,7 @@ namespace Brigid.Data.AssetPacks;
 
 /// <summary>
 ///     A sound-effects asset pack backed by a <c>.datf</c> ZIP archive. Exposes per-id lookup via
-///     <see cref="TryGetSfxBytes" />. Filename convention: <c>sfx_{id}.{ext}</c> at the archive root, where
+///     <see cref="AudioPack.ReadBytes" />. Filename convention: <c>sfx_{id}.{ext}</c> at the archive root, where
 ///     <c>{id}</c> is the integer sound id (the value the server sends in <c>SoundArgs.Sound</c> when
 ///     <c>IsMusic</c> is false; matches the legacy <c>legend.dat</c> <c>{id}.mp3</c> numbering) and <c>{ext}</c> is
 ///     one of <c>wav</c>/<c>ogg</c>/<c>mp3</c>/<c>flac</c>. A present id replaces the legacy <c>legend.dat</c> sound;
@@ -22,10 +22,4 @@ public sealed class SfxPack : AudioPack
 
     internal SfxPack(ZipArchive archive, AssetPackManifest manifest)
         : base(archive, manifest, "sfx", AllowedExtensions) { }
-
-    /// <summary>
-    ///     Attempts to read the sound-effect bytes for the given <paramref name="soundId" />. The returned bytes are
-    ///     the raw undecoded file; the caller decodes them once via SDL_mixer and caches the chunk.
-    /// </summary>
-    public bool TryGetSfxBytes(int soundId, out byte[]? bytes) => TryGetAudioBytes(soundId, out bytes);
 }
