@@ -61,6 +61,7 @@ public sealed class PathWalkerChaseTests
 
         public (int X, int Y) PlayerTile { get; private set; } = (3, 3);
 
+        public bool CanStep { get; set; } = true;
         public bool CannotLeaveTile => false;
 
         public bool IsStepPassable(int x, int y)
@@ -107,6 +108,28 @@ public sealed class PathWalkerChaseTests
         }
 
         public void Assail() => Assails++;
+    }
+
+    //BRIG-239: the player is at rest before the time of the last step has passed
+    [Fact]
+    public void AStepThatIsNotDue_HoldsTheRouteAndNotTheAssail()
+    {
+        var world = new CorridorWorld(detour: false) { CanStep = false };
+        var state = new PathfindingState();
+        state.SetEntityTarget(1);
+
+        PathWalker.AtRest(state, world, Target);
+        Assert.Empty(world.Visited);
+        Assert.True(state.HasPath);
+
+        world.CanStep = true;
+        PathWalker.AtRest(state, world, Target);
+        Assert.Equal([(4, 3)], world.Visited);
+
+        world.CanStep = false;
+        state.Tick(IDLE_MS);
+        PathWalker.AtRest(state, world, (5, 3));
+        Assert.Equal(1, world.Assails);
     }
 
     //each run is the player at rest: a frame after a walk ends, or an idle frame

@@ -12,6 +12,9 @@ internal interface IPathWorld
     /// <summary>The tile of the player.</summary>
     (int X, int Y) PlayerTile { get; }
 
+    /// <summary>False while the time of the last step has not passed (BRIG-239). A turn and an assail do not wait for it.</summary>
+    bool CanStep { get; }
+
     /// <summary>True when the player cannot leave the tile (the swimming gate).</summary>
     bool CannotLeaveTile { get; }
 
@@ -84,7 +87,7 @@ internal static class PathWalker
 
     private static void Step(PathfindingState state, IPathWorld world)
     {
-        if (state.Path is not { Count: > 0 } path)
+        if (!world.CanStep || state.Path is not { Count: > 0 } path)
             return;
 
         var next = path.Pop();

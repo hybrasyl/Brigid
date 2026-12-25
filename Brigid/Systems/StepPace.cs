@@ -28,7 +28,7 @@ internal sealed class StepPace(TimeProvider? clock = null)
     /// <summary>The shortest time between two steps, for a creature form with a short walk: more than the server's 250 ms.</summary>
     internal const float MIN_STEP_MS = 300f;
 
-    /// <summary>The part of a step after which a key queues the next one.</summary>
+    /// <summary>The part of a walk after which a key queues the next step.</summary>
     internal const float QUEUE_THRESHOLD = 0.75f;
 
     private readonly TimeProvider Clock = clock ?? TimeProvider.System;
@@ -57,7 +57,10 @@ internal sealed class StepPace(TimeProvider? clock = null)
             ? Math.Max(0f, ElapsedMs(start) - player.AnimElapsedMs)
             : elapsedMs;
 
-    /// <summary>What a movement key in <paramref name="direction" /> does now.</summary>
+    /// <summary>
+    ///     What a movement key in <paramref name="direction" />, or a queued step, does now. At rest no key is lost: a step
+    ///     that is not due waits.
+    /// </summary>
     public StepKeyAction KeyActionFor(WorldEntity player, Direction direction)
     {
         if (player.IsAtRest)
@@ -65,10 +68,7 @@ internal sealed class StepPace(TimeProvider? clock = null)
             if (player.Direction != direction)
                 return StepKeyAction.Turn;
 
-            if (LastStep is not { } step || IsDue)
-                return StepKeyAction.Walk;
-
-            return ElapsedMs(step) >= (LastStepMs * QUEUE_THRESHOLD) ? StepKeyAction.Queue : StepKeyAction.None;
+            return IsDue ? StepKeyAction.Walk : StepKeyAction.Queue;
         }
 
         return (player.AnimState == EntityAnimState.Walking)

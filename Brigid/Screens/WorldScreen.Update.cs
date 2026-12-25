@@ -222,27 +222,28 @@ public sealed partial class WorldScreen
             }
         }
 
-        //execute queued walk when the player can step again after the walk animation.
+        //execute the queued walk after the walk animation: a turn at once, a step when the player can step again.
         var movementHandled = false;
 
-        if (player is not null && QueuedWalkDirection.HasValue && StepPace.CanStep(player))
-        {
-            var queuedDir = QueuedWalkDirection.Value;
-            QueuedWalkDirection = null;
-
-            if (player.Direction != queuedDir)
+        if (player is not null && QueuedWalkDirection is { } queuedDir)
+            switch (StepPace.KeyActionFor(player, queuedDir))
             {
-                Game.Connection.Turn(queuedDir);
-                player.Direction = queuedDir;
-            } else
-                PredictAndWalk(player, queuedDir);
+                case StepKeyAction.Turn:
+                    Face(player, queuedDir);
+                    movementHandled = true;
 
-            movementHandled = true;
-        }
+                    break;
+                case StepKeyAction.Walk:
+                    QueuedWalkDirection = null;
+                    PredictAndWalk(player, queuedDir);
+                    movementHandled = true;
+
+                    break;
+            }
 
         Pathfinding.Tick(elapsedMs);
 
-        if (!movementHandled && player is not null && StepPace.CanStep(player))
+        if (!movementHandled && player is { IsAtRest: true })
         {
             var target = Pathfinding.TargetEntityId is { } targetId ? WorldState.GetEntity(targetId) : null;
             PathWalker.AtRest(Pathfinding, PathWorld, target is null ? null : (target.TileX, target.TileY));

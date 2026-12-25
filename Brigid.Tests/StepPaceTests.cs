@@ -65,7 +65,7 @@ public sealed class StepPaceTests
 
         RunWithStutters(() =>
         {
-            if (Pace.CanStep(Player))
+            if (Player.IsAtRest)
                 PathWalker.AtRest(state, world, null);
         });
 
@@ -80,7 +80,7 @@ public sealed class StepPaceTests
 
         RunWithStutters(() =>
         {
-            if (queued && Pace.CanStep(Player))
+            if (queued && (Pace.KeyActionFor(Player, Direction.Right) == StepKeyAction.Walk))
             {
                 queued = false;
                 Walk();
@@ -126,11 +126,8 @@ public sealed class StepPaceTests
 
         Assert.True(Player.IsAtRest);
         Assert.False(Pace.CanStep(Player));
-        Assert.Equal(StepKeyAction.None, Pace.KeyActionFor(Player, Direction.Right));
-        Assert.Equal(StepKeyAction.Turn, Pace.KeyActionFor(Player, Direction.Up));
-
-        Clock.Ms = 342;
         Assert.Equal(StepKeyAction.Queue, Pace.KeyActionFor(Player, Direction.Right));
+        Assert.Equal(StepKeyAction.Turn, Pace.KeyActionFor(Player, Direction.Up));
 
         Clock.Ms = 456;
         Assert.True(Pace.CanStep(Player));
@@ -161,6 +158,7 @@ public sealed class StepPaceTests
         Update();
         Assert.True(Player.IsAtRest);
         Assert.False(Pace.CanStep(Player));
+        Assert.Equal(StepKeyAction.Queue, Pace.KeyActionFor(Player, Direction.Right));
 
         Clock.Ms = 300;
         Assert.True(Pace.CanStep(Player));
@@ -181,6 +179,7 @@ public sealed class StepPaceTests
         private int X;
 
         public (int X, int Y) PlayerTile => (X, 0);
+        public bool CanStep => test.Pace.CanStep(test.Player);
         public bool CannotLeaveTile => false;
 
         public bool IsStepPassable(int x, int y) => true;

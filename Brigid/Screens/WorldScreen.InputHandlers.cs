@@ -424,8 +424,12 @@ public sealed partial class WorldScreen
     //an emote starts only while the player is at rest, as a step does: not mid-walk or while another animation runs
     private void PlayEmote(BodyAnimation emote)
     {
-        if (WorldState.GetPlayerEntity() is { IsAtRest: true })
-            Game.Connection.SendEmote(emote);
+        if (WorldState.GetPlayerEntity() is not { IsAtRest: true })
+            return;
+
+        //a queued step would wait for the end of the emote
+        QueuedWalkDirection = null;
+        Game.Connection.SendEmote(emote);
     }
 
     /// <summary>True for the first press of a slot key; false for a repeat of the OS while the player holds the key.</summary>
@@ -1350,7 +1354,6 @@ public sealed partial class WorldScreen
                 switch (StepPace.KeyActionFor(player, direction.Value))
                 {
                     case StepKeyAction.Turn:
-                        QueuedWalkDirection = null;
                         Face(player, direction.Value);
 
                         break;
@@ -2173,8 +2176,11 @@ public sealed partial class WorldScreen
         Face(player, direction);
     }
 
+    //a turn is newer than the queued step, so the queue must not turn the player back
     private void Face(WorldEntity player, Direction direction)
     {
+        QueuedWalkDirection = null;
+
         if (player.Direction == direction)
             return;
 
@@ -2206,6 +2212,8 @@ public sealed partial class WorldScreen
         private static WorldEntity Player => WorldState.GetPlayerEntity()!;
 
         public (int X, int Y) PlayerTile => (Player.TileX, Player.TileY);
+
+        public bool CanStep => screen.StepPace.CanStep(Player);
 
         public bool CannotLeaveTile => screen.CannotLeaveTile(Player);
 
