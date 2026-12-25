@@ -68,6 +68,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private const int CONFIG_WIDTH = 310;
     private const int CONFIG_GAP = 6;
 
+    private readonly DisplayTitle Title;
     private readonly UIPanel Buttons;
     private readonly UIPanel Icons;
     //over the hovered button, as the new HUD shows the tooltip of a button in the lower half of the screen
@@ -92,6 +93,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     //the FontEngine generation the status line was measured at; a resize or a face change measures it again
     private int StatusLayoutGeneration = -1;
+
+    //the ThemeArt generation the title was placed at; a theme.json that reads late places it again
+    private int TitleGeneration;
 
     //while above zero, the menu waits for the server greeting with its buttons and alerts hidden
     private double GreetingWaitMs;
@@ -155,21 +159,17 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         Height = ChaosGame.VIRTUAL_HEIGHT;
         UseTheme = true;
 
-        var titleBounds = TitleBoundsFor(AssetPackRegistry.GetUiThemePack()?.Theme.MenuTitle ?? UiThemeMenuTitle.Default);
+        Title = new DisplayTitle
+        {
+            Name = "title",
+            Text = TITLE_TEXT,
+            Size = TITLE_SIZE,
+            ArtRole = ThemeRoles.MainMenuTitle,
+            IsHitTestVisible = false
+        };
 
-        AddChild(
-            new DisplayTitle
-            {
-                Name = "title",
-                X = titleBounds.X,
-                Y = titleBounds.Y,
-                Width = titleBounds.Width,
-                Height = titleBounds.Height,
-                Text = TITLE_TEXT,
-                Size = TITLE_SIZE,
-                ArtRole = ThemeRoles.MainMenuTitle,
-                IsHitTestVisible = false
-            });
+        PlaceTitle();
+        AddChild(Title);
 
         Buttons = new UIPanel
         {
@@ -422,6 +422,20 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
         if (StatusLayoutGeneration != FontEngine.Instance.Generation)
             LayoutStatusLine();
+
+        if (TitleGeneration != ThemeArt.Generation)
+            PlaceTitle();
+    }
+
+    private void PlaceTitle()
+    {
+        var bounds = TitleBoundsFor(AssetPackRegistry.GetUiThemePack()?.Theme.MenuTitle ?? UiThemeMenuTitle.Default);
+
+        Title.X = bounds.X;
+        Title.Y = bounds.Y;
+        Title.Width = bounds.Width;
+        Title.Height = bounds.Height;
+        TitleGeneration = ThemeArt.Generation;
     }
 
     public override void Draw(SpriteBatch spriteBatch)
