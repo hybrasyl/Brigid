@@ -451,6 +451,25 @@ public sealed class TradeWindowTests : IDisposable
         }
     }
 
+    //a hidden HUD shows when the other player accepts and waits; when the player accepted before, the trade just ends
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void AnAcceptOfTheOtherPlayerNeedsAnAnswer(bool acceptedBefore, int expected)
+    {
+        using var rig = new TradeRig();
+        var needed = 0;
+        rig.Switch.AnswerNeeded += () => needed++;
+        rig.State.Start(7, "Sabrael");
+
+        if (acceptedBefore)
+            Assert.True(rig.State.RequestAccept());
+
+        rig.State.SetAccepted(true, null);
+
+        Assert.Equal(expected, needed);
+    }
+
     private TradeRig NewRig()
     {
         var rig = new TradeRig();
@@ -623,8 +642,6 @@ public sealed class TradeWindowTests : IDisposable
     public void ATradeClosesThePanelAndOpensTheWindowUnderTheTrade_AndItsEndPutsThePanelBack()
     {
         var (inventorySwitch, windows, window, saves) = NewSwitch();
-        var shown = 0;
-        inventorySwitch.WindowShown += () => shown++;
         windows.Open(HudWindows.Inventory);
 
         inventorySwitch.OpenForTrade(TradeBounds);
@@ -632,7 +649,6 @@ public sealed class TradeWindowTests : IDisposable
         Assert.False(PanelOpen(windows));
         Assert.True(window.Visible);
         Assert.Equal(TradePlace, new Point(window.X, window.Y));
-        Assert.Equal(1, shown);
         Assert.True(inventorySwitch.HoldsForTrade);
 
         inventorySwitch.EndTrade();

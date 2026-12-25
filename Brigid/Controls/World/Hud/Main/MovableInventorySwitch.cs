@@ -57,9 +57,6 @@ internal sealed class MovableInventorySwitch
     /// <summary>The window hid: the owner ends its hover and closes the lists over it.</summary>
     public event Action? WindowHidden;
 
-    /// <summary>The window showed: the owner selects the hidden classic inventory, as the panel does.</summary>
-    public event Action? WindowShown;
-
     /// <summary>True while a trade holds the window and puts it back at its end.</summary>
     internal bool HoldsForTrade => BeforeTrade is not null;
 
@@ -102,14 +99,11 @@ internal sealed class MovableInventorySwitch
         return true;
     }
 
-    /// <summary>
-    ///     At the start: the window opens when the settings have it open and the panel is closed. It raises no
-    ///     <see cref="WindowShown" />, because the new HUD may not show yet.
-    /// </summary>
+    /// <summary>At the start: the window opens when the settings have it open and the panel is closed.</summary>
     public void Restore()
     {
         if (RemembersOpen && !Window.Visible && !Windows.PanelFor(HudWindows.Inventory).Visible)
-            Show(raiseShown: false);
+            Show();
     }
 
     /// <summary>
@@ -122,11 +116,7 @@ internal sealed class MovableInventorySwitch
         Windows.Close(HudWindows.Inventory);
         Window.MoveTo(MainHudLayout.TradeInventoryPlace(trade, new Point(Window.Width, Window.Height)));
 
-        if (Window.Visible)
-            return;
-
         Window.Visible = true;
-        WindowShown?.Invoke();
     }
 
     /// <summary>
@@ -161,12 +151,9 @@ internal sealed class MovableInventorySwitch
             ? new Point(place.X, place.Y)
             : new Point(MainHudLayout.World.Center.X - size.X / 2, MainHudLayout.World.Center.Y - size.Y / 2);
 
-    private void Show(bool raiseShown = true)
+    private void Show()
     {
         Window.MoveTo(SavedPlace);
         Window.Visible = true;
-
-        if (raiseShown)
-            WindowShown?.Invoke();
     }
 }

@@ -45,6 +45,9 @@ internal sealed class TradeWindowSwitch : IDisposable
     private readonly Func<byte, bool> SlotHeld;
     private bool InventoryHeld;
 
+    /// <summary>The other player accepted and waits for the player's answer, so a hidden HUD shows.</summary>
+    public event Action? AnswerNeeded;
+
     /// <param name="state">The exchange.</param>
     /// <param name="window">The Trade window, with <paramref name="content" /> in it.</param>
     /// <param name="content">The inside of the Trade window.</param>
@@ -74,12 +77,14 @@ internal sealed class TradeWindowSwitch : IDisposable
 
         State.Started += Open;
         State.Closed += Close;
+        State.Accepted += OnAccepted;
     }
 
     public void Dispose()
     {
         State.Started -= Open;
         State.Closed -= Close;
+        State.Accepted -= OnAccepted;
     }
 
     /// <summary>
@@ -139,6 +144,12 @@ internal sealed class TradeWindowSwitch : IDisposable
         Window.Visible = false;
         InventoryHeld = false;
         Inventory.EndTrade();
+    }
+
+    private void OnAccepted(bool rightSide)
+    {
+        if (rightSide && !State.ShowsMyAccept)
+            AnswerNeeded?.Invoke();
     }
 
     private void HoldInventory()

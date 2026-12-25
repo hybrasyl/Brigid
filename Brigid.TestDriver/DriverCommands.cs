@@ -81,12 +81,12 @@ internal static class DriverCommands
     }
 
     //the folders and files of this client, so that a test does not copy the client's path rules. The character's
-    //macro file is known from world entry
+    //profile text file is known from world entry
     private static JsonObject Paths()
     {
-        var macroFile = DataContext.LocalPlayerSettings.TryGetFilePath("Macro.cfg", out var path) ? path : null;
+        var profileFile = DataContext.LocalPlayerSettings.TryGetFilePath("profile.txt", out var path) ? path : null;
 
-        return new JsonObject { ["appRoot"] = AppPaths.AppRoot, ["macroFile"] = macroFile };
+        return new JsonObject { ["appRoot"] = AppPaths.AppRoot, ["profileFile"] = profileFile };
     }
 
     //the virtual point at the centre of a world tile, and whether it is in the map viewport

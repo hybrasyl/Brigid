@@ -8,7 +8,7 @@ namespace Brigid.ViewModel;
 /// <summary>
 ///     Authoritative chat and message state: the one chat log, in which each message is one entry with its channel. The
 ///     chat tabs of the new HUD are filtered views of the log (BRIG-145, BRIG-1). The classic and large HUDs keep the
-///     orange bar history, which holds the entries that <see cref="ShowsInOrangeBar" /> selects, until BRIG-156.
+///     orange bar history, which holds the entries that <see cref="ShowsInOrangeBar" /> selects, on retail until BRIG-156 E3.
 /// </summary>
 public sealed class Chat
 {

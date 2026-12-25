@@ -11,7 +11,7 @@ namespace Brigid.ViewModel;
 ///     server sends the <c>SEvent</c> metafiles, a list of tasks by circle that takes the place of a quest log; the self
 ///     profile gives the marks that complete them, and the player's level gives the circle. A Hybrasyl server has a quest
 ///     log, so its Events window shows its world and seasonal events, not this list (Sabrael, 2026-12-09); no packet sends
-///     those yet. The status book's Events tab uses <see cref="Resolve" /> until BRIG-156.
+///     those yet. The status book's Events tab uses <see cref="Resolve" /> until BRIG-156 E4.
 /// </summary>
 public sealed class EventList
 {

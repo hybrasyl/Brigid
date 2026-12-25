@@ -23,7 +23,7 @@ namespace Brigid.Tests;
 ///     and the gold; the grid of 8 by 8 fills the rest of the content at the widest pitch that fits; the slots past the
 ///     inventory size of today are dimmed; a slot shows its item and the count of a stack; a
 ///     double click uses an item, a drag carries its slot, and a drop on another slot swaps; the hover follows the item
-///     under the pointer; A and Shift+A open and close the window and select the hidden classic inventory.
+///     under the pointer; A opens and closes the window, Shift+A does nothing, and neither selects a hidden classic panel.
 /// </summary>
 [Collection("FontEngine")]
 public class InventoryWindowTests : IDisposable
@@ -437,20 +437,25 @@ public class InventoryWindowTests : IDisposable
 
     private static bool InventoryOpen(MainHudControl hud) => hud.Windows.Panels.Single(panel => panel.Window == HudWindows.Inventory).Visible;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheInventoryKeysOpenAndCloseTheWindowAndOnlySelectTheClassicPanel(bool shift)
+    //BRIG-156 D-E5: A opens and closes the window and selects no classic panel; Shift+A, the expand of the retail
+    //inventory, does nothing on the new HUD
+    [Fact]
+    public void AOpensAndClosesTheWindowAndShiftADoesNothing()
     {
         var hud = NewHud(out var classic);
 
-        hud.HandleTabActivation(HudTab.Inventory, shift);
+        hud.HandleTabActivation(HudTab.Inventory, false);
         Assert.True(InventoryOpen(hud));
 
-        hud.HandleTabActivation(HudTab.Inventory, shift);
+        hud.HandleTabActivation(HudTab.Inventory, true);
+        Assert.True(InventoryOpen(hud));
+
+        hud.HandleTabActivation(HudTab.Inventory, false);
         Assert.False(InventoryOpen(hud));
 
-        //a second A on the classic HUD opens the status book, and Shift+A expands the panel: the new HUD selects only
-        Assert.Equal(["ShowTab", "ShowTab"], classic.Calls);
+        hud.HandleTabActivation(HudTab.Inventory, true);
+        Assert.False(InventoryOpen(hud));
+
+        Assert.Empty(classic.Calls);
     }
 }

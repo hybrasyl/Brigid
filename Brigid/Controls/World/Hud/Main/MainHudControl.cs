@@ -21,7 +21,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     The legacy members of <see cref="IWorldHud" /> (the inventory, the ability panels, the chat display, the message
 ///     history, the stats and the effect bar) are the classic HUD's own panels, which stay hidden with it (D41). So the
 ///     code that reaches <c>WorldHud.Inventory</c> and the others keeps working on this HUD, nothing of them shows, and
-///     nothing is wired twice. Each card replaces its member, and BRIG-156 removes the rest. The chat input is this HUD's
+///     nothing is wired twice. Each card replaces its member, and BRIG-156 E3 removes the rest. The chat input is this HUD's
 ///     own, in its chat box (BRIG-145). The legacy buttons are absent.
 /// </remarks>
 public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
@@ -115,7 +115,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         Plate = new HudPlayerPlate();
         Plate.Clicked += () => PlateClicked?.Invoke();
         AddChild(Plate);
-        Windows = new HudWindowHost();
+        Windows = new HudWindowHost(() => SetWorldOnly(false));
         AddChild(Windows.Row);
 
         //the chat box (BRIG-145); its max button shows focused chat, and its Windowed button the windowed box (BRIG-216).
@@ -132,7 +132,13 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         GroupFrames = new GroupFramesControl(WorldState.Group, Tooltip, ClientSettings.GroupFramesFolded);
         AddChild(GroupFrames);
         foreach (var panel in Windows.Panels)
+        {
             AddChild(panel);
+            panel.VisibilityChanged += ShowWhenOpened;
+        }
+
+        //a window that opens and the focus of the chat input show a hidden HUD (Q1)
+        ChatInput.FocusChanged += ShowWhenOpened;
 
         //the toasts (BRIG-162) are over the panels and the floating windows of the HUD, and the tooltip of the HUD is over
         //the toasts
@@ -193,6 +199,37 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
         if (changed)
             ChatFocusChanged?.Invoke(focused);
+    }
+
+    /// <summary>
+    ///     True while / shows the world only (BRIG-156 Q1): every part of the HUD hides, the open windows too, and the world
+    ///     takes the screen. A window that opens or the focus of the chat input shows the HUD again, and the world screen
+    ///     shows it for a key of the HUD (<c>WorldScreen.ShowsHiddenHud</c>). The state is not saved.
+    /// </summary>
+    public bool IsWorldOnly { get; private set; }
+
+    /// <summary>The HUD hid or showed again: the world screen places the camera and its popups again.</summary>
+    public event Action? WorldOnlyChanged;
+
+    /// <summary>Hides the HUD, or shows it again.</summary>
+    public void SetWorldOnly(bool worldOnly)
+    {
+        if (IsWorldOnly == worldOnly)
+            return;
+
+        IsWorldOnly = worldOnly;
+        Visible = !worldOnly;
+        Tooltip.Hide();
+        WorldOnlyChanged?.Invoke();
+    }
+
+    /// <summary>Scrolls the chat box by a wheel turn over the world. Returns false when it did not move, or while the HUD is hidden.</summary>
+    internal bool ScrollChat(int delta) => !IsWorldOnly && ChatBox.Scroll(delta);
+
+    private void ShowWhenOpened(bool shown)
+    {
+        if (shown)
+            SetWorldOnly(false);
     }
 
     /// <summary>The player plate of the bottom area (BRIG-148).</summary>
@@ -263,6 +300,7 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
     {
         FloatingWindows.Add(window);
         AddChild(window);
+        window.VisibilityChanged += ShowWhenOpened;
     }
 
     /// <summary>Closes the open panels. Returns true when a panel was open, so that Escape closes the panels first.</summary>
@@ -371,7 +409,10 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
         meter.Value = HudFormat.Meter(current, max);
     }
 
-    public Rectangle ViewportBounds => IsChatFocused ? MainHudLayout.FocusedWorld : MainHudLayout.World;
+    public Rectangle ViewportBounds
+        => IsWorldOnly ? MainHudLayout.Screen
+            : IsChatFocused ? MainHudLayout.FocusedWorld
+            : MainHudLayout.World;
 
     /// <summary>The masks of the cooldown swipe at the size of an ability icon: the hotbar and the Abilities window share them.</summary>
     internal ClockWedgeCache AbilityWedges { get; } = new(MainHudLayout.ABILITY_ICON);
@@ -424,52 +465,55 @@ public sealed class MainHudControl : UIPanel, IWorldHud, ITooltipHost
 
     public void ShowTab(HudTab tab) => Classic.ShowTab(tab);
 
-    //F hides and shows the chat box. Shift+F shows its System tab (BRIG-145). The ability keys open and close the
-    //Abilities window (BRIG-149). A and Shift+A open and close the Inventory window (BRIG-150). These keys also select the
-    //hidden classic panel, which the number keys do not use on this HUD (the hotbar takes them, BRIG-146); the
-    //post-merge keybind fix of BRIG-127 removes the selection with the hidden panels. For the inventory the HUD only
-    //selects the panel: on the classic HUD a second A opens the status book, and Shift+A
-    //expands the panel. G opens and closes the Details window and Shift+G the Equipment window (BRIG-151), in place of
-    //the hidden classic stats panels. The other tab keys act on the hidden classic panels until the cards of their windows.
+    //one key for each window (BRIG-156 D-E5): A the Inventory window, S the Abilities window, F hides and shows the chat
+    //box and Shift+F shows its System tab, G the Details window and Shift+G the Equipment window. Shift+A, Shift+S, D,
+    //Shift+D and H are the tab keys of the retail layouts, and do nothing here. No key selects a hidden classic panel:
+    //the hotbar takes the number keys (BRIG-146)
     public void HandleTabActivation(HudTab tab, bool shift)
     {
-        if (tab == HudTab.Chat)
+        switch (tab, shift)
         {
-            if (shift)
-                ChatBox.ShowSystem();
-            else
+            case (HudTab.Inventory, false):
+                Windows.Toggle(HudWindows.Inventory);
+
+                break;
+
+            case (HudTab.Skills, false):
+                Windows.Toggle(HudWindows.Abilities);
+
+                break;
+
+            case (HudTab.Chat, false):
                 ChatBox.ToggleHidden();
 
-            return;
+                break;
+
+            case (HudTab.Chat, true):
+                ChatBox.ShowSystem();
+
+                break;
+
+            case (HudTab.Stats, false):
+                Windows.Toggle(HudWindows.Details);
+
+                break;
+
+            case (HudTab.Stats, true):
+                Windows.Toggle(HudWindows.Equipment);
+
+                break;
         }
-
-        if (tab == HudTab.Stats)
-        {
-            Windows.Toggle(shift ? HudWindows.Equipment : HudWindows.Details);
-
-            return;
-        }
-
-        if (tab == HudTab.Inventory)
-        {
-            Classic.ShowTab(HudTab.Inventory);
-            Windows.Toggle(HudWindows.Inventory);
-
-            return;
-        }
-
-        Classic.HandleTabActivation(tab, shift);
-
-        if (tab is HudTab.Skills or HudTab.Spells or HudTab.Tools)
-            Windows.Toggle(HudWindows.Abilities);
     }
+
+    /// <summary>True for a tab key that does something on this HUD (<see cref="HandleTabActivation" />).</summary>
+    internal static bool ActsOnTab(HudTab tab, bool shift)
+        => (tab is HudTab.Chat or HudTab.Stats) || (!shift && (tab is HudTab.Inventory or HudTab.Skills));
 
     public void ToggleExpand() => Classic.ToggleExpand();
 
     public bool CollapseExpanded() => Classic.CollapseExpanded();
 
-    //the classic HUD raises this to its own subscribers, also from the HandleTabActivation that this HUD forwards to it, so
-    //the self profile opens through the classic HUD's wiring; this HUD has nothing of its own to raise
+    //a second A on the classic HUD opens the status book; on this HUD A closes the Inventory window
     public event ClickedHandler? InventoryReactivated
     {
         add { }
