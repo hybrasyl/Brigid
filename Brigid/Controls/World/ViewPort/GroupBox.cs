@@ -74,7 +74,7 @@ public sealed class GroupBox : FramePanel
     //the title area keeps the legacy size, and the frame goes around it: 105 by 21 with the flat frame
     private void Fit()
     {
-        var inset = InsetFor(PADDING);
+        var inset = TakeInset(PADDING);
 
         Width = TITLE_WIDTH + 2 * inset;
         Height = TITLE_HEIGHT + 2 * inset;

@@ -56,15 +56,15 @@ public sealed class AmbientPack : AudioPack
     public bool Covers(int ambientId) => ambientId is >= 1 and <= MAX_AMBIENT_ID && HasAudio(ambientId);
 
     /// <summary>
-    ///     Attempts to read the ambient-sound bytes for the given <paramref name="ambientId" />. The returned bytes are
-    ///     the raw undecoded file; the caller decodes them once via SDL_mixer. An id outside 1 to
-    ///     <see cref="MAX_AMBIENT_ID" /> has no bytes, also when the archive has an entry for it.
+    ///     Reads the ambient-sound bytes for the given ambient <paramref name="id" />. The returned bytes are the raw
+    ///     undecoded file; the caller decodes them once via SDL_mixer. An id outside 1 to <see cref="MAX_AMBIENT_ID" />
+    ///     is <see cref="PackRead.Missing" />, also when the archive has an entry for it.
     /// </summary>
-    public bool TryGetAmbientBytes(int ambientId, out byte[]? bytes)
+    public override PackRead ReadBytes(int id, out byte[]? bytes)
     {
         bytes = null;
 
-        return ambientId is >= 1 and <= MAX_AMBIENT_ID && TryGetAudioBytes(ambientId, out bytes);
+        return id is >= 1 and <= MAX_AMBIENT_ID ? base.ReadBytes(id, out bytes) : PackRead.Missing;
     }
 
     /// <summary>

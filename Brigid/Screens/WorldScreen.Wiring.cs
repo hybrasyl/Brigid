@@ -1028,7 +1028,8 @@ public sealed partial class WorldScreen
         }
 
         var (width, height) = (MapFile?.Width ?? 0, MapFile?.Height ?? 0);
-        MapWindow.ShowMap((CurrentMapId, width, height), () => TownMapImage.Load(CurrentMapId, width, height), CurrentMapName);
+        var mapId = CurrentMapId;
+        MapWindow.ShowMap((mapId, width, height), () => (TownMapImage.Load(mapId, width, height, out var read), read), CurrentMapName);
     }
 
     //the inventory of the new hud opened: select the hidden classic inventory, as A does. Nothing while a classic hud shows,

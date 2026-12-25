@@ -970,6 +970,10 @@ public sealed class ChaosGame : Game
         //raises StateChanged on the network thread
         MetaSync.Update(Connection.State);
 
+        //the theme title font, here in the update and not in a draw, on every screen: a font that could not be read is
+        //read again after its retry time (BRIG-227), and a call with no change returns at once
+        ThemeArt.EnsureThemeFonts();
+
         Screens.Update(gameTime);
         SaveNotices.ShowOn(Screens.ActiveScreen);
 

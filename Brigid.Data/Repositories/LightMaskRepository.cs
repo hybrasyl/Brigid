@@ -36,12 +36,23 @@ public sealed class LightMaskRepository : RepositoryBase
         if (!DatArchives.Legend.TryGetValue($"{epfName}.epf", out var entry))
             return null;
 
-        var epf = EpfFile.FromEntry(entry);
+        return FromFrames(epfName, EpfFile.FromEntry(entry));
+    }
 
-        if (epf.Count == 0)
-            return null;
+    /// <summary>
+    ///     The mask of the first frame of an EPF. An EPF with no frames gives an empty mask, which lights nothing. The mask
+    ///     is not null, so the cache keeps it, and the EPF is read and logged once (BRIG-227). Internal for the tests.
+    /// </summary>
+    internal static LightMask FromFrames(string epfName, IReadOnlyList<EpfFrame> frames)
+    {
+        if (frames.Count == 0)
+        {
+            DataDiagnostics.Log?.Invoke($"[light] {epfName}.epf has no frames; the lantern gives no light");
 
-        var frame = epf[0];
+            return LightMask.None;
+        }
+
+        var frame = frames[0];
 
         return FromFrame(epfName, frame.Data, frame.PixelWidth, frame.PixelHeight);
     }
@@ -57,7 +68,7 @@ public sealed class LightMaskRepository : RepositoryBase
         {
             DataDiagnostics.Log?.Invoke($"[light] {epfName}.epf: {pixels.Length} pixels for a frame of {width} x {height}; the lantern gives no light");
 
-            return new LightMask { Pixels = [], Width = 0, Height = 0 };
+            return LightMask.None;
         }
 
         return new LightMask

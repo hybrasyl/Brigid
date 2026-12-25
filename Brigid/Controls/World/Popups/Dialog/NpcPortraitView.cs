@@ -14,8 +14,12 @@ internal interface INpcPortraitHost
     /// <summary>Shows <paramref name="texture" />, or no portrait; the host disposes a texture that it owns when it changes.</summary>
     void SetPortrait(Texture2D? texture, bool ownsTexture);
 
-    /// <summary>Shows a creature's sprite frame, which the renderer's cache owns.</summary>
-    void SetPortrait(SpriteFrame spriteFrame);
+    /// <summary>
+    ///     Shows a creature's sprite frame, which the renderer's cache owns. While <paramref name="frameSource" /> is not
+    ///     null, the host asks it at each update and shows the frame that it gives when that is another frame: the pack
+    ///     art that read after a placeholder, a new crop, or the frame after a clear of the cache (BRIG-227).
+    /// </summary>
+    void SetPortrait(SpriteFrame spriteFrame, Func<SpriteFrame?>? frameSource = null);
 }
 
 /// <summary>
@@ -31,8 +35,13 @@ internal sealed class NpcPortraitView : UIElement, INpcPortraitHost
     //a sprite frame centres its visual anchor, as in the classic session
     private Point FrameOffset;
 
+    private Func<SpriteFrame?>? FrameSource;
+
     /// <summary>True while a portrait shows.</summary>
     public bool HasPortrait => Texture is not null;
+
+    /// <summary>The sprite frame that shows, or null for an image or no portrait. Internal for the tests.</summary>
+    internal SpriteFrame? Frame { get; private set; }
 
     public void SetPortrait(Texture2D? texture, bool ownsTexture)
     {
@@ -42,12 +51,24 @@ internal sealed class NpcPortraitView : UIElement, INpcPortraitHost
         FrameOffset = Point.Zero;
     }
 
-    public void SetPortrait(SpriteFrame spriteFrame)
+    public void SetPortrait(SpriteFrame spriteFrame, Func<SpriteFrame?>? frameSource = null)
     {
         Release();
-        Texture = spriteFrame.Texture;
-        Owns = false;
-        FrameOffset = new Point(spriteFrame.Left, spriteFrame.Top);
+        ShowFrame(spriteFrame);
+        FrameSource = frameSource;
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        if ((FrameSource?.Invoke() is { } frame) && (frame != Frame))
+            ShowFrame(frame);
+    }
+
+    private void ShowFrame(SpriteFrame frame)
+    {
+        Texture = frame.Texture;
+        Frame = frame;
+        FrameOffset = new Point(frame.Left, frame.Top);
     }
 
     /// <summary>The place of the image in the view: fitted and centred. Internal for the tests.</summary>
@@ -117,6 +138,8 @@ internal sealed class NpcPortraitView : UIElement, INpcPortraitHost
             Texture?.Dispose();
 
         Texture = null;
+        Frame = null;
         Owns = false;
+        FrameSource = null;
     }
 }

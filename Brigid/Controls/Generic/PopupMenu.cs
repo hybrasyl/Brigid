@@ -105,11 +105,9 @@ public class PopupMenu : FramePanel
     /// <summary>The number of entries that the menu shows now.</summary>
     public int Count => EntryCount;
 
-    //the distance from the edge to the rows
-    private int Inset => InsetFor(PADDING);
-
-    //the top of the first entry row
-    private int EntriesTop => Inset + ROW_H + TITLE_GAP;
+    //the top of the first entry row. the labels, the hover fill and the hit test all use the inset of the last layout, so a
+    //frame part that reads while the menu is open does not move the rows under the labels (BRIG-227)
+    private int EntriesTop => LaidOutInset + ROW_H + TITLE_GAP;
 
     /// <summary>
     ///     Opens the menu with its top left corner at (<paramref name="x" />, <paramref name="y" />), moved in when it would
@@ -178,7 +176,7 @@ public class PopupMenu : FramePanel
         RowWidth = Math.Max(MIN_ROW_W, widest + 2 * TEXT_PAD + 1);
         Fitted.Mark();
 
-        var inset = Inset;
+        var inset = TakeInset(PADDING);
 
         TitleLabel.X = inset;
         TitleLabel.Y = inset;
@@ -196,14 +194,12 @@ public class PopupMenu : FramePanel
     }
 
     /// <summary>The bounds of entry row <paramref name="index" /> in panel coordinates. Internal for the tests.</summary>
-    internal Rectangle RowBounds(int index) => new(Inset, EntriesTop + index * ROW_H, RowWidth, ROW_H);
+    internal Rectangle RowBounds(int index) => new(LaidOutInset, EntriesTop + index * ROW_H, RowWidth, ROW_H);
 
     /// <summary>The entry row at a point in panel coordinates, or -1. Internal for the tests.</summary>
     internal int RowAt(int localX, int localY)
     {
-        var inset = Inset;
-
-        if ((localX < inset) || (localX >= inset + RowWidth) || (localY < EntriesTop))
+        if ((localX < LaidOutInset) || (localX >= LaidOutInset + RowWidth) || (localY < EntriesTop))
             return -1;
 
         var index = (localY - EntriesTop) / ROW_H;

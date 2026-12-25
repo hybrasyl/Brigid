@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -13,7 +14,9 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     with no town map shows "No map". The legend at the right shows the map's name in its header; its pins are BRIG-213.
 ///     The world screen gives the map (<see cref="ShowMap" />) when the window opens and at each map change. The window
 ///     keeps the image of its map over a close, so an open on the same map loads nothing; a change of map while it is
-///     closed lets the image go (<see cref="Release" />).
+///     closed lets the image go (<see cref="Release" />). A load whose pack could not be read (BRIG-227) shows what it got
+///     and loads the map again after the retry time, at an open or while the window shows. A pack image replaces the
+///     legacy image, and only the pack that the read found replaces a lower pack's image.
 /// </summary>
 internal sealed class MapWindowControl : HudWindowContent
 {
@@ -28,15 +31,19 @@ internal sealed class MapWindowControl : HudWindowContent
     private readonly UILabel LegendHeader;
     private float ImageScale;
     private (int Id, int Width, int Height)? ShownMap;
+    private Func<(TownMapImage? Image, PackRead Read)>? LoadShown;
+    private readonly MissedKeys<(int Id, int Width, int Height)> MissedMaps;
     private Texture2D[]? MarkerFrames;
     private int MarkerFrame;
     private float MarkerTimer;
 
     /// <param name="playerTile">The player's tile now, or null when the player is not on the map.</param>
-    public MapWindowControl(Func<(int X, int Y)?> playerTile)
+    /// <param name="clock">The time of the retries, in ms; the tests give their own.</param>
+    public MapWindowControl(Func<(int X, int Y)?> playerTile, Func<long>? clock = null)
     {
         Name = "map_window";
         PlayerTile = playerTile;
+        MissedMaps = new MissedKeys<(int Id, int Width, int Height)>(clock);
 
         MapBox = new HudBox("map", Rectangle.Empty);
         AddChild(MapBox);
@@ -73,21 +80,52 @@ internal sealed class MapWindowControl : HudWindowContent
 
     /// <summary>
     ///     Shows the town map of <paramref name="map" /> (its id and size), or "No map" when <paramref name="load" /> gives
-    ///     null, and <paramref name="name" /> in the legend header. The window keeps the image of the map that it shows, so
-    ///     for that map it does not call <paramref name="load" />. The window owns the image and disposes it when it shows
-    ///     another map.
+    ///     no image, and <paramref name="name" /> in the legend header. The window keeps the image of the map that it
+    ///     shows, so for that map it calls <paramref name="load" /> only when the last load could not read a pack and its
+    ///     retry time has ended. The window owns the image and disposes it when it shows another map.
     /// </summary>
-    public void ShowMap((int Id, int Width, int Height) map, Func<TownMapImage?> load, string name)
+    public void ShowMap((int Id, int Width, int Height) map, Func<(TownMapImage? Image, PackRead Read)> load, string name)
     {
         LegendHeader.Text = name;
+        LoadShown = load;
 
         if (ShownMap != map)
         {
             View.Image?.Dispose();
-            View.Image = load();
+            MissedMaps.Clear();
+            (View.Image, var read) = load();
             ShownMap = map;
+            MissedMaps.Note(map, read);
+        }
+        else if (MissedMaps.IsDue(map))
+            LoadAgain(map);
+
+        ShowImage();
+    }
+
+    //a load gives the art: an image from the pack replaces the image, and a lower pack's image replaces only the legacy one
+    private void LoadAgain((int Id, int Width, int Height) map)
+    {
+        var (image, read) = LoadShown!();
+        MissedMaps.Note(map, read);
+
+        if (image is null)
+            return;
+
+        //the legacy image again, or a lower pack's image in place of a pack image: the new image never showed
+        if (View.Image is { } shown && !PackWalk.Replaces(read, image.FromPack, shown.FromPack))
+        {
+            image.Dispose();
+
+            return;
         }
 
+        View.Image?.Dispose();
+        View.Image = image;
+    }
+
+    private void ShowImage()
+    {
         NoMapText.Visible = View.Image is null;
         PlaceImage();
         PlaceMarker();
@@ -102,6 +140,8 @@ internal sealed class MapWindowControl : HudWindowContent
         View.Image?.Dispose();
         View.Image = null;
         ShownMap = null;
+        LoadShown = null;
+        MissedMaps.Clear();
         NoMapText.Visible = true;
         PlaceImage();
         PlaceMarker();
@@ -155,6 +195,12 @@ internal sealed class MapWindowControl : HudWindowContent
     {
         if (!Visible)
             return;
+
+        if ((ShownMap is { } map) && MissedMaps.IsDue(map))
+        {
+            LoadAgain(map);
+            ShowImage();
+        }
 
         MarkerFrames ??= TownMapMarker.LoadFrames();
 

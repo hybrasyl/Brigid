@@ -39,10 +39,10 @@ public static class CursorArt
         [ThemeRoles.CursorHand] = new Vector2(7f, 1.5f)
     };
 
-    //the logical size and the hotspot of each theme cursor, or null for a part that is not usable, for the pack in
-    //PartLayoutPack; a change of theme empties it
+    //the logical size and the hotspot of each theme cursor, or null for a part that is not usable, at the ThemeArt
+    //generation in PartLayoutGeneration; a change of theme or a part that reads again empties it
     private static readonly Dictionary<string, (Vector2 Size, Vector2 Hotspot)?> PartLayouts = new(StringComparer.OrdinalIgnoreCase);
-    private static UiThemePack? PartLayoutPack;
+    private static int PartLayoutGeneration = -1;
 
     /// <summary>
     ///     Draws the cursor for <paramref name="role" /> with its hotspot on <paramref name="pointer" />, in logical
@@ -200,21 +200,19 @@ public static class CursorArt
 
     private static (Vector2 Size, Vector2 Hotspot)? GetPartLayout(string role)
     {
-        var pack = AssetPackRegistry.GetUiThemePack();
+        //the source first: a change of theme, or a part that reads again after its retry time, steps the generation
+        var found = ThemeArt.TryGetPartSource(role, out var part, out var image, out var density);
 
-        if (pack is null)
-            return null;
-
-        if (!ReferenceEquals(pack, PartLayoutPack))
+        if (PartLayoutGeneration != ThemeArt.Generation)
         {
             PartLayouts.Clear();
-            PartLayoutPack = pack;
+            PartLayoutGeneration = ThemeArt.Generation;
         }
 
         if (PartLayouts.TryGetValue(role, out var layout))
             return layout;
 
-        layout = ThemeArt.TryGetPartSource(role, out var part, out var image, out var density) ? PartLayout(role, part, image, density) : null;
+        layout = found ? PartLayout(role, part, image, density) : null;
         PartLayouts[role] = layout;
 
         return layout;

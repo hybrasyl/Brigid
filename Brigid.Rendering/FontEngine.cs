@@ -577,54 +577,44 @@ public sealed class FontEngine : ITextMeasurer
         Renderer.SpriteBatch = spriteBatch;
         Renderer.Clip = clip;
 
-        if (NativeScaleX == 1f && NativeScaleY == 1f)
-        {
-            face.GetFont(style, size)
-                .DrawText(
-                    Renderer,
-                    sanitized,
-                    PenOf(face, style, size, sanitized, position, 1f),
-                    color,
-                    0f,
-                    Vector2.Zero,
-                    null,
-                    0f,
-                    characterSpacing + face.Tracking);
-
-            return;
-        }
-
-        //native-resolution pass: rasterize glyphs at native pixel size, then scale the quads by the inverse of the pass
-        //transform so they land at the right virtual-space size — crisp at native res. characterSpacing is in virtual
-        //px, so scale it into the native font's horizontal space.
-        var nativeSize = Math.Max(1, (int)MathF.Round(size * NativeScaleY));
-
-        face.GetFont(style, nativeSize)
-            .DrawText(
-                Renderer,
-                sanitized,
-                PenOf(face, style, nativeSize, sanitized, position, NativeScaleY),
-                color,
-                0f,
-                Vector2.Zero,
-                new Vector2(1f / NativeScaleX, 1f / NativeScaleY),
-                0f,
-                (characterSpacing + face.Tracking) * NativeScaleX);
+        LineOf(face, style, size, sanitized, position, characterSpacing, NativeScaleX, NativeScaleY).Draw(Renderer, color);
     }
 
-    //the pen of a line drawn at fontSize, which the pass scales down by scaleY: the position, moved onto the face's
-    //baseline when the first glyph comes from a fallback
-    private static Vector2 PenOf(Face face, FontStyle style, int fontSize, string text, Vector2 position, float scaleY)
-        => new(position.X, position.Y + (face.BaselineShift(style, fontSize, text) / scaleY));
+    //a line as a pass of this scale draws it: the glyphs rasterize at native pixel size, and the quads scale by the
+    //inverse of the pass, so they are crisp at the right virtual size. The pen is the position, moved onto the face's
+    //baseline when the first glyph comes from a fallback. characterSpacing is in virtual px.
+    private static PlacedLine LineOf(
+        Face face,
+        FontStyle style,
+        int size,
+        string text,
+        Vector2 position,
+        float characterSpacing,
+        float scaleX,
+        float scaleY)
+    {
+        var nativeSize = Math.Max(1, (int)MathF.Round(size * scaleY));
+
+        return new PlacedLine(
+            face.GetFont(style, nativeSize),
+            text,
+            new Vector2(position.X, position.Y + (face.BaselineShift(style, nativeSize, text) / scaleY)),
+            new Vector2(1f / scaleX, 1f / scaleY),
+            (characterSpacing + face.Tracking) * scaleX);
+    }
 
     //the top of the ink of text in the active face at size, as the draw at a pass scale places it; for the tests
     internal float InkTopAsDrawn(string text, int size, float scale)
-    {
-        var face = Faces[ActiveIndex];
-        var fontSize = scale == 1f ? size : Math.Max(1, (int)MathF.Round(size * scale));
-        var pen = PenOf(face, FontStyle.Regular, fontSize, text, Vector2.Zero, scale);
+        => LineOf(Faces[ActiveIndex], FontStyle.Regular, size, text, Vector2.Zero, 0f, scale, scale).InkTop;
 
-        return pen.Y + (face.GetFont(FontStyle.Regular, fontSize).TextBounds(text, Vector2.Zero).Y / scale);
+    //the draw and the test's ink top read the same placement, so a test sees where the draw puts a line
+    private readonly record struct PlacedLine(DynamicSpriteFont Font, string Text, Vector2 Pen, Vector2 Scale, float Spacing)
+    {
+        //TextBounds scales the position that it takes, and DrawText does not
+        public float InkTop => Pen.Y + Font.TextBounds(Text, Vector2.Zero, Scale, Spacing).Y;
+
+        public void Draw(IFontStashRenderer renderer, Color color)
+            => Font.DrawText(renderer, Text, Pen, color, 0f, Vector2.Zero, Scale, 0f, Spacing);
     }
 
     /// <summary>

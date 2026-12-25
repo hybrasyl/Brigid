@@ -21,7 +21,7 @@ public static class IconArt
     ///     True when the theme has a usable image for <paramref name="role" />, or Brigid has one. A caller that reads its
     ///     legacy art only when there is no new art uses this.
     /// </summary>
-    public static bool Has(string role) => ThemeArt.HasUsablePart(role) || BuiltInArt.Has(role);
+    public static bool Has(string role) => ThemeArt.HasPart(role) || BuiltInArt.Has(role);
 
     /// <summary>
     ///     Draws the new art for <paramref name="role" /> into a logical rectangle, clipped to <paramref name="clip" />. Call

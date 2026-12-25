@@ -4,6 +4,7 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
 using Brigid.Data.AssetPacks;
+using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
@@ -14,7 +15,11 @@ namespace Brigid.Tests;
 [Collection("AssetPackRegistry")]
 public sealed class MainMenuTitlePlaceTests : IDisposable
 {
-    public MainMenuTitlePlaceTests() => AssetPackRegistry.ResetForTest();
+    public MainMenuTitlePlaceTests()
+    {
+        FontEngine.Initialize(0);
+        AssetPackRegistry.ResetForTest();
+    }
 
     public void Dispose() => AssetPackRegistry.ResetForTest();
 

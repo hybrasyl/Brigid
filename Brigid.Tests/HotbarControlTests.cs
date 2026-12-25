@@ -550,27 +550,23 @@ public class HotbarControlTests : IDisposable
         Assert.False(Tooltip.Visible);
     }
 
-    //the icon is read once for each entry and icon, not at each update: a lookup that finds no icon is not cached
+    //the pack art of an icon can read after its fallback, while the entry does not change (BRIG-227)
     [Fact]
-    public void TheIconIsReadAgainOnlyWhenItChanges()
+    public void ASlotShowsTheIconThatItsSourceGivesNow()
     {
-        List<HotbarEntry> reads = [];
-        var hotbar = new HotbarControl(Model, Tooltip, (entry, _) => { reads.Add(entry); return FakeIcon; });
+        var fromPack = FakeIcon with { OffsetX = -1 };
+        var icon = FakeIcon;
+        var hotbar = new HotbarControl(Model, Tooltip, (_, _) => icon);
         Owned.Add(hotbar);
         Model.Set(0, 0, Assail);
         Update(hotbar);
+
+        Assert.Equal(FakeIcon, hotbar.SlotAt(0).Icon);
+
+        icon = fromPack;
         Update(hotbar);
 
-        Assert.Equal([Assail], reads);
-
-        Model.Set(0, 0, BeagIoc);
-        Update(hotbar);
-        Model.SetPage(1);
-        Update(hotbar);
-        Model.SetPage(0);
-        Update(hotbar);
-
-        Assert.Equal([Assail, BeagIoc, BeagIoc], reads);
+        Assert.Equal(fromPack, hotbar.SlotAt(0).Icon);
         Assert.Null(hotbar.SlotAt(1).Icon);
     }
 

@@ -18,20 +18,19 @@ public sealed class MapRenderer : IDisposable
 {
     private readonly Dictionary<int, SKImage> BgImageCache = [];
     private readonly Lock BgImageCacheLock = new();
-    private readonly Dictionary<int, Texture2D> BgTextureCache = [];
     private readonly Dictionary<int, SKImage> FgImageCache = [];
     private readonly Lock FgImageCacheLock = new();
-    private readonly Dictionary<int, Texture2D> FgTextureCache = [];
+
+    //the tiles that the atlas does not hold: the static_tiles pack art, else the legacy tile, else null (the
+    //placeholder). A tile whose pack read was unreadable reads again after its retry time, with no map change
+    private readonly PackArtCache<int, Texture2D> BgTextures = new(ReadFloorTexture, LegacyFloorTexture, static texture => texture.Dispose());
+    private readonly PackArtCache<int, Texture2D> FgTextures = new(ReadWallTexture, LegacyWallTexture, static texture => texture.Dispose());
 
     //shared checkerboard placeholders served for a background/foreground tile id present in neither the static_tiles
-    //pack nor legacy tileset. Kept out of the Bg/FgTextureCache (which dispose every value) so they can never be
+    //pack nor legacy tileset. Kept out of the Bg/FgTextures (which dispose every value) so they can never be
     //double-freed; rebuilt lazily after Dispose. A referenced-but-absent tile becomes a visible marker, not a hole.
     private Texture2D? MissingBgTile;
     private Texture2D? MissingFgTile;
-
-    //the tile ids that got a placeholder, so a missing tile is not looked up again in each frame, only after its retry time
-    private readonly MissedKeys<int> MissedBgTiles = new();
-    private readonly MissedKeys<int> MissedFgTiles = new();
 
     private TextureAtlas? BgAtlas;
     private PaletteCyclingManager? CyclingManager;
@@ -47,24 +46,16 @@ public sealed class MapRenderer : IDisposable
     {
         DisposeAtlases();
 
-        foreach (var texture in BgTextureCache.Values)
-            texture.Dispose();
-
         foreach (var image in BgImageCache.Values)
             image.Dispose();
-
-        foreach (var texture in FgTextureCache.Values)
-            texture.Dispose();
 
         foreach (var image in FgImageCache.Values)
             image.Dispose();
 
-        BgTextureCache.Clear();
+        BgTextures.Clear();
         BgImageCache.Clear();
-        FgTextureCache.Clear();
+        FgTextures.Clear();
         FgImageCache.Clear();
-        MissedBgTiles.Clear();
-        MissedFgTiles.Clear();
 
         MissingBgTile?.Dispose();
         MissingBgTile = null;
@@ -228,10 +219,7 @@ public sealed class MapRenderer : IDisposable
                 }
 
                 //fallback to individual texture
-                var bgTexture = GetOrCreateBgTexture(bgIndex);
-
-                if (bgTexture is not null)
-                    spriteBatch.Draw(bgTexture, screenPos, Color.White);
+                spriteBatch.Draw(GetOrCreateBgTexture(bgIndex), screenPos, Color.White);
             }
         }
     }
@@ -335,10 +323,6 @@ public sealed class MapRenderer : IDisposable
 
         //fallback to individual texture
         var texture = GetOrCreateFgTexture(tileId);
-
-        if (texture is null)
-            return;
-
         var fallbackWorldY = worldY + CONSTANTS.HALF_TILE_HEIGHT * 2 - texture.Height;
         var fallbackScreenPos = camera.WorldToScreen(new Vector2(worldX, fallbackWorldY));
 
@@ -407,8 +391,7 @@ public sealed class MapRenderer : IDisposable
 
     private bool FgSpriteContains(Camera camera, float worldX, float worldY, int tileId, int screenX, int screenY)
     {
-        if (!TryGetFgSpriteSize(tileId, out var width, out var height))
-            return false;
+        (var width, var height) = GetFgSpriteSize(tileId);
 
         //foreground is bottom-aligned at the tile (mirrors DrawSingleFgTile)
         var fgWorldY = worldY + CONSTANTS.HALF_TILE_HEIGHT * 2 - height;
@@ -418,116 +401,80 @@ public sealed class MapRenderer : IDisposable
                && (screenY < screenPos.Y + height);
     }
 
-    private bool TryGetFgSpriteSize(int tileId, out int width, out int height)
+    private (int Width, int Height) GetFgSpriteSize(int tileId)
     {
         if (CyclingManager is not null && CyclingManager.FgOverrides.TryGetValue(tileId, out var cyclingRegion))
-        {
-            width = cyclingRegion.SourceRect.Width;
-            height = cyclingRegion.SourceRect.Height;
-
-            return true;
-        }
+            return (cyclingRegion.SourceRect.Width, cyclingRegion.SourceRect.Height);
 
         if (FgAtlas is not null && FgAtlas.TryGetRegion(tileId) is { } region)
-        {
-            width = region.SourceRect.Width;
-            height = region.SourceRect.Height;
-
-            return true;
-        }
+            return (region.SourceRect.Width, region.SourceRect.Height);
 
         var texture = GetOrCreateFgTexture(tileId);
 
-        if (texture is not null)
-        {
-            width = texture.Width;
-            height = texture.Height;
-
-            return true;
-        }
-
-        width = 0;
-        height = 0;
-
-        return false;
+        return (texture.Width, texture.Height);
     }
 
-    private Texture2D? GetOrCreateBgTexture(int tileId)
+    //the static_tiles pack before legacy art, so that pack-only ids (no legacy tile) and pack-replaced ids resolve on
+    //this path too, not only in the preload: notably the door variants that the server sends at runtime. A tile in
+    //neither is the shared checkerboard, so a referenced-but-absent tile is a visible marker instead of a hole.
+    private Texture2D GetOrCreateBgTexture(int tileId) => BgTextures.Get(tileId) ?? GetMissingBgTile();
+
+    private Texture2D GetOrCreateFgTexture(int tileId)
     {
-        if (BgTextureCache.TryGetValue(tileId, out var cached))
-            return cached;
+        if (FgTextures.Get(tileId) is not { } texture)
+            return GetMissingFgTile();
 
-        if (MissedBgTiles.Contains(tileId))
-            return GetMissingBgTile();
+        //a wall that this path gives after the preload (a pack read that recovered, a door variant) can be taller than
+        //every wall of the preload, and the culling must not cut it
+        ForegroundExtraMargin = Math.Max(ForegroundExtraMargin, MarginRowsFor(texture.Height));
 
-        //consult the static_tiles pack before legacy art so that pack-only floor ids (no legacy tileset entry) and
-        //pack-replaced ids resolve on the runtime fallback path too, not just during preload.
-        if (AssetPackRegistry.TryGetFloorImage(tileId, out var packImage) && (packImage is not null))
-        {
-            using (packImage)
-            {
-                var packTexture = TextureConverter.ToTexture2D(packImage);
-                BgTextureCache[tileId] = packTexture;
+        return texture;
+    }
 
-                return packTexture;
-            }
-        }
+    /// <summary>The rows of the tile grid that a foreground of <paramref name="pixelHeight" /> covers. Internal for the tests.</summary>
+    internal static int MarginRowsFor(int pixelHeight) => (int)MathF.Ceiling(pixelHeight / (float)CONSTANTS.HALF_TILE_HEIGHT);
 
-        var palettized = DataContext.Tiles.GetBackgroundTile(tileId);
+    private static PackRead ReadFloorTexture(int tileId, out Texture2D? texture)
+        => PackTexture(AssetPackRegistry.ReadFloorImage(tileId, out var image), image, out texture);
 
-        if (palettized is null)
-        {
-            //terminal miss: tile absent from both the static_tiles pack and the legacy tileset. Serve the shared
-            //checkerboard so a referenced-but-absent floor id is a visible marker instead of a hole in the map.
-            MissedBgTiles.Add(tileId);
+    private static PackRead ReadWallTexture(int tileId, out Texture2D? texture)
+        => PackTexture(AssetPackRegistry.ReadWallImage(tileId, out var image), image, out texture);
 
-            return GetMissingBgTile();
-        }
+    //the result of a pack read, with the texture of its image
+    private static PackRead PackTexture(PackRead read, SKImage? image, out Texture2D? texture)
+    {
+        texture = TextureOf(image);
+
+        return read;
+    }
+
+    private static Texture2D? TextureOf(SKImage? image)
+    {
+        if (image is null)
+            return null;
+
+        using (image)
+            return TextureConverter.ToTexture2D(image);
+    }
+
+    private static Texture2D? LegacyFloorTexture(int tileId)
+    {
+        if (DataContext.Tiles.GetBackgroundTile(tileId) is not { } palettized)
+            return null;
 
         using var image = Graphics.RenderTile(palettized.Entity, palettized.Palette);
-        var texture = TextureConverter.ToTexture2D(image);
-        BgTextureCache[tileId] = texture;
 
-        return texture;
+        return TextureConverter.ToTexture2D(image);
     }
 
-    private Texture2D? GetOrCreateFgTexture(int tileId)
+    private static Texture2D? LegacyWallTexture(int tileId)
     {
-        if (FgTextureCache.TryGetValue(tileId, out var cached))
-            return cached;
-
-        if (MissedFgTiles.Contains(tileId))
-            return GetMissingFgTile();
-
-        //consult the static_tiles pack before legacy art so that pack-only wall ids (no legacy stc*.hpf) and
-        //pack-replaced ids resolve on the runtime fallback path too — notably runtime-introduced door variants.
-        if (AssetPackRegistry.TryGetWallImage(tileId, out var packImage) && (packImage is not null))
-        {
-            using (packImage)
-            {
-                var packTexture = TextureConverter.ToTexture2D(packImage);
-                FgTextureCache[tileId] = packTexture;
-
-                return packTexture;
-            }
-        }
-
-        var palettized = DataContext.Tiles.GetForegroundTile(tileId);
-
-        if (palettized is null)
-        {
-            //terminal miss: foreground tile absent from both the static_tiles pack and legacy hpf art. Serve the
-            //shared checkerboard so a referenced-but-absent wall/object id is a visible marker instead of a gap.
-            MissedFgTiles.Add(tileId);
-
-            return GetMissingFgTile();
-        }
+        if (DataContext.Tiles.GetForegroundTile(tileId) is not { } palettized)
+            return null;
 
         using var image = Graphics.RenderImage(palettized.Entity.Decompress(), palettized.Palette);
-        var texture = TextureConverter.ToTexture2D(image);
-        FgTextureCache[tileId] = texture;
 
-        return texture;
+        return TextureConverter.ToTexture2D(image);
     }
 
     private static bool IsOnScreen(
@@ -662,44 +609,38 @@ public sealed class MapRenderer : IDisposable
         //the viewport edge.
         var maxFgHeight = 0;
 
+        //the ids whose pack read was unreadable, with a later pack's image, which the runtime cache takes before the
+        //first draw
+        var unreadableBg = new Dictionary<int, SKImage?>();
+        var unreadableFg = new Dictionary<int, SKImage?>();
+
         //phase 2.5: static_tiles pack lookup. iterate the map-scanned primary id sets (not the legacy dict keys) so
         //that pack-only ids — tiles with no legacy tileset/hpf counterpart — are also resolved ("add"), not just
         //replaced. for an id that has legacy data, swap it for a pack-decoded SKImage and drop it from the dict that
         //drives phase 3 ("replace"); cycled ids are skipped because palette cycling overlays would visually overwrite
         //the pack PNG anyway. for a pack-only id (no legacy data) the cycling-table check is skipped entirely — its
-        //GetPaletteNumber(id+1) has no legacy entry — and the pack image, if present, simply seeds the cache.
+        //GetPaletteNumber(id+1) has no legacy entry — and the pack image, if present, simply seeds the cache. an id
+        //whose pack read is unreadable stays out of the atlas, so the runtime path draws it and reads it again.
         if (AssetPackRegistry.HasStaticTilePacks)
         {
-            var bgLookup = DataContext.Tiles.BackgroundPaletteLookup;
+            var bgTable = DataContext.Tiles.BackgroundPaletteLookup.Table;
+            var fgTable = DataContext.Tiles.ForegroundPaletteLookup.Table;
 
-            foreach (var tileId in primaryBgIds)
-            {
-                if (bgTileData.ContainsKey(tileId) && bgLookup.Table.GetCyclingEntries(bgLookup.Table.GetPaletteNumber(tileId + 1)) is not null)
-                    continue;
+            TakePackTiles(
+                primaryBgIds,
+                bgTileData,
+                tileId => bgTable.GetCyclingEntries(bgTable.GetPaletteNumber(tileId + 1)) is not null,
+                AssetPackRegistry.ReadFloorImage,
+                BgImageCache,
+                unreadableBg);
 
-                if (AssetPackRegistry.TryGetFloorImage(tileId, out var packImage) && (packImage is not null))
-                {
-                    BgImageCache[tileId] = packImage;
-                    bgTileData.Remove(tileId);
-                }
-            }
-
-            var fgLookup = DataContext.Tiles.ForegroundPaletteLookup;
-
-            foreach (var tileId in primaryFgIds)
-            {
-                if (compressedFgData.ContainsKey(tileId) && fgLookup.Table.GetCyclingEntries(fgLookup.Table.GetPaletteNumber(tileId + 1)) is not null)
-                    continue;
-
-                if (AssetPackRegistry.TryGetWallImage(tileId, out var packImage) && (packImage is not null))
-                {
-                    FgImageCache[tileId] = packImage;
-                    compressedFgData.Remove(tileId);
-
-                    if (packImage.Height > maxFgHeight)
-                        maxFgHeight = packImage.Height;
-                }
-            }
+            maxFgHeight = TakePackTiles(
+                primaryFgIds,
+                compressedFgData,
+                tileId => fgTable.GetCyclingEntries(fgTable.GetPaletteNumber(tileId + 1)) is not null,
+                AssetPackRegistry.ReadWallImage,
+                FgImageCache,
+                unreadableFg);
         }
 
         onProgress?.Invoke(0.4f);
@@ -733,8 +674,19 @@ public sealed class MapRenderer : IDisposable
 
         onProgress?.Invoke(0.7f);
 
-        //convert max pixel height to tile rows: each tile row = 14px
-        ForegroundExtraMargin = (int)MathF.Ceiling(maxFgHeight / (float)CONSTANTS.HALF_TILE_HEIGHT);
+        ForegroundExtraMargin = MarginRowsFor(maxFgHeight);
+
+        //the tiles that the atlas does not hold go in the runtime caches with the image that the walk gave, uploaded now
+        //and not at a draw, and read again at their retry time; each wall grows the margin, so a tall wall whose base is
+        //outside the view still draws
+        foreach ((var tileId, var image) in unreadableBg)
+            BgTextures.Prime(tileId, PackRead.Unreadable, TextureOf(image));
+
+        foreach ((var tileId, var image) in unreadableFg)
+        {
+            FgTextures.Prime(tileId, PackRead.Unreadable, TextureOf(image));
+            GetOrCreateFgTexture(tileId);
+        }
 
         //pre-render palette cycling variants before atlas build
         CyclingManager = new PaletteCyclingManager();
@@ -756,6 +708,51 @@ public sealed class MapRenderer : IDisposable
         CyclingManager.ResolveRegions(BgAtlas, FgAtlas);
 
         onProgress?.Invoke(1f);
+    }
+
+    /// <summary>
+    ///     Puts the pack image of each id of <paramref name="primaryIds" /> in <paramref name="images" /> and takes the id
+    ///     out of <paramref name="legacy" />, the tiles that the preload renders from legacy art. An id with legacy art
+    ///     that <paramref name="cycles" /> keeps its legacy art. An id whose read is <see cref="PackRead.Unreadable" />
+    ///     goes in neither, also with a later pack's image: the higher pack's art must win when it reads again, so the
+    ///     atlas does not hold the tile, and the runtime path draws it and reads it again (BRIG-227); the id goes in
+    ///     <paramref name="unreadable" /> with the image that the walk gave (null for none), which the caller then owns.
+    ///     Gives the height of the tallest image that it puts in <paramref name="images" />. Internal for the tests.
+    /// </summary>
+    internal static int TakePackTiles<TLegacy>(
+        IEnumerable<int> primaryIds,
+        Dictionary<int, TLegacy> legacy,
+        Func<int, bool> cycles,
+        PackArtReader<int, SKImage> read,
+        Dictionary<int, SKImage> images,
+        Dictionary<int, SKImage?> unreadable)
+    {
+        var maxHeight = 0;
+
+        foreach (var tileId in primaryIds)
+        {
+            if (legacy.ContainsKey(tileId) && cycles(tileId))
+                continue;
+
+            var result = read(tileId, out var image);
+
+            if (result == PackRead.Unreadable)
+            {
+                legacy.Remove(tileId);
+                unreadable[tileId] = image;
+
+                continue;
+            }
+
+            if (image is null)
+                continue;
+
+            images[tileId] = image;
+            legacy.Remove(tileId);
+            maxHeight = Math.Max(maxHeight, image.Height);
+        }
+
+        return maxHeight;
     }
 
     /// <summary>

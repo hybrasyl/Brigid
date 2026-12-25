@@ -69,12 +69,8 @@ public sealed partial class WorldScreen
             args.Checksum);
         MapPreloaded = false;
 
-        //the route grid is the old map's until the preload makes the new one; a route on it reads past the edge of a
-        //smaller grid, so no route is made while the new map loads
-        Routes.Clear();
+        Load.Begin();
         MapDataIncomplete = false;
-        MapRows = null;
-        Doors.Clear();
         CurrentMapId = (short)args.MapId;
         CurrentMapCheckSum = args.Checksum;
         CurrentMapFlags = (MapFlags)args.Flags;
@@ -86,7 +82,7 @@ public sealed partial class WorldScreen
             MapFile = new MapFile(args.Width, args.Height);
             InitializeEmptyTiles(MapFile);
             MapDataIdleMs = 0f;
-            MapRows = new MapRowTracker(MapFile);
+            Load.StreamRows(MapFile);
             Game.Connection.RequestMapData();
         }
 
@@ -166,8 +162,6 @@ public sealed partial class WorldScreen
         if (MapRows.Problems is { } problems)
             NoticeDebugLog.Write($"[map] map {(ushort)CurrentMapId} is complete, with rows that were not accepted: {problems}");
 
-        MapRows = null;
-
         //a complete map that does not match the checksum still loads, and a refresh does not request it again: a server
         //map file with bytes after its tiles never matches, so an orange-bar message would show at each entry to that map
         if (MapCache.ToCacheBytes(MapFile, CurrentMapCheckSum) is { } bytes)
@@ -203,7 +197,6 @@ public sealed partial class WorldScreen
     {
         var problems = MapRows?.Problems is { } rows ? $"; rows not accepted: {rows}" : string.Empty;
         MapDataIncomplete = true;
-        MapRows = null;
 
         NoticeDebugLog.Write($"[map] map {(ushort)CurrentMapId} did not load completely: {reason}{problems}; the map loads with the rows that arrived");
         WorldState.Chat.Add(ChatChannel.System, IncompleteMapMessage(Keybinds.Effective(CommandId.World_Refresh).Primary), TextColors.System);
@@ -233,21 +226,23 @@ public sealed partial class WorldScreen
 
         if (!MapPreloaded)
         {
-            Doors.Apply(MapFile);
-
-            MapRenderer.PreloadMapTiles(
-                Device,
-                MapFile,
-                MapLoading.SetProgress,
-                static id => DoorTable.GetVariants((ushort)id).Select(static v => (int)v));
-            TabMapRenderer.Generate(Device, MapFile);
-            Routes.Load(MapFile);
+            Load.Finish(MapFile, PreloadMap);
             MapPreloaded = true;
         }
 
         MapLoading.Hide();
         FollowPlayerCamera();
         Game.GcRequested = true;
+    }
+
+    private void PreloadMap(MapFile mapFile)
+    {
+        MapRenderer.PreloadMapTiles(
+            Device,
+            mapFile,
+            MapLoading.SetProgress,
+            static id => DoorTable.GetVariants((ushort)id).Select(static v => (int)v));
+        TabMapRenderer.Generate(Device, mapFile);
     }
 
     private static (Pathfinder Search, List<IPoint> WaterTiles) BuildRouteGrid(MapFile mapFile)

@@ -1,4 +1,5 @@
 #region
+using System.Diagnostics;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
 using Microsoft.Xna.Framework;
@@ -28,7 +29,20 @@ public static class ThemeArt
     //the cache evicts wait for dispose too, and EndFrame lets them go when they are over this
     private const long MAX_CACHED_BYTES = 256L * 1024 * 1024;
 
-    private static readonly Dictionary<string, SourcePart?> Sources = new(StringComparer.OrdinalIgnoreCase);
+    private static Func<long> Now = static () => Environment.TickCount64;
+
+    //the part and image of each role of CachedPack, or null for a role with no usable part. A read that could not reach
+    //the pack is tried again after its retry time (BRIG-227), and a part that then reads drops the textures of its role
+    private static readonly PackArtCache<string, SourcePart> Sources = new(
+        ReadSource,
+        static _ => null,
+        static source => source.Image.Dispose(),
+        static () => Now(),
+        OnSourceReplaced,
+        StringComparer.OrdinalIgnoreCase);
+
+    //the title font of a pack whose read could not reach it, tried again after its retry time
+    private static readonly MissedKeys<string> FontMisses = new(static () => Now());
 
     private static readonly ThemeTextureCache<(string Role, int Width, int Height, float ScaleX, float ScaleY), Texture2D> Textures =
         new(MAX_CACHED_TEXTURES,
@@ -42,6 +56,18 @@ public static class ThemeArt
     //the pack whose fonts EnsureThemeFonts applied, or NoPack when it applied "no pack"; null until the first call
     private static readonly object NoPack = new();
     private static object? FontsAppliedFor;
+
+    /// <summary>
+    ///     Steps when the parts of the theme change: at a change of theme, and when a part that could not be read reads
+    ///     (BRIG-227). A cache of what a caller made from a part (the layout of a cursor) is made again when it changes.
+    /// </summary>
+    public static int Generation { get; private set; }
+
+    /// <summary>The number of textures in the cache, null ones too. Internal for the tests.</summary>
+    internal static int CachedTextureCount => Textures.Count;
+
+    /// <summary>The clock of the retry times. Null restores the real clock. Internal for the tests.</summary>
+    internal static void SetClockForTests(Func<long>? clock) => Now = clock ?? (static () => Environment.TickCount64);
 
     /// <summary>Gets the theme colour for <paramref name="role" />, for example <c>text</c>.</summary>
     public static bool TryGetColor(string role, out Color color)
@@ -78,7 +104,7 @@ public static class ThemeArt
     {
         insets = SKRectI.Empty;
 
-        if (ActivePack() is not { } pack || GetSource(pack, role) is not { Part.Slice: { } slice } source)
+        if (ActivePack() is not { } pack || GetSource(role) is not { Part.Slice: { } slice } source)
             return false;
 
         insets = ThemeLayout.LayoutSliceInsets(slice, source.Image.Width, source.Image.Height, pack.Theme.Density);
@@ -87,10 +113,11 @@ public static class ThemeArt
     }
 
     /// <summary>
-    ///     True when the installed theme has a part for <paramref name="role" /> whose image entry is present and whose
-    ///     header decodes. The pixels decode later, at the first draw.
+    ///     True when the installed theme has a part for <paramref name="role" /> whose image entry is present and
+    ///     decodes. A part that could not be read is read again here
+    ///     after its retry time (BRIG-227).
     /// </summary>
-    public static bool HasPart(string role) => ActivePack() is { } pack && GetSource(pack, role) is not null;
+    public static bool HasPart(string role) => (ActivePack() is not null) && (GetSource(role) is not null);
 
     /// <summary>
     ///     Call once at the end of each frame, after the last sprite batch ends. A texture that the cache evicted before
@@ -98,17 +125,6 @@ public static class ThemeArt
     ///     at once.
     /// </summary>
     public static void EndFrame() => Textures.EndFrame();
-
-    /// <summary>
-    ///     True when the installed theme has a part for <paramref name="role" /> whose image decodes. A part that is listed
-    ///     but has no usable image gives false, so that the caller can use its fallback.
-    /// </summary>
-    public static bool HasUsablePart(string role)
-    {
-        var pack = ActivePack();
-
-        return pack is not null && GetSource(pack, role) is not null;
-    }
 
     /// <summary>
     ///     Draws the part for <paramref name="role" /> into a logical rectangle, clipped to <paramref name="clip" />. When
@@ -177,34 +193,58 @@ public static class ThemeArt
 
     /// <summary>
     ///     Gives <see cref="FontEngine" /> the theme's <c>title</c> font as the display face, or restores the shipped face
-    ///     when the theme has none or its font does not load. Runs once for each theme pack; later calls return at once.
-    ///     Call it from an update, not from a draw: a new face bumps <see cref="FontEngine.Generation" />.
+    ///     when the theme has none or its font does not load. Runs once for each theme pack; later calls return at once,
+    ///     except when the read of the font could not reach the pack: the shipped face then shows, and the font is read
+    ///     again after its retry time (BRIG-227). Call it from an update, not from a draw: a new face bumps
+    ///     <see cref="FontEngine.Generation" />.
     /// </summary>
-    public static void EnsureThemeFonts()
+    public static void EnsureThemeFonts() => EnsureThemeFonts(static bytes => FontEngine.Instance.SetDisplayFont(bytes));
+
+    /// <summary>
+    ///     <see cref="EnsureThemeFonts()" /> with the setter of the display face, which gives false for a font that does not
+    ///     load. Internal for the tests.
+    /// </summary>
+    internal static void EnsureThemeFonts(Func<byte[]?, bool> setDisplayFont)
     {
         var pack = AssetPackRegistry.GetUiThemePack();
         var applied = (object?)pack ?? NoPack;
+        var samePack = ReferenceEquals(FontsAppliedFor, applied);
 
-        if (ReferenceEquals(FontsAppliedFor, applied))
+        if (samePack && !FontMisses.IsDue(ThemeRoles.TitleFont))
             return;
 
-        if (pack is not null && pack.TryGetFontBytes(ThemeRoles.TitleFont, out var bytes) && bytes is not null)
+        if (!samePack)
+            FontMisses.Clear();
+
+        byte[]? bytes = null;
+        var read = pack?.ReadFontBytes(ThemeRoles.TitleFont, out bytes) ?? PackRead.Missing;
+
+        FontMisses.Note(ThemeRoles.TitleFont, read);
+
+        if (read == PackRead.Unreadable)
+            DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack!.Manifest.PackId}': font '{ThemeRoles.TitleFont}' cannot be read now; using the shipped face");
+
+        if ((read == PackRead.Found) && bytes is not null)
         {
-            if (!FontEngine.Instance.SetDisplayFont(bytes))
+            if (!setDisplayFont(bytes))
             {
-                DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack.Manifest.PackId}': font '{ThemeRoles.TitleFont}' does not load; using the shipped face");
-                FontEngine.Instance.SetDisplayFont(null);
+                DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack!.Manifest.PackId}': font '{ThemeRoles.TitleFont}' does not load; using the shipped face");
+                setDisplayFont(null);
             }
-        } else
-            FontEngine.Instance.SetDisplayFont(null);
+        }
+        //on the same pack, a read again that gives no font sets no face: the first read set the shipped face, and a new
+        //face bumps the font generation
+        else if (!samePack)
+            setDisplayFont(null);
 
         FontsAppliedFor = applied;
     }
 
     /// <summary>
     ///     Gets the part for <paramref name="role" /> of the active theme, its decoded image and the theme's density, for a
-    ///     caller that sizes the part from its image (the cursor). False when the theme has no usable part. Do not dispose
-    ///     the image: the cache holds it until the theme changes.
+    ///     caller that sizes the part from its image (the cursor). False when the theme has no usable part. A part that
+    ///     could not be read is read again here after its retry time, and <see cref="Generation" /> then steps. Do not
+    ///     dispose the image: the cache holds it until the theme changes.
     /// </summary>
     internal static bool TryGetPartSource(string role, out UiThemePart part, out SKImage image, out float density)
     {
@@ -212,7 +252,7 @@ public static class ThemeArt
         image = null!;
         density = UiTheme.DEFAULT_DENSITY;
 
-        if (ActivePack() is not { } pack || GetSource(pack, role) is not { } source)
+        if (ActivePack() is not { } pack || GetSource(role) is not { } source)
             return false;
 
         (part, image, density) = (source.Part, source.Image, pack.Theme.Density);
@@ -235,6 +275,11 @@ public static class ThemeArt
 
         if (pack is null)
             return null;
+
+        //a part that could not be read is read again here after its retry time, before the texture lookup: the cache can
+        //hold the null texture of that read, and a part that reads drops the textures of its role
+        if (Sources.HasWaiting)
+            GetSource(role);
 
         //a static make: a draw that finds its texture in the cache makes no closure
         return Textures.GetOrCreate(
@@ -260,7 +305,7 @@ public static class ThemeArt
     //the part composited at a native size, or null
     private static SKImage? CompositePart(UiThemePack pack, string role, int width, int height, float scaleX, float scaleY)
     {
-        var source = GetSource(pack, role);
+        var source = GetSource(role);
 
         if (source is null)
             return null;
@@ -297,38 +342,58 @@ public static class ThemeArt
     }
 
     //the active theme pack, or null. A change of theme empties the caches first, also a change to no theme, so the art of
-    //the old theme does not stay in memory
+    //the old theme does not stay in memory. A theme.json that reads after a read that could not reach the pack is a new
+    //theme too, and its fonts are applied again at the next update
     private static UiThemePack? ActivePack()
     {
         var pack = AssetPackRegistry.GetUiThemePack();
 
-        if (!ReferenceEquals(pack, CachedPack))
+        var readAgain = pack?.ReadThemeAgainIfDue() == true;
+
+        if (readAgain || !ReferenceEquals(pack, CachedPack))
             ResetForPack(pack);
+
+        if (readAgain)
+            FontsAppliedFor = null;
 
         return pack;
     }
 
-    private static SourcePart? GetSource(UiThemePack pack, string role)
+    //the source of a role of the active pack; call after ActivePack, which sets CachedPack
+    private static SourcePart? GetSource(string role) => Sources.Get(role);
+
+    private static PackRead ReadSource(string role, out SourcePart? source)
     {
-        if (Sources.TryGetValue(role, out var source))
-            return source;
+        source = null;
+        Debug.Assert(ReferenceEquals(CachedPack, AssetPackRegistry.GetUiThemePack()), "a source is read after ActivePack");
 
-        source = pack.TryGetPartImage(role, out var part, out var image) ? new SourcePart(part!, image!) : null;
-        Sources[role] = source;
+        if (CachedPack is not { } pack)
+            return PackRead.Missing;
 
-        return source;
+        var read = pack.ReadPartImage(role, out var part, out var image);
+
+        if (read == PackRead.Found)
+            source = new SourcePart(part!, image!);
+
+        return read;
     }
 
-    //sources are only read while a texture is composited, so they can go at once; textures wait out the delay
+    //a part that reads after a read that could not reach the pack: the next get makes the textures of its role again, the
+    //null ones too, and a layout that checks the generation is made again
+    private static void OnSourceReplaced(string role, SourcePart? _)
+    {
+        Textures.RemoveWhere(key => string.Equals(key.Role, role, StringComparison.OrdinalIgnoreCase));
+        Generation++;
+    }
+
+    //a source is read only while a texture or a cursor layout is made, and the layout keeps only the size and the hotspot,
+    //so the sources can go at once; textures wait out the delay
     private static void ResetForPack(UiThemePack? pack)
     {
         Textures.Clear();
-
-        foreach (var source in Sources.Values)
-            source?.Image.Dispose();
-
         Sources.Clear();
         CachedPack = pack;
+        Generation++;
     }
 
     /// <summary>

@@ -7,7 +7,7 @@ namespace Brigid.Data.AssetPacks;
 
 /// <summary>
 ///     A world-map (overworld field) asset pack backed by a <c>.datf</c> ZIP archive. Exposes per-field lookup via
-///     <see cref="TryGetFieldImage" />. Filename convention: <c>{fieldName}.png</c> at the archive root, where
+///     <see cref="ReadFieldImage" />. Filename convention: <c>{fieldName}.png</c> at the archive root, where
 ///     <c>fieldName</c> is the server-sent <c>ClientMap</c> string verbatim (e.g. <c>field001</c>) — a named, not
 ///     numeric, identifier, so no zero-padding. Case-insensitive. These replace the legacy <c>{field}.epf</c> +
 ///     <c>{field}.pal</c> background drawn full-screen behind the clickable world-map nodes; a present field replaces
@@ -20,8 +20,8 @@ public sealed class WorldMapPack : AssetPack
         : base(archive, manifest) { }
 
     /// <summary>
-    ///     Attempts to decode the PNG for the given <paramref name="fieldName" />. Returns false if the entry isn't
-    ///     present, decode fails, or the entry is malformed — caller falls back to the legacy EPF+PAL field image.
+    ///     Decodes the PNG for the given <paramref name="fieldName" />. When it is not <see cref="PackRead.Found" />, the
+    ///     caller falls back to the legacy EPF+PAL field image.
     /// </summary>
-    public bool TryGetFieldImage(string fieldName, out SKImage? image) => TryGetImage($"{fieldName}.png", out image);
+    public PackRead ReadFieldImage(string fieldName, out SKImage? image) => ReadImage($"{fieldName}.png", out image);
 }

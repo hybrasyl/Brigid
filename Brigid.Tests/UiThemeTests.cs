@@ -248,13 +248,13 @@ public class UiThemeTests
             ("button.png", Png(6, 4)),
             ("title.ttf", [1, 2, 3]));
 
-        Assert.True(pack.TryGetPartImage("BUTTON.NORMAL", out var part, out var image));
+        Assert.Equal(PackRead.Found, pack.ReadPartImage("BUTTON.NORMAL", out var part, out var image));
         Assert.Equal("button.png", part!.File);
         Assert.Equal(6, image!.Width);
         Assert.Equal(4, image.Height);
         image.Dispose();
 
-        Assert.True(pack.TryGetFontBytes("title", out var font));
+        Assert.Equal(PackRead.Found, pack.ReadFontBytes("title", out var font));
         Assert.Equal([1, 2, 3], font);
     }
 
@@ -265,11 +265,11 @@ public class UiThemeTests
             """{ "parts": { "missing": { "file": "missing.png" }, "broken": { "file": "broken.png" } } }""",
             ("broken.png", [0x89, 0x50, 0x4E, 0x47]));
 
-        Assert.False(pack.TryGetPartImage("missing", out var missing, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadPartImage("missing", out var missing, out _));
         Assert.Null(missing);
-        Assert.False(pack.TryGetPartImage("broken", out _, out _));
-        Assert.False(pack.TryGetPartImage("not.a.role", out _, out _));
-        Assert.False(pack.TryGetFontBytes("title", out _));
+        Assert.Equal(PackRead.Missing, pack.ReadPartImage("broken", out _, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadPartImage("not.a.role", out _, out _));
+        Assert.Equal(PackRead.Missing, pack.ReadFontBytes("title", out _));
     }
 
     [Fact]
@@ -316,5 +316,17 @@ public class UiThemeTests
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
 
         return data.ToArray();
+    }
+
+    //the parse takes half a surrogate pair in an escape, and the read of the string or the name throws
+    [Theory]
+    [InlineData("""{ "fonts": { "title": "\uD800" } }""")]
+    [InlineData("""{ "parts": { "\uD800": { "file": "p.png" } } }""")]
+    public void ATheme_WithHalfASurrogatePair_GivesAWarning(string json)
+    {
+        var warnings = new List<string>();
+
+        Assert.Null(UiTheme.Parse(json, warnings.Add));
+        Assert.Single(warnings);
     }
 }

@@ -124,55 +124,54 @@ public sealed class UiTheme
     /// </summary>
     public static UiTheme? Parse(string json, Action<string>? warn = null)
     {
-        JsonDocument document;
-
         try
         {
-            document = JsonDocument.Parse(json);
-        } catch (JsonException ex)
+            using var document = JsonDocument.Parse(json);
+
+            return Parse(document.RootElement, warn);
+        } catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            //the parse takes an escape of half a surrogate pair; the read of that string or name throws the second type
             warn?.Invoke($"theme.json is not valid JSON: {ex.Message}");
 
             return null;
         }
+    }
 
-        using (document)
+    private static UiTheme? Parse(JsonElement root, Action<string>? warn)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
         {
-            var root = document.RootElement;
+            warn?.Invoke("theme.json is not a JSON object");
 
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                warn?.Invoke("theme.json is not a JSON object");
-
-                return null;
-            }
-
-            var density = DEFAULT_DENSITY;
-
-            if (root.TryGetProperty("density", out var densityElement))
-            {
-                if ((densityElement.ValueKind == JsonValueKind.Number)
-                    && densityElement.TryGetSingle(out var value)
-                    && float.IsFinite(value)
-                    && (value >= MIN_DENSITY)
-                    && (value <= MAX_DENSITY))
-                    density = value;
-                else
-                    warn?.Invoke($"density must be a number from {MIN_DENSITY} to {MAX_DENSITY}; using {DEFAULT_DENSITY}");
-            }
-
-            var filter = UiThemeFilter.Linear;
-
-            if (root.TryGetProperty("filter", out var filterElement))
-            {
-                if (TryParseFilter(filterElement, out var parsed))
-                    filter = parsed;
-                else
-                    warn?.Invoke("filter must be linear or nearest; using linear");
-            }
-
-            return new UiTheme(density, filter, ParseMenuTitle(root, warn), ParseParts(root, warn), ParseColors(root, warn), ParseFonts(root, warn));
+            return null;
         }
+
+        var density = DEFAULT_DENSITY;
+
+        if (root.TryGetProperty("density", out var densityElement))
+        {
+            if ((densityElement.ValueKind == JsonValueKind.Number)
+                && densityElement.TryGetSingle(out var value)
+                && float.IsFinite(value)
+                && (value >= MIN_DENSITY)
+                && (value <= MAX_DENSITY))
+                density = value;
+            else
+                warn?.Invoke($"density must be a number from {MIN_DENSITY} to {MAX_DENSITY}; using {DEFAULT_DENSITY}");
+        }
+
+        var filter = UiThemeFilter.Linear;
+
+        if (root.TryGetProperty("filter", out var filterElement))
+        {
+            if (TryParseFilter(filterElement, out var parsed))
+                filter = parsed;
+            else
+                warn?.Invoke("filter must be linear or nearest; using linear");
+        }
+
+        return new UiTheme(density, filter, ParseMenuTitle(root, warn), ParseParts(root, warn), ParseColors(root, warn), ParseFonts(root, warn));
     }
 
     private static Dictionary<string, UiThemePart> ParseParts(JsonElement root, Action<string>? warn)
