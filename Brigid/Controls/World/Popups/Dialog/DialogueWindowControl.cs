@@ -50,7 +50,7 @@ internal sealed record DialoguePuzzle(string Title, string Text, IReadOnlyList<s
 ///     panels do. A key that the window does not use goes on to the world screen. <see cref="Hide" /> hides the window with
 ///     no close event, for a dialogue that the server ended or that another window takes.
 /// </summary>
-internal sealed class DialogueWindowControl : CenteredModalPanel
+internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueView
 {
     public const int WIDTH = 312;
     public const int HEIGHT = 339;
@@ -457,16 +457,11 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
         if (Dialogue.State == NpcDialogueState.Protected)
         {
-            var id = ProtectedPrompt.IdField.Text.Trim();
-            var password = ProtectedPrompt.PasswordField.Text.Trim();
-
-            if ((id.Length > 0) && (password.Length > 0))
+            if (DialogueFields.AnswersOf(ProtectedPrompt.IdField, ProtectedPrompt.PasswordField) is [var id, var password])
                 ProtectedSubmitted?.Invoke(id, password);
         } else if (Dialogue.State == NpcDialogueState.Prompt)
         {
-            var text = Prompt.Field.Text.Trim();
-
-            if (text.Length > 0)
+            if (DialogueFields.AnswersOf(Prompt.Field) is [var text])
                 TextSubmitted?.Invoke(text);
         }
     }

@@ -18,6 +18,9 @@ internal interface INpcConnection
     void ClickEntity(uint sourceId);
 
     void SendPublicMessage(string text);
+
+    /// <summary>True while a move or a reply that waits holds the slot (<see cref="ConnectionManager.HoldsSlot" />).</summary>
+    bool HoldsSlot(PanelType panel, byte slot);
 }
 
 /// <summary>The <see cref="INpcConnection" /> of the client: the calls go to the <see cref="ConnectionManager" />.</summary>
@@ -35,6 +38,8 @@ internal sealed class NpcConnection(ConnectionManager connection) : INpcConnecti
     public void ClickEntity(uint sourceId) => connection.ClickEntity(sourceId);
 
     public void SendPublicMessage(string text) => connection.SendPublicMessage(text);
+
+    public bool HoldsSlot(PanelType panel, byte slot) => connection.HoldsSlot(panel, slot);
 }
 
 /// <summary>
@@ -71,6 +76,30 @@ internal sealed class NpcDialogueSteps(NpcDialogue dialogue, INpcConnection conn
         Send(reply);
 
         return text;
+    }
+
+    /// <summary>
+    ///     Picks an entry of the list that shows: by its name, or by its slot for a list of the player's things. A pick by
+    ///     slot goes only while the slot still holds <paramref name="held" />, and nothing goes while a move or a reply holds
+    ///     the slot.
+    /// </summary>
+    /// <param name="held">The name of the item or the ability that the slot held when the list came.</param>
+    /// <param name="nameInSlot">The name of what a slot holds now, or null.</param>
+    /// <returns>False when the slot holds something else now, so the list must show again.</returns>
+    public bool PickListEntry(byte slot, string name, string held, Func<PanelType, byte, string?> nameInSlot)
+    {
+        if (NpcMenuRoute.SlotPanelOf(dialogue.CurrentMenuType) is { } panel)
+        {
+            if (connection.HoldsSlot(panel, slot))
+                return true;
+
+            if (!NpcMenuRoute.PickStillFits(held, nameInSlot(panel, slot), moveWaits: false))
+                return false;
+        }
+
+        SendOnce(dialogue.PickListEntry(slot, name));
+
+        return true;
     }
 
     /// <summary>Sends the text of the prompt; a Speak dialogue says it in public first.</summary>

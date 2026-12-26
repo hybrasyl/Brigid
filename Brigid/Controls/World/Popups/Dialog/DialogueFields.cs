@@ -13,20 +13,26 @@ internal static class DialogueFields
     /// <summary>A text field of an NPC dialogue on an <see cref="InputSlotPane" />, in the theme's input roles.</summary>
     internal static (InputSlotPane Pane, UITextBox Field) New(string name, bool masked = false, int maxLength = byte.MaxValue)
     {
-        var field = new UITextBox
-        {
-            Name = name,
-            IsMasked = masked,
-            MaxLength = maxLength,
-            IsTabStop = true,
-            FocusedBackgroundColor = DialogPalette.InputFocus
-        };
-        field.SetForegroundRole(ThemeRoles.InputText);
+        var field = HudText.Field(name, maxLength);
+        field.IsMasked = masked;
+        field.IsTabStop = true;
 
         var pane = new InputSlotPane { Name = $"{name}_field" };
         pane.AddChild(field);
 
         return (pane, field);
+    }
+
+    /// <summary>The answers in <paramref name="fields" />, trimmed, or null when one is empty: then nothing goes.</summary>
+    internal static IReadOnlyList<string>? AnswersOf(params ReadOnlySpan<UITextBox> fields)
+    {
+        var answers = new string[fields.Length];
+
+        for (var i = 0; i < fields.Length; i++)
+            if ((answers[i] = fields[i].Text.Trim()).Length == 0)
+                return null;
+
+        return answers;
     }
 }
 

@@ -171,50 +171,38 @@ public sealed partial class WorldScreen
     #endregion
 
     #region NPC Dialogue Wiring
-    //the dialogue of the retail layouts (BRIG-156 E4): each step goes through the one reply that can wait (NpcDialogue), as
-    //the steps of the Dialogue window do, so a change of layout keeps the wait
+    //the steps that each view of the dialogue has. Each goes through the one reply that can wait (NpcDialogue), so a change
+    //of layout keeps the wait
+    private void WireDialogueSteps(INpcDialogueView view)
+    {
+        view.CloseRequested += CloseNpcDialogue;
+        view.PreviousRequested += () => NpcSteps.SendOnce(Dialogue.Previous());
+        view.NextRequested += () => NpcSteps.SendOnce(Dialogue.Next());
+        view.OptionPicked += PickNpcOption;
+        view.TextSubmitted += NpcSteps.SubmitText;
+        view.ProtectedSubmitted += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
+    }
+
+    //the dialogue of the retail layouts (BRIG-156 E4)
     private void WireRetailDialogue()
     {
-        RetailDialogue.CloseRequested += CloseNpcDialogue;
+        WireDialogueSteps(RetailDialogue);
         RetailDialogue.TopRequested += () => NpcSteps.SendOnce(Dialogue.Top());
-        RetailDialogue.PreviousRequested += () => NpcSteps.SendOnce(Dialogue.Previous());
-        RetailDialogue.NextRequested += () => NpcSteps.SendOnce(Dialogue.Next());
-        RetailDialogue.OptionPicked += PickNpcOption;
-        RetailDialogue.TextSubmitted += NpcSteps.SubmitText;
-        RetailDialogue.ProtectedSubmitted += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
         RetailDialogue.ShopItemPicked += name => NpcSteps.SendOnce(Dialogue.PickMerchantEntry(name));
         RetailDialogue.EntryPicked += PickNpcListEntry;
     }
 
-    //a pick by slot goes only while the slot still holds the item or the ability of the entry, and no move or reply holds
-    //the slot. A list whose slot holds another item now shows again from the books and the inventory
+    //a list whose slot holds another item now shows again from the books and the inventory
     private void PickNpcListEntry(NpcListEntry entry)
     {
-        if (NpcMenuRoute.SlotPanelOf(Dialogue.CurrentMenuType) is { } panel)
-        {
-            if (Game.Connection.HoldsSlot(panel, entry.Slot))
-                return;
-
-            if (!NpcMenuRoute.PickStillFits(entry.Item ?? entry.Name, NameInSlot(panel, entry.Slot), moveWaits: false))
-            {
-                RetailDialogue.RefreshList();
-
-                return;
-            }
-        }
-
-        NpcSteps.SendOnce(Dialogue.PickListEntry(entry.Slot, entry.Name));
+        if (!NpcSteps.PickListEntry(entry.Slot, entry.Name, entry.Item ?? entry.Name, NameInSlot))
+            RetailDialogue.RefreshList();
     }
 
     //the Dialogue window of the new hud (BRIG-201)
     private void WireDialogueWindow()
     {
-        DialogueWindow.CloseRequested += CloseNpcDialogue;
-        DialogueWindow.PreviousRequested += () => NpcSteps.SendOnce(Dialogue.Previous());
-        DialogueWindow.NextRequested += () => NpcSteps.SendOnce(Dialogue.Next());
-        DialogueWindow.OptionPicked += PickNpcOption;
-        DialogueWindow.TextSubmitted += NpcSteps.SubmitText;
-        DialogueWindow.ProtectedSubmitted += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
+        WireDialogueSteps(DialogueWindow);
 
         //no server sends a puzzle. The answer of the debug puzzle (Ctrl+P) goes to the debug log
         DialogueWindow.PuzzleAnswered += index => NoticeDebugLog.Write(index is { } picked ? $"[puzzle] option {picked + 1}" : "[puzzle] cancelled");
@@ -1344,7 +1332,7 @@ public sealed partial class WorldScreen
         OtherProfile.Close();
         SocialStatusPicker.Hide();
         WorldList.Close();
-        TownMapControl.Hide();
+        TownMapControl.Leave();
         HotkeyHelp.Hide();
         GroupPanel.Hide();
         GroupBoxViewer.Hide();

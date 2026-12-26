@@ -187,9 +187,6 @@ internal sealed class NpcDialogue
     /// <summary>The most characters that the text field of a prompt takes; a packet with 0 gives 255.</summary>
     public int PromptLength { get; private set; } = byte.MaxValue;
 
-    /// <summary>The inventory slots of a list of the player's items.</summary>
-    public IReadOnlyList<byte> ItemSlots { get; private set; } = [];
-
     /// <summary>True while a reply waits for its answer.</summary>
     public bool Waiting { get; private set; }
 
@@ -318,7 +315,6 @@ internal sealed class NpcDialogue
                 or MenuType.ShowSpells or MenuType.ShowPlayerSkills
                 or MenuType.ShowPlayerSpells:
                 State = NpcDialogueState.List;
-                ItemSlots = packet.Menu is PlayerItemListMenu items ? items.Slots.ToList() : [];
 
                 break;
         }
@@ -595,7 +591,6 @@ internal sealed class NpcDialogue
         PromptTop = string.Empty;
         PromptBottom = string.Empty;
         PromptLength = byte.MaxValue;
-        ItemSlots = [];
         HasPrevious = false;
         HasNext = false;
         Sprite = 0;

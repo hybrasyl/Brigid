@@ -94,7 +94,7 @@ public sealed class TownMapControlTests : IDisposable
     }
 
     [Fact]
-    public void AClickClosesIt_AndLetsTheImageGo()
+    public void AClickClosesIt_AndTheImageStaysUntilThePlayerLeavesTheMap()
     {
         Open();
         var press = new MouseDownEvent { Button = MouseButton.Left };
@@ -103,6 +103,15 @@ public sealed class TownMapControlTests : IDisposable
         Assert.True(Map.Visible);
 
         Map.OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.False(Map.Visible);
+        Assert.NotNull(Pane.Image);
+
+        //the same map opens with no load
+        Map.Show(Mileth, static () => throw new InvalidOperationException("a load"));
+        Assert.True(Map.Visible);
+
+        Map.Leave();
 
         Assert.False(Map.Visible);
         Assert.Null(Pane.Image);

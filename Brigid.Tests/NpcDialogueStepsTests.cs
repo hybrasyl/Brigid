@@ -441,6 +441,27 @@ public sealed class NpcDialogueStepsTests
         Assert.Equal(notice, Dialogue.TimeoutNotice);
     }
 
+    //the pick names only the slot, so it goes only while the slot still holds the item that the list showed
+    [Fact]
+    public void APickOfAListOfThePlayersItemsGoesOnlyWhileTheSlotHoldsTheItem()
+    {
+        Dialogue.Show(Menu(MenuType.ShowPlayerItems, new PlayerItemListMenu { PursuitId = 40, Slots = [3, 7] }));
+        var inSlot = "Dirk";
+
+        //another item is in the slot: nothing goes, and the list must show again
+        Assert.False(Steps.PickListEntry(7, "Apple [2]", "Apple", (_, _) => inSlot));
+
+        //a move of the slot waits: nothing goes, and the list stays
+        inSlot = "Apple";
+        Connection.HeldSlot = 7;
+        Assert.True(Steps.PickListEntry(7, "Apple [2]", "Apple", (_, _) => inSlot));
+        Assert.Empty(Connection.Calls);
+
+        Connection.HeldSlot = null;
+        Assert.True(Steps.PickListEntry(7, "Apple [2]", "Apple", (_, _) => inSlot));
+        Assert.Equal([$"slot {CREATURE} {SOURCE} 40 {PanelType.Inventory} 7"], Connection.Calls);
+    }
+
     //a word of a script's option is not a vendor's option: a dialogue opens no list, and a Hybrasyl menu goes by pursuit
     [Fact]
     public void AnOptionThatOpensNoListHasNoNotice()
@@ -470,5 +491,9 @@ public sealed class NpcDialogueStepsTests
         public void ClickEntity(uint sourceId) => Calls.Add($"click {sourceId}");
 
         public void SendPublicMessage(string text) => Calls.Add($"say {text}");
+
+        public byte? HeldSlot { get; set; }
+
+        public bool HoldsSlot(PanelType panel, byte slot) => slot == HeldSlot;
     }
 }

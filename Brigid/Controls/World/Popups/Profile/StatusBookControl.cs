@@ -25,7 +25,6 @@ internal sealed class StatusBookControl : StatusBookFrame
     public const string NO_PICTURES = "No pictures.";
 
     private readonly StatusBookSources Sources;
-    private readonly StatusBookFamilyPage FamilyPage;
     private bool GroupOpen;
 
     public StatusBookControl(StatusBookSources sources)
@@ -76,9 +75,6 @@ internal sealed class StatusBookControl : StatusBookFrame
         Sources.Equipment.Cleared += ShowEquipment;
         Sources.Profile.Changed += ShowProfile;
         Sources.Attributes.Changed += ShowStats;
-        ShowEquipment();
-        ShowProfile();
-        ShowStats();
     }
 
     public event Action<EquipmentSlot>? UnequipRequested;
@@ -110,7 +106,7 @@ internal sealed class StatusBookControl : StatusBookFrame
 
     internal StatusBookEventsPage Events { get; }
 
-    internal StatusBookFamilyPage FamilyShown => FamilyPage;
+    internal StatusBookFamilyPage FamilyPage { get; }
 
     /// <summary>Shows the abilities of the player's class with their states now, or none for null.</summary>
     public void ShowAbilities(AbilityMetadata? metadata) => Skills.ShowMetadata(metadata);
@@ -129,11 +125,14 @@ internal sealed class StatusBookControl : StatusBookFrame
     /// <summary>Shows the player's figure; the book owns it.</summary>
     public void SetModel(Texture2D? figure) => Equip.Model.SetTexture(figure);
 
-    //the slots ask for their icons again, so the art of a pack that could not be read shows (BRIG-227)
+    //a closed book does not follow its sources, so each open reads them. The slots ask for their icons again, so the art of
+    //a pack that could not be read shows (BRIG-227)
     public override void Show()
     {
-        ShowEquipment();
         base.Show();
+        ShowEquipment();
+        ShowProfile();
+        ShowStats();
     }
 
     public override void Dispose()
@@ -147,7 +146,13 @@ internal sealed class StatusBookControl : StatusBookFrame
         base.Dispose();
     }
 
-    protected override void OnClosed() => FamilyPage.EndTyping();
+    protected override void OnClosed()
+    {
+        FamilyPage.EndTyping();
+
+        //the next open brings a new figure
+        SetModel(null);
+    }
 
     private static IReadOnlyList<TooltipLine> LinesOf(Equipment items, EquipmentSlotSpec spec)
         => items.GetSlot(spec.Wire!.Value) is { } item
@@ -169,10 +174,16 @@ internal sealed class StatusBookControl : StatusBookFrame
     }
 
     private void ShowSlot(EquipmentSlot slot)
-        => Equip.ShowItem(slot, Sources.Equipment.GetSlot(slot) is { } item ? (item.Sprite, item.Color) : null);
+    {
+        if (Visible)
+            Equip.ShowItem(slot, Sources.Equipment.GetSlot(slot) is { } item ? (item.Sprite, item.Color) : null);
+    }
 
     private void ShowProfile()
     {
+        if (!Visible)
+            return;
+
         var profile = Sources.Profile;
         Equip.ShowFields(profile.Name, profile.ClassName, profile.GuildName, profile.GuildRank, profile.Title);
         Equip.ShowNation(profile.NationId, profile.NationName);
@@ -183,6 +194,9 @@ internal sealed class StatusBookControl : StatusBookFrame
 
     private void ShowStats()
     {
+        if (!Visible)
+            return;
+
         var stats = Sources.Attributes;
         Equip.ShowStats(stats.Str, stats.Wis, stats.Dex, stats.Int, stats.Con, stats.Ac);
     }

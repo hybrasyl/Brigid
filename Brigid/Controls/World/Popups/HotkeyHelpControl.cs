@@ -112,11 +112,12 @@ public sealed class HotkeyHelpControl : CenteredModalPanel
     {
         KeysNamed.Mark();
         Measured.Mark();
+        var used = KeyBoardHelp.UsedKeys();
 
         foreach (var (key, label) in Board)
         {
             label.Text = key.Label;
-            label.SetEnabled(KeyBoardHelp.IsUsed(key));
+            label.SetEnabled(used.Contains(key.Key));
         }
 
         ShowKeys();

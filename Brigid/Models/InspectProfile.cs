@@ -29,11 +29,21 @@ public sealed record InspectProfile(
     IReadOnlyList<InspectItem> Equipment,
     IReadOnlyList<LegendMarkEntry> LegendMarks,
     bool GroupOpen,
-    byte NationId = 0,
-    SocialStatus Status = default)
+    byte NationId,
+    SocialStatus Status)
 {
     /// <summary>True when the player can ask to join this player's group.</summary>
     public bool CanAskToJoin => GroupOpen && (Name.Length > 0);
+
+    /// <summary>The item in a slot, or null for an empty slot.</summary>
+    public InspectItem? ItemIn(EquipmentSlot slot)
+    {
+        foreach (var item in Equipment)
+            if ((item.Slot == slot) && (item.Sprite != 0))
+                return item;
+
+        return null;
+    }
 
     /// <summary>The tooltip of the group button.</summary>
     public string GroupHint => GroupOpen ? "Ask to join the group" : "Group closed";

@@ -15,8 +15,8 @@ internal static class ProfileFieldRows
     public static readonly string[] Names = ["Name", "Class", "Species", "Guild", "Rank", "Nation", "Title"];
 
     /// <summary>The label of each field, added to <paramref name="parent" />.</summary>
-    public static UILabel[] AddLabels(UIPanel parent, IReadOnlyList<string>? names = null)
-        => (names ?? Names).Select(name =>
+    public static UILabel[] AddLabels(UIPanel parent, IEnumerable<string> names)
+        => names.Select(name =>
                 {
                     var label = HudText.Label($"{name.ToLowerInvariant()}_label", ThemeRoles.Text);
                     label.Text = name;
@@ -27,12 +27,11 @@ internal static class ProfileFieldRows
                 .ToArray();
 
     /// <summary>
-    ///     A value label for each of the first <paramref name="count" /> fields, added to <paramref name="parent" />. The
-    ///     Details window has one fewer: its Title is a drop-down.
+    ///     A value label for each field, added to <paramref name="parent" />. The Details window gives one fewer: its Title
+    ///     is a drop-down.
     /// </summary>
-    public static UILabel[] AddValues(UIPanel parent, int count, IReadOnlyList<string>? names = null)
-        => (names ?? Names).Take(count)
-                .Select(name =>
+    public static UILabel[] AddValues(UIPanel parent, IEnumerable<string> names)
+        => names.Select(name =>
                 {
                     var value = HudText.Label(name.ToLowerInvariant(), ThemeRoles.Text);
                     parent.AddChild(value);

@@ -686,7 +686,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         OtherProfile.GroupRequested += AskToGroup;
 
         //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
-        //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
+        //popup put itself. ZIndex 12 keeps it above the modal tier (10) and the confirm popups
         //(11) — it is opened by right-clicking a HUD slot, which stays reachable while a modal is up.
         CastablePopup = new CastablePopupControl
         {

@@ -61,8 +61,8 @@ internal sealed class DetailsWindowControl : HudWindowContent
         StatPoints = new StatRaise(clock);
 
         //the Title is a drop-down, so it has no value label
-        FieldLabels = ProfileFieldRows.AddLabels(this);
-        FieldValues = ProfileFieldRows.AddValues(this, ProfileFieldRows.Names.Length - 1);
+        FieldLabels = ProfileFieldRows.AddLabels(this, ProfileFieldRows.Names);
+        FieldValues = ProfileFieldRows.AddValues(this, ProfileFieldRows.Names[..^1]);
 
         Portrait = new UIImage
         {

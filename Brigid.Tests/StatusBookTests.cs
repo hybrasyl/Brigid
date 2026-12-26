@@ -16,6 +16,7 @@ using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
+using static Brigid.Tests.TestIcons;
 using SocialStatus = Chaos.DarkAges.Definitions.SocialStatus;
 #endregion
 
@@ -68,8 +69,6 @@ public sealed class StatusBookTests : IDisposable
         Book.Dispose();
         Other.Dispose();
     }
-
-    private static IconTexture? FakeIcon(ushort sprite, DisplayColor color) => new IconTexture(null!, sprite, (int)color);
 
     private static void Click(UIElement element)
     {
@@ -140,7 +139,7 @@ public sealed class StatusBookTests : IDisposable
     {
         var tabs = Book.FindChild<TabStrip>("tabs")!;
 
-        foreach (var page in new UIElement[] { Book.Equip, Book.Legend, Book.Skills, Book.Events, Book.FamilyShown, Book.FindChild<UILabel>("album")! })
+        foreach (var page in new UIElement[] { Book.Equip, Book.Legend, Book.Skills, Book.Events, Book.FamilyPage, Book.FindChild<UILabel>("album")! })
         {
             Assert.True(new Rectangle(0, 0, Book.Width, Book.Height).Contains(page.Bounds), page.Name);
             Assert.False(page.Bounds.Intersects(tabs.Bounds), page.Name);
@@ -152,7 +151,7 @@ public sealed class StatusBookTests : IDisposable
     [Fact]
     public void EachTabShowsItsPageOnly()
     {
-        UIElement[] pages = [Book.Equip, Book.Legend, Book.Skills, Book.Events, Book.FindChild<UILabel>("album")!, Book.FamilyShown];
+        UIElement[] pages = [Book.Equip, Book.Legend, Book.Skills, Book.Events, Book.FindChild<UILabel>("album")!, Book.FamilyPage];
         StatusBookTab[] tabs = [StatusBookTab.Equipment, StatusBookTab.Legend, StatusBookTab.Skills, StatusBookTab.Events, StatusBookTab.Album, StatusBookTab.Family];
         var strip = Book.FindChild<TabStrip>("tabs")!;
 
@@ -206,6 +205,7 @@ public sealed class StatusBookTests : IDisposable
     [Fact]
     public void TheEquipPageFollowsTheState()
     {
+        Book.Show();
         Items.SetSlot(EquipmentSlot.Weapon, 12, DisplayColor.Default, "Dirk", 100, 40);
         Profile.SetName("Bran");
         Profile.Update("Rogue", "Thieves", "Boss", "Sly", "Rucesion", [Mark], 4);
@@ -220,7 +220,7 @@ public sealed class StatusBookTests : IDisposable
         Assert.Equal("Hide.", page.ProfileText.Text);
         Assert.Equal(["3", "5", "7", "4", "6"], new[] { "STR", "WIS", "DEX", "INT", "CON" }.Select(page.StatShown));
         Assert.Equal([Mark], Book.Legend.Marks);
-        Assert.Equal("Bran", Book.FamilyShown.SelfShown);
+        Assert.Equal("Bran", Book.FamilyPage.SelfShown);
 
         Items.ClearSlot(EquipmentSlot.Weapon);
         Assert.Null(SlotOf(page, EquipmentSlot.Weapon).Icon);
@@ -233,6 +233,7 @@ public sealed class StatusBookTests : IDisposable
     [Fact]
     public void ADoubleClickTakesAnItemOffAndADropPutsOneOn()
     {
+        Book.Show();
         List<EquipmentSlot> off = [];
         List<byte> on = [];
         Book.UnequipRequested += off.Add;
@@ -429,12 +430,12 @@ public sealed class StatusBookTests : IDisposable
         Book.Family = family;
         Book.ShowSpouse("Ciara");
 
-        Assert.Equal(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], Book.FamilyShown.Boxes.Select(box => box.Text));
+        Assert.Equal(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], Book.FamilyPage.Boxes.Select(box => box.Text));
         Assert.Equal(SocialLists.FromLegacy(family), SocialLists.FromLegacy(Book.Family));
-        Assert.Equal("Ciara", Book.FamilyShown.SpouseShown);
+        Assert.Equal("Ciara", Book.FamilyPage.SpouseShown);
 
         Book.ShowSpouse(null);
-        Assert.Equal("", Book.FamilyShown.SpouseShown);
+        Assert.Equal("", Book.FamilyPage.SpouseShown);
     }
 
     [Theory]
@@ -444,7 +445,7 @@ public sealed class StatusBookTests : IDisposable
     {
         Book.Show();
         Book.SwitchTab(StatusBookTab.Family);
-        var box = Book.FamilyShown.Boxes[0];
+        var box = Book.FamilyPage.Boxes[0];
         box.IsFocused = true;
 
         if (close)
@@ -455,7 +456,33 @@ public sealed class StatusBookTests : IDisposable
         Assert.False(box.IsFocused);
     }
 
+    //the state changes at each hit in a fight, so a closed book does no work for it
+    [Fact]
+    public void AClosedBookReadsItsSourcesAtTheNextOpen()
+    {
+        Items.SetSlot(EquipmentSlot.Weapon, 12, DisplayColor.Default, "Dirk", 100, 40);
+        Attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { Str = 3 } });
+        Profile.SetName("Bran");
+        Assert.Equal(0, IconReads);
+
+        Book.Show();
+
+        Assert.NotNull(SlotOf(Book.Equip, EquipmentSlot.Weapon).Icon);
+        Assert.Equal(("3", "Bran"), (Book.Equip.StatShown("STR"), Book.Equip.FieldShown("Name")));
+    }
+
     // ── another player ──
+
+    [Fact]
+    public void AnotherPlayersBookForgetsTheProfileAtItsClose()
+    {
+        Other.Show(Player(), null);
+        Assert.NotNull(Other.Profile);
+
+        Other.Close();
+
+        Assert.Null(Other.Profile);
+    }
 
     [Fact]
     public void AnotherPlayersBookShowsTheProfileAndReplacesTheLastOne()

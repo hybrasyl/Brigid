@@ -31,7 +31,6 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
 
     private readonly InputSlotPane EditorPane;
     private readonly UITextBox TextBox;
-    private int TextHeight = MainHudLayout.DETAILS_PROFILE_HEIGHT;
 
     public event ProfileTextSavedHandler? OnSave;
 
@@ -55,7 +54,6 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
             X = 0,
             Y = 0,
             Width = TEXT_W,
-            Height = TextHeight,
             IsMultiLine = true,
             ClampToVisibleArea = true,
             MaxLength = MAX_LENGTH,
@@ -65,7 +63,7 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
         EditorPane.AddChild(TextBox);
         AddChild(EditorPane);
 
-        SetTextHeight(TextHeight);
+        SetTextHeight(MainHudLayout.DETAILS_PROFILE_HEIGHT);
     }
 
     //the text box is centered in the content area
@@ -76,7 +74,7 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
         EditorPane.X = content.X + (content.Width - TEXT_W) / 2;
         EditorPane.Y = content.Y + PADDING;
         EditorPane.Width = TEXT_W;
-        EditorPane.Height = TextHeight;
+        EditorPane.Height = TextBox.Height;
     }
 
     /// <summary>Shows the editor with <paramref name="text" />, the cursor at the start.</summary>
@@ -94,7 +92,6 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
 
     private void SetTextHeight(int height)
     {
-        TextHeight = height;
         TextBox.Height = height;
         SetContentHeight(height + 2 * PADDING);
         LayoutContent();

@@ -47,8 +47,8 @@ internal sealed class InspectWindowControl : HudWindowContent
         Model = new CharacterModelControl();
         AddChild(Model);
 
-        FieldLabels = ProfileFieldRows.AddLabels(this);
-        FieldValues = ProfileFieldRows.AddValues(this, ProfileFieldRows.Names.Length);
+        FieldLabels = ProfileFieldRows.AddLabels(this, ProfileFieldRows.Names);
+        FieldValues = ProfileFieldRows.AddValues(this, ProfileFieldRows.Names);
 
         Portrait = new UIImage
         {
@@ -118,7 +118,7 @@ internal sealed class InspectWindowControl : HudWindowContent
 
         foreach (var slot in Slots)
             slot.Show(
-                slot.Spec.Wire is { } wire && profile.Equipment.FirstOrDefault(item => (item.Slot == wire) && (item.Sprite != 0)) is { Sprite: not 0 } item
+                slot.Spec.Wire is { } wire && profile.ItemIn(wire) is { } item
                     ? IconSource(item.Sprite, item.Color)
                     : null);
 

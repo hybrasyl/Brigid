@@ -40,8 +40,6 @@ internal sealed class StatusBookEquipPage : UIPanel
     private readonly UIImage Portrait;
     private readonly UIImage Badge;
     private readonly UILabel NationName;
-    private readonly ProfileTextBox TextBox;
-    private readonly Rectangle StatusBox;
 
     //the bytes of the portrait that shows, so an unchanged portrait is not decoded again
     private byte[]? ShownPortrait;
@@ -66,14 +64,14 @@ internal sealed class StatusBookEquipPage : UIPanel
 
         Slots = EquipmentSlots.All.Where(spec => spec.Wire is not null).Select(spec => NewSlot(spec, readOnly, down)).ToArray();
 
-        StatusBox = Down(StatusBookLayout.Status, down);
+        var statusBox = Down(StatusBookLayout.Status, down);
         StatusMark = new StatusIcon { Name = "status_icon", IsHitTestVisible = false };
-        StatusMark.SetBounds(new Rectangle(StatusBox.X + 1, StatusBox.Y, STATUS_ICON, STATUS_ICON));
+        StatusMark.SetBounds(new Rectangle(statusBox.X + 1, statusBox.Y, STATUS_ICON, STATUS_ICON));
 
         StatusText = HudText.Label("status", ThemeRoles.Text, HorizontalAlignment.Center);
-        StatusText.SetBounds(new Rectangle(StatusBox.X + STATUS_ICON + 1, StatusBox.Y, StatusBox.Width - STATUS_ICON - 2, StatusBox.Height));
+        StatusText.SetBounds(new Rectangle(statusBox.X + STATUS_ICON + 1, statusBox.Y, statusBox.Width - STATUS_ICON - 2, statusBox.Height));
 
-        AddChild(new HudBox("status_box", StatusBox) { IsHitTestVisible = false });
+        AddChild(new HudBox("status_box", statusBox) { IsHitTestVisible = false });
         AddChild(StatusMark);
         AddChild(StatusText);
 
@@ -93,10 +91,10 @@ internal sealed class StatusBookEquipPage : UIPanel
         NationName.SetBounds(StatusBookLayout.NationName);
         AddChild(NationName);
 
-        TextBox = new ProfileTextBox();
-        TextBox.SetBounds(StatusBookLayout.ProfileText);
-        TextBox.Clicked += () => ProfileTextClicked?.Invoke();
-        AddChild(TextBox);
+        ProfileText = new ProfileTextBox();
+        ProfileText.SetBounds(StatusBookLayout.ProfileText);
+        ProfileText.Clicked += () => ProfileTextClicked?.Invoke();
+        AddChild(ProfileText);
     }
 
     /// <summary>A double click on an item: take it off.</summary>
@@ -123,7 +121,7 @@ internal sealed class StatusBookEquipPage : UIPanel
 
     internal string NationShown => NationName.Text;
 
-    internal ProfileTextBox ProfileText => TextBox;
+    internal ProfileTextBox ProfileText { get; }
 
     /// <summary>Shows the item of <paramref name="sprite" /> in <paramref name="slot" />, or an empty slot for null.</summary>
     public void ShowItem(EquipmentSlot slot, (ushort Sprite, DisplayColor Color)? item)
@@ -171,7 +169,7 @@ internal sealed class StatusBookEquipPage : UIPanel
         ProfilePortrait.Show(Portrait, portrait);
     }
 
-    public void ShowProfileText(string text) => TextBox.Text = text;
+    public void ShowProfileText(string text) => ProfileText.Text = text;
 
     private static Rectangle Down(Rectangle bounds, int down) => new(bounds.X, bounds.Y + down, bounds.Width, bounds.Height);
 
@@ -211,7 +209,7 @@ internal sealed class StatusBookEquipPage : UIPanel
             AddChild(box);
         }
 
-        var values = ProfileFieldRows.AddValues(this, Fields.Length, Fields);
+        var values = ProfileFieldRows.AddValues(this, Fields);
 
         for (var i = 0; i < values.Length; i++)
         {

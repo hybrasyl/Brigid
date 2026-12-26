@@ -12,6 +12,7 @@ using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
 using Microsoft.Xna.Framework;
 using Xunit;
+using static Brigid.Tests.TestIcons;
 #endregion
 
 namespace Brigid.Tests;
@@ -39,8 +40,6 @@ public class EquipmentWindowTests : IDisposable
     }
 
     //the icon of a sprite; the tests read the icon, not its texture
-    private static IconTexture? FakeIcon(ushort sprite, DisplayColor color) => new IconTexture(null!, sprite, (int)color);
-
     private (EquipmentWindowControl Window, Equipment Items) NewWindow()
     {
         var items = new Equipment();

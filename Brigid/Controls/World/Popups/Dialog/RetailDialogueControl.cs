@@ -5,6 +5,7 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Extensions;
 using Brigid.Networking;
 using Brigid.Rendering.Models;
 using Brigid.Systems;
@@ -31,7 +32,7 @@ namespace Brigid.Controls.World.Popups.Dialog;
 ///         large as the screen, so a click beside its parts does not reach the world.
 ///     </para>
 /// </summary>
-internal sealed class RetailDialogueControl : UIPanel, INpcPortraitHost
+internal sealed class RetailDialogueControl : UIPanel, INpcDialogueView, INpcPortraitHost
 {
     private const double NOTICE_MS = 5000;
 
@@ -82,18 +83,11 @@ internal sealed class RetailDialogueControl : UIPanel, INpcPortraitHost
         };
         AddChild(Frame);
 
-        Text = new UILabel
-        {
-            Name = "text",
-            WordWrap = true,
-            VerticalAlignment = VerticalAlignment.Top,
-            PaddingLeft = 0,
-            PaddingRight = 0,
-            PaddingTop = 0,
-            PaddingBottom = 0,
-            IsHitTestVisible = false
-        };
-        Text.SetForegroundRole(ThemeRoles.Text);
+        Text = ThemedText.Label("text", ThemeRoles.Text);
+        Text.WordWrap = true;
+        Text.VerticalAlignment = VerticalAlignment.Top;
+        Text.PaddingTop = 0;
+        Text.PaddingBottom = 0;
         TextSource = new LabelScrollSource(Text);
         TextScroll.Changed += TextSource.ApplyOffset;
 
@@ -159,7 +153,7 @@ internal sealed class RetailDialogueControl : UIPanel, INpcPortraitHost
     /// <summary>Shows the state of the dialogue, and opens the control when it is closed.</summary>
     public void ShowDialogue()
     {
-        Unfocus();
+        Entry.Unfocus();
         HideParts();
 
         var state = Dialogue.State;
@@ -257,7 +251,7 @@ internal sealed class RetailDialogueControl : UIPanel, INpcPortraitHost
         if (!Visible)
             return;
 
-        Unfocus();
+        Entry.Unfocus();
         HideParts();
         SetPortrait(null, false);
         InputDispatcher.Instance?.RemoveControl(this);
@@ -365,8 +359,7 @@ internal sealed class RetailDialogueControl : UIPanel, INpcPortraitHost
 
     private void OnFrame(UIElement part, Rectangle place)
     {
-        place.Offset(-RetailDialogueLayout.Frame.X, -RetailDialogueLayout.Frame.Y);
-        part.SetBounds(place);
+        part.SetBounds(place.RelativeTo(RetailDialogueLayout.Frame.Location));
         Frame.AddChild(part);
     }
 
@@ -400,15 +393,17 @@ internal sealed class RetailDialogueControl : UIPanel, INpcPortraitHost
         if (Dialogue.Waiting)
             return;
 
-        var answers = Entry.Fields.Select(field => field.Text.Trim()).ToList();
+        switch (DialogueFields.AnswersOf([.. Entry.Fields]))
+        {
+            case [var id, var password]:
+                ProtectedSubmitted?.Invoke(id, password);
 
-        if (answers.Any(answer => answer.Length == 0))
-            return;
+                break;
+            case [var text]:
+                TextSubmitted?.Invoke(text);
 
-        if (answers is [var id, var password])
-            ProtectedSubmitted?.Invoke(id, password);
-        else if (answers is [var text])
-            TextSubmitted?.Invoke(text);
+                break;
+        }
     }
 
     private void FitText()
@@ -445,6 +440,4 @@ internal sealed class RetailDialogueControl : UIPanel, INpcPortraitHost
         Notice.Visible = false;
         Shop.Hide();
     }
-
-    private void Unfocus() => Entry.Unfocus();
 }

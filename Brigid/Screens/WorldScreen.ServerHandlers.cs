@@ -921,14 +921,7 @@ public sealed partial class WorldScreen
 
         MainHud.SetPlayerClass(args.ClassName);
 
-        //legend marks
-        var marks = args.Legend
-                        .Select(m => new LegendMarkEntry(
-                            m.Text,
-                            MapMarkColor((MarkColor)m.Color),
-                            m.Icon,
-                            m.Prefix))
-                        .ToList();
+        var marks = MarksOf(args.Legend);
 
         //the Details window and the status book read the profile from state, and the activity log reads its marks (BRIG-151)
         var nationName = DataContext.MetaFiles.GetNationName(args.NationFlag);
@@ -1022,13 +1015,7 @@ public sealed partial class WorldScreen
 
     private void HandleOtherProfile(ProfilePacket args)
     {
-        var marks = args.Legend
-                        .Select(m => new LegendMarkEntry(
-                            m.Text,
-                            MapMarkColor((MarkColor)m.Color),
-                            m.Icon,
-                            m.Prefix))
-                        .ToList();
+        var marks = MarksOf(args.Legend);
 
         var profile = InspectProfile.From(args, DataContext.MetaFiles.GetNationName(args.NationFlag), marks);
         var figure = FigureOf(WorldState.GetEntity(args.Id));
@@ -1285,7 +1272,7 @@ public sealed partial class WorldScreen
         //after the WorldMap (0x2E) packet, which would tear down the worldmap UI before the user could
         //see it. The retail client itself has no handler for 0x67. Worldmap teardown happens naturally
         //via Show()'s ClearNodes/ClearBackground on the next worldmap, or via Escape/click→new MapInfo.
-        TownMapControl.Hide();
+        TownMapControl.Leave();
 
         //a true map transition is the one place we discard outstanding walk acks: any walks that were
         //in flight on the old map will not be ack'd on the new one. (the same-map F5 refresh path,
@@ -1477,6 +1464,10 @@ public sealed partial class WorldScreen
         };
 
     //--- helpers ---
+
+    //the legend marks of a profile packet, each with the colour that it shows in
+    private static List<LegendMarkEntry> MarksOf(IEnumerable<LegendMark> legend)
+        => legend.Select(mark => new LegendMarkEntry(mark.Text, MapMarkColor((MarkColor)mark.Color), mark.Icon, mark.Prefix)).ToList();
 
     internal static Color MapMarkColor(MarkColor color)
     {

@@ -95,7 +95,7 @@ public sealed class HotkeyHelpControlTests : IDisposable
         Keybinds.SetBinding(CommandId.World_TownMap, new KeyChord(Keys.K));
         Help.Show();
 
-        Assert.False(KeyBoardHelp.IsUsed(On(Keys.N)));
+        Assert.DoesNotContain(Keys.N, KeyBoardHelp.UsedKeys());
         Assert.False(Label(Keys.N).Enabled);
         Assert.False(Label(Keys.T).Enabled);
         Assert.True(Label(Keys.K).Enabled);
@@ -135,7 +135,7 @@ public sealed class HotkeyHelpControlTests : IDisposable
     {
         Help.Show();
 
-        foreach (var key in KeyBoardHelp.Board.Where(KeyBoardHelp.IsUsed))
+        foreach (var key in KeyBoardHelp.Board.Where(key => KeyBoardHelp.UsedKeys().Contains(key.Key)))
         {
             Point(key.Key);
             AssertLinesFit();

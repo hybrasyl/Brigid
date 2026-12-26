@@ -8,6 +8,7 @@ using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Xunit;
+using static Brigid.Tests.TestIcons;
 
 namespace Brigid.Tests;
 
@@ -25,12 +26,10 @@ public sealed class InspectAndReputationTests : IDisposable
             owned.Dispose();
     }
 
-    private static IconTexture? FakeIcon(ushort sprite, DisplayColor color) => new IconTexture(null!, sprite, (int)color);
-
     private static readonly LegendMarkEntry Mark = new("Defeated the Great Dragon", Color.White);
 
     private static InspectProfile Profile(params InspectItem[] items)
-        => new(7, "Ana", "Priest", "", "Order of Light", "Member", "Mileth", "Healer", null, "I heal.", items, [Mark], true);
+        => new(7, "Ana", "Priest", "", "Order of Light", "Member", "Mileth", "Healer", null, "I heal.", items, [Mark], true, 1, SocialStatus.Awake);
 
     //the window in its panel, as the world screen binds it, with the legend and group buttons in the title row
     private InspectWindowControl NewInspect()

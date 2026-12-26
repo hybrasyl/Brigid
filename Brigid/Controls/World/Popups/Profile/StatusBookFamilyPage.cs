@@ -16,9 +16,6 @@ namespace Brigid.Controls.World.Popups.Profile;
 /// </summary>
 internal sealed class StatusBookFamilyPage : UIPanel
 {
-    //the longest character name
-    private const int MAX_LENGTH = 12;
-
     private static readonly string[] FieldNames =
         ["mother", "father", "son_1", "son_2", "brother_1", "brother_2", "brother_3", "brother_4", "brother_5", "brother_6"];
 
@@ -51,7 +48,7 @@ internal sealed class StatusBookFamilyPage : UIPanel
 
         Boxes = FieldNames.Select((name, i) =>
                           {
-                              var box = HudText.Field(name, MAX_LENGTH);
+                              var box = HudText.Field(name, SocialLists.MAX_NAME);
                               box.IsTabStop = true;
                               box.SetBounds(StatusBookLayout.FamilyFields[i]);
                               Pane.AddChild(box);

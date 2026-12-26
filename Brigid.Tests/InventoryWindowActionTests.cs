@@ -13,6 +13,7 @@ using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
+using static Brigid.Tests.TestIcons;
 #endregion
 
 namespace Brigid.Tests;
@@ -91,8 +92,6 @@ public class InventoryWindowActionTests : IDisposable
     }
 
     private bool Locked;
-
-    private static IconTexture? FakeIcon(ushort sprite, DisplayColor color) => new IconTexture(null!, sprite, (int)color);
 
     private (InventoryWindowControl Window, Inventory Items) NewWindow()
     {

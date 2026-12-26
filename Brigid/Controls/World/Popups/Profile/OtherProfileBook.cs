@@ -44,7 +44,7 @@ internal sealed class OtherProfileBook : StatusBookFrame
     /// <summary>The group button: ask to join the group of the player with this name.</summary>
     public event Action<string>? GroupRequested;
 
-    /// <summary>The profile that shows, or null before the first.</summary>
+    /// <summary>The profile that shows, or null while the book is closed.</summary>
     public InspectProfile? Profile { get; private set; }
 
     internal StatusBookEquipPage Equip { get; }
@@ -61,8 +61,7 @@ internal sealed class OtherProfileBook : StatusBookFrame
         foreach (var slot in Equip.SlotControls)
         {
             var wire = slot.Spec.Wire!.Value;
-            var item = profile.Equipment.FirstOrDefault(item => item.Slot == wire);
-            Equip.ShowItem(wire, (item.Sprite, item.Color));
+            Equip.ShowItem(wire, profile.ItemIn(wire) is { } item ? (item.Sprite, item.Color) : null);
         }
 
         Equip.ShowFields(profile.Name, profile.ClassName, profile.GuildName, profile.GuildRank, profile.Title);
@@ -79,4 +78,12 @@ internal sealed class OtherProfileBook : StatusBookFrame
 
     /// <summary>Shows the player's figure; the book owns it. Null when the aisling is not on the screen.</summary>
     public void SetModel(Texture2D? figure) => Equip.Model.SetTexture(figure);
+
+    //the next open brings all of it again, so the closed book keeps no texture
+    protected override void OnClosed()
+    {
+        Profile = null;
+        SetModel(null);
+        Equip.ShowPortrait(null);
+    }
 }

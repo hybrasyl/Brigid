@@ -253,7 +253,6 @@ public sealed class NpcDialogueTests
         var dialogue = Showing(Menu(MenuType.ShowPlayerItems, new PlayerItemListMenu { PursuitId = 40, Slots = [3, 7] }));
 
         Assert.Equal(NpcDialogueState.List, dialogue.State);
-        Assert.Equal([(byte)3, (byte)7], dialogue.ItemSlots);
         Assert.Equal(new MenuSlotReply(CREATURE, SOURCE, 40, PanelType.Inventory, 7), dialogue.PickListEntry(7, "Apple"));
         Assert.Null(dialogue.PickListEntry(null, "Apple"));
     }

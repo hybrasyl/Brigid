@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Data;
 using Brigid.Data.AssetPacks;
+using Brigid.Extensions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -28,7 +29,9 @@ internal sealed class TownMapControl : UIPanel
         ZIndex = 2;
 
         var (width, height) = (TownMapCoords.FRAME_WIDTH, TownMapCoords.FRAME_HEIGHT);
-        SetBounds(new Rectangle((ChaosGame.VIRTUAL_WIDTH - width) / 2, (ChaosGame.VIRTUAL_HEIGHT - height) / 2, width, height));
+        SetBounds(new Rectangle(0, 0, width, height));
+        this.CenterHorizontallyOnScreen();
+        this.CenterVerticallyOnScreen();
 
         Pane = new TownMapPane(playerTile);
         Pane.SetBounds(new Rectangle(0, 0, width, height));
@@ -43,9 +46,10 @@ internal sealed class TownMapControl : UIPanel
     {
         Pane.ShowMap(map, load);
 
+        //the pane forgets a map with no image, so the next press of the key reads it again at once
         if (Pane.Image is null)
         {
-            Hide();
+            Leave();
 
             return;
         }
@@ -54,11 +58,17 @@ internal sealed class TownMapControl : UIPanel
         Visible = true;
     }
 
-    /// <summary>Closes the town map and lets its image go.</summary>
+    /// <summary>Closes the town map. It keeps the image of its map, so the next open of that map loads nothing.</summary>
     public void Hide()
     {
         InputDispatcher.Instance?.RemoveControl(this);
         Visible = false;
+    }
+
+    /// <summary>Closes the town map and lets its image go: the player leaves the map or the retail layouts.</summary>
+    public void Leave()
+    {
+        Hide();
         Pane.Release();
     }
 

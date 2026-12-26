@@ -25,14 +25,6 @@ public static class UIElementExtensions
             return false;
         }
 
-        public void AlignBottomIn(Rectangle rect, int padding = 0) => element.Y = rect.AlignBottom(element.Height, padding);
-
-        public void AlignLeftIn(Rectangle rect, int padding = 0) => element.X = rect.AlignLeft(padding);
-
-        public void AlignRightIn(Rectangle rect, int padding = 0) => element.X = rect.AlignRight(element.Width, padding);
-
-        public void AlignTopIn(Rectangle rect, int padding = 0) => element.Y = rect.AlignTop(padding);
-
         public void CenterHorizontallyOnScreen() => element.X = ScreenRect.CenterX(element.Width);
 
         public void CenterIn(Rectangle rect)
@@ -40,8 +32,6 @@ public static class UIElementExtensions
             element.X = rect.CenterX(element.Width);
             element.Y = rect.CenterY(element.Height);
         }
-
-        public void CenterVerticallyIn(Rectangle rect) => element.Y = rect.CenterY(element.Height);
 
         public void CenterVerticallyOnScreen() => element.Y = ScreenRect.CenterY(element.Height);
     }

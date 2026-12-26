@@ -10,6 +10,7 @@ using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Xunit;
+using static Brigid.Tests.TestIcons;
 #endregion
 
 namespace Brigid.Tests;
@@ -31,8 +32,6 @@ public class MovableInventoryTests : IDisposable
         foreach (var owned in Owned)
             owned.Dispose();
     }
-
-    private static IconTexture? FakeIcon(ushort sprite, DisplayColor color) => new IconTexture(null!, sprite, (int)color);
 
     //the world screen root: the area that the window stays inside
     private UIPanel NewScreen()

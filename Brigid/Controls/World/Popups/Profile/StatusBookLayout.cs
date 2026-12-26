@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Extensions;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 #endregion
@@ -142,7 +143,7 @@ internal static class StatusBookLayout
 
     private static Rectangle Family(int centre, int y) => OnPage(centre - FAMILY_WIDTH / 2, y, FAMILY_WIDTH, RetailHudRects.BOX_HEIGHT);
 
-    private static Rectangle InWindow(int x, int y, int width, int height) => new(x - Window.X, y - Window.Y, width, height);
+    private static Rectangle InWindow(int x, int y, int width, int height) => new Rectangle(x, y, width, height).RelativeTo(Window.Location);
 
-    private static Rectangle OnPage(int x, int y, int width, int height) => new(x - PageOnScreen.X, y - PageOnScreen.Y, width, height);
+    private static Rectangle OnPage(int x, int y, int width, int height) => new Rectangle(x, y, width, height).RelativeTo(PageOnScreen.Location);
 }

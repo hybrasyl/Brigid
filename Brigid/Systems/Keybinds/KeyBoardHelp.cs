@@ -106,8 +106,8 @@ public static class KeyBoardHelp
     /// <summary>The keys that explain together with <paramref name="key" />, itself included.</summary>
     public static IReadOnlyList<BoardKey> GroupOf(BoardKey key) => key.Group is { } group ? [.. Board.Where(other => other.Group == group)] : [key];
 
-    /// <summary>True when the key does something in the world now: a command, a slot or an emote.</summary>
-    public static bool IsUsed(BoardKey key) => (key.Group == NUMBER_GROUP) || LinesOf([key]).Count > 0;
+    /// <summary>The keys that do something in the world now: a command, a slot or an emote.</summary>
+    public static IReadOnlySet<Keys> UsedKeys() => Bound().Select(static bound => bound.Chord.Key).Concat(Keybinds.NumberRowKeys).ToHashSet();
 
     /// <summary>What <paramref name="keys" /> do now, by key, then in the order of the catalog; the number row starts with the slots.</summary>
     public static IReadOnlyList<KeyHelpLine> LinesOf(IReadOnlyList<BoardKey> keys)
@@ -128,20 +128,21 @@ public static class KeyBoardHelp
     public static IReadOnlyList<KeyHelpLine> OtherKeys()
         => [.. Chords().Where(static chord => Board.All(key => key.Key != chord.Key)).Select(static chord => chord.Line)];
 
-    //each chord of the world commands, in the order of the catalog; the text editing keys are not hotkeys
     private static List<(Keys Key, KeyHelpLine Line)> Chords()
-    {
-        List<(Keys, KeyHelpLine)> chords = [];
+        => [.. Bound().Select(static bound => (bound.Chord.Key, new KeyHelpLine(KeybindCatalog.Format(bound.Chord, Keybinds.MatchOf(bound.Id)), bound.Name)))];
 
+    //each chord of the world commands, in the order of the catalog; the text editing keys are not hotkeys
+    private static IEnumerable<(CommandId Id, string Name, KeyChord Chord)> Bound()
+    {
         foreach (var entry in KeybindCatalog.Entries.Where(static entry => entry.Section != KeybindCatalog.KeybindSection.TextEditing))
         {
             var binding = Keybinds.Effective(entry.Id);
 
-            foreach (var chord in new[] { binding.Primary, binding.Secondary ?? new KeyChord(Keys.None) })
-                if (chord.IsBound)
-                    chords.Add((chord.Key, new KeyHelpLine(KeybindCatalog.Format(chord, Keybinds.MatchOf(entry.Id)), entry.DisplayName)));
-        }
+            if (binding.Primary.IsBound)
+                yield return (entry.Id, entry.DisplayName, binding.Primary);
 
-        return chords;
+            if (binding.Secondary is { IsBound: true } secondary)
+                yield return (entry.Id, entry.DisplayName, secondary);
+        }
     }
 }
