@@ -58,11 +58,7 @@ public sealed class SelfProfileTabControl : PrefabPanel
         CloseButton = CreateButton("TAB_CLOSE");
 
         if (CloseButton is not null)
-            CloseButton.Clicked += () =>
-            {
-                Hide();
-                OnClose?.Invoke();
-            };
+            CloseButton.Clicked += Close;
 
         //configure tab buttons — createbutton creates them as uibuttons with the big/selected
         //texture as normaltexture (the only image in the prefab). we swap that to selectedtexture
@@ -244,12 +240,23 @@ public sealed class SelfProfileTabControl : PrefabPanel
         page?.Visible = true;
     }
 
+    /// <summary>
+    ///     Hides the book and raises <see cref="OnClose" />. A hidden book does nothing.
+    /// </summary>
+    public void Close()
+    {
+        if (!Visible)
+            return;
+
+        Hide();
+        OnClose?.Invoke();
+    }
+
     public override void OnKeyDown(KeyDownEvent e)
     {
         if (e.Key == Keys.Escape)
         {
-            Hide();
-            OnClose?.Invoke();
+            Close();
             e.Handled = true;
         }
     }

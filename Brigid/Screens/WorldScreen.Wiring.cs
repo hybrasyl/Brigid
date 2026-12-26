@@ -1272,6 +1272,8 @@ public sealed partial class WorldScreen
         MainHud.Windows.Close(HudWindows.Mail);
         MainHud.Windows.Close(HudWindows.Diary);
 
+        CloseRetailPopups();
+
         //the panels and the movable inventory of New stay open while a retail layout hides them, but the lists close here.
         //A hidden stack does not update, so its toasts would wait: they go to the System tab
         if (leavesNew)
@@ -1298,10 +1300,7 @@ public sealed partial class WorldScreen
             ChatTabEditor.Hide();
         } else
         {
-            //New has the Community window in place of the classic Aisling list; a Community window that stayed open asks
-            //for the list again
-            WorldList.Close();
-
+            //a Community window that stayed open asks for the list again
             if (MainHud.Windows.PanelFor(HudWindows.Community).Visible)
                 CommunityWindow.ShowSocialTab();
         }
@@ -1310,6 +1309,23 @@ public sealed partial class WorldScreen
         TradeWindows.HudChanged();
 
         PlaceForViewport();
+    }
+
+    //New has windows in place of these popups, and an open popup would block its hotkeys; between the retail layouts the
+    //status picker would stay at the place of the old button
+    private void CloseRetailPopups()
+    {
+        //a self profile that comes after the change must not open the status book over New
+        SelfProfileRequested = false;
+
+        StatusBook.Close();
+        OtherProfile.Hide();
+        SocialStatusPicker.Hide();
+        WorldList.Close();
+        TownMapControl.Hide();
+        HotkeyHelp.Hide();
+        GroupPanel.Hide();
+        GroupBoxViewer.Hide();
     }
 
     /// <summary>
