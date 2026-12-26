@@ -65,7 +65,7 @@ internal sealed class NpcDialogueSteps(NpcDialogue dialogue, INpcConnection conn
 
         var text = dialogue.Choices[index].Text;
 
-        if (!dialogue.TryBeginReply(NpcDialogue.NoticeOf(text)))
+        if (!dialogue.TryBeginReply(dialogue.NoticeOf(index)))
             return null;
 
         Send(reply);

@@ -34,9 +34,6 @@ internal sealed class ReliefBox : UIPanel
         base.DrawChrome(spriteBatch, bounds);
 
         var (topLeft, bottomRight) = Raised ? (LightEdge, DarkEdge) : (DarkEdge, LightEdge);
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Y, bounds.Width, 1), topLeft);
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Y, 1, bounds.Height), topLeft);
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), bottomRight);
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.Right - 1, bounds.Y, 1, bounds.Height), bottomRight);
+        DrawBorderClipped(spriteBatch, bounds, topLeft, bottomRight);
     }
 }

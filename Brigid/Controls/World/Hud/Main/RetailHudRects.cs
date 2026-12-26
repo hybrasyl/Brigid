@@ -7,9 +7,10 @@ using Microsoft.Xna.Framework;
 namespace Brigid.Controls.World.Hud.Main;
 
 /// <summary>
-///     The rectangles of a retail layout, in virtual px on the 640 × 480 screen (BRIG-156 D-E11). They are the rectangles
-///     of the retail control files, copied one time, so the client reads no prefab: <c>_nbk_s</c> for Regular and
-///     <c>_nbk_l</c> for Mini. The controls of the Korean client (<c>WebShop</c>, <c>ShoppingBag</c>,
+///     The rectangles of a retail layout, in virtual px on the 640 × 480 screen (BRIG-156 D-E11). They start from
+///     the rectangles of the retail control files, copied one time, so the client reads no prefab: <c>_nbk_s</c> for Regular
+///     and <c>_nbk_l</c> for Mini. A comment names each part that moved. The text of a value is 12 px high in the files; here
+///     it is 13, so that its box is <see cref="BOX_HEIGHT" />. The controls of the Korean client (<c>WebShop</c>, <c>ShoppingBag</c>,
 ///     <c>SZ_IME</c>) are not here.
 /// </summary>
 internal sealed record RetailHudRects
@@ -30,9 +31,15 @@ internal sealed record RetailHudRects
 
     public required Rectangle Name { get; init; }
     public required Rectangle Health { get; init; }
-    public required Rectangle HealthText { get; init; }
+
+    /// <summary>The number of the health; null on Mini, whose bar shows it.</summary>
+    public Rectangle? HealthText { get; init; }
+
     public required Rectangle Mana { get; init; }
-    public required Rectangle ManaText { get; init; }
+
+    /// <summary>The number of the mana; null on Mini, whose bar shows it.</summary>
+    public Rectangle? ManaText { get; init; }
+
     public required Rectangle Zone { get; init; }
     public required Rectangle Tile { get; init; }
     public required Rectangle Weight { get; init; }
@@ -90,6 +97,7 @@ internal sealed record RetailHudRects
             new Rectangle(533, 422, 25, 23),
             new Rectangle(533, 446, 25, 24)
         ],
+        //1 px lower in the file
         Name = new Rectangle(563, 337, 72, 13),
 
         //not the places of the file: the numbers are centred over and under the two columns, and the group is centred in the bottom area
@@ -126,6 +134,8 @@ internal sealed record RetailHudRects
             [RetailButton.Community] = new Rectangle(621, 262, 17, 17),
             [RetailButton.Emotes] = new Rectangle(621, 284, 17, 17)
         },
+
+        //the bar is 1 px lower in the file, and the server 1 px higher
         OrangeBar = new Rectangle(91, 315, 436, 13),
         Server = new Rectangle(564, 462, 72, 13)
     };
@@ -150,9 +160,7 @@ internal sealed record RetailHudRects
         ],
         Name = new Rectangle(6, 418, 72, 13),
         Health = new Rectangle(4, 439, 76, 16),
-        HealthText = new Rectangle(14, 443, 60, 12),
         Mana = new Rectangle(4, 458, 76, 16),
-        ManaText = new Rectangle(14, 462, 60, 12),
 
         //not the places of the file, whose boxes would lie over the tab area and over each other. The box of the zone is 2 px above the other two
         Zone = new Rectangle(537, 443, 95, 13),

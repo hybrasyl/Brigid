@@ -511,12 +511,18 @@ public abstract class UIElement : IDisposable
     /// <summary>
     ///     Draws a 1px rectangle border clipped to this element's ClipRect.
     /// </summary>
-    protected void DrawBorderClipped(SpriteBatch spriteBatch, Rectangle bounds, Color color)
+    protected void DrawBorderClipped(SpriteBatch spriteBatch, Rectangle bounds, Color color) => DrawBorderClipped(spriteBatch, bounds, color, color);
+
+    /// <summary>
+    ///     Draws a 1px rectangle border clipped to this element's ClipRect, with one color for the top and left edges and
+    ///     one for the bottom and right edges, which lie over the corners.
+    /// </summary>
+    protected void DrawBorderClipped(SpriteBatch spriteBatch, Rectangle bounds, Color topLeft, Color bottomRight)
     {
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Y, bounds.Width, 1), color);
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), color);
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Y, 1, bounds.Height), color);
-        DrawRectClipped(spriteBatch, new Rectangle(bounds.Right - 1, bounds.Y, 1, bounds.Height), color);
+        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Y, bounds.Width, 1), topLeft);
+        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Y, 1, bounds.Height), topLeft);
+        DrawRectClipped(spriteBatch, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), bottomRight);
+        DrawRectClipped(spriteBatch, new Rectangle(bounds.Right - 1, bounds.Y, 1, bounds.Height), bottomRight);
     }
 
     internal enum TextClip

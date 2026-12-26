@@ -157,12 +157,9 @@ public sealed class RetailHudControlTests : IDisposable
         Hud.SetLayout(layout);
 
         var parts = Hud.Children.Where(child => child.Visible && child is HudBox or IconButton or SelectableTab or HudMeter or HudOrbColumn)
-                       .Append(Hud.Area)
-                       .ToArray();
+                       .Append(Hud.Area);
 
-        for (var i = 0; i < parts.Length; i++)
-            for (var j = i + 1; j < parts.Length; j++)
-                Assert.False(parts[i].Bounds.Intersects(parts[j].Bounds), $"{parts[i].Name} {parts[i].Bounds} and {parts[j].Name} {parts[j].Bounds}");
+        UiAssert.NoOverlap(parts.Select(part => (part.Name, part.Bounds)));
     }
 
     [Theory]
@@ -614,13 +611,8 @@ public sealed class RetailHudControlTests : IDisposable
             labels,
             label => Assert.Single(boxes, box => new Rectangle(box.X + 1, box.Y + 2, box.Width - 2, box.Height - 4).Contains(label)));
 
-        for (var i = 0; i < boxes.Length; i++)
-            for (var j = i + 1; j < boxes.Length; j++)
-                Assert.False(boxes[i].Intersects(boxes[j]), $"{boxes[i]} and {boxes[j]}");
-
-        for (var i = 0; i < labels.Length; i++)
-            for (var j = i + 1; j < labels.Length; j++)
-                Assert.False(labels[i].Intersects(labels[j]), $"{labels[i]} and {labels[j]}");
+        UiAssert.NoOverlap(boxes);
+        UiAssert.NoOverlap(labels);
     }
 
     [Fact]

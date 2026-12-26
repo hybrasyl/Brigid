@@ -9,9 +9,8 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-156 D-E11: the rectangles of the retail layouts are those of the retail control files <c>_nbk_s</c> and
-///     <c>_nbk_l</c>. The numbers here are the left, top, right and bottom that the files give,
-///     but for the parts that a comment of <see cref="RetailHudRects" /> names.
+///     BRIG-156 D-E11: the rectangles of the retail layouts, by left, top, right and bottom as the retail control files
+///     <c>_nbk_s</c> and <c>_nbk_l</c> give them. A comment of <see cref="RetailHudRects" /> names each part that moved.
 /// </summary>
 public class RetailHudRectsTests
 {
@@ -52,9 +51,7 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.ChatInput), 94, 394, 524, 406)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Name), 6, 418, 78, 431)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Health), 4, 439, 80, 455)]
-    [InlineData(HudLayout.Mini, nameof(RetailHudRects.HealthText), 14, 443, 74, 455)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Mana), 4, 458, 80, 474)]
-    [InlineData(HudLayout.Mini, nameof(RetailHudRects.ManaText), 14, 462, 74, 474)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Zone), 537, 443, 632, 456)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Tile), 589, 462, 633, 475)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Weight), 537, 462, 579, 475)]
@@ -74,7 +71,7 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Mini, nameof(RetailButton.Boards), 621, 344, 638, 361)]
     [InlineData(HudLayout.Mini, nameof(RetailButton.Community), 621, 366, 638, 383)]
     [InlineData(HudLayout.Mini, nameof(RetailButton.Emotes), 621, 388, 638, 405)]
-    public void ARectangleIsThatOfTheControlFile(HudLayout layout, string name, int left, int top, int right, int bottom)
+    public void ARectangleIsPinned(HudLayout layout, string name, int left, int top, int right, int bottom)
         => Assert.Equal(new Rectangle(left, top, right - left, bottom - top), RectOf(RetailHudRects.Of(layout)!, name));
 
     private static object? RectOf(RetailHudRects rects, string name)
@@ -86,7 +83,7 @@ public class RetailHudRectsTests
     {
         string[] computed = [nameof(RetailHudRects.TopEdge), nameof(RetailHudRects.LeftEdge), nameof(RetailHudRects.RightEdge), nameof(RetailHudRects.BottomArea)];
 
-        var rows = typeof(RetailHudRectsTests).GetMethod(nameof(ARectangleIsThatOfTheControlFile))!
+        var rows = typeof(RetailHudRectsTests).GetMethod(nameof(ARectangleIsPinned))!
                                               .GetCustomAttributesData()
                                               .Where(data => data.AttributeType == typeof(InlineDataAttribute))
                                               .Select(data => (IReadOnlyList<System.Reflection.CustomAttributeTypedArgument>)data.ConstructorArguments[0].Value!)
@@ -105,7 +102,7 @@ public class RetailHudRectsTests
     }
 
     [Fact]
-    public void TheTabsAreThoseOfTheControlFiles()
+    public void TheTabsArePinned()
     {
         Assert.Equal([(533, 326, 558, 350), (533, 350, 558, 374), (533, 374, 558, 398), (533, 398, 558, 422), (533, 422, 558, 445), (533, 446, 558, 470)],
             Edges(RetailHudRects.Regular));
@@ -117,10 +114,12 @@ public class RetailHudRectsTests
     }
 
     [Fact]
-    public void MiniHasNoOrangeBarAndNoServerAndNewHasNoRetailRectangles()
+    public void MiniLeavesOutFourPartsAndNewHasNoRetailRectangles()
     {
         Assert.Null(RetailHudRects.Mini.OrangeBar);
         Assert.Null(RetailHudRects.Mini.Server);
+        Assert.Null(RetailHudRects.Mini.HealthText);
+        Assert.Null(RetailHudRects.Mini.ManaText);
         Assert.Null(RetailHudRects.Of(HudLayout.New));
     }
 
@@ -135,8 +134,6 @@ public class RetailHudRectsTests
 
         Assert.Equal(ChaosGame.VIRTUAL_WIDTH * ChaosGame.VIRTUAL_HEIGHT, parts.Sum(part => part.Width * part.Height));
 
-        for (var i = 0; i < parts.Length; i++)
-            for (var j = i + 1; j < parts.Length; j++)
-                Assert.False(parts[i].Intersects(parts[j]), $"{parts[i]} and {parts[j]}");
+        UiAssert.NoOverlap(parts);
     }
 }

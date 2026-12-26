@@ -106,9 +106,11 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
     private bool LastHasNext;
     private bool LastHasPrevious;
 
-    //the notice of the picked option (NpcDialogue.NoticeOf): on timeout it shows on the still-open option menu instead of
-    //the confusing stale-nav restore. Cleared whenever the latch resets.
-    private string? PendingNotice;
+    /// <summary>
+    ///     The notice of the option that the player picked (<see cref="NpcDialogue.NoticeOf" />), or null. On timeout it
+    ///     shows on the still-open option menu instead of the confusing stale-nav restore. Cleared whenever the latch resets.
+    /// </summary>
+    internal string? PendingNotice { get; set; }
 
     public NpcSessionControl()
         : base("lnpcd", false)
@@ -249,7 +251,6 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
             if (!BeginResponse())
                 return;
 
-            PendingNotice = DialogOption.GetOptionText(index) is { } text ? NpcDialogue.NoticeOf(text) : null;
             OnOptionSelected?.Invoke(index);
         };
 
@@ -629,9 +630,8 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         //server never answered (dropped packet) — release the latch so the user can retry instead of being stuck
         ResponsePending = false;
 
-        //a withdraw from an empty bank and a buy from a vendor with no stock get no answer on retail: surface a soft, non-modal notice attached to
-        //the still-open option menu (auto-fades) rather than the confusing stale-nav restore below. Re-enable the
-        //menu's own Close/Top so the user isn't left with dead greyed buttons, but do NOT run SetNavigationButtons —
+        //a pick with a notice: surface it, soft and non-modal, on the still-open option menu (auto-fades) rather than the
+        //confusing stale-nav restore below. Re-enable the menu's own Close/Top so the user isn't left with dead greyed buttons, but do NOT run SetNavigationButtons —
         //that flips in stale Next/Prev over an options menu, which is exactly the behaviour we're replacing.
         if (PendingNotice is { } notice)
         {

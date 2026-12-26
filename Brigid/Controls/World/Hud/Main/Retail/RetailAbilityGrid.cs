@@ -53,7 +53,7 @@ internal sealed class RetailAbilityGrid : UIPanel
             var number = page.SlotAt(i);
             var slot = new RetailAbilitySlotControl(isSpell, number, RetailAbilityPage.HoldsAbility(number), wedges)
             {
-                BlankRole = page.Tab == HudTab.Tools ? isSpell ? ThemeRoles.IconTabSpells : ThemeRoles.IconTabSkills : null
+                BlankRole = page.BlankRole
             };
             slot.UseRequested += used => UseRequested?.Invoke(isSpell, used);
             slot.DetailsRequested += asked => DetailsRequested?.Invoke(isSpell, asked);

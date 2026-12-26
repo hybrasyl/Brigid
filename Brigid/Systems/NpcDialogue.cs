@@ -205,16 +205,24 @@ internal sealed class NpcDialogue
     public const string NO_STOCK_NOTICE = "No answer. The vendor has no stock, or the server is slow.";
 
     /// <summary>
-    ///     The notice for a pick of the menu option <paramref name="optionText" /> that gets no answer. A retail server
-    ///     sends nothing for a withdraw from an empty bank and for a buy from a vendor with no stock.
+    ///     The notice for a pick of the option <paramref name="index" /> that gets no answer. A retail server sends nothing
+    ///     for a withdraw from an empty bank and for a buy from a vendor with no stock. Only an option of a menu
+    ///     (<c>0x2F</c>) opens a list, so an option of a dialogue has no notice.
     /// </summary>
-    public static string? NoticeOf(string optionText)
-        => MerchantFlow.OptionKindOfText(optionText) switch
+    public string? NoticeOf(int index)
+    {
+        if (Menu is null || (index < 0) || (index >= Choices.Count))
+            return null;
+
+        var option = new MerchantMenuOption(Choices[index].Text, Choices[index].Pursuit);
+
+        return MerchantFlow.OptionKindOf(option, MerchantFlow.IsByPursuit(Choices.Select(choice => choice.Pursuit))) switch
         {
             MerchantOption.Withdraw => EMPTY_BANK_NOTICE,
             MerchantOption.Buy      => NO_STOCK_NOTICE,
             _                       => null
         };
+    }
 
     /// <summary>Takes the state of a dialogue (<c>0x30</c>). A Close dialogue ends the dialogue.</summary>
     public void Show(NpcDialogPacket packet)

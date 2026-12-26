@@ -1,5 +1,6 @@
 #region
 using Brigid.Definitions;
+using Brigid.Rendering;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main.Retail;
@@ -14,11 +15,16 @@ namespace Brigid.Controls.World.Hud.Main.Retail;
 /// <param name="Page">The page of the book, from 0.</param>
 /// <param name="Columns">The cells of a row.</param>
 /// <param name="Left">The x of the first cell in the tab area.</param>
-/// <param name="HasKeys">True when the number keys use the cells of the first row; the Tools tab takes no number key.</param>
-internal sealed record RetailAbilityPage(string Name, HudTab Tab, bool IsSpell, int Page, int Columns, int Left, bool HasKeys)
+internal sealed record RetailAbilityPage(string Name, HudTab Tab, bool IsSpell, int Page, int Columns, int Left)
 {
     /// <summary>The slots of a page of a book.</summary>
     public const int SLOTS = 36;
+
+    /// <summary>True when the number keys use the cells of the first row; the Tools tab takes no number key.</summary>
+    public bool HasKeys => Tab != HudTab.Tools;
+
+    /// <summary>The icon in the slot that takes nothing: that of the book on the Tools tab, whose two halves look the same; else null.</summary>
+    public string? BlankRole => HasKeys ? null : IsSpell ? ThemeRoles.IconTabSpells : ThemeRoles.IconTabSkills;
 
     //the last cell of the Tools tab for each book, which the server leaves empty as it does 36 and 72
     private const int LAST_TOOL_SLOT = 90;
@@ -33,8 +39,8 @@ internal sealed record RetailAbilityPage(string Name, HudTab Tab, bool IsSpell, 
         Whole("skills_alt_tab", HudTab.SkillsAlt, false, 1),
         Whole("spells_tab", HudTab.Spells, true, 0),
         Whole("spells_alt_tab", HudTab.SpellsAlt, true, 1),
-        new("tool_skills", HudTab.Tools, false, 2, RetailTabLayout.TOOL_COLUMNS, RetailTabLayout.LEFT, false),
-        new("tool_spells", HudTab.Tools, true, 2, RetailTabLayout.TOOL_COLUMNS, RetailTabLayout.TOOL_SPELL_X, false)
+        new("tool_skills", HudTab.Tools, false, 2, RetailTabLayout.TOOL_COLUMNS, RetailTabLayout.LEFT),
+        new("tool_spells", HudTab.Tools, true, 2, RetailTabLayout.TOOL_COLUMNS, RetailTabLayout.TOOL_SPELL_X)
     ];
 
     /// <summary>The slot of the book in cell <paramref name="index" />, from 1.</summary>
@@ -51,5 +57,5 @@ internal sealed record RetailAbilityPage(string Name, HudTab Tab, bool IsSpell, 
     }
 
     private static RetailAbilityPage Whole(string name, HudTab tab, bool isSpell, int page)
-        => new(name, tab, isSpell, page, RetailTabLayout.COLUMNS, RetailTabLayout.LEFT, true);
+        => new(name, tab, isSpell, page, RetailTabLayout.COLUMNS, RetailTabLayout.LEFT);
 }

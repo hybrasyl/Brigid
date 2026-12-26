@@ -178,7 +178,11 @@ public sealed partial class WorldScreen
         NpcSession.OnTop += () => NpcSteps.SendOnce(Dialogue.Top());
         NpcSession.OnNext += () => NpcSteps.SendOnce(Dialogue.Next());
         NpcSession.OnPrevious += () => NpcSteps.SendOnce(Dialogue.Previous());
-        NpcSession.OnOptionSelected += PickNpcOption;
+        NpcSession.OnOptionSelected += index =>
+        {
+            NpcSession.PendingNotice = Dialogue.NoticeOf(index);
+            PickNpcOption(index);
+        };
         NpcSession.OnTextSubmit += NpcSteps.SubmitText;
         NpcSession.OnProtectedSubmit += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
 

@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Extensions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -132,7 +133,7 @@ public sealed class SelectableTab : UIPanel
     private void PlaceIcon()
     {
         var size = Math.Max(0, Math.Min(Width, Height) - 2 * ICON_INSET);
-        Icon.SetBounds(new Rectangle((Width - size) / 2, (Height - size) / 2, size, size));
+        Icon.SetBounds(new Rectangle(0, 0, Width, Height).Center(size, size));
     }
 
     //the flat border is part of the look: the outline when idle, the selection accent when selected

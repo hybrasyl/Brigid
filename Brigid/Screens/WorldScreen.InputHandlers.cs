@@ -1971,7 +1971,7 @@ public sealed partial class WorldScreen
                 var rfg = tile.RightForeground;
 
                 //DoorTable flags any tile whose foreground is a known door sprite — either side of a pair.
-                //Used only to decide whether THIS tile is a door; the Open/Close label comes from the
+                //It gives whether THIS tile is a door, and the layer of its panel; the Open/Close label comes from the
                 //server's state below (Doors), because DoorTable has some pairs
                 //with their (closed, open) columns reversed relative to reality.
                 if (DoorTable.DoorLayerOf(lfg, rfg) is not { } layer)

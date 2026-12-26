@@ -159,10 +159,6 @@ public sealed class DialogOptionPanel : FramedDialogPanelBase
 
     public int OptionCount => OptionLabels.Count;
 
-    /// <summary>The display text of the option at <paramref name="index" />, or null when out of range.</summary>
-    public string? GetOptionText(int index) =>
-        (index >= 0) && (index < OptionLabels.Count) ? OptionLabels[index].Text : null;
-
     /// <summary>Shows a soft, non-modal notice attached to the top of the menu; auto-fades and clears on next action.</summary>
     public void ShowNotice(string text)
     {

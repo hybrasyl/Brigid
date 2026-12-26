@@ -323,7 +323,7 @@ internal sealed class RetailHudControl : UIPanel
         ManaColumn.SetBounds(Rects.Mana);
         HealthMeter.SetBounds(Rects.Health);
         ManaMeter.SetBounds(Rects.Mana);
-        Health.Box.Visible = Mana.Box.Visible = HealthColumn.Visible = ManaColumn.Visible = !mini;
+        HealthColumn.Visible = ManaColumn.Visible = !mini;
         HealthMeter.Visible = ManaMeter.Visible = mini;
 
         foreach (var (id, button) in Buttons)
