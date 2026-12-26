@@ -39,6 +39,9 @@ public sealed class SelfProfile
     /// <summary>The name of the player's nation, or empty.</summary>
     public string NationName { get; private set; } = string.Empty;
 
+    /// <summary>The id of the player's nation, which gives its badge; 0 for none.</summary>
+    public byte NationId { get; private set; }
+
     /// <summary>The legend marks, in the order of the server.</summary>
     public IReadOnlyList<LegendMarkEntry> LegendMarks { get; private set; } = [];
 
@@ -77,7 +80,8 @@ public sealed class SelfProfile
         string guildRank,
         string title,
         string nationName,
-        IReadOnlyList<LegendMarkEntry> legendMarks)
+        IReadOnlyList<LegendMarkEntry> legendMarks,
+        byte nationId = 0)
     {
         var marksChanged = !HasProfile || !LegendMarks.SequenceEqual(legendMarks);
 
@@ -86,6 +90,7 @@ public sealed class SelfProfile
         GuildRank = guildRank.Trim();
         Title = title.Trim();
         NationName = nationName;
+        NationId = nationId;
         LegendMarks = [.. legendMarks];
         HasProfile = true;
         Changed?.Invoke();
@@ -127,6 +132,7 @@ public sealed class SelfProfile
         GuildRank = string.Empty;
         Title = string.Empty;
         NationName = string.Empty;
+        NationId = 0;
         LegendMarks = [];
         HasProfile = false;
         Portrait = [];

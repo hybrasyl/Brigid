@@ -1,6 +1,8 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Definitions;
+using Brigid.Models;
 using Brigid.Rendering;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
@@ -52,6 +54,9 @@ internal sealed class RetailInventoryTab : UIPanel
     /// <summary>An item of the first slot dropped on the second slot.</summary>
     public event Action<byte, byte>? SwapRequested;
 
+    /// <summary>An equipped item dropped on the tab: take it off. The server puts it in the first free slot.</summary>
+    public event Action<EquipmentSlot>? UnequipRequested;
+
     /// <summary>The slot of the item under the pointer changed; null for none.</summary>
     public event Action<byte?>? HoverChanged;
 
@@ -74,6 +79,16 @@ internal sealed class RetailInventoryTab : UIPanel
         }
 
         Gold.SetBounds(RetailTabLayout.Cell(last, rows));
+    }
+
+    //a slot does not use this payload, so the drop comes here
+    public override void OnDragDrop(DragDropEvent e)
+    {
+        if (e.Payload is not EquipmentDragPayload equipped)
+            return;
+
+        UnequipRequested?.Invoke(equipped.Slot);
+        e.Handled = true;
     }
 
     public override void Update(GameTime gameTime)

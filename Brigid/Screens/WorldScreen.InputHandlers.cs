@@ -238,14 +238,6 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //dropped onto an equipment slot — equip the item
-        if ((slot != 0) && StatusBook.Visible && StatusBook.Holds(CurrentRootDrop?.DropTarget) && StatusBook.ContainsEquipmentSlotPoint(mouseX, mouseY))
-        {
-            Game.Connection.UseItem(slot);
-
-            return;
-        }
-
         //only a drop on the world: one on a window, a popup or a HUD bar is not a drop on the ground under it
         if (!RootDropOverWorld)
             return;
@@ -1862,7 +1854,7 @@ public sealed partial class WorldScreen
         WorldState.SocialStatus = status;
         SocialStatusPicker.SetCurrent(status);
         CommunityWindow.ShowStatus(status);
-        StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
+        StatusBook.ShowStatus(status);
         MainHud.SetSocialStatus(status);
     }
 

@@ -13,7 +13,7 @@ namespace Brigid.Controls.Generic;
 ///     <c>ui_theme</c> part, else Brigid's own icon), else the legacy frame that the host gives in
 ///     <see cref="LegacyTexture" />. The new art shows on every host, themed or not.
 ///     <para>
-///         The status book, the other-profile view and the Aisling list show it. The HUD emote button is a prefab button,
+///         The two status books and the Aisling list show it. The HUD emote button is a prefab button,
 ///         so <see cref="ShowOn" /> puts the icon over the button when there is new art, and gives the button the legacy
 ///         frame when there is none.
 ///     </para>

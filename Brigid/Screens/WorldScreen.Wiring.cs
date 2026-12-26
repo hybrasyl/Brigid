@@ -421,6 +421,7 @@ public sealed partial class WorldScreen
         inventory.UseRequested += UseOrOfferInventorySlot;
         inventory.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
         inventory.HoverChanged += slot => ShowInventoryWindowTooltip(inventory, slot);
+        inventory.UnequipRequested += slot => Game.Connection.Unequip(slot);
 
         retail.Area.AbilityUseRequested += UseBookSlot;
         retail.Area.AbilityDetailsRequested += ShowCastablePopup;
@@ -1324,7 +1325,7 @@ public sealed partial class WorldScreen
         SelfProfileRequested = false;
 
         StatusBook.Close();
-        OtherProfile.Hide();
+        OtherProfile.Close();
         SocialStatusPicker.Hide();
         WorldList.Close();
         TownMapControl.Hide();

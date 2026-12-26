@@ -15,6 +15,7 @@ using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Chaos.Extensions.Common;
 using DALib.Networking.Packets.Server;
+using Microsoft.Xna.Framework.Graphics;
 #endregion
 
 namespace Brigid.Screens;
@@ -42,7 +43,7 @@ public sealed partial class WorldScreen
     //true while a self profile that RefreshGroup asked for has not come back
     private bool GroupRefreshPending;
 
-    //the family that the classic Family tab got last
+    //the family that the Family page of the status book got last
     private FamilyList? ShownLegacyFamily;
 
     //the player asked for the own group box, and its answer did not come yet
@@ -102,13 +103,13 @@ public sealed partial class WorldScreen
                 break;
 
             case SocialList.Family:
-                //the classic Family tab shows ten fields: a change that it does not show (the spouse) keeps an edit in it
+                //the Family page shows ten fields: a change that it does not show (the spouse) keeps an edit in it
                 var legacy = WorldState.Social.ToLegacy();
 
                 if ((ShownLegacyFamily is null) || !SocialLists.FromLegacy(legacy).SequenceEqual(SocialLists.FromLegacy(ShownLegacyFamily)))
                 {
                     ShownLegacyFamily = legacy;
-                    StatusBook.SetFamilyMembers(legacy);
+                    StatusBook.Family = legacy;
                 }
 
                 FamilyWindow.SetFamily(WorldState.Social.Family);
@@ -122,11 +123,12 @@ public sealed partial class WorldScreen
     //the classic Options tab committed its 20 names: each name keeps its note
     private void SavePlayerFriendList() => WorldState.Social.SetFriendNames(OptionsModal.GetFriendNames());
 
-    //the classic Family tab closed: its ten fields replace the members that it shows
+    //the status book closed: the ten fields of its Family page replace the members that they show
     private void SavePlayerFamilyList()
     {
-        if (StatusBook.GetFamilyMembers() is { } family)
-            WorldState.Social.ApplyLegacy(family);
+        //before the page got a family, its empty fields are not an edit
+        if (ShownLegacyFamily is not null)
+            WorldState.Social.ApplyLegacy(StatusBook.Family);
     }
 
     //the client hides an ignored Aisling's lines; the ignore packet also asks a retail server to block the whispers
@@ -158,13 +160,11 @@ public sealed partial class WorldScreen
 
     //another player's profile (0x34) in the Inspect window, titled with the name: the facts, the equipment, the portrait,
     //the profile text, the legend for L, and the figure from the aisling's look on the map (none when it is not there)
-    private void ShowInspect(ProfilePacket args, List<LegendMarkEntry> marks)
+    private void ShowInspect(InspectProfile profile, Texture2D? figure)
     {
-        var profile = InspectProfile.From(args, DataContext.MetaFiles.GetNationName(args.NationFlag), marks);
-
         InspectWindow.Show(profile);
-        InspectWindow.SetModel(WorldState.GetEntity(args.Id)?.Appearance is { } appearance ? Game.AislingRenderer.RenderSouthIdle(in appearance) : null);
-        MainHud.Windows.PanelFor(HudWindows.Inspect).SetTitle(args.Name);
+        InspectWindow.SetModel(figure);
+        MainHud.Windows.PanelFor(HudWindows.Inspect).SetTitle(profile.Name);
         MainHud.Windows.Open(HudWindows.Inspect);
     }
 
@@ -229,7 +229,7 @@ public sealed partial class WorldScreen
         Game.Connection.RequestSelfProfile();
     }
 
-    //a request to join a player's group: the G of Inspect, the player menu and the classic profile. Hybrasyl reads an
+    //a request to join a player's group: the G of Inspect, the player menu and the status book of another player. Hybrasyl reads an
     //invite of a member of the player's group as a removal, also from a member who does not lead, so a member gets no
     //packet. The members follow each change of the group (RefreshGroup on a group notice, on any HUD)
     private void AskToGroup(string name)

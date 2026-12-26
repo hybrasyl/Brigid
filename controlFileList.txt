@@ -165,18 +165,18 @@ _nstatur.txt
 # ── Self-Profile / Status Book ─────────────────────────────────────────────────
 
 _nui.txt
-  Class:    SelfProfileTabControl : PrefabPanel
-  File:     Controls/World/Popups/Profile/SelfProfileTabControl.cs (also OtherProfileTabControl.cs)
+  Class:    (retired) — replaced by StatusBookControl and OtherProfileBook on StatusBookFrame (BRIG-156)
+  File:     Controls/World/Popups/Profile/StatusBookFrame.cs (primitive, no prefab)
   Purpose:  Status book container — 6 tab buttons + content area + close button
   Images referenced by controls:
     _nui.epf/.spf        — Anchor background
     _nui_tb.epf/.spf     — Tab button frames (normal/active per tab)
-  Also manually loads:
+  Also loaded by the retired class:
     _nui_tb1.spf         — Small tab button state frames (GetSpfTexture)
 
 _nui_eq.txt
-  Class:    SelfProfileEquipmentTab : PrefabPanel
-  File:     Controls/World/Popups/Profile/SelfProfileEquipmentTab.cs
+  Class:    (retired) — replaced by StatusBookEquipPage, which keeps the places of the slots
+  File:     Controls/World/Popups/Profile/StatusBookEquipPage.cs (primitive, no prefab)
   Purpose:  Equipment/paperdoll tab — 18 equipment slots, stat labels, name/class/clan
   Images referenced by controls:
     _nui_eq.epf/.spf     — Tab page background
@@ -186,8 +186,8 @@ _nui_eq.txt
     _nui_nat.spf         — Nation flag icons (frameIndex = nationId - 1)
 
 _nui_eqa.txt
-  Class:    OtherProfileEquipmentTab : PrefabPanel
-  File:     Controls/World/Popups/Profile/OtherProfileEquipmentTab.cs
+  Class:    (retired) — replaced by StatusBookEquipPage, read-only
+  File:     Controls/World/Popups/Profile/StatusBookEquipPage.cs (primitive, no prefab)
   Purpose:  Equipment tab of another player's profile — the _nui_eq layout with no stat labels
   Images referenced by controls:
     _nui_eqa.spf         — Tab page background
@@ -196,15 +196,15 @@ _nui_eqa.txt
     _nui_egb.spf         — Group button (normal and disabled)
 
 _nui_sk.txt
-  Class:    SelfProfileAbilityMetadataTab : PrefabPanel
-  File:     Controls/World/Popups/Profile/SelfProfileAbilityMetadataTab.cs
+  Class:    (retired) — replaced by StatusBookSkillsPage
+  File:     Controls/World/Popups/Profile/StatusBookListPages.cs (primitive, no prefab)
   Purpose:  Skills/abilities metadata tab — icon + name + level rows (each row is _nui_ski)
   Images referenced by controls:
     _nui_sk.epf/.spf     — Tab page background
 
 _nui_dr.txt
-  Class:    SelfProfileLegendTab : PrefabPanel
-  File:     Controls/World/Popups/Profile/SelfProfileLegendTab.cs (also the Legend tab of OtherProfileTabControl)
+  Class:    (retired) — replaced by LegendWindowControl, the legend of New, as a page of the status book
+  File:     Controls/World/Popups/Profile/StatusBookControl.cs (primitive, no prefab)
   Purpose:  Legend marks tab — colored legend entries with icons
   Images referenced by controls:
     _nui_dr.epf/.spf     — Tab page background
@@ -212,33 +212,33 @@ _nui_dr.txt
     legends.epf          — Legend mark icons (UiRenderer.GetLegendMarkIcon, gui palette 3), after a legend_mark_icons pack
 
 _nui_ev.txt
-  Class:    SelfProfileEventMetadataTab : PrefabPanel
-  File:     Controls/World/Popups/Profile/SelfProfileEventMetadataTab.cs
+  Class:    (retired) — replaced by StatusBookEventsPage
+  File:     Controls/World/Popups/Profile/StatusBookListPages.cs (primitive, no prefab)
   Purpose:  Events/achievements tab — 2-column, 14 rows per column, NEXT/PREV pagination (each row is _nui_ski)
   Images referenced by controls:
     _nui_ev.epf/.spf     — Tab page background
 
 _nui_al.txt
-  Class:    SelfProfileBlankTab : PrefabPanel (generic)
-  File:     Controls/World/Popups/Profile/SelfProfileBlankTab.cs
+  Class:    (retired) — replaced by the Album page of StatusBookControl
+  File:     Controls/World/Popups/Profile/StatusBookControl.cs (primitive, no prefab)
   Purpose:  Album tab — placeholder/generic tab page
   Images referenced by controls:
     _nui_al.epf/.spf     — Tab page background
 
 _nui_fm.txt
-  Class:    SelfProfileFamilyTab : PrefabPanel
-  File:     Controls/World/Popups/Profile/SelfProfileFamilyTab.cs
+  Class:    (retired) — replaced by StatusBookFamilyPage
+  File:     Controls/World/Popups/Profile/StatusBookFamilyPage.cs (primitive, no prefab)
   Purpose:  Family/genealogy tab — Mother/Father/Son/Brother text fields, stat labels
   Images referenced by controls:
     _nui_fm.epf/.spf     — Tab page background
 
 _nui_ski.txt
-  Class:    AbilityMetadataEntryControl : PrefabPanel, EventMetadataEntryControl : PrefabPanel
-  File:     Controls/World/Popups/Profile/AbilityMetadataEntryControl.cs, EventMetadataEntryControl.cs
+  Class:    (retired) — replaced by StatusBookEntryRow
+  File:     Controls/World/Popups/Profile/StatusBookEntryList.cs (primitive, no prefab)
   Purpose:  One row (211x43) of the Skills and Events tabs — TILE icon, NAME, LEVEL
   Images referenced by controls:
     _nui_ski.spf         — Row background
-  Also manually loads (EventMetadataEntryControl):
+  Also manually loads (EventStateArt):
     leicon.epf           — Event state icon
 
 _nui_ske.txt
@@ -586,12 +586,12 @@ emot000.epf
   Palette:    gui 0
 
 legends.epf
-  Loaded by:  UiRenderer.GetLegendMarkIcon  (GetEpfTexture), for SelfProfileLegendTab
+  Loaded by:  UiRenderer.GetLegendMarkIcon  (GetEpfTexture), for LegendWindowControl
   Purpose:    Legend mark icons (indexed by mark icon ID, 8 frames); a legend_mark_icons pack is asked first
   Palette:    gui 3
 
 leicon.epf
-  Loaded by:  EventMetadataEntryControl.cs, EventMetadataDetailsControl.cs  (GetEpfTexture)
+  Loaded by:  EventStateArt.cs  (GetEpfTexture)
   Purpose:    Event state icons — frame 0 = completed, 1 = available, 2 = unavailable
   Palette:    gui 10
 
@@ -670,7 +670,7 @@ nd_arw.spf
   Palette:    Embedded
 
 _nui_tb1.spf
-  Loaded by:  SelfProfileTabControl.cs, OtherProfileTabControl.cs  (GetSpfTexture)
+  Loaded by:  (none — the tabs of the status book are a TabStrip, BRIG-156)
   Purpose:    Status book tab button states — 6 tabs x 2 states (normal/small)
   Palette:    Embedded
 
@@ -680,7 +680,7 @@ _nui_nat.spf
   Palette:    Embedded
 
 _nemots.spf
-  Loaded by:  StatusIcon.NemotsFrame, for SelfProfileEquipmentTab, OtherProfileEquipmentTab, WorldListControl  (GetSpfTexture, per frame)
+  Loaded by:  StatusIcon.NemotsFrame, for StatusBookEquipPage, WorldListControl  (GetSpfTexture, per frame)
   Purpose:    Emoticon status icons for equipment paperdoll and the Aisling list (8 frames)
   Fallback:   Read only when there is no icon.status.* theme part or built-in image (StatusIcon, BRIG-122)
   Palette:    Embedded

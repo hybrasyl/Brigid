@@ -76,17 +76,19 @@ public sealed partial class WorldScreen
             //DisplayAisling (0x33) that overwrites entity.Appearance, not as a Self/Other Profile packet. Refreshing
             //here — where the appearance is freshly rebuilt — mirrors how the world avatar re-renders every frame from
             //entity.Appearance. (Doing this on Equipment.SlotChanged would race the 0x37 that precedes the 0x33.)
-            //Self and other profiles each no-op unless they are the one currently showing this id.
             if (args.Id == Game.Connection.AislingId)
             {
-                StatusBook.SetPaperdoll(Game.AislingRenderer, in appearance);
+                if (StatusBook.Visible)
+                    StatusBook.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
+
                 MainHud.SetPlayerAppearance(Game.AislingRenderer, in appearance);
                 EquipmentWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
             } else
             {
-                OtherProfile.RefreshPaperdoll(args.Id, Game.AislingRenderer, in appearance);
+                //the figure of the window that shows that aisling; a new profile renders it again at the open
+                if (OtherProfile.Visible && (OtherProfile.Profile?.EntityId == args.Id))
+                    OtherProfile.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
 
-                //the figure of the Inspect window, while it shows that aisling; a new profile renders it again at the open
                 if ((InspectWindow.Profile?.EntityId == args.Id) && MainHud.Windows.PanelFor(HudWindows.Inspect).Visible)
                     InspectWindow.SetModel(Game.AislingRenderer.RenderSouthIdle(in appearance));
             }
@@ -898,23 +900,15 @@ public sealed partial class WorldScreen
 
     private void HandleEditableProfileRequest() => Game.Connection.SendEditableProfile(WorldState.SelfProfile.Portrait, WorldState.SelfProfile.ProfileText);
 
-    //the player's own portrait and profile text from the character folder, at world entry. SelfProfile holds them, and
-    //the status book shows a copy until BRIG-156 E4 removes it. A portrait or a profile text that cannot be read keeps the one
+    //the player's own portrait and profile text from the character folder, at world entry. A portrait or a profile text that cannot be read keeps the one
     //that the screen has; an unchanged portrait is not decoded again
     private void LoadOwnProfile(string name)
     {
-        if (DataContext.LocalPlayerSettings.TryLoadPortrait(name, out var portrait) && WorldState.SelfProfile.SetPortrait(portrait))
-            StatusBook.SetPortrait(portrait);
+        if (DataContext.LocalPlayerSettings.TryLoadPortrait(name, out var portrait))
+            WorldState.SelfProfile.SetPortrait(portrait);
 
         if (DataContext.LocalPlayerSettings.LoadProfileText() is { } text)
-            SetOwnProfileText(text);
-    }
-
-    //the one writer of the profile text: SelfProfile, and the copy in the status book
-    private void SetOwnProfileText(string text)
-    {
-        WorldState.SelfProfile.SetProfileText(text);
-        StatusBook.SetProfileText(text);
+            WorldState.SelfProfile.SetProfileText(text);
     }
 
     /// <summary>The class name of a master in the self profile.</summary>
@@ -938,22 +932,7 @@ public sealed partial class WorldScreen
         //retail shows a master by the class name "Master": the two bytes after the class are not a master flag
         WorldState.IsMaster = args.ClassName.EqualsI(MASTER_CLASS_NAME);
 
-        //nation emblem and text
-        StatusBook.SetNation(args.NationFlag);
-
-        //social status display
-        var status = WorldState.SocialStatus;
-        StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
-
         MainHud.SetPlayerClass(args.ClassName);
-
-        //populate and show the status book
-        StatusBook.SetPlayerInfo(
-            MainHud.PlayerName,
-            args.ClassName,
-            args.GuildName,
-            args.GuildRank,
-            args.CurrentTitle);
 
         //legend marks
         var marks = args.Legend
@@ -964,45 +943,29 @@ public sealed partial class WorldScreen
                             m.Prefix))
                         .ToList();
 
-        StatusBook.SetLegendMarks(marks);
-
-        //the Details window of the new hud reads the profile from state, and the activity log reads its marks (BRIG-151)
+        //the Details window and the status book read the profile from state, and the activity log reads its marks (BRIG-151)
         var nationName = DataContext.MetaFiles.GetNationName(args.NationFlag);
-        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, nationName, marks);
+        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, nationName, marks, args.NationFlag);
 
         //ability metadata (skills/spells from sclass file)
         var abilityMetadata = DataContext.MetaFiles.GetAbilityMetadata(args.Class);
 
         //published to WorldState as well, so the castable popup can look an ability up by name without going
-        //through the status book's page controls.
+        //through the status book.
         WorldState.AbilityMetadata = abilityMetadata;
 
-        if (abilityMetadata is not null)
-            StatusBook.SetAbilityMetadata(abilityMetadata);
-        else
-            StatusBook.ClearSkills();
+        StatusBook.ShowAbilities(abilityMetadata);
 
-        //event metadata (quests from sevent files); the Events window of the new hud reads them from state (BRIG-211)
+        //event metadata (quests from sevent files); the Events window and the status book read them from state (BRIG-211)
         var eventMetadata = DataContext.MetaFiles.GetEventMetadata();
         WorldState.Events.SetMetadata(eventMetadata, args.Legend.Select(mark => mark.Prefix), (BaseClass)args.Class, WorldState.IsMaster);
-        ShowStatusBookEvents();
-
-        //family info — DALib self-profile has no spouse field; derived below from the group string. The family members
-        //follow the family list (OnSocialChanged), so a profile does not reset an edit in progress on the Family tab
-        StatusBook.SetFamilyInfo(string.Empty);
-
-        //paperdoll — render the player's full aisling at south-facing idle
-        var playerEntity = WorldState.GetPlayerEntity();
-
-        if (playerEntity?.Appearance is { } appearance)
-            StatusBook.SetPaperdoll(Game.AislingRenderer, in appearance);
 
         //group open state — server is source of truth, sync all ui
         StatusBook.SetGroupOpen(args.CanGroup);
         WorldState.UserOptions.SetValue(GROUP_OPEN_OPTION, args.CanGroup);
 
         //group members — parse groupstring into state, ui subscribes via event. The spouse shows only when the player has
-        //no group, so a profile with neither a group nor a spouse ends the marriage on the Family tab and the family list
+        //no group, so a profile with neither a group nor a spouse ends the marriage in the family list
         var groupStatus = args.GroupStatusText ?? string.Empty;
 
         if (groupStatus.StartsWithI(GROUP_MEMBERS_PREFIX))
@@ -1010,10 +973,11 @@ public sealed partial class WorldScreen
         else
         {
             var spouseName = groupStatus.StartsWithI(SPOUSE_PREFIX) ? groupStatus[SPOUSE_PREFIX.Length..].Trim() : null;
-            StatusBook.SetFamilyInfo(spouseName ?? string.Empty);
             WorldState.Social.SetSpouse(spouseName);
             WorldState.Group.Clear();
         }
+
+        StatusBook.ShowSpouse(WorldState.Social.Spouse);
 
         //the server's own group box is in the profile: a box that it deleted (the group closed) or refused is not active
         if (args.Recruit is { } recruit && recruit.RecruiterName.EqualsI(WorldState.PlayerName))
@@ -1061,17 +1025,8 @@ public sealed partial class WorldScreen
 
     private void ShowStatusBook(StatusBookTab tab = StatusBookTab.Equipment)
     {
-        StatusBook.RefreshEquipment();
-
-        if (WorldState.Attributes.Current is { } attrs)
-            StatusBook.UpdateEquipmentStats(
-                attrs.Str,
-                attrs.Int,
-                attrs.Wis,
-                attrs.Con,
-                attrs.Dex,
-                attrs.Ac);
-
+        StatusBook.ShowStatus(WorldState.SocialStatus);
+        StatusBook.SetModel(WorldState.GetPlayerEntity()?.Appearance is { } appearance ? Game.AislingRenderer.RenderSouthIdle(in appearance) : null);
         StatusBook.SwitchTab(tab);
         StatusBook.Show();
     }
@@ -1086,15 +1041,14 @@ public sealed partial class WorldScreen
                             m.Prefix))
                         .ToList();
 
-        //the new hud shows another player in the Inspect window (BRIG-196); the retail layouts keep the other-profile view
+        var profile = InspectProfile.From(args, DataContext.MetaFiles.GetNationName(args.NationFlag), marks);
+        var figure = WorldState.GetEntity(args.Id)?.Appearance is { } appearance ? Game.AislingRenderer.RenderSouthIdle(in appearance) : null;
+
+        //New shows another player in the Inspect window (BRIG-196), a retail layout in a status book
         if (ShowsNewLayout)
-        {
-            ShowInspect(args, marks);
-
-            return;
-        }
-
-        OtherProfile.Show(args, marks, Game.AislingRenderer);
+            ShowInspect(profile, figure);
+        else
+            OtherProfile.Show(profile, figure);
     }
 
     //--- animations / effects / sound ---
@@ -1377,27 +1331,6 @@ public sealed partial class WorldScreen
 
         //the self profile can come before the sync ends, so the events are read again from the new files
         WorldState.Events.SetEntries(DataContext.MetaFiles.GetEventMetadata());
-        ShowStatusBookEvents();
-    }
-
-    //the Events tab of the classic status book, from the events of state: the same entries, completed marks, class and
-    //master as the Events window of the new hud
-    private void ShowStatusBookEvents()
-    {
-        var events = WorldState.Events;
-
-        if (events.Entries.Count == 0)
-        {
-            StatusBook.ClearEvents();
-
-            return;
-        }
-
-        StatusBook.SetEvents(
-            events.Entries,
-            new HashSet<string>(events.Completed, StringComparer.OrdinalIgnoreCase),
-            events.BaseClass,
-            events.Master);
     }
 
     //--- notepad ---

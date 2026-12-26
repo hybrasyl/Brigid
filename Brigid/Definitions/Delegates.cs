@@ -412,36 +412,6 @@ public delegate void AmbienceVolumeChangedHandler(int volume);
 
 #region Controls/World/Popups/Profile Delegates
 /// <summary>
-///     An ability metadata entry was clicked.
-/// </summary>
-public delegate void AbilityMetadataClickedHandler(AbilityMetadataEntry entry);
-
-/// <summary>
-///     An event metadata entry was clicked.
-/// </summary>
-public delegate void EventMetadataClickedHandler(EventMetadataEntry entry, EventState state);
-
-/// <summary>
-///     A group toggle was requested on the profile.
-/// </summary>
-public delegate void GroupToggledHandler();
-
-/// <summary>
-///     The profile text was clicked for editing.
-/// </summary>
-public delegate void ProfileTextClickedHandler();
-
-/// <summary>
-///     An equipment slot unequip was requested.
-/// </summary>
-public delegate void UnequipHandler(EquipmentSlot equipmentSlot);
-
-/// <summary>
-///     A group invite was requested for a player.
-/// </summary>
-public delegate void GroupInviteRequestedHandler(string playerName);
-
-/// <summary>
 ///     A profile text was saved.
 /// </summary>
 public delegate void ProfileTextSavedHandler(string text);

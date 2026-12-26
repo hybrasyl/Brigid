@@ -213,7 +213,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //the steps of the player in the dialogue, which send its replies
     private NpcDialogueSteps NpcSteps = null!;
     private DialogueWindowControl DialogueWindow = null!;
-    private OtherProfileTabControl OtherProfile = null!;
+    private OtherProfileBook OtherProfile = null!;
     //the board requests that wait for their replies, and the view that each reply goes to (BRIG-155)
     private BoardSession BoardRequests = null!;
 
@@ -271,7 +271,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private SystemMessagePaneControl SystemMessagePane = null!;
     private SocialStatusControl SocialStatusPicker = null!;
     private long LastSpacebarMs;
-    private SelfProfileTabControl StatusBook = null!;
+    private StatusBookControl StatusBook = null!;
     private TabMapEntity[] TabMapEntities = [];
     private TabMapRenderer TabMapRenderer = null!;
     private bool TabMapVisible;
@@ -605,27 +605,20 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WireExchange();
         WireBoardControls();
 
-        StatusBook = new SelfProfileTabControl
+        StatusBook = new StatusBookControl(new StatusBookSources(WorldState.Equipment, WorldState.SelfProfile, WorldState.Attributes, WorldState.Events))
         {
             ZIndex = 2
         };
 
-        StatusBook.OnUnequip += slot => Game.Connection.Unequip(slot);
-        StatusBook.OnClose += SavePlayerFamilyList;
+        StatusBook.UnequipRequested += slot => Game.Connection.Unequip(slot);
+        StatusBook.EquipRequested += slot => Game.Connection.UseItem(slot);
+        StatusBook.Closed += SavePlayerFamilyList;
 
-        //route through UserOptions.Toggle so the F4 settings panel and HUD indicator stay in sync
-        StatusBook.OnGroupToggled += () => WorldState.UserOptions.Toggle(12);
-
-        StatusBook.OnProfileTextClicked += () =>
-        {
-            SelfProfileTextEditor.Show(WorldState.SelfProfile.ProfileText);
-        };
-
-        StatusBook.OnAbilityDetailRequested += entry =>
-        {
-            AbilityMetadataDetails.ShowEntry(entry, MainHud.ViewportBounds);
-        };
-        StatusBook.OnEventDetailRequested += (entry, state) => EventMetadataDetails.ShowEntry(entry, state, MainHud.ViewportBounds);
+        //through UserOptions.Toggle, so the settings panel and the button of the HUD stay in step
+        StatusBook.GroupToggled += () => WorldState.UserOptions.Toggle(GROUP_OPEN_OPTION);
+        StatusBook.ProfileTextRequested += () => SelfProfileTextEditor.Show(WorldState.SelfProfile.ProfileText, StatusBookLayout.ProfileText.Height);
+        StatusBook.AbilityDetailsRequested += entry => AbilityMetadataDetails.ShowEntry(entry, MainHud.ViewportBounds);
+        StatusBook.EventDetailsRequested += (entry, state) => EventMetadataDetails.ShowEntry(entry, state, MainHud.ViewportBounds);
 
         SelfProfileTextEditor = new SelfProfileTextEditorControl
         {
@@ -635,7 +628,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         SelfProfileTextEditor.OnSave += text =>
         {
-            SetOwnProfileText(text);
+            WorldState.SelfProfile.SetProfileText(text);
 
             if (LocalFilesOpen)
                 DataContext.LocalPlayerSettings.SaveProfileText(text);
@@ -680,11 +673,11 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Notepad.SetViewportBounds(viewport);
         Notepad.OnSave += (slot, text) => Game.Connection.SendSetNotepad(slot, text);
 
-        OtherProfile = new OtherProfileTabControl
+        OtherProfile = new OtherProfileBook
         {
             ZIndex = 2
         };
-        OtherProfile.OnGroupInviteRequested += AskToGroup;
+        OtherProfile.GroupRequested += AskToGroup;
 
         //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
         //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups

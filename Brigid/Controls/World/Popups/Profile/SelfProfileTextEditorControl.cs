@@ -12,9 +12,10 @@ namespace Brigid.Controls.World.Popups.Profile;
 ///     The editor for the player's profile text (BRIG-122). A primitive <see cref="CenteredModalPanel" /> that takes the
 ///     theme: a multiline text box on an <see cref="InputSlotPane" />, and Save and Cancel on the bottom bar.
 ///     <para>
-///         The text box has the size of the profile text box of the Details window of the new HUD (BRIG-151), and it
-///         refuses text that does not fit in it, so the editor takes exactly the text that the Details window shows. The
-///         text that fits also depends on the font face.
+///         The text box has the size of the profile text box of the window that opened it (the Details window of New,
+///         BRIG-151, or the status book of the retail layouts, which has the same width and is higher), and it refuses text
+///         that does not fit in it, so the editor takes exactly the text that the window shows. The text that fits also
+///         depends on the font face.
 ///         Save hides the editor and raises <see cref="OnSave" />. Cancel and Escape hide it with no change. Enter starts a
 ///         new line.
 ///     </para>
@@ -23,14 +24,14 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
 {
     private const int ACTION_W = 64;
 
-    //the text box of the Details window; 256 characters at most, as before
+    //the width of both boxes; 256 characters at most, as before
     private const int TEXT_W = MainHudLayout.DETAILS_PROFILE_WIDTH;
-    private const int TEXT_H = MainHudLayout.DETAILS_PROFILE_HEIGHT;
     private const int PANEL_W = TEXT_W + 2 * PADDING + 2;
     private const int MAX_LENGTH = 256;
 
     private readonly InputSlotPane EditorPane;
     private readonly UITextBox TextBox;
+    private int TextHeight = MainHudLayout.DETAILS_PROFILE_HEIGHT;
 
     public event ProfileTextSavedHandler? OnSave;
 
@@ -54,7 +55,7 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
             X = 0,
             Y = 0,
             Width = TEXT_W,
-            Height = TEXT_H,
+            Height = TextHeight,
             IsMultiLine = true,
             ClampToVisibleArea = true,
             MaxLength = MAX_LENGTH,
@@ -64,8 +65,7 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
         EditorPane.AddChild(TextBox);
         AddChild(EditorPane);
 
-        SetContentHeight(TEXT_H + 2 * PADDING);
-        LayoutContent();
+        SetTextHeight(TextHeight);
     }
 
     //the text box is centered in the content area
@@ -76,18 +76,28 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
         EditorPane.X = content.X + (content.Width - TEXT_W) / 2;
         EditorPane.Y = content.Y + PADDING;
         EditorPane.Width = TEXT_W;
-        EditorPane.Height = TEXT_H;
+        EditorPane.Height = TextHeight;
     }
 
     /// <summary>Shows the editor with <paramref name="text" />, the cursor at the start.</summary>
-    public void Show(string text)
+    /// <param name="height">The height of the profile text box of the window that opened the editor.</param>
+    public void Show(string text, int height = MainHudLayout.DETAILS_PROFILE_HEIGHT)
     {
+        SetTextHeight(height);
         TextBox.Text = text;
         TextBox.CursorPosition = 0;
         TextBox.ScrollOffset = 0;
 
         base.Show();
         TextBox.IsFocused = true;
+    }
+
+    private void SetTextHeight(int height)
+    {
+        TextHeight = height;
+        TextBox.Height = height;
+        SetContentHeight(height + 2 * PADDING);
+        LayoutContent();
     }
 
     public override void Hide()

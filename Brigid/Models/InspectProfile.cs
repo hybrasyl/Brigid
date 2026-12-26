@@ -1,6 +1,7 @@
 #region
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
+using SocialStatus = Chaos.DarkAges.Definitions.SocialStatus;
 #endregion
 
 namespace Brigid.Models;
@@ -9,7 +10,8 @@ namespace Brigid.Models;
 public readonly record struct InspectItem(EquipmentSlot Slot, ushort Sprite, DisplayColor Color);
 
 /// <summary>
-///     Another player's profile as the server sends it (<c>0x34</c>), for the Inspect window of the new HUD (BRIG-196): the
+///     Another player's profile as the server sends it (<c>0x34</c>), for the Inspect window of the new HUD (BRIG-196) and the
+///     status book of the retail layouts, which also shows the nation badge and the social status: the
 ///     facts of the Details window, the equipment, the portrait, the profile text, the legend, and whether the player's
 ///     group is open. Retail sends no species, so it is empty, and no item names, so the slots have no name.
 /// </summary>
@@ -26,7 +28,9 @@ public sealed record InspectProfile(
     string ProfileText,
     IReadOnlyList<InspectItem> Equipment,
     IReadOnlyList<LegendMarkEntry> LegendMarks,
-    bool GroupOpen)
+    bool GroupOpen,
+    byte NationId = 0,
+    SocialStatus Status = default)
 {
     /// <summary>
     ///     The profile of a packet. The nation name comes from the metafiles and the marks from the world screen, which
@@ -46,5 +50,7 @@ public sealed record InspectProfile(
             packet.ProfileText,
             packet.Equipment.Select(slot => new InspectItem((EquipmentSlot)(byte)slot.Slot, slot.Sprite, (DisplayColor)slot.Color)).ToList(),
             marks,
-            packet.GroupOpen);
+            packet.GroupOpen,
+            packet.NationFlag,
+            (SocialStatus)(byte)packet.SocialStatus);
 }

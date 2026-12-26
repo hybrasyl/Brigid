@@ -17,7 +17,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     colour (<see cref="LegendMarkEntry.IsHidden" />). A row gets its icon when it binds, so a pack icon of any id
 ///     shows. A new list of marks shows from the top; a reply with the same marks keeps the scroll. The book in the title
 ///     row of the Details window opens it. The L button of the Inspect window opens it with another player's marks
-///     (<see cref="ShowOther" />, BRIG-196): it shows no invisible mark of another player, as the other-profile view does
+///     (<see cref="ShowOther" />, BRIG-196): it shows no invisible mark of another player, as retail does
 ///     not.
 /// </summary>
 internal sealed class LegendWindowControl : HudWindowContent

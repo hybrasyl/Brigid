@@ -119,7 +119,7 @@ public sealed class SocialListsTests
         Assert.Equal(("Mae", "Fionn", "Dara", "Cian", "Oisin"), (back.Mother, back.Father, back.Son1, back.Brother1, back.Brother2));
     }
 
-    //the classic Family tab shows ten fields: an edit there keeps the members that it does not show
+    //the Family page of the status book shows ten fields: an edit there keeps the members that it does not show
     [Fact]
     public void AnEditOfTheClassicTabKeepsTheMembersItDoesNotShow()
     {

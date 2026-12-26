@@ -6,7 +6,7 @@ namespace Brigid.Controls.World.Popups.Profile;
 
 /// <summary>
 ///     How an event shows (BRIG-211): the circle line, and the art of each state, the <c>icon.event.*</c> role, else the
-///     frame of <c>leicon.epf</c>, read only when the role has no art. The status book's row and popup and the Events
+///     frame of <c>leicon.epf</c>, read only when the role has no art. The Events page of the status book, its popup and the Events
 ///     window of the new HUD use it.
 /// </summary>
 internal static class EventStateArt

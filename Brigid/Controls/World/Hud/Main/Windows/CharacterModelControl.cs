@@ -8,15 +8,18 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The character model of the Equipment window (BRIG-151): the player's figure as the paperdolls show it, scaled up
-///     <see cref="SCALE" /> times with the point sampling of the UI pass, at the centre of the control and clipped to it
+///     <see cref="SCALE" /> times (once in the status book of the retail layouts) with the point sampling of the UI pass, at the centre of the control and clipped to it
 ///     (Sabrael, 2026-11-18, Q5). The control owns the texture: a new one disposes the one before it.
 /// </summary>
 internal sealed class CharacterModelControl : UIElement
 {
     public const int SCALE = 2;
 
-    public CharacterModelControl()
+    private readonly int Scale;
+
+    public CharacterModelControl(int scale = SCALE)
     {
+        Scale = scale;
         Name = "model";
         IsHitTestVisible = false;
     }
@@ -38,10 +41,10 @@ internal sealed class CharacterModelControl : UIElement
     ///     The scaled figure of <paramref name="size" /> at the centre of <paramref name="area" />, clipped to
     ///     <paramref name="clip" />: the part of the texture that shows and where it goes. Null when nothing shows.
     /// </summary>
-    internal static (Rectangle Source, Rectangle Destination)? Placement(Point size, Rectangle area, Rectangle clip)
+    internal static (Rectangle Source, Rectangle Destination)? Placement(Point size, Rectangle area, Rectangle clip, int scale = SCALE)
     {
-        var width = size.X * SCALE;
-        var height = size.Y * SCALE;
+        var width = size.X * scale;
+        var height = size.Y * scale;
         var full = new Rectangle(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height);
         var shown = Rectangle.Intersect(Rectangle.Intersect(full, area), clip);
 
@@ -49,16 +52,16 @@ internal sealed class CharacterModelControl : UIElement
             return null;
 
         //whole texture px only, so the point sampling keeps each px square
-        var left = (shown.Left - full.Left + SCALE - 1) / SCALE;
-        var top = (shown.Top - full.Top + SCALE - 1) / SCALE;
-        var right = (shown.Right - full.Left) / SCALE;
-        var bottom = (shown.Bottom - full.Top) / SCALE;
+        var left = (shown.Left - full.Left + scale - 1) / scale;
+        var top = (shown.Top - full.Top + scale - 1) / scale;
+        var right = (shown.Right - full.Left) / scale;
+        var bottom = (shown.Bottom - full.Top) / scale;
 
         if (right <= left || bottom <= top)
             return null;
 
         var source = new Rectangle(left, top, right - left, bottom - top);
-        var destination = new Rectangle(full.X + left * SCALE, full.Y + top * SCALE, source.Width * SCALE, source.Height * SCALE);
+        var destination = new Rectangle(full.X + left * scale, full.Y + top * scale, source.Width * scale, source.Height * scale);
 
         return (source, destination);
     }
@@ -70,7 +73,7 @@ internal sealed class CharacterModelControl : UIElement
 
         base.Draw(spriteBatch);
 
-        if (Texture is null || Placement(new Point(Texture.Width, Texture.Height), ScreenBounds, ClipRect) is not { } placement)
+        if (Texture is null || Placement(new Point(Texture.Width, Texture.Height), ScreenBounds, ClipRect, Scale) is not { } placement)
             return;
 
         spriteBatch.Draw(Texture, placement.Destination, placement.Source, Color.White);

@@ -40,7 +40,8 @@ public sealed class SocialLists
     private readonly HashSet<string> IgnoredSet = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> FamilySet = new(StringComparer.OrdinalIgnoreCase);
     private readonly string[] Parents = [string.Empty, string.Empty];
-    private string? Spouse;
+    /// <summary>The name of the player's spouse, from the self profile, or null for none.</summary>
+    public string? Spouse { get; private set; }
     private IReadOnlyList<FamilyMember> FamilyRows = [];
 
     /// <param name="today">The day that a note is written; null for the local date.</param>
@@ -240,7 +241,7 @@ public sealed class SocialLists
             yield return new FamilyMember(FamilyRelation.Sibling, brother);
     }
 
-    /// <summary>The family in the ten fields of the classic Family tab: the parents, the first two children, the first six siblings.</summary>
+    /// <summary>The family in the ten fields of the Family page of the status book: the parents, the first two children, the first six siblings.</summary>
     public FamilyList ToLegacy()
     {
         var children = FamilyList.Where(member => member.Relation == FamilyRelation.Child).Select(member => member.Name).ToArray();
@@ -263,7 +264,7 @@ public sealed class SocialLists
     }
 
     /// <summary>
-    ///     The ten fields of the classic Family tab after the player edited them: they replace the parents, the children
+    ///     The ten fields of the Family page of the status book after the player edited them: they replace the parents, the children
     ///     and the siblings that the tab shows; the members it does not show (a third child, a cousin) stay.
     /// </summary>
     public void ApplyLegacy(FamilyList edited)
