@@ -41,7 +41,6 @@ public sealed class UiRenderer : IDisposable
     private readonly PackArtCache<ushort, Art> HalfSpells;
     private readonly PackArtCache<byte, Art> Nations;
     private readonly PackArtCache<string, Art> Fields;
-    private readonly PackArtCache<short, Art> TownMaps;
     private readonly PackArtCache<byte, Art> LegendMarks;
     private readonly PackArtCache<(string File, int Frame), Art> EpfFrames;
     private readonly PackArtCache<(string File, int Frame), Art> SpfFrames;
@@ -71,7 +70,6 @@ public sealed class UiRenderer : IDisposable
         HalfSpells = NewCache<ushort>(ReadHalfSpell, LegacyHalfSpell);
         Nations = NewCache<byte>(ReadNation, LegacyNation);
         Fields = NewCache<string>(ReadField, LegacyField, StringComparer.OrdinalIgnoreCase);
-        TownMaps = NewCache<short>((id, out art) => PackArt(AssetPackRegistry.ReadTownMapImage(id, out var image), image, out art), static _ => null);
         LegendMarks = NewCache<byte>((id, out art) => PackArt(AssetPackRegistry.ReadLegendMarkImage(id, out var image), image, out art), static _ => null);
         EpfFrames = NewCache<(string File, int Frame)>(ReadUiSprite, key => ArtOf(DataContext.UserControls.GetLegacyEpfImage(key.File, key.Frame), false), FileFrameComparer.Instance);
         SpfFrames = NewCache<(string File, int Frame)>(ReadUiSprite, key => ArtOf(DataContext.UserControls.GetLegacySpfImage(key.File, key.Frame), false), FileFrameComparer.Instance);
@@ -135,7 +133,6 @@ public sealed class UiRenderer : IDisposable
         HalfSpells.Clear();
         Nations.Clear();
         Fields.Clear();
-        TownMaps.Clear();
         LegendMarks.Clear();
         EpfFrames.Clear();
         SpfFrames.Clear();
@@ -170,9 +167,6 @@ public sealed class UiRenderer : IDisposable
 
         foreach ((var key, var art) in Fields.Entries)
             yield return ($"field:{key}", art.Texture);
-
-        foreach ((var key, var art) in TownMaps.Entries)
-            yield return ($"townmap:{key}", art.Texture);
 
         foreach ((var key, var art) in LegendMarks.Entries)
             yield return ($"legend:{key}", art.Texture);
@@ -349,15 +343,6 @@ public sealed class UiRenderer : IDisposable
     ///     setoa.dat.
     /// </summary>
     public Texture2D GetFieldImage(string fieldName) => Fields.Get(fieldName)?.Texture ?? MissingTexture;
-
-    /// <summary>
-    ///     Returns the cached full-panel town-map texture supplied by a <c>town_maps</c> .datf pack for the given map
-    ///     ID, or null when no pack provides one — signalling the caller to fall back to the legacy
-    ///     <c>national.dat</c> town-map composite. Unlike <see cref="GetFieldImage" /> there is no built-in art
-    ///     fallback here (the legacy path is a multi-layer composite the control assembles itself), so absence must be
-    ///     distinguishable from a missing-texture placeholder.
-    /// </summary>
-    public Texture2D? GetTownMapImage(short mapId) => TownMaps.Get(mapId)?.Texture;
 
     /// <summary>The side of a half-size spell icon: the effect bars draw it.</summary>
     public const int HALF_SPELL_ICON = 15;

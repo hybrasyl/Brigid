@@ -71,9 +71,9 @@ public sealed class MapWindowTests : IDisposable
 
         window.ShowMap(Mileth, () => (null, PackRead.Missing), "Mileth");
 
-        Assert.True(window.NoMapShown);
+        Assert.True(window.Pane.NoMapShown);
         Assert.Equal("Mileth", window.LegendTitle);
-        Assert.Null(window.MarkerPoint);
+        Assert.Null(window.Pane.MarkerPoint);
         UiAssert.NamedTree(window);
     }
 
@@ -87,21 +87,22 @@ public sealed class MapWindowTests : IDisposable
 
         window.ShowMap(Mileth, () => (Image(568, 406, projection), PackRead.Found), "Mileth");
 
-        var (bounds, scale) = TownMapImage.Fit(568, 406, new Rectangle(2, 2, map.Width - 4, map.Height - 4));
-        Assert.False(window.NoMapShown);
-        Assert.Equal(bounds, window.ImageBounds);
-        Assert.Equal(map.Height - 4, window.ImageBounds.Height);
-        Assert.Equal(new Point(bounds.X + (int)MathF.Round(284 * scale), bounds.Y + (int)MathF.Round(100 * scale)), window.MarkerPoint);
+        var (bounds, scale) = TownMapImage.Fit(568, 406, new Rectangle(0, 0, map.Width - 4, map.Height - 4));
+        Assert.Equal(new Rectangle(2, 2, map.Width - 4, map.Height - 4), window.Pane.Bounds);
+        Assert.False(window.Pane.NoMapShown);
+        Assert.Equal(bounds, window.Pane.ImageBounds);
+        Assert.Equal(map.Height - 4, window.Pane.ImageBounds.Height);
+        Assert.Equal(new Point(bounds.X + (int)MathF.Round(284 * scale), bounds.Y + (int)MathF.Round(100 * scale)), window.Pane.MarkerPoint);
 
         Player = (3, 1);
         window.Update(new GameTime());
 
         var (x, y) = projection.Project(3, 1);
-        Assert.Equal(new Point(bounds.X + (int)MathF.Round(x * scale), bounds.Y + (int)MathF.Round(y * scale)), window.MarkerPoint);
+        Assert.Equal(new Point(bounds.X + (int)MathF.Round(x * scale), bounds.Y + (int)MathF.Round(y * scale)), window.Pane.MarkerPoint);
 
         Player = null;
         window.Update(new GameTime());
-        Assert.Null(window.MarkerPoint);
+        Assert.Null(window.Pane.MarkerPoint);
     }
 
     [Fact]
@@ -111,8 +112,8 @@ public sealed class MapWindowTests : IDisposable
 
         window.ShowMap(Mileth, () => (Image(568, 406, null), PackRead.Found), "Mileth");
 
-        Assert.Null(window.MarkerPoint);
-        Assert.False(window.NoMapShown);
+        Assert.Null(window.Pane.MarkerPoint);
+        Assert.False(window.Pane.NoMapShown);
     }
 
     [Fact]
@@ -124,9 +125,9 @@ public sealed class MapWindowTests : IDisposable
 
         window.Release();
 
-        Assert.Null(window.Image);
-        Assert.True(window.NoMapShown);
-        Assert.Equal(Rectangle.Empty, window.ImageBounds);
+        Assert.Null(window.Pane.Image);
+        Assert.True(window.Pane.NoMapShown);
+        Assert.Equal(Rectangle.Empty, window.Pane.ImageBounds);
         Assert.Equal("Mileth", window.LegendTitle);
         Assert.Equal(IntPtr.Zero, source!.Handle);
 
@@ -142,11 +143,11 @@ public sealed class MapWindowTests : IDisposable
         var window = NewWindow();
         var loads = 0;
         window.ShowMap(Mileth, () => { loads++; return (Image(568, 406, null), PackRead.Found); }, "Mileth");
-        var image = window.Image;
+        var image = window.Pane.Image;
 
         window.ShowMap(Mileth, () => { loads++; return (Image(568, 406, null), PackRead.Found); }, "Mileth Town");
 
-        Assert.True(ReferenceEquals(image, window.Image));
+        Assert.True(ReferenceEquals(image, window.Pane.Image));
         Assert.Equal(1, loads);
         Assert.Equal("Mileth Town", window.LegendTitle);
 
@@ -154,7 +155,7 @@ public sealed class MapWindowTests : IDisposable
         window.ShowMap(Abel, () => { loads++; return (null, PackRead.Missing); }, "Abel");
 
         Assert.Equal(2, loads);
-        Assert.True(window.NoMapShown);
+        Assert.True(window.Pane.NoMapShown);
     }
 
     [Fact]
@@ -169,7 +170,7 @@ public sealed class MapWindowTests : IDisposable
 
         Assert.Equal(IntPtr.Zero, first!.Handle);
         Assert.NotEqual(IntPtr.Zero, second!.Handle);
-        Assert.False(window.NoMapShown);
+        Assert.False(window.Pane.NoMapShown);
     }
 
     //a close keeps the image, and an open on the same map shows it again with no load
@@ -183,12 +184,12 @@ public sealed class MapWindowTests : IDisposable
         hud.Windows.BindPanel(HudWindows.Map, window, () => window.ShowMap(Mileth, () => { loads++; return (Image(568, 406, null), PackRead.Found); }, "Mileth"));
 
         hud.Windows.Open(HudWindows.Map);
-        var image = window.Image;
+        var image = window.Pane.Image;
         hud.Windows.Close(HudWindows.Map);
         hud.Windows.Open(HudWindows.Map);
 
         Assert.NotNull(image);
-        Assert.True(ReferenceEquals(image, window.Image));
+        Assert.True(ReferenceEquals(image, window.Pane.Image));
         Assert.Equal(1, loads);
     }
 
@@ -225,14 +226,14 @@ public sealed class MapWindowTests : IDisposable
 
         Now += MissedKeys<int>.RETRY_MS - 1;
         window.Update(new GameTime());
-        Assert.True(ReferenceEquals(legacyMap, window.Image));
+        Assert.True(ReferenceEquals(legacyMap, window.Pane.Image));
 
         var packMap = Image(568, 406, null);
         loads.Enqueue((packMap, PackRead.Found));
         Now += 1;
         window.Update(new GameTime());
 
-        Assert.True(ReferenceEquals(packMap, window.Image));
+        Assert.True(ReferenceEquals(packMap, window.Pane.Image));
         Assert.Equal(IntPtr.Zero, legacy.Handle);
         Assert.Empty(loads);
 
@@ -256,7 +257,7 @@ public sealed class MapWindowTests : IDisposable
         window.ShowMap(Mileth, () => { loads++; return (Image(568, 406, null), PackRead.Found); }, "Mileth");
 
         Assert.Equal(2, loads);
-        Assert.False(window.NoMapShown);
+        Assert.False(window.Pane.NoMapShown);
     }
 
     //a lower pack's image again, while the window shows a pack image already, does not replace it
@@ -265,13 +266,13 @@ public sealed class MapWindowTests : IDisposable
     {
         var window = NewWindow();
         window.ShowMap(Mileth, () => (Image(568, 406, null, out var _), PackRead.Unreadable), "Mileth");
-        var shown = window.Image;
+        var shown = window.Pane.Image;
 
         Now += MissedKeys<int>.RETRY_MS;
         SKImage? again = null;
         window.ShowMap(Mileth, () => (Image(568, 406, null, out again), PackRead.Unreadable), "Mileth");
 
-        Assert.True(ReferenceEquals(shown, window.Image));
+        Assert.True(ReferenceEquals(shown, window.Pane.Image));
         Assert.Equal(IntPtr.Zero, again!.Handle);
     }
 
@@ -281,13 +282,13 @@ public sealed class MapWindowTests : IDisposable
     {
         var window = NewWindow();
         window.ShowMap(Mileth, () => (Image(568, 406, null, fromPack: false, source: out _), PackRead.Unreadable), "Mileth");
-        var shown = window.Image;
+        var shown = window.Pane.Image;
 
         Now += MissedKeys<int>.RETRY_MS;
         SKImage? again = null;
         window.ShowMap(Mileth, () => (Image(568, 406, null, out again, fromPack: false), PackRead.Unreadable), "Mileth");
 
-        Assert.True(ReferenceEquals(shown, window.Image));
+        Assert.True(ReferenceEquals(shown, window.Pane.Image));
         Assert.Equal(IntPtr.Zero, again!.Handle);
     }
 
@@ -302,7 +303,7 @@ public sealed class MapWindowTests : IDisposable
         var lower = Image(568, 406, null);
         window.ShowMap(Mileth, () => (lower, PackRead.Unreadable), "Mileth");
 
-        Assert.True(ReferenceEquals(lower, window.Image));
+        Assert.True(ReferenceEquals(lower, window.Pane.Image));
     }
 
     //a missing pack image at the retry keeps the legacy map, and the window loads no more
@@ -311,13 +312,13 @@ public sealed class MapWindowTests : IDisposable
     {
         var window = NewWindow();
         window.ShowMap(Mileth, () => (Image(568, 406, null, fromPack: false, source: out _), PackRead.Unreadable), "Mileth");
-        var shown = window.Image;
+        var shown = window.Pane.Image;
 
         Now += MissedKeys<int>.RETRY_MS;
         window.ShowMap(Mileth, () => (null, PackRead.Missing), "Mileth");
         Now += MissedKeys<int>.MAX_RETRY_MS;
         window.ShowMap(Mileth, () => throw new InvalidOperationException("no load"), "Mileth");
 
-        Assert.True(ReferenceEquals(shown, window.Image));
+        Assert.True(ReferenceEquals(shown, window.Pane.Image));
     }
 }

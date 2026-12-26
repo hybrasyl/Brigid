@@ -18,7 +18,7 @@ namespace Brigid.Data.AssetPacks;
 ///     disposed by the caller.
 ///     </para>
 ///     <para>
-///     The manifest can declare the projection of a map (BRIG-202, HTOO-711), so that the Map window of the new HUD puts
+///     The manifest can declare the projection of a map (BRIG-202, HTOO-711), so that a town map puts
 ///     the player's marker on the image: <c>covers.town_maps["&lt;mapId&gt;"].projection = { "origin": [x, y], "tile":
 ///     [w, h] }</c>, the top corner of tile (0, 0) and the size of one tile diamond, in the image's own pixels. A map with no
 ///     valid projection takes <see cref="TownMapProjection.Default" />.

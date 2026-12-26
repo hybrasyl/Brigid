@@ -717,14 +717,14 @@ _nhke00.spf through _nhke13.spf  (14 files)
   Palette:    Embedded
 
 _t_back.spf, _t_icon.spf, _t{mapId}.spf, _t{mapId}n.spf
-  Loaded by:  TownMapControl.cs  (GetNationalSpfTexture), when no town_maps pack has the map
+  Loaded by:  TownMapImage.cs  (GetNationalSpfImage), when no town_maps pack has the map
   Purpose:    Town map background, icon bar, town image layer and name label
   Archive:    national.dat
   Palette:    Embedded
 
 tmuser.epf
-  Loaded by:  TownMapControl.cs  (national EPF frames)
-  Purpose:    Player marker frames of the legacy town map
+  Loaded by:  TownMapMarker.cs  (national EPF frames)
+  Purpose:    Player marker frames of the town map
   Archive:    national.dat
 
 # ── SPF Files (from Setoa, referenced by control .txt only — no direct load) ──

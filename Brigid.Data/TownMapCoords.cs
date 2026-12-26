@@ -16,7 +16,7 @@ public readonly record struct TownMapEntry(int MapId, int X, int Y, int TileWidt
 
 /// <summary>
 ///     The legacy town map table, <c>_tcoord.txt</c> in <c>national.dat</c>: for each map with a town map, the offset of the
-///     town image in the frame and the map's size in tiles. It is read once. The classic town map and the Map window of
+///     town image in the frame and the map's size in tiles. It is read once. The town map of the retail layouts and the Map window of
 ///     the new HUD (BRIG-202) use it.
 /// </summary>
 public static class TownMapCoords

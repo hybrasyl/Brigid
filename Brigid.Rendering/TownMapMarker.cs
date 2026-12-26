@@ -8,7 +8,7 @@ namespace Brigid.Rendering;
 /// <summary>
 ///     The player's marker on a town map: the animated <c>tmuser.epf</c> of <c>national.dat</c>. Its point is
 ///     <see cref="POINT_X" /> px right of and <see cref="POINT_Y" /> px below its top left; a projection gives that pixel.
-///     The classic town map and the Map window of the new HUD (BRIG-202) use it. BRIG-205 replaces the legacy art.
+///     The town map of the retail layouts and the Map window of the new HUD (BRIG-202) use it. BRIG-205 replaces the legacy art.
 /// </summary>
 public static class TownMapMarker
 {

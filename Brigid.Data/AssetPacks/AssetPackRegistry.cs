@@ -329,10 +329,6 @@ public static class AssetPackRegistry
     public static PackRead ReadFieldImage(string fieldName, out SKImage? image)
         => ReadFirstImage("world_maps", fieldName, static (WorldMapPack pack, string key, out SKImage? img) => pack.ReadFieldImage(key, out img), out image);
 
-    /// <summary>The first <c>town_maps</c> pack that decodes the town map. The caller owns the image.</summary>
-    public static PackRead ReadTownMapImage(short mapId, out SKImage? image)
-        => ReadFirstImage("town_maps", mapId, static (TownMapPack pack, short key, out SKImage? img) => pack.ReadTownMapImage(key, out img), out image);
-
     /// <summary>
     ///     The town map image of <paramref name="mapId" />, from the first <c>town_maps</c> pack that gives one, with the
     ///     projection that the same pack declares for it, or null (BRIG-202). A bad entry passes to the next pack.

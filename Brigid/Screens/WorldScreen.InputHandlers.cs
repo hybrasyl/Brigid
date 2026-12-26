@@ -198,8 +198,11 @@ public sealed partial class WorldScreen
             MainHud.Windows.Toggle(HudWindows.Map);
         else if (TownMapControl.Visible)
             TownMapControl.Hide();
-        else if (WorldState.GetPlayerEntity() is { } player)
-            TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);
+        else
+        {
+            var (map, load) = CurrentTownMap();
+            TownMapControl.Show(map, load);
+        }
     }
 
     //the help key (no default key): the Help window on the new HUD, or the hotkey help on a retail layout
@@ -892,6 +895,15 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //t closes the town map of the retail layouts, which is on the control stack; it opens it below the guard
+        if (Keybinds.Matches(e, CommandId.World_TownMap) && TownMapControl.Visible)
+        {
+            TownMapControl.Hide();
+            e.Handled = true;
+
+            return;
+        }
+
         //f1 — help merchant (server-side). Above the stack guard so that it also works while an NPC or vendor window is
         //the top popup; any other popup on top still blocks it
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
@@ -944,14 +956,6 @@ public sealed partial class WorldScreen
                 LastSpacebarMs = now;
             }
 
-            e.Handled = true;
-
-            return;
-        }
-
-        if (Keybinds.Matches(e, CommandId.World_TownMap) && TownMapControl.Visible)
-        {
-            TownMapControl.Hide();
             e.Handled = true;
 
             return;

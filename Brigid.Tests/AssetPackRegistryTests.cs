@@ -48,7 +48,7 @@ public sealed class AssetPackRegistryTests : IDisposable
             "legend" => AssetPackRegistry.ReadLegendMarkImage(1, out image),
             "ui"     => AssetPackRegistry.ReadUiSprite("x.epf", 0, out image),
             "field"  => AssetPackRegistry.ReadFieldImage("field001", out image),
-            "town"   => AssetPackRegistry.ReadTownMapImage(1, out image),
+            "town"   => AssetPackRegistry.ReadTownMap(1, out image, out _),
             _        => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 

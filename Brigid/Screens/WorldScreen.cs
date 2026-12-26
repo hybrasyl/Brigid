@@ -699,7 +699,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
             ZIndex = 2
         };
 
-        TownMapControl = new TownMapControl();
+        TownMapControl = new TownMapControl(PlayerTile);
         ServerInfo = new ServerInfoControl();
         ServerInfo.PingRequested += SendEchoProbe;
 

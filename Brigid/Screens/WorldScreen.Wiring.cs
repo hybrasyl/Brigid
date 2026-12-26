@@ -8,6 +8,7 @@ using Brigid.Controls.World.Hud.Main.Retail;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.Generic;
 using Brigid.Data;
+using Brigid.Data.AssetPacks;
 using Brigid.Data.Repositories;
 using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Boards;
@@ -829,8 +830,8 @@ public sealed partial class WorldScreen
         CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
         CommunityWindow.ShowStatus(WorldState.SocialStatus);
         windows.BindPanel(HudWindows.Community, CommunityWindow, CommunityWindow.ShowSocialTab);
-        //the Map window (BRIG-202) takes the place of the classic town map on the new HUD
-        MapWindow = new MapWindowControl(() => WorldState.GetPlayerEntity() is { } player ? (player.TileX, player.TileY) : null);
+        //the Map window (BRIG-202) takes the place of the retail town map on the new HUD
+        MapWindow = new MapWindowControl(PlayerTile);
         windows.BindPanel(HudWindows.Map, MapWindow, RefreshMapWindow);
 
         windows.BindWindow(
@@ -883,10 +884,20 @@ public sealed partial class WorldScreen
             return;
         }
 
+        var (map, load) = CurrentTownMap();
+        MapWindow.ShowMap(map, load, CurrentMapName);
+    }
+
+    //the current map and the load of its town map, for the Map window and the town map of the retail layouts
+    private ((int Id, int Width, int Height) Map, Func<(TownMapImage? Image, PackRead Read)> Load) CurrentTownMap()
+    {
         var (width, height) = (MapFile?.Width ?? 0, MapFile?.Height ?? 0);
         var mapId = CurrentMapId;
-        MapWindow.ShowMap((mapId, width, height), () => (TownMapImage.Load(mapId, width, height, out var read), read), CurrentMapName);
+
+        return ((mapId, width, height), () => (TownMapImage.Load(mapId, width, height, out var read), read));
     }
+
+    private static (int X, int Y)? PlayerTile() => WorldState.GetPlayerEntity() is { } player ? (player.TileX, player.TileY) : null;
 
     //the swaps of a compact go out together and lock the inventory; a drag of an inventory item ends, because its slot
     //can now hold another item on the server

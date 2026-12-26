@@ -9,8 +9,8 @@ using SkiaSharp;
 namespace Brigid.Rendering;
 
 /// <summary>
-///     The town map of one map for the Map window of the new HUD (BRIG-202): the <c>town_maps</c> pack image, else the
-///     legacy composite of <c>national.dat</c> (the frame, the icon bar, the town image and the name, as the classic town map
+///     The town map of one map for the Map window of the new HUD (BRIG-202) and the retail layouts:
+///     the <c>town_maps</c> pack image, else the legacy composite of <c>national.dat</c> (the frame, the icon bar, the town image and the name, as the retail town map
 ///     draws them), with the <see cref="TownMapProjection" /> that puts a tile on it. The window fits the image into its map
 ///     area with no crop (<see cref="Fit" />). The image is scaled once at the native pixel size of that area
 ///     (<see cref="ThemeArt.Scale" />), as a theme part is, and made again when the native size changes (a resize). Call

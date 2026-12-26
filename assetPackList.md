@@ -176,7 +176,7 @@ behavioral difference.
 | `sound_effects`       | `sfx_{id}.{ext}`                                     | raw server id      | `SfxPacks`                  | `legend.dat` `{id}.mp3`                           |
 | `ambient_sounds`      | `amb_{id}.{ext}`                                     | ambient id, 1–255  | `GetAmbientPackFor`         | none — no pack entry means no bed                 |
 | `world_maps`          | `{fieldName}.png`                                    | named, not numeric | `ReadFieldImage`            | `{field}.epf` + `{field}.pal` in `setoa.dat`      |
-| `town_maps`           | `town_{mapId:D5}.png`                                | raw map id         | `ReadTownMapImage`, `ReadTownMap` | `national.dat` `_t*` five-layer composite         |
+| `town_maps`           | `town_{mapId:D5}.png`                                | raw map id         | `ReadTownMap` | `national.dat` `_t*` five-layer composite         |
 | `ui_theme`            | `theme.json` + the files it names                    | role, not numeric  | `GetUiThemePack()` (active) | the flat `DialogPalette` look of the primitive    |
 
 All lookups are case-insensitive. Unless a section says otherwise, entries live at the ZIP root and
@@ -563,20 +563,14 @@ return ReadImage($"town_{mapId:D5}.png", out image);           // TownMapPack.cs
 
 - Regex: `^town_\d{5}\.png$`. `short mapId` = the client's `CurrentMapId`, 5-digit zero-padded
   (map 500 → `town_00500.png`). Guard: `mapId <= 0` → miss.
-- Overrides `UiRenderer.GetTownMapImage` (`Brigid.Rendering/UiRenderer.cs:364`), replacing the whole
-  legacy `national.dat` five-layer composite (`_t_back.spf` frame + `_t_icon.spf` bar +
-  `_t{mapId}.spf` art + `_t{mapId}n.spf` name + `tmuser.epf` marker, positioned via `_tcoord.txt`).
-- Manifest fields read: `covers.town_maps["<mapId>"].projection` (BRIG-202), for the Map window of the new HUD only (see below).
+- `Brigid.Rendering/TownMapImage` draws it in place of the whole legacy `national.dat` five-layer composite (`_t_back.spf` frame + `_t_icon.spf` bar + `_t{mapId}.spf` art + `_t{mapId}n.spf` name, positioned via `_tcoord.txt`). A map with no pack image and no legacy town map has none: the Map window shows "No map", and T opens nothing on a retail layout.
+- Manifest fields read: `covers.town_maps["<mapId>"].projection` (BRIG-202), for the player's marker (see below).
 
-**Unique fallback shape.** `GetTownMapImage` returns `Texture2D?` and yields **null** on absence —
-not `MissingTexture` — precisely so `TownMapControl` can fall through and assemble the legacy
-composite itself.
+**A full-panel image.** The runtime adds no `_t_back` frame and no name label. Frame chrome + map art + title must all be baked into the one image.
 
-**The classic town map (`TownMapControl`, the retail layouts): full-panel image, no player marker.** The PNG is blitted as-is; the runtime does not add the `_t_back` frame, a name label, or the animated player-position marker. Frame chrome + map art + title must all be baked into the one image.
+**Author at 568×406** (the size of the retail town map), or an integer multiple. The town map of the retail layouts (`TownMapControl`) has that size, and the Map window of the new HUD has its map area. Both fit an image of any size with no crop, centred, scaled once with SkiaSharp at native pixels, so a 2x image is sharper in a large window.
 
-**Author at 568×406** (the town-map panel size), or an integer multiple. The classic town map draws centered at native size — a correctly-sized image fills the panel exactly; an off-size image degrades gracefully (centered, clipped if larger, gapped if smaller) rather than stretching, and a taller POI-panel variant (568×515) clips. The Map window of the new HUD fits any size.
-
-**The Map window of the new HUD (BRIG-202).** On the new HUD, the Map button and T open the Map window in place of `TownMapControl`. It fits the town map into its map area with no crop, centred, scaled once with SkiaSharp at native pixels (`Brigid.Rendering/TownMapImage`): the pack image as it is (any size), else the legacy composite of the same layers. It shows the animated `tmuser.epf` marker on the player's tile on both, through a `TownMapProjection` (`Brigid.Data`): on the legacy composite, the `_tcoord.txt` line with the retail integer arithmetic; on a pack image, the projection that the manifest declares for the map, else the standard inner cutout.
+**The player's marker (BRIG-202).** Both show the animated `tmuser.epf` marker on the player's tile, also on a pack image, through a `TownMapProjection` (`Brigid.Data`): on the legacy composite, the `_tcoord.txt` line with the retail integer arithmetic; on a pack image, the projection that the manifest declares for the map, else the standard inner cutout.
 
 ```json
 "covers": { "town_maps": { "505": { "projection": { "origin": [284, 120], "tile": [12, 6] } } } }
