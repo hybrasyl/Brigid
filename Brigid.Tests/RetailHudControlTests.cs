@@ -605,14 +605,14 @@ public sealed class RetailHudControlTests : IDisposable
         Hud.SetLayout(layout);
         Hud.Tabs.Show(tab);
         var shown = Hud.Area.Stats.Children.Where(child => child.Visible).ToArray();
-        var boxes = shown.OfType<HudBox>().Select(box => box.Bounds).ToArray();
+        var boxes = shown.OfType<ReliefBox>().Select(box => box.Bounds).ToArray();
         var labels = shown.OfType<UILabel>().Select(label => label.Bounds).ToArray();
 
         Assert.NotEmpty(labels);
 
         Assert.All(
             labels,
-            label => Assert.Single(boxes, box => new Rectangle(box.X + 2, box.Y + 2, box.Width - 4, box.Height - 4).Contains(label)));
+            label => Assert.Single(boxes, box => new Rectangle(box.X + 1, box.Y + 2, box.Width - 2, box.Height - 4).Contains(label)));
 
         for (var i = 0; i < boxes.Length; i++)
             for (var j = i + 1; j < boxes.Length; j++)
@@ -621,6 +621,63 @@ public sealed class RetailHudControlTests : IDisposable
         for (var i = 0; i < labels.Length; i++)
             for (var j = i + 1; j < labels.Length; j++)
                 Assert.False(labels[i].Intersects(labels[j]), $"{labels[i]} and {labels[j]}");
+    }
+
+    [Fact]
+    public void ACaptionIsRaisedAndAValueIsInset()
+    {
+        var boxes = Hud.Area.Stats.Children.OfType<ReliefBox>().ToArray();
+
+        Assert.NotEmpty(boxes);
+        Assert.All(boxes, box => Assert.Equal(box.Name.StartsWith("caption_box"), box.Raised));
+    }
+
+    [Fact]
+    public void TheHealthAndItsMaximumAreInBoxesOfTheirOwn()
+    {
+        Hud.ShowAttributes(Attributes());
+        Hud.Tabs.Show(HudTab.Stats);
+
+        Assert.Equal(("50", "200"), (Hud.Area.Stats.ValueOf("HP"), Hud.Area.Stats.ValueOf("MAXHP")));
+        Assert.DoesNotContain(Hud.Area.Stats.Children.OfType<UILabel>(), label => label.Visible && (label.Text == "MAXHP"));
+    }
+
+    //the largest value of each box, in each face
+    [Fact]
+    public void TheTextOfEachStatFitsItsBox()
+    {
+        using var scope = new ActiveFaceScope();
+        var tight = new List<string>();
+
+        for (var face = 0; face < FontEngine.Instance.FontCount; face++)
+        {
+            FontEngine.Instance.SetActiveFont(face);
+
+            foreach (var cell in new[] { RetailStatsTab.Main, RetailStatsTab.Extended, RetailStatsTab.MainRow, RetailStatsTab.ExtendedRow }.SelectMany(page => page))
+            {
+                var value = cell.Caption switch
+                {
+                    "STR" or "INT" or "WIS" or "CON" or "DEX" or "LEVEL" or "AB" or "DMG" or "HIT" => "255",
+                    "AC"                                                                           => "-128",
+                    "Magic" or "MR"                                                                => "2550%",
+                    "Attack" or "Defense" or "ATK" or "DEF"                                        => "Darkness",
+                    _                                                                              => "4294967295"
+                };
+
+                Check(value, cell.ValueBounds);
+
+                if (cell.CaptionBox is not null)
+                    Check(cell.Caption, cell.CaptionBounds);
+
+                void Check(string text, Rectangle bounds)
+                {
+                    if (TextRenderer.MeasureWidth(text) > bounds.Width)
+                        tight.Add($"face {face}: {cell.Caption} \"{text}\" {TextRenderer.MeasureWidth(text)} > {bounds.Width}");
+                }
+            }
+        }
+
+        Assert.True(tight.Count == 0, string.Join("\n", tight.Distinct()));
     }
 
     [Theory]

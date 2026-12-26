@@ -13,79 +13,90 @@ using Microsoft.Xna.Framework;
 namespace Brigid.Controls.World.Hud.Main.Retail;
 
 /// <summary>
-///     The two pages of the Stats tab of a retail layout (BRIG-156 D-E12): a caption and a value in each cell, in a
-///     box, in the order and the groups of the retail panels (<c>_nstatus</c>, and <c>_nstatur</c> for the one row of Mini). While the player has stat
-///     points, an arrow at the right of each stat raises it at once, as on retail.
+///     The two pages of the Stats tab of a retail layout (BRIG-156 D-E12), as the retail wireframe draws them: a raised
+///     caption, and its value in an inset box at the right of it. While the player has stat points, an arrow at the right
+///     of each stat raises it at once, as on retail.
 /// </summary>
 internal sealed class RetailStatsTab : UIPanel
 {
-    private const int PAD = 4;
+    //a caption is centred, so it needs less room at its ends than a value
+    private const int CAPTION_PAD = 1;
+    private const int VALUE_PAD = 3;
     private const int ROW_PITCH = 19;
-    private const int ARROW_X = 74;
+    private const int ARROW_X = 67;
 
-    /// <summary>A value of a page in its box, with the caption at the left end and the value at the right end, from <paramref name="X" />.</summary>
-    internal readonly record struct Cell(string Caption, Rectangle Box, int X, Func<PlayerAttributes, string> Value)
+    /// <summary>
+    ///     A value of a page: the raised box of its caption and the inset box of the value. A maximum has no box of its own
+    ///     for a caption: it is at the right of the current value.
+    /// </summary>
+    internal readonly record struct Cell(string Caption, Rectangle? CaptionBox, Rectangle ValueBox, Func<PlayerAttributes, string> Value)
     {
-        public Rectangle CaptionBounds => new(Box.X + PAD, Box.Y + RetailHudRects.TEXT_TOP, X - Box.X - PAD, TextRenderer.CHAR_HEIGHT);
-        public Rectangle ValueBounds => new(X, Box.Y + RetailHudRects.TEXT_TOP, Box.Right - PAD - X, TextRenderer.CHAR_HEIGHT);
+        public Rectangle CaptionBounds => CaptionBox is { } box ? TextIn(box, CAPTION_PAD) : Rectangle.Empty;
+        public Rectangle ValueBounds => TextIn(ValueBox, VALUE_PAD);
+
+        private static Rectangle TextIn(Rectangle box, int pad) => new(box.X + pad, box.Y + RetailHudRects.TEXT_TOP, box.Width - 2 * pad, TextRenderer.CHAR_HEIGHT);
     }
 
-    /// <summary>The first page of three rows: the stats on five lines, and the other values on the same lines but the middle one.</summary>
+    /// <summary>The first page of three rows: the stats on five lines, and the other values in two pairs of lines.</summary>
     internal static readonly IReadOnlyList<Cell> Main =
     [
-        new("STR", Box(8, Line(0), 64), 45, a => Text(a.Str)),
-        new("INT", Box(8, Line(1), 64), 45, a => Text(a.Int)),
-        new("WIS", Box(8, Line(2), 64), 45, a => Text(a.Wis)),
-        new("CON", Box(8, Line(3), 64), 45, a => Text(a.Con)),
-        new("DEX", Box(8, Line(4), 64), 45, a => Text(a.Dex)),
-        new("HP", Box(95, Line(0), 218), 131, a => $"{a.CurrentHp} / {a.MaxHp}"),
-        new("MP", Box(95, Line(1), 218), 131, a => $"{a.CurrentMp} / {a.MaxMp}"),
-        new("EXP", Box(95, Line(3), 106), 131, a => Text(a.TotalExp)),
-        new("AEXP", Box(207, Line(3), 106), 243, a => Text(a.TotalAbility)),
-        new("GOLD", Box(95, Line(4), 106), 131, a => Text(a.Gold)),
-        new("GP", Box(207, Line(4), 106), 243, a => Text(a.GamePoints)),
-        new("LEV", Box(319, Line(0), 117), 374, a => Text(a.Level)),
-        new("NEXT", Box(319, Line(1), 117), 360, a => Text(a.ToNextLevel)),
-        new("AB", Box(319, Line(3), 117), 374, a => Text(a.Ability)),
-        new("NEXT", Box(319, Line(4), 117), 360, a => Text(a.ToNextAbility))
+        At("STR", 8, Line(0), 25, 37, 25, a => Text(a.Str)),
+        At("INT", 8, Line(1), 25, 37, 25, a => Text(a.Int)),
+        At("WIS", 8, Line(2), 25, 37, 25, a => Text(a.Wis)),
+        At("CON", 8, Line(3), 25, 37, 25, a => Text(a.Con)),
+        At("DEX", 8, Line(4), 25, 37, 25, a => Text(a.Dex)),
+        At("HP", 95, 7, 25, 125, 92, a => Text(a.CurrentHp)),
+        Maximum("MAXHP", 221, 7, 92, a => Text(a.MaxHp)),
+        At("MP", 95, 28, 25, 125, 92, a => Text(a.CurrentMp)),
+        Maximum("MAXMP", 221, 28, 92, a => Text(a.MaxMp)),
+        At("EXP", 95, 62, 30, 129, 72, a => Text(a.TotalExp)),
+        At("AEXP", 207, 62, 30, 241, 72, a => Text(a.TotalAbility)),
+        At("GOLD", 95, 83, 30, 129, 72, a => Text(a.Gold)),
+        At("GP", 207, 83, 30, 241, 72, a => Text(a.GamePoints)),
+        At("LEVEL", 319, 7, 34, 355, 81, a => Text(a.Level)),
+        At("NEXT", 319, 28, 34, 355, 81, a => Text(a.ToNextLevel)),
+        At("AB", 319, 62, 34, 355, 81, a => Text(a.Ability)),
+        At("NEXT", 319, 83, 34, 355, 81, a => Text(a.ToNextAbility))
     ];
 
     /// <summary>The second page of three rows.</summary>
     internal static readonly IReadOnlyList<Cell> Extended =
     [
-        new("Attack", Box(95, 20, 132), 150, a => a.OffenseElement.Name),
-        new("Defense", Box(95, 46, 132), 150, a => a.DefenseElement.Name),
-        new("Magic", Box(95, 72, 132), 150, a => $"{a.MagicResistancePercent}%"),
-        new("AC", Box(265, 20, 84), 309, a => Text(a.Ac)),
-        new("DMG", Box(265, 46, 84), 309, a => Text(a.Dmg)),
-        new("HIT", Box(265, 72, 84), 309, a => Text(a.Hit))
+        At("Attack", 95, 20, 50, 149, 78, a => a.OffenseElement.Name),
+        At("Defense", 95, 46, 50, 149, 78, a => a.DefenseElement.Name),
+        At("Magic", 95, 72, 50, 149, 78, a => $"{a.MagicResistancePercent}%"),
+        At("AC", 265, 20, 30, 299, 50, a => Text(a.Ac)),
+        At("DMG", 265, 46, 30, 299, 50, a => Text(a.Dmg)),
+        At("HIT", 265, 72, 30, 299, 50, a => Text(a.Hit))
     ];
 
     /// <summary>The first page of the one row of Mini.</summary>
     internal static readonly IReadOnlyList<Cell> MainRow =
     [
-        new("EXP", Box(8, 5, 111), 48, a => Text(a.TotalExp)),
-        new("GOLD", Box(8, 24, 111), 48, a => Text(a.Gold)),
-        new("HP", Box(125, 5, 188), 155, a => $"{a.CurrentHp} / {a.MaxHp}"),
-        new("MP", Box(125, 24, 188), 155, a => $"{a.CurrentMp} / {a.MaxMp}"),
-        new("LEV", Box(319, 5, 117), 374, a => Text(a.Level)),
-        new("NEXT", Box(319, 24, 117), 360, a => Text(a.ToNextLevel))
+        At("EXP", 8, 5, 30, 42, 77, a => Text(a.TotalExp)),
+        At("GOLD", 8, 24, 30, 42, 77, a => Text(a.Gold)),
+        At("HP", 125, 5, 25, 154, 78, a => Text(a.CurrentHp)),
+        Maximum("MAXHP", 236, 5, 77, a => Text(a.MaxHp)),
+        At("MP", 125, 24, 25, 154, 78, a => Text(a.CurrentMp)),
+        Maximum("MAXMP", 236, 24, 77, a => Text(a.MaxMp)),
+        At("LEVEL", 319, 5, 34, 355, 81, a => Text(a.Level)),
+        At("NEXT", 319, 24, 34, 355, 81, a => Text(a.ToNextLevel))
     ];
 
     /// <summary>The second page of the one row of Mini.</summary>
     internal static readonly IReadOnlyList<Cell> ExtendedRow =
     [
-        new("ATK", Box(8, 14, 86), 34, a => a.OffenseElement.Name),
-        new("DEF", Box(100, 14, 86), 126, a => a.DefenseElement.Name),
-        new("MR", Box(192, 14, 86), 218, a => $"{a.MagicResistancePercent}%"),
-        new("AC", Box(284, 14, 62), 310, a => Text(a.Ac)),
-        new("DMG", Box(352, 5, 84), 378, a => Text(a.Dmg)),
-        new("HIT", Box(352, 24, 84), 378, a => Text(a.Hit))
+        At("ATK", 8, 14, 25, 36, 58, a => a.OffenseElement.Name),
+        At("DEF", 100, 14, 25, 128, 58, a => a.DefenseElement.Name),
+        At("MR", 192, 14, 25, 220, 58, a => $"{a.MagicResistancePercent}%"),
+        At("AC", 284, 14, 25, 312, 34, a => Text(a.Ac)),
+        At("DMG", 352, 5, 25, 380, 56, a => Text(a.Dmg)),
+        At("HIT", 352, 24, 25, 380, 56, a => Text(a.Hit))
     ];
 
     private readonly StatRaise Raise;
     private readonly IconButton[] Arrows = new IconButton[StatRaise.Stats.Length];
-    private readonly List<(HudBox Box, UILabel Caption, UILabel Value)> Rows = [];
+    private readonly List<(ReliefBox CaptionBox, UILabel Caption, ReliefBox ValueBox, UILabel Value)> Rows = [];
     private IReadOnlyList<Cell> Cells = [];
     private PlayerAttributes? Shown;
 
@@ -98,12 +109,14 @@ internal sealed class RetailStatsTab : UIPanel
 
         for (var i = 0; i < Main.Count; i++)
         {
-            var box = new HudBox($"box_{i}", Rectangle.Empty);
-            var caption = HudText.Label($"caption_{i}", ThemeRoles.TextTitle);
+            var captionBox = new ReliefBox($"caption_box_{i}", true);
+            var valueBox = new ReliefBox($"value_box_{i}", false);
+            var caption = HudText.Label($"caption_{i}", ThemeRoles.TextTitle, HorizontalAlignment.Center);
             var value = HudText.Label($"value_{i}", ThemeRoles.Text, HorizontalAlignment.Right);
-            Rows.Add((box, caption, value));
-            AddChild(box);
+            Rows.Add((captionBox, caption, valueBox, value));
+            AddChild(captionBox);
             AddChild(caption);
+            AddChild(valueBox);
             AddChild(value);
         }
 
@@ -154,14 +167,16 @@ internal sealed class RetailStatsTab : UIPanel
 
         for (var i = 0; i < Rows.Count; i++)
         {
-            var (box, caption, value) = Rows[i];
-            box.Visible = caption.Visible = value.Visible = i < Cells.Count;
+            var (captionBox, caption, valueBox, value) = Rows[i];
+            valueBox.Visible = value.Visible = i < Cells.Count;
+            captionBox.Visible = caption.Visible = (i < Cells.Count) && Cells[i].CaptionBox is not null;
 
             if (i >= Cells.Count)
                 continue;
 
             caption.Text = Cells[i].Caption;
-            box.SetBounds(Cells[i].Box);
+            captionBox.SetBounds(Cells[i].CaptionBox ?? Rectangle.Empty);
+            valueBox.SetBounds(Cells[i].ValueBox);
             caption.SetBounds(Cells[i].CaptionBounds);
             value.SetBounds(Cells[i].ValueBounds);
         }
@@ -215,6 +230,11 @@ internal sealed class RetailStatsTab : UIPanel
     }
 
     private static int Line(int index) => 7 + index * ROW_PITCH;
+
+    private static Cell At(string caption, int x, int y, int width, int valueX, int valueWidth, Func<PlayerAttributes, string> value)
+        => new(caption, Box(x, y, width), Box(valueX, y, valueWidth), value);
+
+    private static Cell Maximum(string name, int x, int y, int width, Func<PlayerAttributes, string> value) => new(name, null, Box(x, y, width), value);
 
     private static Rectangle Box(int x, int y, int width) => new(x, y, width, RetailHudRects.BOX_HEIGHT);
 
