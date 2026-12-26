@@ -81,10 +81,10 @@ public sealed partial class WorldScreen
         var inWorld = Game.Connection.State == ConnectionState.World;
 
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
-        //close that waited for it goes; out of the world the closes that wait do not go. A retail bank answers a withdraw
-        //from an empty bank with nothing, so that timeout gets the notice of the classic session, which shows its own
-        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.WaitIsWithdraw && DialogueWindow.Visible)
-            ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
+        //close that waited for it goes; out of the world the closes that wait do not go. The timeout of a pick
+        //that retail can answer with nothing gets a notice; the classic session shows its own
+        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.TimeoutNotice is { } notice && DialogueWindow.Visible)
+            ShowToast(new Toast(notice));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
         //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable

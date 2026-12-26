@@ -427,16 +427,18 @@ public sealed class NpcDialogueStepsTests
     }
 
     [Theory]
-    [InlineData("Withdraw Item", true)]
-    [InlineData("Withdraw Gold", false)]
-    [InlineData("Buy", false)]
-    public void APickOfABanksWithdrawOptionMarksItsWait(string option, bool withdraw)
+    [InlineData("Withdraw Item", NpcDialogue.EMPTY_BANK_NOTICE)]
+    [InlineData("Withdraw Gold", null)]
+    [InlineData("Buy", NpcDialogue.NO_STOCK_NOTICE)]
+    [InlineData("Buy Item", NpcDialogue.NO_STOCK_NOTICE)]
+    [InlineData("Sell", null)]
+    public void APickGivesItsWaitTheNoticeOfTheOption(string option, string? notice)
     {
         Dialogue.Show(Menu(MenuType.Menu, new OptionsMenu { Options = [new NpcMenuOption(option, 3)] }));
 
         Steps.PickOption(0);
 
-        Assert.Equal(withdraw, Dialogue.WaitIsWithdraw);
+        Assert.Equal(notice, Dialogue.TimeoutNotice);
     }
 
     private sealed class RecordingConnection : INpcConnection

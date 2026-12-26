@@ -455,7 +455,7 @@ public sealed class NpcDialogueTests
     public void ACloseWhileAMenuWaitsHidesNoAnswer()
     {
         var dialogue = Showing(Menu(MenuType.Menu, new OptionsMenu { Options = [new NpcMenuOption("Withdraw Item", 3)] }));
-        dialogue.TryBeginReply(withdraw: true);
+        dialogue.TryBeginReply(NpcDialogue.EMPTY_BANK_NOTICE);
 
         Assert.Null(dialogue.CloseByPlayer());
         Assert.False(dialogue.AnswersPlayerClose(SOURCE));
@@ -485,26 +485,26 @@ public sealed class NpcDialogueTests
         Assert.True(dialogue.AnswersPlayerClose(SOURCE));
     }
 
-    //the mark stays after the timeout, which reads it, and the next reply or dialogue clears it
+    //the notice stays after the timeout, which reads it, and the next reply or dialogue clears it
     [Fact]
-    public void TheWithdrawMarkLastsUntilTheNextReply()
+    public void TheTimeoutNoticeLastsUntilTheNextReply()
     {
         var dialogue = Showing(Dialog(DialogType.Normal));
 
-        dialogue.TryBeginReply(withdraw: true);
+        dialogue.TryBeginReply(NpcDialogue.EMPTY_BANK_NOTICE);
 
-        Assert.True(dialogue.WaitIsWithdraw);
+        Assert.Equal(NpcDialogue.EMPTY_BANK_NOTICE, dialogue.TimeoutNotice);
         Assert.True(dialogue.Tick(NpcDialogue.REPLY_TIMEOUT_MS));
-        Assert.True(dialogue.WaitIsWithdraw);
+        Assert.Equal(NpcDialogue.EMPTY_BANK_NOTICE, dialogue.TimeoutNotice);
 
         dialogue.TryBeginReply();
 
-        Assert.False(dialogue.WaitIsWithdraw);
+        Assert.Null(dialogue.TimeoutNotice);
 
         dialogue.Tick(NpcDialogue.REPLY_TIMEOUT_MS);
-        dialogue.TryBeginReply(withdraw: true);
+        dialogue.TryBeginReply(NpcDialogue.EMPTY_BANK_NOTICE);
         dialogue.Show(Dialog(DialogType.Normal));
 
-        Assert.False(dialogue.WaitIsWithdraw);
+        Assert.Null(dialogue.TimeoutNotice);
     }
 }

@@ -106,10 +106,9 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
     private bool LastHasNext;
     private bool LastHasPrevious;
 
-    //set when the pending response is a bank "withdraw items" selection. Retail sends no reply for an empty bank
-    //(unlike Hybrasyl, which sends an empty ShowItems the QA path handles), so on timeout this drives a soft notice
-    //on the still-open option menu instead of the confusing stale-nav restore. Cleared whenever the latch resets.
-    private bool PendingBankWithdraw;
+    //the notice of the picked option (NpcDialogue.NoticeOf): on timeout it shows on the still-open option menu instead of
+    //the confusing stale-nav restore. Cleared whenever the latch resets.
+    private string? PendingNotice;
 
     public NpcSessionControl()
         : base("lnpcd", false)
@@ -250,7 +249,7 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
             if (!BeginResponse())
                 return;
 
-            PendingBankWithdraw = IsWithdrawItemsOption(index);
+            PendingNotice = DialogOption.GetOptionText(index) is { } text ? NpcDialogue.NoticeOf(text) : null;
             OnOptionSelected?.Invoke(index);
         };
 
@@ -614,7 +613,7 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
     private void ResetDialogLock()
     {
         ResponsePending = false;
-        PendingBankWithdraw = false;
+        PendingNotice = null;
     }
 
     private void TickResponsePending(float elapsedMs)
@@ -630,14 +629,14 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         //server never answered (dropped packet) — release the latch so the user can retry instead of being stuck
         ResponsePending = false;
 
-        //retail's empty-bank withdraw is the specific no-response case: surface a soft, non-modal notice attached to
+        //a withdraw from an empty bank and a buy from a vendor with no stock get no answer on retail: surface a soft, non-modal notice attached to
         //the still-open option menu (auto-fades) rather than the confusing stale-nav restore below. Re-enable the
         //menu's own Close/Top so the user isn't left with dead greyed buttons, but do NOT run SetNavigationButtons —
         //that flips in stale Next/Prev over an options menu, which is exactly the behaviour we're replacing.
-        if (PendingBankWithdraw)
+        if (PendingNotice is { } notice)
         {
-            PendingBankWithdraw = false;
-            DialogOption.ShowNotice(NpcDialogue.EMPTY_BANK_NOTICE);
+            PendingNotice = null;
+            DialogOption.ShowNotice(notice);
 
             if (CloseButton is not null)
                 CloseButton.Enabled = true;
@@ -653,13 +652,6 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         if (!ChromeSuppressed)
             SetNavigationButtons(LastHasNext, LastHasPrevious);
     }
-
-    //retail's empty-bank withdraw returns no packet at all (Hybrasyl instead sends an empty ShowItems the QA path
-    //handles). Flag the withdraw-items selection by option text so the pacing-latch timeout can surface a soft notice
-    //rather than a silent dead-end. Heuristic and retail-oriented; Hybrasyl answers before the timeout, so on QA this
-    //never fires. The text rule of MerchantFlow: "withdraw" with no word for gold.
-    private bool IsWithdrawItemsOption(int index)
-        => DialogOption.GetOptionText(index) is { } text && (MerchantFlow.OptionKindOfText(text) == MerchantOption.Withdraw);
 
     /// <summary>
     ///     Sets the NPC portrait texture. If ownsTexture is true, the container will dispose the texture when replaced or
