@@ -123,6 +123,15 @@ public static class DoorTable
     public static bool IsDoorTile(ushort tileId) => ClosedToOpen.ContainsKey(tileId) || OpenToClosed.ContainsKey(tileId);
 
     /// <summary>
+    ///     The foreground layer that holds the door panel of a tile, as the door click names it: 0 for the left foreground
+    ///     (an E/W door), 1 for the right foreground (an N/S door), or null when neither one is a door.
+    /// </summary>
+    public static byte? DoorLayerOf(ushort leftForeground, ushort rightForeground)
+        => IsDoorTile(leftForeground) ? (byte)0
+            : IsDoorTile(rightForeground) ? (byte)1
+            : null;
+
+    /// <summary>
     ///     Enumerates door counterparts of a given tile id. If the tile is a known closed door, yields its open variant.
     ///     If the tile is a known open door, yields its closed variant. Empty otherwise. Used by map preload to ensure
     ///     both sides of every door end up in the foreground atlas.

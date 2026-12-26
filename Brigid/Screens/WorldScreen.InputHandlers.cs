@@ -1815,8 +1815,8 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Routes a foreground-tile click to the appropriate send path. Door tiles send the above-tile
-    ///     anchor flag via <see cref="ConnectionManager.ClickDoor" />; non-door foreground (signposts,
+    ///     Routes a foreground-tile click to the appropriate send path. Door tiles send the layer
+    ///     of the door panel via <see cref="ConnectionManager.ClickDoor" />; non-door foreground (signposts,
     ///     anything else) sends the floor-aligned flag via <see cref="ConnectionManager.ClickTile" />.
     /// </summary>
     private void ClickForegroundTile(int tileX, int tileY)
@@ -1826,8 +1826,8 @@ public sealed partial class WorldScreen
 
         var tile = MapFile.Tiles[tileX, tileY];
 
-        if (DoorTable.IsDoorTile(tile.LeftForeground) || DoorTable.IsDoorTile(tile.RightForeground))
-            Game.Connection.ClickDoor(tileX, tileY);
+        if (DoorTable.DoorLayerOf(tile.LeftForeground, tile.RightForeground) is { } layer)
+            Game.Connection.ClickDoor(tileX, tileY, layer);
         else
             Game.Connection.ClickTile(tileX, tileY);
     }
@@ -1974,12 +1974,7 @@ public sealed partial class WorldScreen
                 //Used only to decide whether THIS tile is a door; the Open/Close label comes from the
                 //server's state below (Doors), because DoorTable has some pairs
                 //with their (closed, open) columns reversed relative to reality.
-                var isDoorTile = DoorTable.GetOpenTileId(lfg).HasValue
-                                 || DoorTable.GetOpenTileId(rfg).HasValue
-                                 || DoorTable.GetClosedTileId(lfg).HasValue
-                                 || DoorTable.GetClosedTileId(rfg).HasValue;
-
-                if (!isDoorTile)
+                if (DoorTable.DoorLayerOf(lfg, rfg) is not { } layer)
                     continue;
 
                 //tile image is 56x27 with diamond centered at (HALF_TILE_WIDTH, HALF_TILE_HEIGHT) relative to top-left
@@ -2011,7 +2006,7 @@ public sealed partial class WorldScreen
                 var doorX = tx;
                 var doorY = ty;
 
-                Action callback = () => Game.Connection.ClickDoor(doorX, doorY);
+                Action callback = () => Game.Connection.ClickDoor(doorX, doorY, layer);
 
                 results.Add(new DoorProximityDedup.DoorHit<(string, Action)>(distSq, tx, ty, (label, callback)));
             }

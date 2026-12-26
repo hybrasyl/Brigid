@@ -277,10 +277,11 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     public void ClickTile(int x, int y) => SendIfWorld(Cli.ClickPacket.Point((ushort)x, (ushort)y, 1));
 
     /// <summary>
-    ///     Sends a click on a door tile. Door panels are above-tile sprites, so the anchor flag is 0
-    ///     (per the retail 0x43 point-click wire model; see comhaigne 0x43-point-click).
+    ///     Sends a click on a door tile. <paramref name="layer" /> is the foreground layer that holds the door panel: 0 for
+    ///     the left (an E/W door), 1 for the right (an N/S door). A capture of the retail client shows these values, and a
+    ///     retail server gives no answer to a click on the wrong layer. Hybrasyl does not read it.
     /// </summary>
-    public void ClickDoor(int x, int y) => SendIfWorld(Cli.ClickPacket.Point((ushort)x, (ushort)y, 0));
+    public void ClickDoor(int x, int y, byte layer) => SendIfWorld(Cli.ClickPacket.Point((ushort)x, (ushort)y, layer));
 
     /// <summary>
     ///     Sends a coord click for a floor-aligned tile target (signpost, ground item, door frame, stair base).
