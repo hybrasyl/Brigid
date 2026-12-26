@@ -178,6 +178,44 @@ public sealed class RetailHudControlTests : IDisposable
             button => Assert.True(edge.Contains(RetailHudRects.Of(layout)!.Buttons[button]), $"{button}"));
     }
 
+    [Fact]
+    public void TheEffectsAreInTheMiddleOfTheRightEdgeWithTheButtons()
+    {
+        var edge = RetailHudRects.Regular.RightEdge;
+        edge.Inflate(-2, -1);
+        var button = RetailHudRects.Regular.Buttons[RetailButton.PauseMenu];
+
+        for (var i = 0; i < RetailHudRects.EFFECT_SLOTS; i++)
+        {
+            var slot = RetailHudRects.EffectSlotAt(i);
+            var icon = MainHudLayout.EffectIconInSlot;
+            Assert.Equal(icon.X, slot.Width - icon.Right);
+
+            slot.Offset(RetailHudRects.Effects.Location);
+            Assert.Equal((button.X, button.Width), (slot.X, slot.Width));
+            Assert.True(edge.Contains(slot), $"{i}");
+        }
+    }
+
+    //the first row of the bottom area is its border
+    [Fact]
+    public void TheTabsOfMiniHaveTheSameGapAboveAndBelow()
+    {
+        var mini = RetailHudRects.Mini;
+
+        Assert.All(mini.Tabs, tab => Assert.Equal(tab.Y - (mini.BottomArea.Y + 1), mini.TabArea.Y - tab.Bottom));
+    }
+
+    [Fact]
+    public void TheZoneOfMiniIsJustAboveTheWeightAndTheTile()
+    {
+        Hud.SetLayout(HudLayout.Mini);
+
+        Rectangle Bounds(string name) => Hud.FindChild<HudBox>(name)!.Bounds;
+
+        Assert.Equal((2, 2), (Bounds("weight").Y - Bounds("zone").Bottom, Bounds("tile").Y - Bounds("zone").Bottom));
+    }
+
     //the gap below is to the border of the bottom area, which is the last row of the screen
     [Fact]
     public void TheBottomRowOfRegularFillsTheWidthOfTheTabAreaWithEqualGaps()

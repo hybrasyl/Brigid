@@ -55,7 +55,7 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.HealthText), 14, 443, 74, 455)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Mana), 4, 458, 80, 474)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.ManaText), 14, 462, 74, 474)]
-    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Zone), 537, 437, 632, 450)]
+    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Zone), 537, 443, 632, 456)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Tile), 589, 462, 633, 475)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Weight), 537, 462, 579, 475)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Latency), 299, 416, 311, 426)]
@@ -110,7 +110,7 @@ public class RetailHudRectsTests
         Assert.Equal([(533, 326, 558, 350), (533, 350, 558, 374), (533, 374, 558, 398), (533, 398, 558, 422), (533, 422, 558, 445), (533, 446, 558, 470)],
             Edges(RetailHudRects.Regular));
 
-        Assert.Equal([(99, 408, 122, 431), (133, 408, 156, 431), (167, 408, 190, 431), (201, 408, 224, 431), (235, 408, 258, 431), (270, 408, 293, 431)],
+        Assert.Equal([(99, 409, 122, 432), (133, 409, 156, 432), (167, 409, 190, 432), (201, 409, 224, 432), (235, 409, 258, 432), (270, 409, 293, 432)],
             Edges(RetailHudRects.Mini));
 
         static IEnumerable<(int, int, int, int)> Edges(RetailHudRects rects) => rects.Tabs.Select(tab => (tab.Left, tab.Top, tab.Right, tab.Bottom));

@@ -47,8 +47,8 @@ internal sealed record RetailHudRects
     /// <summary>The server name and the TLS icon; null on Mini, which has none.</summary>
     public Rectangle? Server { get; init; }
 
-    /// <summary>The upright effect strip at the right edge: <see cref="EFFECT_SLOTS" /> slots above the buttons. No control file has it.</summary>
-    public static readonly Rectangle Effects = new(618, 2, 22, EFFECT_SLOTS * EFFECT_PITCH);
+    /// <summary>The upright effect strip at the right edge: <see cref="EFFECT_SLOTS" /> slots above the buttons, and as wide as them. No control file has it.</summary>
+    public static readonly Rectangle Effects = new(621, 4, EFFECT_SIZE, EFFECT_SLOTS * EFFECT_PITCH);
 
     /// <summary>
     ///     The height of the box of a value. Most of the text has no letter below the baseline, so the line sits 1 px under
@@ -61,10 +61,10 @@ internal sealed record RetailHudRects
 
     public const int EFFECT_SLOTS = 10;
     private const int EFFECT_PITCH = 21;
-    private const int EFFECT_SIZE = 18;
+    private const int EFFECT_SIZE = 17;
 
     /// <summary>The slot <paramref name="index" /> of the strip, from the top, in the coordinates of the strip.</summary>
-    public static Rectangle EffectSlotAt(int index) => new((Effects.Width - EFFECT_SIZE) / 2, index * EFFECT_PITCH, EFFECT_SIZE, EFFECT_SIZE);
+    public static Rectangle EffectSlotAt(int index) => new(0, index * EFFECT_PITCH, EFFECT_SIZE, EFFECT_SIZE);
 
     /// <summary>The strips of the frame around <see cref="World" />.</summary>
     public Rectangle TopEdge => new(0, 0, ChaosGame.VIRTUAL_WIDTH, World.Top);
@@ -137,14 +137,16 @@ internal sealed record RetailHudRects
         TabArea = new Rectangle(87, 434, 444, 46),
         ChatLines = new Rectangle(92, 439, 432, 36),
         ChatInput = new Rectangle(94, 394, 430, 12),
+
+        //at y 408 in the file; here the row has the same gap to the line of the bottom area as to the tab area
         Tabs =
         [
-            new Rectangle(99, 408, 23, 23),
-            new Rectangle(133, 408, 23, 23),
-            new Rectangle(167, 408, 23, 23),
-            new Rectangle(201, 408, 23, 23),
-            new Rectangle(235, 408, 23, 23),
-            new Rectangle(270, 408, 23, 23)
+            new Rectangle(99, 409, 23, 23),
+            new Rectangle(133, 409, 23, 23),
+            new Rectangle(167, 409, 23, 23),
+            new Rectangle(201, 409, 23, 23),
+            new Rectangle(235, 409, 23, 23),
+            new Rectangle(270, 409, 23, 23)
         ],
         Name = new Rectangle(6, 418, 72, 13),
         Health = new Rectangle(4, 439, 76, 16),
@@ -152,8 +154,8 @@ internal sealed record RetailHudRects
         Mana = new Rectangle(4, 458, 76, 16),
         ManaText = new Rectangle(14, 462, 60, 12),
 
-        //not the places of the file, whose boxes would lie over the tab area and over each other
-        Zone = new Rectangle(537, 437, 95, 13),
+        //not the places of the file, whose boxes would lie over the tab area and over each other. The box of the zone is 2 px above the other two
+        Zone = new Rectangle(537, 443, 95, 13),
         Tile = new Rectangle(589, 462, 44, 13),
         Weight = new Rectangle(537, 462, 42, 13),
         Latency = new Rectangle(299, 416, 12, 10),
