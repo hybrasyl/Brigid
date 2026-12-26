@@ -64,6 +64,31 @@ public sealed class RetailHudControlTests : IDisposable
 
     private SelectableTab Tab(string name) => Part<SelectableTab>($"tab_{name}");
 
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void EachTabShowsItsIconAndNoText(HudLayout layout)
+    {
+        Hud.SetLayout(layout);
+
+        var tabs = Hud.Children.OfType<SelectableTab>().ToArray();
+
+        Assert.Equal(ThemeRoles.TabIcons, tabs.Select(tab => tab.IconRole));
+        Assert.All(ThemeRoles.TabIcons, role => Assert.True(BuiltInArt.Has(role), role));
+
+        Assert.All(
+            tabs,
+            tab =>
+            {
+                var icon = tab.FindChild<RoleIcon>("icon")!.Bounds;
+
+                Assert.Equal(icon.Width, icon.Height);
+                Assert.True(icon.Width >= 17);
+                Assert.True(new Rectangle(1, 1, tab.Width - 2, tab.Height - 2).Contains(icon));
+                Assert.All(tab.Children.OfType<UILabel>(), label => Assert.Equal(string.Empty, label.Text));
+            });
+    }
+
     private static void Click(UIElement element, MouseButton button = MouseButton.Left, KeyModifiers modifiers = KeyModifiers.None)
         => element.OnClick(new ClickEvent { Button = button, Modifiers = modifiers });
 

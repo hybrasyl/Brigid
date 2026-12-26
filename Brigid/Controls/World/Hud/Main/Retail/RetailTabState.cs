@@ -1,13 +1,14 @@
 #region
 using Brigid.Definitions;
+using Brigid.Rendering;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main.Retail;
 
-/// <summary>A tab of the row. A tab of 23 px has room for two letters, so the tooltip gives the name.</summary>
-internal sealed record RetailTab(HudTab Tab, string Text, string Name, CommandId Command);
+/// <summary>A tab of the row: it shows its icon, and the tooltip gives the name.</summary>
+internal sealed record RetailTab(HudTab Tab, string Icon, string Name, CommandId Command);
 
 /// <summary>
 ///     The tab of a retail layout that shows, and whether its area is expanded (BRIG-156 D-E13), with the rules of the
@@ -19,12 +20,12 @@ internal sealed class RetailTabState
     /// <summary>The tabs of the row, in the order of <see cref="RetailHudRects.Tabs" />.</summary>
     public static readonly IReadOnlyList<RetailTab> Row =
     [
-        new(HudTab.Inventory, "In", "Inventory", CommandId.World_TabInventory),
-        new(HudTab.Skills, "Sk", "Skills", CommandId.World_TabSkills),
-        new(HudTab.Spells, "Sp", "Spells", CommandId.World_TabSpells),
-        new(HudTab.Chat, "Ch", "Chat", CommandId.World_TabChat),
-        new(HudTab.Stats, "St", "Stats", CommandId.World_TabStats),
-        new(HudTab.Tools, "To", "Tools", CommandId.World_TabTools)
+        new(HudTab.Inventory, ThemeRoles.IconTabInventory, "Inventory", CommandId.World_TabInventory),
+        new(HudTab.Skills, ThemeRoles.IconTabSkills, "Skills", CommandId.World_TabSkills),
+        new(HudTab.Spells, ThemeRoles.IconTabSpells, "Spells", CommandId.World_TabSpells),
+        new(HudTab.Chat, ThemeRoles.IconTabChat, "Chat", CommandId.World_TabChat),
+        new(HudTab.Stats, ThemeRoles.IconTabStats, "Stats", CommandId.World_TabStats),
+        new(HudTab.Tools, ThemeRoles.IconTabTools, "Tools", CommandId.World_TabTools)
     ];
 
     private bool Expanded;

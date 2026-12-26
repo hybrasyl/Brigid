@@ -280,6 +280,17 @@ public static class ThemeRoles
     /// <summary>The marks of the Reputation window's rows, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] ReputationIcons = [IconReputationChampion, IconReputationLocked];
 
+    //the tabs of the retail layouts (BRIG-156)
+    public const string IconTabInventory = "icon.tab.inventory";
+    public const string IconTabSkills = "icon.tab.skills";
+    public const string IconTabSpells = "icon.tab.spells";
+    public const string IconTabChat = "icon.tab.chat";
+    public const string IconTabStats = "icon.tab.stats";
+    public const string IconTabTools = "icon.tab.tools";
+
+    /// <summary>The icons of the tab row of the retail layouts, in the order of the row, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] TabIcons = [IconTabInventory, IconTabSkills, IconTabSpells, IconTabChat, IconTabStats, IconTabTools];
+
     //the state of a row of the Events window of the new HUD (BRIG-211), in place of the frames of leicon.epf
     public const string IconEventCompleted = "icon.event.completed";
     public const string IconEventAvailable = "icon.event.available";
