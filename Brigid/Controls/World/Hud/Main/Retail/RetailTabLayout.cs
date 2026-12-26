@@ -1,4 +1,5 @@
 #region
+using Brigid.Extensions;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -49,9 +50,7 @@ internal static class RetailTabLayout
     public static Rectangle ChatLines(int rows)
     {
         var layout = rows == 1 ? RetailHudRects.Mini : RetailHudRects.Regular;
-        var lines = layout.ChatLines;
-        lines.Offset(-layout.TabArea.X, -layout.TabArea.Y);
 
-        return lines;
+        return layout.ChatLines.RelativeTo(layout.TabArea.Location);
     }
 }

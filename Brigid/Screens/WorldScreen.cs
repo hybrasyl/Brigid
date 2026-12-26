@@ -802,7 +802,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //change of layout does
         ActivateLayout(MainHud.Layout);
 
-        MainHud.SetSocialStatus(SocialStatusPicker.CurrentStatus);
+        MainHud.SetSocialStatus(WorldState.SocialStatus);
 
         //build ui atlas after all hud controls are constructed
         UiRenderer.Instance?.BuildAtlas();
@@ -860,7 +860,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 //toggle actually leaves a group, and retail's response shape is unverified. Legacy clients flip
                 //the indicator on click; we match that. Subsequent SelfProfile updates (e.g., on next /stats)
                 //will reconcile if server state diverges.
-                MainHud.SetGroupOpen(value);
                 StatusBook.SetGroupOpen(value);
                 Game.Connection.ToggleGroup();
 

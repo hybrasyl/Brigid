@@ -472,7 +472,7 @@ public sealed class RetailHudControlTests : IDisposable
     public void AButtonShowsSelectedWhileItsWindowIsOpen()
     {
         Hud.Bind(RetailButton.Map, () => { }, () => true);
-        Hud.SetGroupOpen(true);
+        Hud.Bind(RetailButton.GroupOpen, () => { }, () => true);
         Update(Hud);
 
         Assert.Equal(["button_map", "button_groupopen"], Hud.Children.OfType<IconButton>().Where(button => button.IsSelected).Select(button => button.Name));

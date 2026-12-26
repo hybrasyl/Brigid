@@ -31,16 +31,6 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
 
     private UIElement Part(string name) => Hud.FindChild<UIElement>(name) ?? throw new InvalidOperationException(name);
 
-    //an element shows only while each panel that holds it shows
-    private bool Shows(UIElement element)
-    {
-        for (var at = element; at is not null; at = at.Parent)
-            if (!at.Visible)
-                return false;
-
-        return true;
-    }
-
     [Theory]
     [InlineData(HudLayout.Regular, 311)]
     [InlineData(HudLayout.Mini, 406)]
@@ -50,14 +40,14 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
 
         Assert.Equal(new Rectangle(3, 3, 616, bottom - 3), Hud.ViewportBounds);
         Assert.Equal(bottom, Part("retail_bottom_bar").Y);
-        Assert.True(Shows(Part("retail_bottom_bar")));
-        Assert.True(Shows(Part("retail_right_edge")));
+        Assert.True(Part("retail_bottom_bar").IsEffectivelyVisible);
+        Assert.True(Part("retail_right_edge").IsEffectivelyVisible);
 
         foreach (var name in new[] { "top_bar", "bottom_bar", "right_edge", "effect_divider" })
-            Assert.False(Shows(Part(name)), name);
+            Assert.False(Part(name).IsEffectivelyVisible, name);
 
-        Assert.False(Shows(Hud.ChatBox));
-        Assert.False(Shows(Hud.HotbarStrip));
+        Assert.False(Hud.ChatBox.IsEffectivelyVisible);
+        Assert.False(Hud.HotbarStrip.IsEffectivelyVisible);
     }
 
     [Fact]
@@ -65,14 +55,14 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
     {
         Hud.Windows.Open(HudWindows.Details);
         var panel = Hud.Windows.PanelFor(HudWindows.Details);
-        Assert.True(Shows(panel));
+        Assert.True(panel.IsEffectivelyVisible);
 
         Hud.SetLayout(HudLayout.Mini);
-        Assert.False(Shows(panel));
+        Assert.False(panel.IsEffectivelyVisible);
 
         Hud.SetLayout(HudLayout.New);
-        Assert.True(Shows(panel));
-        Assert.False(Shows(Part("retail_bottom_bar")));
+        Assert.True(panel.IsEffectivelyVisible);
+        Assert.False(Part("retail_bottom_bar").IsEffectivelyVisible);
         Assert.Equal(MainHudLayout.World, Hud.ViewportBounds);
     }
 
@@ -98,11 +88,11 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
 
         Hud.SetWorldOnly(true);
         Assert.Equal(MainHudLayout.Screen, Hud.ViewportBounds);
-        Assert.False(Shows(Part("retail_bottom_bar")));
+        Assert.False(Part("retail_bottom_bar").IsEffectivelyVisible);
 
         Hud.SetWorldOnly(false);
         Assert.Equal(RetailHudRects.Of(layout)!.World, Hud.ViewportBounds);
-        Assert.True(Shows(Part("retail_bottom_bar")));
+        Assert.True(Part("retail_bottom_bar").IsEffectivelyVisible);
     }
 
     //the tab keys select the tabs of a retail layout, and open no window of New
@@ -128,7 +118,7 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
         {
             Hud.SetLayout(layout);
 
-            Assert.True(Shows(message));
+            Assert.True(message.IsEffectivelyVisible);
             Assert.Equal(Hud.ViewportBounds.Right - 2, message.X + message.Width);
             Assert.Equal(Hud.ViewportBounds.Top + 10, message.Y);
         }
@@ -189,13 +179,11 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
         attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { CurrentWeight = 42, MaxWeight = 120 } });
         Hud.ShowAttributes(attributes);
         Hud.SetServerName("Temuair");
-        Hud.SetGroupOpen(true);
         Hud.SetEffect(7, EffectColor.White);
 
         string TextOf(string name) => Hud.Retail.FindChild<UILabel>(name)!.Text;
         Assert.Equal(("Sabrael", "Mileth", "4, 3", HudFormat.Weight(42, 120)), (TextOf("name"), TextOf("zone"), TextOf("tile"), TextOf("weight")));
         Assert.Equal("Temuair", Hud.Retail.FindChild<HudBox>("server")!.FindChild<UILabel>("server_name")!.Text);
-        Assert.True(Hud.Retail.ButtonOf(RetailButton.GroupOpen).IsSelected);
         Assert.Equal(7, Hud.Retail.EffectStrip.SlotList[0].Icon!.Value);
     }
 

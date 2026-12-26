@@ -107,7 +107,7 @@ public class HotbarControlTests : IDisposable
                 Assert.False(parts[i].Intersects(parts[j]), $"{parts[i]} {parts[j]}");
 
         Assert.All(Enumerable.Range(0, Hotbar.SLOTS), i => Assert.Equal(new Point(MainHudLayout.HOTBAR_SLOT, MainHudLayout.HOTBAR_SLOT), MainHudLayout.HotbarSlot(i).Size));
-        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS).Select(HotbarControl.KeyLabelOf), Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
+        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS).Select(KeybindCatalog.NumberKeyLabelOf), Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
         UiAssert.NamedTree(hotbar);
     }
 
@@ -498,7 +498,7 @@ public class HotbarControlTests : IDisposable
     public void TheNumberRowIsTheOneKeyTable()
     {
         Assert.Equal(Hotbar.SLOTS, Keybinds.NumberRowKeys.Length);
-        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="], Enumerable.Range(0, Hotbar.SLOTS).Select(HotbarControl.KeyLabelOf));
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="], Enumerable.Range(0, Hotbar.SLOTS).Select(KeybindCatalog.NumberKeyLabelOf));
         Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, true)!.Value));
         Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, false)!.Value));
         Assert.Equal(9, Keybinds.NumberRowIndexOf(Keys.D0));

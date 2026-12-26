@@ -350,12 +350,6 @@ public sealed partial class WorldScreen
         SocialStatusPicker.X = Math.Min(button.ScreenX, viewport.Right) - SocialStatusPicker.Width - 2;
         SocialStatusPicker.Y = Math.Min(button.ScreenY + button.Height, viewport.Bottom) - SocialStatusPicker.Height;
 
-        if (SocialStatusPicker.X < viewport.X)
-            SocialStatusPicker.X = viewport.X;
-
-        if ((SocialStatusPicker.X + SocialStatusPicker.Width) > (viewport.X + viewport.Width))
-            SocialStatusPicker.X = viewport.X + viewport.Width - SocialStatusPicker.Width;
-
         SocialStatusPicker.Show();
     }
 
@@ -436,7 +430,7 @@ public sealed partial class WorldScreen
         retail.Bind(RetailButton.Screenshot, Game.RequestScreenshot);
         retail.Bind(RetailButton.Help, ToggleHelp, () => HotkeyHelp.Visible);
         retail.Bind(RetailButton.MailMark, RequestBoardList);
-        retail.Bind(RetailButton.GroupOpen, ToggleGroupOpen);
+        retail.Bind(RetailButton.GroupOpen, ToggleGroupOpen, () => WorldState.UserOptions[GROUP_OPEN_OPTION]);
         retail.Bind(RetailButton.PauseMenu, TogglePauseMenu, () => PauseMenu.Visible);
         retail.Bind(RetailButton.Boards, ToggleBoards, () => BoardsModal.Visible);
         retail.Bind(RetailButton.Community, ToggleWorldList, () => WorldList.Visible);
@@ -887,13 +881,9 @@ public sealed partial class WorldScreen
     //can now hold another item on the server
     private void CompactInventory(IReadOnlyList<(byte From, byte To)> moves)
     {
-        if (Game.Connection.CompactInventory(moves) && HoldsInventoryItem(InputDispatcher.Instance?.ActiveDragPayload))
-            InputDispatcher.Instance!.CancelDrag();
+        if (Game.Connection.CompactInventory(moves) && InputDispatcher.Instance is { ActiveDragPayload: ItemDragPayload } dispatcher)
+            dispatcher.CancelDrag();
     }
-
-    /// <summary>True for the payload of a drag that names an inventory slot: an item of an inventory of the HUD.</summary>
-    internal static bool HoldsInventoryItem(object? payload)
-        => payload is ItemDragPayload;
 
     //group open and closed, from the button of each layout: through UserOptions.Toggle, so the F4 settings panel and the
     //status book indicator stay in step
@@ -1081,7 +1071,7 @@ public sealed partial class WorldScreen
 
                 break;
             default:
-                HandleInventorySlotClicked(slot);
+                Game.Connection.UseItem(slot);
 
                 break;
         }

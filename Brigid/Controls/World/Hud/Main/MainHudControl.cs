@@ -502,9 +502,6 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
     /// <summary>The player's social status, which only the retail layouts show; the Community window of New has its own.</summary>
     internal void SetSocialStatus(SocialStatus status) => Retail.SetSocialStatus(status);
 
-    //the group button of New reads the group open state through its binding at each update (D18)
-    public void SetGroupOpen(bool groupOpen) => Retail.SetGroupOpen(groupOpen);
-
     public void SetEffect(ushort icon, EffectColor color)
     {
         EffectBar.SetEffect(icon, color);

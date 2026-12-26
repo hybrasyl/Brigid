@@ -52,9 +52,7 @@ public sealed class ChatInputControl : UIPanel
     private int MessageHistoryIndex = -1;
     private Action<string>? PromptCallback;
 
-    //last size and font generation applied to the prefix label and text box
-    private int AppliedTextSize = -1;
-    private int AppliedGeneration = -1;
+    private readonly FontGenerationStamp TextLaidOut = new();
 
     private int WhisperHistoryIndex;
     private string? WhisperTarget;
@@ -182,19 +180,13 @@ public sealed class ChatInputControl : UIPanel
     //the normal UI size, as the chat lines above the input draw (ChatLogView)
     private void ApplyTextStyle()
     {
-        var size = FontEngine.Instance.UiSize;
-        var generation = FontEngine.Instance.Generation;
-
-        //the resolved size alone is not enough. Generation also bumps on a layout-scale change, and MeasureWidth is
-        //layout-scale dependent (it measures at native pixel size and divides back), so the prefix can measure to a
-        //different virtual width without the size ever crossing a rung — leaving PrefixLabel.Width and the text
-        //box's X/Width laid out against the previous metrics.
-        if ((AppliedTextSize == size) && (AppliedGeneration == generation))
+        //the generation also changes with the window scale, which moves the measured width of the prefix at the same size
+        if (!TextLaidOut.Changed)
             return;
 
-        AppliedTextSize = size;
-        AppliedGeneration = generation;
+        TextLaidOut.Mark();
 
+        var size = FontEngine.Instance.UiSize;
         TextBox.FontSize = size;
         PrefixLabel.FontSize = size;
 

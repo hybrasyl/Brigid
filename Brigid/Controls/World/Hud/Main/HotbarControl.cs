@@ -29,12 +29,6 @@ namespace Brigid.Controls.World.Hud.Main;
 /// </remarks>
 internal sealed class HotbarControl : UIPanel
 {
-    /// <summary>
-    ///     The label of the key of slot <paramref name="index" />, from the left: the name of its key of
-    ///     <see cref="Keybinds.NumberRowKeys" /> on the layout that is active now (BRIG-83).
-    /// </summary>
-    public static string KeyLabelOf(int index) => KeybindCatalog.Format(new KeyChord(Keybinds.NumberRowKeys[index]), KeyMatch.Position);
-
     private readonly Hotbar Model;
     private readonly HudTooltip Tooltip;
     private readonly Func<HotbarEntry, HotbarEntryState, IconTexture?> IconSource;
@@ -226,20 +220,15 @@ internal sealed class HotbarControl : UIPanel
         if ((entry.Kind == HotbarKind.Item) && Model.StateOf(entry).IsGone)
             lines.Add(TooltipLine.Themed("None in the inventory", ThemeRoles.TextDisabled));
 
-        lines.Add(TooltipLine.Themed($"Key: {KeyLabelOf(index)}", ThemeRoles.TextDisabled));
+        lines.Add(TooltipLine.Themed($"Key: {KeybindCatalog.NumberKeyLabelOf(index)}", ThemeRoles.TextDisabled));
 
         return lines;
     }
 
     private static IconTexture? IconOf(HotbarEntry entry, HotbarEntryState state)
-        => UiRenderer.Instance is not { } renderer
-            ? null
-            : entry.Kind switch
-            {
-                HotbarKind.Skill => renderer.GetSkillIcon(state.Sprite),
-                HotbarKind.Spell => renderer.GetSpellIcon(state.Sprite),
-                _                => HudItemSlotControl.ItemIcon(state.Sprite, state.Color)
-            };
+        => entry.Kind == HotbarKind.Item
+            ? HudItemSlotControl.ItemIcon(state.Sprite, state.Color)
+            : HudItemSlotControl.AbilityIcon(entry.Kind == HotbarKind.Spell, state.Sprite);
 }
 
 /// <summary>
@@ -344,9 +333,7 @@ internal sealed class HotbarSlotControl : HudItemSlotControl
 
     protected override void DrawOverIcon(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if ((Entry is null) || (State.Cooldown <= 0))
-            return;
-
-        DrawTexture(spriteBatch, Wedges.ForLeft(spriteBatch.GraphicsDevice, State.Cooldown), ClockWedgeCache.SwipePosition(bounds, Icon), ClockWedgeCache.SwipeColor);
+        if (Entry is not null)
+            DrawCooldown(spriteBatch, bounds, Wedges, State.Cooldown);
     }
 }

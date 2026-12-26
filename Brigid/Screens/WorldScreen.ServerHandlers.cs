@@ -1000,7 +1000,6 @@ public sealed partial class WorldScreen
         //group open state — server is source of truth, sync all ui
         StatusBook.SetGroupOpen(args.CanGroup);
         WorldState.UserOptions.SetValue(GROUP_OPEN_OPTION, args.CanGroup);
-        MainHud.SetGroupOpen(args.CanGroup);
 
         //group members — parse groupstring into state, ui subscribes via event. The spouse shows only when the player has
         //no group, so a profile with neither a group nor a spouse ends the marriage on the Family tab and the family list

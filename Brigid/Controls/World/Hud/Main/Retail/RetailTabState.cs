@@ -75,12 +75,12 @@ internal sealed class RetailTabState
     }
 
     /// <summary>
-    ///     A tab key or a click on a tab. Shift shows the second page of the tab, and expands the Inventory. With
+    ///     A tab key or a click on a tab of <see cref="Row" />. Shift shows the second page of the tab, and expands the Inventory. With
     ///     <see cref="ClientSettings.UseShiftKeyForAltPanels" /> off, the key of Skills or Spells steps between the two pages.
     /// </summary>
     public void Activate(HudTab tab, bool shift)
     {
-        switch (BaseOf(tab))
+        switch (tab)
         {
             case HudTab.Inventory when shift:
                 Show(HudTab.Inventory);

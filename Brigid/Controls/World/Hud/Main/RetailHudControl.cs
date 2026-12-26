@@ -66,7 +66,6 @@ internal sealed class RetailHudControl : UIPanel
     private PlayerAttributes? Attributes;
     private string StatusText = "Social status";
     private long? LatencyMs;
-    private bool GroupIsOpen;
 
     /// <param name="sources">What the parts show.</param>
     /// <param name="tooltip">The tooltip of the HUD.</param>
@@ -122,6 +121,7 @@ internal sealed class RetailHudControl : UIPanel
 
         EffectStrip = new HudEffectBar(
             "effect_strip",
+            role: null,
             RetailHudRects.Effects,
             Enumerable.Range(0, RetailHudRects.EFFECT_SLOTS).Select(RetailHudRects.EffectSlotAt).ToArray());
         AddChild(EffectStrip);
@@ -133,7 +133,7 @@ internal sealed class RetailHudControl : UIPanel
         AddButton(RetailButton.Screenshot, ThemeRoles.IconWindowScreenshot, "Screenshot");
         AddButton(RetailButton.Help, ThemeRoles.IconWindowHelp, "Help", CommandId.World_ToggleHelp);
         AddButton(RetailButton.MailMark, ThemeRoles.IconHudMail, "Unread mail");
-        AddButton(RetailButton.GroupOpen, ThemeRoles.StatusGrouped, () => GroupIsOpen ? "Group open" : "Group closed");
+        AddButton(RetailButton.GroupOpen, ThemeRoles.StatusGrouped, () => ButtonOf(RetailButton.GroupOpen).IsSelected ? "Group open" : "Group closed");
         AddButton(RetailButton.PauseMenu, ThemeRoles.IconWindowMenu, "Menu", CommandId.World_TogglePauseMenu);
         AddButton(RetailButton.Boards, ThemeRoles.IconWindowMail, "Boards and mail", CommandId.World_ToggleBoard);
         AddButton(RetailButton.Community, ThemeRoles.IconWindowCommunity, "Aisling list", CommandId.World_ToggleWorldList);
@@ -194,7 +194,8 @@ internal sealed class RetailHudControl : UIPanel
     public event Action? ServerClicked;
 
     /// <summary>
-    ///     Gives <paramref name="button" /> its action, and the state of the window that it opens, which gives its pressed look.
+    ///     Gives <paramref name="button" /> its action, and the state that gives its pressed look: the window that it opens, or
+    ///     the switch that it changes.
     /// </summary>
     public void Bind(RetailButton button, Action click, Func<bool>? isOpen = null)
     {
@@ -228,12 +229,6 @@ internal sealed class RetailHudControl : UIPanel
     public void SetServerName(string name) => ServerName.Text = name;
 
     public void SetTransportSecure(bool secure) => SecureIcon.Visible = secure;
-
-    public void SetGroupOpen(bool open)
-    {
-        GroupIsOpen = open;
-        ButtonOf(RetailButton.GroupOpen).IsSelected = open;
-    }
 
     /// <summary>Shows the player's social status on the Emotes button, as on retail.</summary>
     public void SetSocialStatus(SocialStatus status)
@@ -271,8 +266,7 @@ internal sealed class RetailHudControl : UIPanel
         }
 
         foreach (var (id, isOpen) in OpenStates)
-            if (id != RetailButton.GroupOpen)
-                ButtonOf(id).IsSelected = isOpen();
+            ButtonOf(id).IsSelected = isOpen();
 
         base.Update(gameTime);
     }
@@ -442,7 +436,7 @@ internal sealed class RetailHudControl : UIPanel
         => AddButton(id, icon, command is { } key ? HudTooltip.WithKey(() => text, key) : ButtonTooltip.Text(text));
 
     private void AddButton(RetailButton id, string icon, Func<string> text)
-        => AddButton(id, icon, () => [TooltipLine.Themed(text(), ThemeRoles.Text)]);
+        => AddButton(id, icon, ButtonTooltip.Text(text));
 
     private void AddButton(RetailButton id, string icon, Func<IReadOnlyList<TooltipLine>> lines)
     {

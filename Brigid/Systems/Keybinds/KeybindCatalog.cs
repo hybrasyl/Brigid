@@ -149,6 +149,12 @@ public static class KeybindCatalog
     }
 
     /// <summary>
+    ///     The label of the number key of slot <paramref name="index" />, from the left: the name of its key of
+    ///     <see cref="Keybinds.NumberRowKeys" /> on the layout that is active now (BRIG-83).
+    /// </summary>
+    public static string NumberKeyLabelOf(int index) => Format(new KeyChord(Keybinds.NumberRowKeys[index]), KeyMatch.Position);
+
+    /// <summary>
     ///     Formats one chord, e.g. <c>Ctrl+Shift+Z</c>, <c>Shift+1</c>, <c>Alt+Enter</c>, <c>Up</c>. A chord that matches the
     ///     place of its key names the label that the layout puts on that key, so the inventory key of QWERTY's A reads Q on
     ///     AZERTY (BRIG-83); a chord that matches the label names its key, or the key at its place when no key of the layout

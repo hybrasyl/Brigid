@@ -37,8 +37,6 @@ public sealed partial class WorldScreen
     #region UI Event Handlers
     //--- inventory ---
 
-    private void HandleInventorySlotClicked(byte slot) => Game.Connection.UseItem(slot);
-
     //Q or the coin button of the Inventory window: the list at the centre of the Inventory panel. The server sends no
     //currencies and no item tags today, so each list is empty (BRIG-150)
     private void OpenInventoryList(InventoryListKind kind)
@@ -306,8 +304,6 @@ public sealed partial class WorldScreen
     //--- skills / spells ---
 
     //a use of a skill or a spell reads the book, on every HUD (BRIG-187)
-    private void HandleSkillSlotClicked(byte slot) => AbilityUse.UseSkill(slot, WorldState.SkillBook, Game.Connection);
-
     private void HandleSpellSlotClicked(byte slot)
     {
         var player = WorldState.GetPlayerEntity();
@@ -470,13 +466,8 @@ public sealed partial class WorldScreen
 
                 break;
 
-            case TabSlotKind.Skill:
-                HandleSkillSlotClicked(slot);
-
-                break;
-
-            case TabSlotKind.Spell:
-                HandleSpellSlotClicked(slot);
+            case TabSlotKind.Skill or TabSlotKind.Spell:
+                UseBookSlot(kind == TabSlotKind.Spell, slot);
 
                 break;
 
@@ -516,7 +507,7 @@ public sealed partial class WorldScreen
         if (entry.Kind is HotbarKind.Skill or HotbarKind.Spell)
             UseBookSlot(entry.Kind == HotbarKind.Spell, slot);
         else
-            HandleInventorySlotClicked(slot);
+            Game.Connection.UseItem(slot);
     }
 
     //a use of a skill or spell slot, as a click on it
@@ -525,7 +516,7 @@ public sealed partial class WorldScreen
         if (isSpell)
             HandleSpellSlotClicked(slot);
         else
-            HandleSkillSlotClicked(slot);
+            AbilityUse.UseSkill(slot, WorldState.SkillBook, Game.Connection);
     }
 
     //a right click on a hotbar ability: its castable popup, as from the Abilities window (BRIG-146)

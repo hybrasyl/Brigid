@@ -32,9 +32,7 @@ internal sealed class RetailTabArea : HudBarPanel
         AddChild(Inventory);
 
         Grids = RetailAbilityPage.All
-                                 .Select(page => page.IsSpell
-                                     ? RetailAbilityGrid.ForSpells(page, sources.Spells, tooltip, wedges, abilityIcon)
-                                     : RetailAbilityGrid.ForSkills(page, sources.Skills, tooltip, wedges, abilityIcon))
+                                 .Select(page => new RetailAbilityGrid(page, sources.Skills, sources.Spells, tooltip, wedges, abilityIcon))
                                  .ToArray();
 
         foreach (var grid in Grids)

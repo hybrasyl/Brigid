@@ -30,21 +30,23 @@ internal sealed class RetailAbilityGrid : UIPanel
     private readonly HudTooltip Tooltip;
     private readonly RetailAbilitySlotControl[] Slots;
 
-    private RetailAbilityGrid(
+    /// <param name="iconSource">The icon of an ability sprite; null for the icons of the renderer.</param>
+    public RetailAbilityGrid(
         RetailAbilityPage page,
-        int lastSlot,
-        Func<byte, RetailAbility> read,
+        SkillBook skills,
+        SpellBook spells,
         HudTooltip tooltip,
         ClockWedgeCache wedges,
-        Func<ushort, IconTexture?>? iconSource)
+        Func<ushort, IconTexture?>? iconSource = null)
     {
         var isSpell = page.IsSpell;
+        var lastSlot = isSpell ? SpellBook.MAX_SLOTS : SkillBook.MAX_SLOTS;
         Name = page.Name;
         IsPassThrough = true;
         Page = page;
-        Read = read;
+        Read = isSpell ? slot => ReadSpell(spells, slot) : slot => ReadSkill(skills, slot);
         Tooltip = tooltip;
-        IconSource = iconSource ?? (isSpell ? static sprite => UiRenderer.Instance?.GetSpellIcon(sprite) : static sprite => UiRenderer.Instance?.GetSkillIcon(sprite));
+        IconSource = iconSource ?? (sprite => HudItemSlotControl.AbilityIcon(isSpell, sprite));
         Slots = new RetailAbilitySlotControl[page.Columns * ROWS];
 
         for (var i = 0; i < Slots.Length; i++)
@@ -65,24 +67,6 @@ internal sealed class RetailAbilityGrid : UIPanel
 
         LayOut(ROWS);
     }
-
-    public static RetailAbilityGrid ForSkills(RetailAbilityPage page, SkillBook book, HudTooltip tooltip, ClockWedgeCache wedges, Func<ushort, IconTexture?>? iconSource = null)
-        => new(
-            page,
-            SkillBook.MAX_SLOTS,
-            slot => new RetailAbility(book.GetSlot(slot).Sprite, book.GetSlot(slot).Name, book.GetCooldownPercent(slot)),
-            tooltip,
-            wedges,
-            iconSource);
-
-    public static RetailAbilityGrid ForSpells(RetailAbilityPage page, SpellBook book, HudTooltip tooltip, ClockWedgeCache wedges, Func<ushort, IconTexture?>? iconSource = null)
-        => new(
-            page,
-            SpellBook.MAX_SLOTS,
-            slot => new RetailAbility(book.GetSlot(slot).Sprite, book.GetSlot(slot).Name, book.GetCooldownPercent(slot)),
-            tooltip,
-            wedges,
-            iconSource);
 
     /// <summary>A double click on an ability: whether it is a spell, and its slot.</summary>
     public event Action<bool, byte>? UseRequested;
@@ -106,6 +90,20 @@ internal sealed class RetailAbilityGrid : UIPanel
             Slots[i].Visible = i < rows * Page.Columns;
             Slots[i].SetBounds(RetailTabLayout.AbilityCell(i, Page.Columns, Page.Left, rows));
         }
+    }
+
+    private static RetailAbility ReadSkill(SkillBook book, byte slot)
+    {
+        var skill = book.GetSlot(slot);
+
+        return new RetailAbility(skill.Sprite, skill.Name, book.GetCooldownPercent(slot));
+    }
+
+    private static RetailAbility ReadSpell(SpellBook book, byte slot)
+    {
+        var spell = book.GetSlot(slot);
+
+        return new RetailAbility(spell.Sprite, spell.Name, book.GetCooldownPercent(slot));
     }
 
     public override void Update(GameTime gameTime)
@@ -223,13 +221,7 @@ internal sealed class RetailAbilitySlotControl : HudItemSlotControl
 
     protected override void DrawOverIcon(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (Ability.Name is null || (Ability.Cooldown <= 0))
-            return;
-
-        DrawTexture(
-            spriteBatch,
-            Wedges.ForLeft(spriteBatch.GraphicsDevice, Ability.Cooldown),
-            ClockWedgeCache.SwipePosition(bounds, Icon),
-            ClockWedgeCache.SwipeColor);
+        if (Ability.Name is not null)
+            DrawCooldown(spriteBatch, bounds, Wedges, Ability.Cooldown);
     }
 }

@@ -3,6 +3,7 @@ using System.Globalization;
 using Brigid.Controls.Components;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Systems.Keybinds;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -78,6 +79,17 @@ internal abstract class HudItemSlotControl : UIPanel
     /// <summary>The icon of an item sprite in a colour, from <see cref="UiRenderer" />; null before the renderer exists.</summary>
     public static IconTexture? ItemIcon(ushort sprite, DisplayColor color) => UiRenderer.Instance?.GetItemIcon(sprite, color);
 
+    /// <summary>The icon of a spell or a skill sprite, from <see cref="UiRenderer" />; null before the renderer exists.</summary>
+    public static IconTexture? AbilityIcon(bool isSpell, ushort sprite)
+        => isSpell ? UiRenderer.Instance?.GetSpellIcon(sprite) : UiRenderer.Instance?.GetSkillIcon(sprite);
+
+    /// <summary>Covers the part <paramref name="left" /> of the cooldown (0 = ready, 1 = just started) with the clock swipe.</summary>
+    protected void DrawCooldown(SpriteBatch spriteBatch, Rectangle bounds, ClockWedgeCache wedges, float left)
+    {
+        if (left > 0)
+            DrawTexture(spriteBatch, wedges.ForLeft(spriteBatch.GraphicsDevice, left), ClockWedgeCache.SwipePosition(bounds, Icon), ClockWedgeCache.SwipeColor);
+    }
+
     /// <summary>Shows <paramref name="icon" />, or an empty slot for null; a slot that takes nothing shows none.</summary>
     protected void SetIcon(IconTexture? icon) => Icon = Usable ? icon : null;
 
@@ -91,7 +103,7 @@ internal abstract class HudItemSlotControl : UIPanel
         CountText.Text = count > 1 ? count.ToString(CultureInfo.InvariantCulture) : string.Empty;
     }
 
-    /// <summary>Shows the number key of <paramref name="index" /> (<see cref="HotbarControl.KeyLabelOf" />) at the top left.</summary>
+    /// <summary>Shows the number key of <paramref name="index" /> (<see cref="KeybindCatalog.NumberKeyLabelOf" />) at the top left.</summary>
     internal void ShowKey(int index)
     {
         KeyIndex = index;
@@ -103,7 +115,7 @@ internal abstract class HudItemSlotControl : UIPanel
             PlaceKey(Width);
         }
 
-        KeyText.Text = HotbarControl.KeyLabelOf(index);
+        KeyText.Text = KeybindCatalog.NumberKeyLabelOf(index);
         KeysNamed.Mark();
     }
 

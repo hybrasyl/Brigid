@@ -28,25 +28,26 @@ internal sealed class HudEffectBar : UIPanel
     private readonly HudEffectSlot[] Slots;
     private readonly ClockWedgeCache Wedges = new(MainHudLayout.EFFECT_ICON);
 
-    //the strip part is art for a strip across the screen
-    private readonly bool IsUpright;
+    private readonly string? Role;
 
     /// <summary>The effect bar of the new HUD.</summary>
     /// <param name="iconSource">The half-size icon of an effect; null for the spell icons of <see cref="UiRenderer" />.</param>
     public HudEffectBar(Func<ushort, Texture2D?>? iconSource = null)
         : this(
             "effect_bar",
+            ThemeRoles.HudEffectBar,
             MainHudLayout.EffectBar,
             Enumerable.Range(0, MainHudLayout.MaxEffectSlots).Select(MainHudLayout.EffectSlotAt).ToArray(),
             iconSource)
     { }
 
     /// <summary>An effect bar in <paramref name="bounds" /> with the slots <paramref name="slots" />, in the coordinates of the bar.</summary>
-    public HudEffectBar(string name, Rectangle bounds, IReadOnlyList<Rectangle> slots, Func<ushort, Texture2D?>? iconSource = null)
+    /// <param name="role">The theme part under the slots; null for none, as <see cref="ThemeRoles.HudEffectBar" /> is art for a strip across the screen.</param>
+    public HudEffectBar(string name, string? role, Rectangle bounds, IReadOnlyList<Rectangle> slots, Func<ushort, Texture2D?>? iconSource = null)
     {
         Name = name;
         SetBounds(bounds);
-        IsUpright = bounds.Height > bounds.Width;
+        Role = role;
         IsHitTestVisible = false;
         iconSource ??= icon => UiRenderer.Instance?.GetHalfSizeSpellIcon(icon);
 
@@ -108,8 +109,8 @@ internal sealed class HudEffectBar : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (!IsUpright)
-            TryDrawThemePart(spriteBatch, ThemeRoles.HudEffectBar, bounds);
+        if (Role is not null)
+            TryDrawThemePart(spriteBatch, Role, bounds);
     }
 
     public override void Dispose()
