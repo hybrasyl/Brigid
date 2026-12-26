@@ -17,7 +17,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     arrives while the player cannot see it: another tab is selected, or the box is hidden.
 ///     <para>
 ///         The lines go down to the bottom of the box, the newest at the bottom; while the chat input has the focus, it
-///         shows under them. Clicks do not focus the input; only the chat keys do, as on the classic HUD. The hide button
+///         shows under them. Clicks do not focus the input; only the chat keys do. The hide button
 ///         collapses the box to its tab row, at the bottom of the box; the chat input then opens over the row.
 ///     </para>
 ///     <para>
@@ -125,7 +125,6 @@ public sealed class ChatBoxControl : UIPanel
         //a click does not focus the input; the chat keys do, and then it takes the mouse
         Input = new ChatInputControl(MainHudLayout.ChatInput)
         {
-            TextStyle = View,
             IsHitTestVisible = false
         };
 

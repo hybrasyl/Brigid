@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Definitions;
@@ -12,29 +11,13 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-144: the shell of the new HUD. Every child has a name, the world area passes the mouse to the world, the
-///     parts that later cards add have their places, and the legacy members of <see cref="IWorldHud" /> come from the
-///     classic HUD (BRIG-127 D41), so the code that uses them keeps working while nothing of them shows.
+///     BRIG-144: the shell of the new HUD. Every child has a name, the world area passes the mouse to the world, and the
+///     parts that later cards add have their places.
 /// </summary>
 [Collection("FontEngine")]
 public class MainHudControlTests : IDisposable
 {
     public MainHudControlTests() => FontEngine.Initialize(0);
-
-    //a stand-in for the classic HUD that records each member the main HUD asks for
-    public class RecordingHud : DispatchProxy
-    {
-        public List<string> Calls { get; } = [];
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            Calls.Add(targetMethod!.Name);
-
-            var type = targetMethod.ReturnType;
-
-            return type.IsValueType && (type != typeof(void)) ? Activator.CreateInstance(type) : null;
-        }
-    }
 
     private readonly List<MainHudControl> Huds = [];
 
@@ -48,21 +31,20 @@ public class MainHudControlTests : IDisposable
 
     private Chat ChatOf(MainHudControl hud) => Chats[hud];
 
-    private (MainHudControl Hud, RecordingHud Classic) NewHud()
+    private MainHudControl NewHud()
     {
-        var classic = DispatchProxy.Create<IWorldHud, RecordingHud>();
         var chat = new Chat();
-        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: chat);
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: chat);
         Huds.Add(hud);
         Chats[hud] = chat;
 
-        return (hud, (RecordingHud)(object)classic);
+        return hud;
     }
 
     [Fact]
     public void EveryChildHasAUniqueName()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
 
         Assert.Equal("main_hud", hud.Name);
         UiAssert.NamedTree(hud);
@@ -72,7 +54,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void TheFocusedChatInputDrawsOverThePanels()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
 
         Assert.False(hud.DrawsChatInputOnTop);
 
@@ -91,7 +73,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void AClickOnTheFocusedChatInputGoesToTheInput()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         var input = hud.ChatBox.Input;
         hud.ChatBox.Input.Focus("Sabrael: ", Microsoft.Xna.Framework.Color.White);
 
@@ -120,7 +102,7 @@ public class MainHudControlTests : IDisposable
     public void AfterAClearAPartialPacketShowsNothingOfTheCharacterBefore()
     {
         var attributes = new PlayerAttributes();
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, RecordingHud>(), attributes: attributes, chat: new Chat());
+        var hud = new MainHudControl(attributes: attributes, chat: new Chat());
         Huds.Add(hud);
 
         attributes.Update(new DALib.Networking.Packets.Server.AttributesPacket
@@ -131,7 +113,7 @@ public class MainHudControlTests : IDisposable
         Assert.Contains("41", hud.Plate.Detail);
 
         attributes.Clear();
-        var next = new MainHudControl(DispatchProxy.Create<IWorldHud, RecordingHud>(), attributes: attributes, chat: new Chat());
+        var next = new MainHudControl(attributes: attributes, chat: new Chat());
         Huds.Add(next);
         attributes.Update(new DALib.Networking.Packets.Server.AttributesPacket { Experience = new DALib.Networking.Packets.Server.ExperienceAttributes { Experience = 10 } });
 
@@ -144,7 +126,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void TheWorldAreaIsTheViewportAndPassesTheMouseOn()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
 
         Assert.Equal(MainHudLayout.World, hud.ViewportBounds);
         Assert.True(hud.IsPassThrough);
@@ -154,23 +136,23 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void TheBarsTakeTheMouse()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
 
         foreach (var name in new[] { "top_bar", "bottom_bar", "left_edge", "right_edge" })
-            Assert.True(hud.Children.Single(child => child.Name == name).IsHitTestVisible, name);
+            Assert.True(hud.FindChild<Brigid.Controls.Components.UIElement>(name)!.IsHitTestVisible, name);
     }
 
     //the four surfaces each draw a theme part, so a theme can draw one frame around the world
     [Fact]
     public void AFloatingWindowIsAboveThePanelsAndUnderTheTooltipAndTakesTheMouse()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
 
         hud.AddFloatingWindow(window);
         window.MoveTo(new Microsoft.Xna.Framework.Point(200, 100));
 
-        Assert.Same(hud, window.Parent);
+        Assert.Same(hud.ChatBox.Parent, window.Parent);
         UiClips.Lay(hud);
         Assert.False(InputDispatcher.HitTest(hud, window.ScreenX + 10, window.ScreenY + 10) is { } hidden && IsIn(window, hidden));
 
@@ -179,20 +161,21 @@ public class MainHudControlTests : IDisposable
         UiClips.Lay(hud);
         Assert.True(InputDispatcher.HitTest(hud, window.ScreenX + 10, window.ScreenY + 10) is { } shown && IsIn(window, shown));
 
-        hud.EnsureChildOrder();
-        var order = hud.Children.ToList();
+        window.Parent!.EnsureChildOrder();
+        var order = window.Parent.Children.ToList();
         var lastPanel = order.FindLastIndex(child => child is HudPanel);
 
         Assert.True(order.IndexOf(window) > lastPanel, "a panel draws over the floating window");
-        Assert.True(order.FindIndex(child => child is HudTooltip) > order.IndexOf(window), "the floating window draws over the tooltip");
+        hud.EnsureChildOrder();
+        Assert.IsType<HudTooltip>(hud.Children[^1]);
     }
 
     [Fact]
     public void TheSurfacesAroundTheWorldAreThemeParts()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
 
-        string RoleOf(string name) => Assert.IsAssignableFrom<HudBarPanel>(hud.Children.Single(child => child.Name == name)).Role;
+        string RoleOf(string name) => Assert.IsAssignableFrom<HudBarPanel>(hud.FindChild<Brigid.Controls.Components.UIElement>(name)!).Role;
 
         Assert.Equal(ThemeRoles.HudTopBar, RoleOf("top_bar"));
         Assert.Equal(ThemeRoles.HudBottomBar, RoleOf("bottom_bar"));
@@ -206,21 +189,7 @@ public class MainHudControlTests : IDisposable
             ThemeRoles.HudSurfaces);
     }
 
-    [Fact]
-    public void TheLegacyMembersComeFromTheClassicHud()
-    {
-        var (hud, classic) = NewHud();
-
-        _ = hud.Inventory;
-        _ = hud.ChatInput;
-        _ = hud.ActiveTab;
-        hud.ShowTab(HudTab.Chat);
-        _ = hud.CollapseExpanded();
-
-        Assert.Equal(["get_Inventory", "get_ActiveTab", "ShowTab", "CollapseExpanded"], classic.Calls);
-    }
-
-    //BRIG-156 D-E5: one key for each window. No tab key reaches the classic HUD; A, S, G and Shift+G open their windows
+    //BRIG-156 D-E5: one key for each window. A, S, G and Shift+G open their windows
     //and close them at a second press, and Shift+A, Shift+S, D, Shift+D and H open nothing
     [Theory]
     [InlineData(HudTab.Inventory, false, "Inventory")]
@@ -232,24 +201,22 @@ public class MainHudControlTests : IDisposable
     [InlineData(HudTab.Stats, false, "Details")]
     [InlineData(HudTab.Stats, true, "Equipment")]
     [InlineData(HudTab.Tools, false, null)]
-    public void EachTabKeyOpensItsWindowOnlyAndReachesNoClassicPanel(HudTab tab, bool shift, string? window)
+    public void EachTabKeyOpensItsWindowOnly(HudTab tab, bool shift, string? window)
     {
-        var (hud, classic) = NewHud();
+        var hud = NewHud();
 
         hud.HandleTabActivation(tab, shift);
         Assert.Equal(window is null ? [] : [window], hud.Windows.Panels.Where(panel => panel.Visible).Select(panel => panel.Window.Name));
 
         hud.HandleTabActivation(tab, shift);
         Assert.DoesNotContain(hud.Windows.Panels, panel => panel.Visible);
-
-        Assert.Empty(classic.Calls);
     }
 
     //BRIG-145: a drop or a click on the chat box does not reach the world; while hidden, only its tab row takes the mouse
     [Fact]
     public void TheChatBoxCoversTheWorldWhereItTakesTheMouse()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         var box = MainHudLayout.ChatBox;
         var row = MainHudLayout.ChatCollapsedRow;
 
@@ -268,7 +235,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void TheChatInputAndTheChatKeysAreThisHudsOwn()
     {
-        var (hud, classic) = NewHud();
+        var hud = NewHud();
 
         Assert.Same(hud.ChatBox.Input, hud.ChatInput);
 
@@ -278,39 +245,6 @@ public class MainHudControlTests : IDisposable
         hud.HandleTabActivation(HudTab.Chat, true);
         Assert.False(hud.ChatBox.IsCollapsed);
         Assert.Equal("System", hud.ChatBox.SelectedTabName);
-        Assert.Empty(classic.Calls);
-    }
-
-    [Fact]
-    public void TheShellsOwnMembersDoNotReachTheClassicHud()
-    {
-        var (hud, classic) = NewHud();
-
-        hud.SetPlayerName("Angelique");
-        hud.SetZoneName("Mileth Village");
-        hud.SetCoords(54, 37);
-        hud.SetServerName("Hybrasyl");
-        hud.SetTransportSecure(true);
-        hud.SetWeight(42, 96);
-        hud.SetGroupOpen(true);
-        hud.SetDescription("an apple");
-        hud.ShowPersistentMessage("Poisoned");
-        hud.SetEffect(5, EffectColor.Blue);
-
-        Assert.Empty(classic.Calls);
-        Assert.Equal("Angelique", hud.PlayerName);
-    }
-
-    [Fact]
-    public void TheLegacyButtonsAreAbsent()
-    {
-        var (hud, _) = NewHud();
-
-        Assert.Null(hud.OptionButton);
-        Assert.Null(hud.ChangeLayoutButton);
-        Assert.Null(hud.EmoteButton);
-        Assert.Null(hud.MailButton);
-        Assert.Empty(hud.InventoryTabButtons);
     }
 
     //BRIG-156 Q1: / hides every part of the HUD, the open windows too, and the world takes the screen
@@ -319,7 +253,7 @@ public class MainHudControlTests : IDisposable
     [InlineData(true)]
     public void AHiddenHudGivesTheWorldTheScreen(bool chatFocused)
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         hud.SetChatFocused(chatFocused);
         var shown = hud.ViewportBounds;
         var changes = 0;
@@ -344,7 +278,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void AHiddenHudDoesNotScrollItsChat()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         hud.ChatBox.ShowSystem();
 
         for (var line = 0; line < 60; line++)
@@ -361,7 +295,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void AWindowThatOpensWhileTheHudIsHiddenShowsTheHud()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         var inventory = hud.Windows.PanelFor(HudWindows.Inventory);
 
         hud.SetWorldOnly(true);
@@ -375,7 +309,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void AnOpenOfAnOpenWindowShowsTheHud()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         hud.Windows.Open(HudWindows.Inventory);
 
         hud.SetWorldOnly(true);
@@ -388,7 +322,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void AFloatingWindowThatOpensWhileTheHudIsHiddenShowsTheHud()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
         hud.AddFloatingWindow(window);
 
@@ -402,7 +336,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void TheHideDoesNotShowTheHudAgain()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
         hud.HandleTabActivation(HudTab.Inventory, false);
         var window = new HudFloatingWindow("floating", "Floating", new Microsoft.Xna.Framework.Point(100, 60), docks: false, titleClear: 20);
         hud.AddFloatingWindow(window);
@@ -417,7 +351,7 @@ public class MainHudControlTests : IDisposable
     [Fact]
     public void AFocusedChatInputShowsTheHud()
     {
-        var (hud, _) = NewHud();
+        var hud = NewHud();
 
         hud.SetWorldOnly(true);
         hud.ChatBox.Input.Focus("Sabrael: ", Microsoft.Xna.Framework.Color.White);

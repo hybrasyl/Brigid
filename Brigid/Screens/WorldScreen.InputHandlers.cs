@@ -6,9 +6,8 @@ using Brigid.Controls.LobbyLogin;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Controls.World.Hud.Main.Retail;
 using Brigid.Controls.World.Hud.Main.Windows;
-using Brigid.Controls.World.Hud.Panel;
-using Brigid.Controls.World.Hud.Panel.Slots;
 using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Options;
@@ -38,16 +37,6 @@ public sealed partial class WorldScreen
     #region UI Event Handlers
     //--- inventory ---
 
-    private void HandleInventorySlotClicked(byte slot)
-    {
-        Game.Connection.UseItem(slot);
-        ItemTooltip.Hide();
-    }
-
-    private void HandleInventoryHoverEnter(PanelSlot slot) => ShowItemTooltip(slot.SlotName, slot.CurrentDurability, slot.MaxDurability);
-
-    private void HandleInventoryHoverExit() => ItemTooltip.Hide();
-
     //Q or the coin button of the Inventory window: the list at the centre of the Inventory panel. The server sends no
     //currencies and no item tags today, so each list is empty (BRIG-150)
     private void OpenInventoryList(InventoryListKind kind)
@@ -63,7 +52,7 @@ public sealed partial class WorldScreen
 
     //the item under the pointer in an Inventory window of the new hud, or none. The lines are read at each update, so a
     //count or a durability that changes under the pointer stays current
-    private void ShowInventoryWindowTooltip(InventoryWindowControl window, byte? slot)
+    private void ShowInventoryWindowTooltip(UIElement window, byte? slot)
         => ShowWindowTooltip(
             window,
             slot is { } number
@@ -71,7 +60,7 @@ public sealed partial class WorldScreen
                 {
                     var item = WorldState.Inventory.GetSlot(number);
 
-                    return ItemTooltipControl.LinesOf(item.NameWithCount ?? string.Empty, item.CurrentDurability, item.MaxDurability);
+                    return ItemTooltip.LinesOf(item.NameWithCount ?? string.Empty, item.CurrentDurability, item.MaxDurability);
                 }
                 : null,
             playerItem: true);
@@ -83,8 +72,8 @@ public sealed partial class WorldScreen
             slot is null
                 ? null
                 : () => slot.Wire is { } wire && WorldState.Equipment.GetSlot(wire) is { } item
-                    ? ItemTooltipControl.LinesOf(item.Name ?? string.Empty, item.CurrentDurability, item.MaxDurability)
-                    : ItemTooltipControl.LinesOf(slot.Wire is null ? $"{slot.Name} (not in use yet)" : slot.Name, 0, 0),
+                    ? ItemTooltip.LinesOf(item.Name ?? string.Empty, item.CurrentDurability, item.MaxDurability)
+                    : ItemTooltip.LinesOf(slot.Wire is null ? $"{slot.Name} (not in use yet)" : slot.Name, 0, 0),
             playerItem: true);
 
     //the item under the pointer in a window of the new hud shows its lines in the HUD's tooltip, at the pointer; null
@@ -116,21 +105,11 @@ public sealed partial class WorldScreen
     //item gets no leave. It shows again at the next enter, as on retail
     private void HideBlockedItemTooltips()
     {
-        if (ItemTooltip.Visible && ItemTooltipBlocked)
-            ItemTooltip.Hide();
-
         if (WindowTooltipOf is { } shown && WindowTooltipBlocked(shown.PlayerItem))
         {
             MainHud.Tooltip.HideFor(shown.Window);
             WindowTooltipOf = null;
         }
-    }
-
-    //the item tooltip of the classic inventory at the pointer; none while a blocking panel shows
-    private void ShowItemTooltip(string? name, int currentDurability, int maxDurability)
-    {
-        if (!ItemTooltipBlocked)
-            ItemTooltip.Show(name ?? string.Empty, currentDurability, maxDurability, InputBuffer.MouseX, InputBuffer.MouseY);
     }
 
     //a panel that hides the item tooltip: the other profile, the npc session or the Dialogue window, or a modal
@@ -154,7 +133,7 @@ public sealed partial class WorldScreen
     {
         ForceCloseOtherTogglePanels(Keys.W);
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             MainHud.Windows.Toggle(HudWindows.Mail);
 
@@ -164,10 +143,7 @@ public sealed partial class WorldScreen
         if (BoardsModal.Visible)
             WorldState.Board.CloseSession();
         else
-        {
-            WorldHud.BulletinButton?.IsSelected = true;
             RequestBoardList();
-        }
     }
 
     /// <summary>
@@ -181,7 +157,7 @@ public sealed partial class WorldScreen
     {
         ForceCloseOtherTogglePanels(Keys.R);
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             if (StatusKeyShowsSocialTab(MainHud.Windows.PanelFor(HudWindows.Community).Visible, CommunityWindow.ShownTab))
                 CommunityWindow.ShowSocialTab();
@@ -199,7 +175,7 @@ public sealed partial class WorldScreen
     {
         ForceCloseOtherTogglePanels(Keys.E);
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             MainHud.Windows.Toggle(HudWindows.Community);
 
@@ -210,7 +186,6 @@ public sealed partial class WorldScreen
             WorldList.Close();
         else
         {
-            WorldHud.UsersButton?.IsSelected = true;
             WorldList.ExpectList();
             Game.Connection.RequestWorldList();
         }
@@ -219,7 +194,7 @@ public sealed partial class WorldScreen
     //t: the town map, or the Map window on the new HUD
     private void ToggleTownMap()
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
             MainHud.Windows.Toggle(HudWindows.Map);
         else if (TownMapControl.Visible)
             TownMapControl.Hide();
@@ -227,10 +202,10 @@ public sealed partial class WorldScreen
             TownMapControl.Show(CurrentMapId, player.TileX, player.TileY);
     }
 
-    //the help key (no default key): the Help window on the new HUD, or the hotkey help on a classic HUD
+    //the help key (no default key): the Help window on the new HUD, or the hotkey help on a retail layout
     private void ToggleHelp()
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
             MainHud.Windows.Toggle(HudWindows.Help);
         else if (HotkeyHelp.Visible)
             HotkeyHelp.Hide();
@@ -241,7 +216,7 @@ public sealed partial class WorldScreen
     //y: the group window at its members tab, or Group Recruitment on the new HUD
     private void OpenGroupWindow()
     {
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             ToggleGroupRecruitment();
 
@@ -288,9 +263,8 @@ public sealed partial class WorldScreen
         //gold bag (slot 0) — show the gold amount popup
         if (slot == 0)
         {
-            GoldDrop.SetViewportBounds(WorldHud.ViewportBounds);
+            GoldDrop.SetViewportBounds(MainHud.ViewportBounds);
             GoldDrop.ShowForTarget(droppedOnEntity ? entity!.Id : null, tileX, tileY);
-            WorldHud.SetDescription($"Gold( {WorldState.Inventory.Gold} )");
 
             return;
         }
@@ -312,7 +286,7 @@ public sealed partial class WorldScreen
             var capturedX = tileX;
             var capturedY = tileY;
 
-            WorldHud.ChatInput.ShowPrompt(
+            MainHud.ChatInput.ShowPrompt(
                 $"Number of items to drop [ 0 - {(int)invSlot.Count} ]: ",
                 12,
                 text =>
@@ -330,8 +304,6 @@ public sealed partial class WorldScreen
     //--- skills / spells ---
 
     //a use of a skill or a spell reads the book, on every HUD (BRIG-187)
-    private void HandleSkillSlotClicked(byte slot) => AbilityUse.UseSkill(slot, WorldState.SkillBook, Game.Connection);
-
     private void HandleSpellSlotClicked(byte slot)
     {
         var player = WorldState.GetPlayerEntity();
@@ -348,16 +320,14 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     True when a drop that reached the root landed on the world: the dispatcher hit no element under it (or the root),
     ///     and it is in the world viewport. A drop on a window, a popup, a HUD bar or a gap of the hotbar hits that element.
-    ///     The classic HUDs draw their bar art themselves and pass the mouse through, so a drop on the art between their
-    ///     buttons hits nothing; the viewport keeps it off the tile behind the bar, also when an entity's hit box reaches
-    ///     under it.
+    ///     The viewport keeps a drop off the tile behind a bar, also when an entity's hit box reaches under it.
     /// </summary>
     internal static bool IsWorldDrop(UIElement? dropTarget, UIElement? root, Rectangle viewport, int x, int y)
         => ((dropTarget is null) || (dropTarget == root)) && viewport.Contains(x, y);
 
-    //the drop that the root handles now is on the world; the classic panels' drops reach the handlers through the root too
+    //the drop that the root handles now is on the world
     private bool RootDropOverWorld
-        => CurrentRootDrop is { } drop && IsWorldDrop(drop.DropTarget, Root, WorldHud.ViewportBounds, drop.ScreenX, drop.ScreenY);
+        => CurrentRootDrop is { } drop && IsWorldDrop(drop.DropTarget, Root, MainHud.ViewportBounds, drop.ScreenX, drop.ScreenY);
 
     //the drop that the root handles now, or null; a drop on a popup over a window is not on the window
     private DragDropEvent? CurrentRootDrop;
@@ -392,8 +362,8 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     HUD tab-switch commands, resolver-driven so the keys are rebindable. Each tab has a base command
     ///     (switches to the tab) and, where it has an alternate panel, a Shift-variant command (or null for
-    ///     Tools). Both route to <see cref="IWorldHud.HandleTabActivation" />: the classic HUDs keep the stateful
-    ///     alt-panel logic, and the new HUD opens its windows (BRIG-156 D-E5); the <c>shift</c> argument is simply
+    ///     Tools). Both route to <see cref="MainHudControl.HandleTabActivation" />: a retail layout keeps the rules of the
+    ///     tab keys (<c>RetailTabState</c>), and New opens its windows (BRIG-156 D-E5); the <c>shift</c> argument is simply
     ///     "this was the alternate-panel command".
     /// </summary>
     internal static readonly (CommandId Base, CommandId? Alt, HudTab Tab)[] TabCommands =
@@ -434,14 +404,14 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     The slot of a number key, from 0, or null. On the new HUD it is a slot of the hotbar (BRIG-146, D4), and a key with
     ///     a modifier is not a slot key: Ctrl and Alt are emotes, Shift+1 is Shout, Cmd is the macOS primary modifier, and
-    ///     Shift with the other keys is free for the page keys of a later card. On the classic HUDs it is a slot of the panel
+    ///     Shift with the other keys is free for the page keys of a later card. On a retail layout it is a slot of the tab
     ///     that shows, with any modifier, as before.
     /// </summary>
     internal static int? SlotHotkeyOf(KeyDownEvent e, bool onNewHud)
         => (!onNewHud || (e.Modifiers == KeyModifiers.None)) && (Keybinds.NumberRowIndexOf(e.Key) is >= 0 and var index) ? index : null;
 
-    /// <summary>What a number key uses on a classic HUD: an inventory slot, a skill or spell slot, or a chat macro.</summary>
-    internal enum ClassicSlotKind
+    /// <summary>What a number key uses on a tab of a retail layout: an inventory slot, a skill or spell slot, or a chat macro.</summary>
+    internal enum TabSlotKind
     {
         Item,
         Skill,
@@ -450,32 +420,26 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     What the number key of <paramref name="slot" /> (from 1) uses on the classic panel <paramref name="tab" />, or null
-    ///     for a panel whose slots the number keys do not use. The book slot of a skill or a spell is the slot of its page.
+    ///     What the number key of <paramref name="slot" /> (from 1) uses on <paramref name="tab" /> of a retail layout, or null
+    ///     for a tab whose slots the number keys do not use. The book slots are those of <see cref="RetailAbilityPage" />.
     /// </summary>
-    internal static (ClassicSlotKind Kind, byte Slot)? ClassicSlotUseOf(HudTab tab, int slot)
+    internal static (TabSlotKind Kind, byte Slot)? TabSlotUseOf(HudTab tab, int slot)
         => tab switch
         {
-            HudTab.Inventory                     => (ClassicSlotKind.Item, (byte)slot),
-            HudTab.Skills                        => (ClassicSlotKind.Skill, (byte)slot),
-            HudTab.SkillsAlt                     => (ClassicSlotKind.Skill, (byte)(slot + 36)),
-            HudTab.Spells                        => (ClassicSlotKind.Spell, (byte)slot),
-            HudTab.SpellsAlt                     => (ClassicSlotKind.Spell, (byte)(slot + 36)),
-            HudTab.Tools when slot is >= 1 and <= 6 => (ClassicSlotKind.Skill, (byte)(72 + slot)),
-            HudTab.Tools                         => (ClassicSlotKind.Spell, (byte)(66 + slot)),
-            HudTab.Chat or HudTab.MessageHistory => (ClassicSlotKind.Macro, (byte)slot),
-            _                                    => null
+            HudTab.Inventory                     => (TabSlotKind.Item, (byte)slot),
+            HudTab.Chat or HudTab.MessageHistory => (TabSlotKind.Macro, (byte)slot),
+            _ => RetailAbilityPage.SlotOfKey(tab, slot - 1) is { } use ? (use.IsSpell ? TabSlotKind.Spell : TabSlotKind.Skill, use.Slot) : null
         };
 
-    //the number keys: on the new HUD the hotbar, also an empty slot (BRIG-146); on the classic HUDs the slots of the
-    //panel that shows. A held key uses its slot once: a potion is not drunk at each repeat of the OS. The repeat is
+    //the number keys: on the new HUD the hotbar, also an empty slot (BRIG-146); on a retail layout the slots of the
+    //tab that shows. A held key uses its slot once: a potion is not drunk at each repeat of the OS. The repeat is
     //consumed where the press is used, and goes on where the press goes on
     private bool HandleSlotHotkey(KeyDownEvent e)
     {
-        if (SlotHotkeyOf(e, WorldHud == MainHud) is not { } index)
+        if (SlotHotkeyOf(e, ShowsNewLayout) is not { } index)
             return false;
 
-        if (WorldHud == MainHud)
+        if (ShowsNewLayout)
         {
             if (UsesSlot(e))
                 MainHud.HotbarStrip.Use(index);
@@ -485,7 +449,7 @@ public sealed partial class WorldScreen
             return true;
         }
 
-        if (ClassicSlotUseOf(WorldHud.ActiveTab, index + 1) is not { } use)
+        if (TabSlotUseOf(MainHud.ActiveTab, index + 1) is not { } use)
             return false;
 
         var (kind, slot) = use;
@@ -497,29 +461,24 @@ public sealed partial class WorldScreen
 
         switch (kind)
         {
-            case ClassicSlotKind.Item:
+            case TabSlotKind.Item:
                 Game.Connection.UseItem(slot);
 
                 break;
 
-            case ClassicSlotKind.Skill:
-                HandleSkillSlotClicked(slot);
+            case TabSlotKind.Skill or TabSlotKind.Spell:
+                UseBookSlot(kind == TabSlotKind.Spell, slot);
 
                 break;
 
-            case ClassicSlotKind.Spell:
-                HandleSpellSlotClicked(slot);
-
-                break;
-
-            case ClassicSlotKind.Macro:
+            case TabSlotKind.Macro:
             {
                 var macroText = OptionsModal.GetMacroValue(slot - 1);
 
                 if (macroText.Length > 0)
                 {
-                    WorldHud.ChatInput.Focus($"{WorldHud.PlayerName}: ", Color.White);
-                    WorldHud.ChatInput.SetText(macroText, macroText.Length);
+                    MainHud.ChatInput.Focus($"{MainHud.PlayerName}: ", Color.White);
+                    MainHud.ChatInput.SetText(macroText, macroText.Length);
                 }
 
                 break;
@@ -548,7 +507,7 @@ public sealed partial class WorldScreen
         if (entry.Kind is HotbarKind.Skill or HotbarKind.Spell)
             UseBookSlot(entry.Kind == HotbarKind.Spell, slot);
         else
-            HandleInventorySlotClicked(slot);
+            Game.Connection.UseItem(slot);
     }
 
     //a use of a skill or spell slot, as a click on it
@@ -557,7 +516,7 @@ public sealed partial class WorldScreen
         if (isSpell)
             HandleSpellSlotClicked(slot);
         else
-            HandleSkillSlotClicked(slot);
+            AbilityUse.UseSkill(slot, WorldState.SkillBook, Game.Connection);
     }
 
     //a right click on a hotbar ability: its castable popup, as from the Abilities window (BRIG-146)
@@ -573,7 +532,7 @@ public sealed partial class WorldScreen
         if (row.Slot is { } slot)
             ShowCastablePopup(row.IsSpell, slot);
         else if (row.Entry is { } entry)
-            AbilityMetadataDetails.ShowEntry(entry, WorldHud.ViewportBounds);
+            AbilityMetadataDetails.ShowEntry(entry, MainHud.ViewportBounds);
     }
 
     /// <summary>What the castable popup shows for a book slot: the name, the level text, the icon, the chants and the line count.</summary>
@@ -637,13 +596,6 @@ public sealed partial class WorldScreen
     }
 
     //--- chant editing ---
-
-    private void WireAbilityRightClicks(PanelBase panel)
-    {
-        foreach (var slotControl in panel.Slots)
-            if (slotControl is AbilitySlotControl ability)
-                ability.OnRightClick += s => ShowCastablePopup(ability is SpellSlot, s);
-    }
 
     private void HandleChantSet(string name, string[] chantLines, bool isSpell)
     {
@@ -855,9 +807,9 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //a key of the new hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
+        //a key of the hud shows it while / hides it (Q1), and does no more: it closes no window, changes no tab and
         //cancels no trade that the player cannot see
-        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount, CastingSystem.IsTargeting))
+        if (MainHud.IsWorldOnly && ShowsHiddenHud(e, Game.Dispatcher.ControlStackCount, CastingSystem.IsTargeting, MainHud.Layout))
         {
             MainHud.SetWorldOnly(false);
             e.Handled = true;
@@ -888,8 +840,9 @@ public sealed partial class WorldScreen
                 return;
             }
 
-            //the panels and the movable inventory of the new hud close first, and the next escape opens the menu
-            if ((WorldHud == MainHud) && (MainHud.ClosePanels() | InventorySwitch.Close()))
+            //the panels and the movable inventory of the new hud, or the expanded tab area of a retail layout, close first,
+            //and the next escape opens the menu
+            if (ShowsNewLayout ? MainHud.ClosePanels() | InventorySwitch.Close() : MainHud.CollapseExpanded())
             {
                 e.Handled = true;
 
@@ -905,8 +858,8 @@ public sealed partial class WorldScreen
         //enter — toggle chat focus
         if (Keybinds.Matches(e, CommandId.World_ChatFocus))
         {
-            if (WorldHud.ChatInput is { IsFocused: false } chat)
-                chat.Focus($"{WorldHud.PlayerName}: ", Color.White);
+            if (MainHud.ChatInput is { IsFocused: false } chat)
+                chat.Focus($"{MainHud.PlayerName}: ", Color.White);
 
             e.Handled = true;
 
@@ -958,14 +911,14 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the other hud's
-        //window (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
+        //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the window of
+        //the next layout (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
         //takes only digits, so it passes the two keys on (NpcGold.PassesKey)
         if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow, NpcGold))
         {
             if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
             {
-                SwapHudLayout();
+                ToggleHud();
                 e.Handled = true;
 
                 return;
@@ -973,7 +926,7 @@ public sealed partial class WorldScreen
 
             if (Keybinds.Matches(e, CommandId.World_ToggleMainHud))
             {
-                ToggleMainHud();
+                StepHudLayout();
                 e.Handled = true;
 
                 return;
@@ -983,16 +936,6 @@ public sealed partial class WorldScreen
         //stack guard: suppress all game hotkeys when a popup is active
         if (Game.Dispatcher.ControlStackCount > 0)
             return;
-
-        //escape — collapse any expanded HUD panel back to normal size. only consume
-        //the key when something was actually collapsed so it stays a no-op otherwise.
-        if (e.Key == Keys.Escape)
-        {
-            if (WorldHud.CollapseExpanded())
-                e.Handled = true;
-
-            return;
-        }
 
         //spacebar assail — fires on both initial press and os key-repeat keydowns
         //while held. sits after the stack guard so dialogs/menus block it; sits inside
@@ -1025,7 +968,7 @@ public sealed partial class WorldScreen
         //shout hotkey (shift+1)
         if (Keybinds.Matches(e, CommandId.World_Shout))
         {
-            WorldHud.ChatInput.Focus($"{WorldHud.PlayerName}! ", Color.Yellow);
+            MainHud.ChatInput.Focus($"{MainHud.PlayerName}! ", Color.Yellow);
             e.Handled = true;
 
             return;
@@ -1034,35 +977,32 @@ public sealed partial class WorldScreen
         //whisper hotkey (shift+")
         if (Keybinds.Matches(e, CommandId.World_Whisper))
         {
-            WorldHud.ChatInput.FocusWhisper();
+            MainHud.ChatInput.FocusWhisper();
             e.Handled = true;
 
             return;
         }
 
-        //tab panel switching — blocked while dragging the orange bar. Resolver-driven (rebindable): the base
+        //tab panel switching. Resolver-driven (rebindable): the base
         //command switches to the tab, the alt-variant command selects its alternate panel; both go through
-        //HandleTabActivation, which keeps the stateful UseShiftKeyForAltPanels / re-press-to-alt logic on the
-        //classic HUDs. A key with no action on the new HUD is still consumed there.
-        if (!WorldHud.IsOrangeBarDragging)
+        //HandleTabActivation, which keeps the stateful UseShiftKeyForAltPanels / re-press-to-alt logic on
+        //the retail layouts. A key with no action on New is still consumed there.
+        foreach (var (baseCmd, altCmd, tab) in TabCommands)
         {
-            foreach (var (baseCmd, altCmd, tab) in TabCommands)
+            if (Keybinds.Matches(e, baseCmd))
             {
-                if (Keybinds.Matches(e, baseCmd))
-                {
-                    WorldHud.HandleTabActivation(tab, shift: false);
-                    e.Handled = true;
+                MainHud.HandleTabActivation(tab, shift: false);
+                e.Handled = true;
 
-                    return;
-                }
+                return;
+            }
 
-                if (altCmd is { } alt && Keybinds.Matches(e, alt))
-                {
-                    WorldHud.HandleTabActivation(tab, shift: true);
-                    e.Handled = true;
+            if (altCmd is { } alt && Keybinds.Matches(e, alt))
+            {
+                MainHud.HandleTabActivation(tab, shift: true);
+                e.Handled = true;
 
-                    return;
-                }
+                return;
             }
         }
 
@@ -1165,7 +1105,7 @@ public sealed partial class WorldScreen
         //f7 — board list
         if (Keybinds.Matches(e, CommandId.World_BoardList))
         {
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
                 OpenMailOn(MailOpenTarget.FirstBoard);
             else
                 RequestBoardList();
@@ -1187,12 +1127,12 @@ public sealed partial class WorldScreen
         //f9 — ignore list management (toggle); on the new hud the Ignore modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_IgnoreList))
         {
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
                 OpenIgnoreModal();
-            else if (WorldHud.ChatInput.Mode != ChatMode.None)
-                WorldHud.ChatInput.Unfocus();
+            else if (MainHud.ChatInput.Mode != ChatMode.None)
+                MainHud.ChatInput.Unfocus();
             else
-                WorldHud.ChatInput.FocusIgnore();
+                MainHud.ChatInput.FocusIgnore();
 
             e.Handled = true;
 
@@ -1202,7 +1142,7 @@ public sealed partial class WorldScreen
         //f10 — friends list; on the new hud the Friends modal (BRIG-154)
         if (Keybinds.Matches(e, CommandId.World_FriendsList))
         {
-            if (WorldHud == MainHud)
+            if (ShowsNewLayout)
                 OpenFriendsModal();
             else
                 OptionsModal.Show(OptionsModalControl.OptionsTab.Friends);
@@ -1213,7 +1153,7 @@ public sealed partial class WorldScreen
         }
 
         //no default key — focused chat of the new hud and back (BRIG-216)
-        if ((WorldHud == MainHud) && Keybinds.Matches(e, CommandId.World_FocusedChat))
+        if (ShowsNewLayout && Keybinds.Matches(e, CommandId.World_FocusedChat))
         {
             MainHud.SetChatFocused(!MainHud.IsChatFocused);
             e.Handled = true;
@@ -1221,7 +1161,7 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //no default key — the Help window of the new hud, or the hotkey help of a classic hud (BRIG-153)
+        //no default key — the Help window of the new hud, or the hotkey help of a retail layout (BRIG-153)
         if (Keybinds.Matches(e, CommandId.World_ToggleHelp))
         {
             ToggleHelp();
@@ -1296,30 +1236,10 @@ public sealed partial class WorldScreen
         {
             var scrollDelta = scrollUp ? 1 : -1;
 
-            //the new hud's chat box; the classic chat display is hidden with the classic hud
-            if (WorldHud == MainHud)
-            {
-                MainHud.ChatBox.Scroll(scrollDelta);
-                e.Handled = true;
+            MainHud.ScrollChat(scrollDelta);
+            e.Handled = true;
 
-                return;
-            }
-
-            if (WorldHud.ChatDisplay.Visible)
-            {
-                WorldHud.ChatDisplay.Scroll(scrollDelta);
-                e.Handled = true;
-
-                return;
-            }
-
-            if (WorldHud.MessageHistory.Visible)
-            {
-                WorldHud.MessageHistory.Scroll(scrollDelta);
-                e.Handled = true;
-
-                return;
-            }
+            return;
         }
 
         //player movement — arrow keys and zxcv, resolved from the registry (arrow = primary, zxcv = secondary).
@@ -1372,28 +1292,13 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Handles mouse scroll that bubbles up to the root panel (no child consumed it). Forwards to whichever chat-style
-    ///     HUD panel is currently visible so the player can scroll chat/system messages from anywhere on screen.
+    ///     A wheel turn that no control took scrolls the chat box, or the chat lines of a retail layout, from anywhere on the
+    ///     screen.
     /// </summary>
     private void OnRootMouseScroll(MouseScrollEvent e)
     {
-        if (WorldHud == MainHud)
-        {
-            if (MainHud.ScrollChat(e.Delta))
-                e.Handled = true;
-
-            return;
-        }
-
-        if (WorldHud.ChatDisplay.Visible)
-        {
-            WorldHud.ChatDisplay.OnMouseScroll(e);
-
-            return;
-        }
-
-        if (WorldHud.MessageHistory.Visible)
-            WorldHud.MessageHistory.OnMouseScroll(e);
+        if (MainHud.ScrollChat(e.Delta))
+            e.Handled = true;
     }
 
     /// <summary>
@@ -1475,18 +1380,9 @@ public sealed partial class WorldScreen
         => entity is { Type: ClientEntityType.Aisling or ClientEntityType.Creature, IsHidden: false }
            && (entity.Id != playerId);
 
-    //the keys that act on the new hud: the tab keys, the keys of its panel windows, and the other keys of its windows and
-    //its chat box. Escape is one of them only while no popup is open and no spell waits for a target, because the popup
-    //or the cancel of the target takes it first
-    private static readonly CommandId[] HudCommands =
+    //the keys of the chat, which is a part of each layout
+    private static readonly CommandId[] ChatCommands =
     [
-        ..TabCommands.Where(static tab => MainHudControl.ActsOnTab(tab.Tab, false)).Select(static tab => tab.Base),
-        ..TabCommands.Where(static tab => tab.Alt is not null && MainHudControl.ActsOnTab(tab.Tab, true)).Select(static tab => tab.Alt!.Value),
-        ..HudWindows.All.Where(static window => window is { Panel: not null, Key: not null }).Select(static window => window.Key!.Value),
-        CommandId.World_BoardList,
-        CommandId.World_ToggleSocialStatus,
-        CommandId.World_GroupPanel,
-        CommandId.World_FocusedChat,
         CommandId.World_ChatFocus,
         CommandId.World_Shout,
         CommandId.World_Whisper,
@@ -1494,12 +1390,36 @@ public sealed partial class WorldScreen
         CommandId.World_ChatScrollDown
     ];
 
+    //the keys that act on New: the tab keys and the keys of its windows. A window key of a retail layout opens a popup,
+    //which / does not hide
+    private static readonly CommandId[] NewLayoutCommands =
+    [
+        ..TabCommands.Where(static tab => MainHudControl.ActsOnTab(tab.Tab, false)).Select(static tab => tab.Base),
+        ..TabCommands.Where(static tab => tab.Alt is not null && MainHudControl.ActsOnTab(tab.Tab, true)).Select(static tab => tab.Alt!.Value),
+        ..HudWindows.All.Where(static window => window is { Panel: not null, Key: not null }).Select(static window => window.Key!.Value),
+        CommandId.World_BoardList,
+        CommandId.World_ToggleSocialStatus,
+        CommandId.World_GroupPanel,
+        CommandId.World_FocusedChat
+    ];
+
+    //the keys that act on a retail layout: each tab key selects a tab
+    private static readonly CommandId[] RetailLayoutCommands =
+    [
+        ..TabCommands.Select(static tab => tab.Base),
+        ..TabCommands.Where(static tab => tab.Alt is not null).Select(static tab => tab.Alt!.Value)
+    ];
+
     /// <summary>
-    ///     True when <paramref name="e" /> is a key of the new HUD, which shows a hidden HUD and does no more (Q1). A key
-    ///     that does not act on the HUD (a step, an assail, a slot of the hotbar, a popup) still works.
+    ///     True when <paramref name="e" /> is a key of the HUD in <paramref name="layout" />, which shows a hidden HUD and does
+    ///     no more (Q1). A key that does not act on the HUD (a step, an assail, a slot of the hotbar, a popup) still works.
+    ///     Escape is one of the keys only while no popup is open and no spell waits for a target, because the popup or the
+    ///     cancel of the target takes it first.
     /// </summary>
-    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount, bool targeting)
-        => ((e.Key == Keys.Escape) && (stackCount == 0) && !targeting) || HudCommands.Any(command => Keybinds.Matches(e, command));
+    internal static bool ShowsHiddenHud(KeyDownEvent e, int stackCount, bool targeting, HudLayout layout)
+        => ((e.Key == Keys.Escape) && (stackCount == 0) && !targeting)
+           || ChatCommands.Any(command => Keybinds.Matches(e, command))
+           || (layout == HudLayout.New ? NewLayoutCommands : RetailLayoutCommands).Any(command => Keybinds.Matches(e, command));
 
     /// <summary>
     ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or
@@ -1578,7 +1498,7 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
 
         if ((e.ScreenX < viewport.X)
             || (e.ScreenX >= (viewport.X + viewport.Width))
@@ -1683,21 +1603,8 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Tracks the cursor position during a drag so the ghost icon follows the mouse.
-    ///     Fires on every DragMove that bubbles to root (i.e. any DragMove not consumed by a child).
-    /// </summary>
-    private void OnRootDragMove(DragMoveEvent e)
-    {
-        var dragging = GetDraggingPanel();
-
-        dragging?.UpdateDragPosition(e.ScreenX, e.ScreenY);
-    }
-
-
-    /// <summary>
     ///     Handles drag-drop events that bubble up to the root panel.
-    ///     If the drop was not consumed by a PanelSlot (slot swap), it means the user dropped
-    ///     into the world viewport or onto a non-slot UI element — fire OnSlotDroppedOutside.
+    ///     A drop that no slot or window took is on the world, on another element, or on nothing.
     /// </summary>
     private void OnRootDragDrop(DragDropEvent e)
     {
@@ -1724,20 +1631,15 @@ public sealed partial class WorldScreen
 
                 break;
 
-            //an item from the Inventory window goes where an item from the classic inventory goes
+            //an item from the inventory goes to the window, the entity or the ground under the pointer
             case RootDrop.Item:
                 HandleInventoryDropInViewport(((ItemDragPayload)e.Payload!).Slot, e.ScreenX, e.ScreenY);
 
                 break;
 
-            //the gold bag of the Inventory window is the gold bag of the classic inventory, slot 0
+            //the gold bag is slot 0 of the inventory
             case RootDrop.Gold:
                 HandleInventoryDropInViewport(0, e.ScreenX, e.ScreenY);
-
-                break;
-
-            case RootDrop.ClassicSlot when ((SlotDragPayload)e.Payload!).Source.Parent is PanelBase { IsDragging: true } panel:
-                panel.CompleteDragOutside(e.ScreenX, e.ScreenY);
 
                 break;
 
@@ -1766,14 +1668,11 @@ public sealed partial class WorldScreen
         /// <summary>A spell of the Abilities window, cast at the aisling or the creature under the pointer.</summary>
         Spell,
 
-        /// <summary>An item of the Inventory window, dropped as from the classic inventory.</summary>
+        /// <summary>An item of the inventory.</summary>
         Item,
 
-        /// <summary>The gold bag of the Inventory window: the gold prompt, as from the classic gold bag.</summary>
-        Gold,
-
-        /// <summary>A slot of a classic panel, dropped outside its panel.</summary>
-        ClassicSlot
+        /// <summary>The gold bag of the inventory: the gold prompt.</summary>
+        Gold
     }
 
     internal static RootDrop RootDropOf(object? payload)
@@ -1786,7 +1685,6 @@ public sealed partial class WorldScreen
             EquipmentDragPayload                 => RootDrop.Ends,
             HotbarDragPayload                    => RootDrop.Ends,
             StockDragPayload                     => RootDrop.Ends,
-            SlotDragPayload                      => RootDrop.ClassicSlot,
             _                                    => RootDrop.None
         };
 
@@ -1804,7 +1702,7 @@ public sealed partial class WorldScreen
 
         //hitbox rects are stored in viewport-relative coords (the world spriteBatch applies a
         //viewport-origin translation at draw time), so mouse coords must be rebased to match.
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
         var viewportMouseX = mouseX - viewport.X;
         var viewportMouseY = mouseY - viewport.Y;
 
@@ -1825,7 +1723,7 @@ public sealed partial class WorldScreen
 
     private (int TileX, int TileY) ScreenToTile(int mouseX, int mouseY)
     {
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
         var worldPos = Camera.ScreenToWorld(new Vector2(mouseX - viewport.X, mouseY - viewport.Y));
         var tile = Camera.WorldToTile(worldPos.X, worldPos.Y, MapFile!.Height);
 
@@ -1839,7 +1737,7 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return null;
 
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
         var centre = Camera.TileCentreToScreen(tileX, tileY, MapFile.Height);
         var point = new Point(viewport.X + (int)MathF.Floor(centre.X), viewport.Y + (int)MathF.Floor(centre.Y));
 
@@ -1880,7 +1778,7 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
 
         if ((mouseX < viewport.X)
             || (mouseX >= (viewport.X + viewport.Width))
@@ -1895,7 +1793,7 @@ public sealed partial class WorldScreen
 
         //check group box text overlays first — they sit above entity hitboxes.
         //rects are viewport-relative, rebase mouse coords to match.
-        var groupBoxViewport = WorldHud.ViewportBounds;
+        var groupBoxViewport = MainHud.ViewportBounds;
         var groupBoxHit = Overlays.GetGroupBoxAtScreen(mouseX - groupBoxViewport.X, mouseY - groupBoxViewport.Y);
 
         if (groupBoxHit.HasValue)
@@ -1917,8 +1815,8 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     Routes a foreground-tile click to the appropriate send path. Door tiles send the above-tile
-    ///     anchor flag via <see cref="ConnectionManager.ClickDoor" />; non-door foreground (signposts,
+    ///     Routes a foreground-tile click to the appropriate send path. Door tiles send the layer
+    ///     of the door panel via <see cref="ConnectionManager.ClickDoor" />; non-door foreground (signposts,
     ///     anything else) sends the floor-aligned flag via <see cref="ConnectionManager.ClickTile" />.
     /// </summary>
     private void ClickForegroundTile(int tileX, int tileY)
@@ -1928,8 +1826,8 @@ public sealed partial class WorldScreen
 
         var tile = MapFile.Tiles[tileX, tileY];
 
-        if (DoorTable.IsDoorTile(tile.LeftForeground) || DoorTable.IsDoorTile(tile.RightForeground))
-            Game.Connection.ClickDoor(tileX, tileY);
+        if (DoorTable.DoorLayerOf(tile.LeftForeground, tile.RightForeground) is { } layer)
+            Game.Connection.ClickDoor(tileX, tileY, layer);
         else
             Game.Connection.ClickTile(tileX, tileY);
     }
@@ -1939,7 +1837,7 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
 
         if ((mouseX < viewport.X)
             || (mouseX >= (viewport.X + viewport.Width))
@@ -1956,8 +1854,8 @@ public sealed partial class WorldScreen
             ShowPlayerMenu(PlayerTarget(entity.Name, entity.Id), mouseX, mouseY);
     }
 
-    //the player's social status, from the classic picker or the Community window: the server, the status book, both huds
-    //and both pickers show it
+    //the player's social status, from the classic picker or the Community window: the server, the status book, each
+    //layout and both pickers show it
     private void SetSocialStatus(SocialStatus status)
     {
         Game.Connection.SendSocialStatus(status);
@@ -1965,7 +1863,7 @@ public sealed partial class WorldScreen
         SocialStatusPicker.SetCurrent(status);
         CommunityWindow.ShowStatus(status);
         StatusBook.SetEmoticonState((byte)status, UiComponentRepository.GetSocialStatusName(status));
-        UpdateHuds(HudOps.SetEmoteStatus, status);
+        MainHud.SetSocialStatus(status);
     }
 
     private void HandleWorldRightClick(int mouseX, int mouseY)
@@ -1973,7 +1871,7 @@ public sealed partial class WorldScreen
         if (MapFile is null || !Routes.IsReady)
             return;
 
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
 
         if ((mouseX < viewport.X)
             || (mouseX >= (viewport.X + viewport.Width))
@@ -2033,7 +1931,7 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
 
         if ((mouseX < viewport.X)
             || (mouseX >= (viewport.X + viewport.Width))
@@ -2057,7 +1955,7 @@ public sealed partial class WorldScreen
             return [];
 
         (var cursorTileX, var cursorTileY) = ScreenToTile(mouseX, mouseY);
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
 
         for (var dy = -DOOR_SCAN_RADIUS_TILES; dy <= DOOR_SCAN_RADIUS_TILES; dy++)
             for (var dx = -DOOR_SCAN_RADIUS_TILES; dx <= DOOR_SCAN_RADIUS_TILES; dx++)
@@ -2073,15 +1971,10 @@ public sealed partial class WorldScreen
                 var rfg = tile.RightForeground;
 
                 //DoorTable flags any tile whose foreground is a known door sprite — either side of a pair.
-                //Used only to decide whether THIS tile is a door; the Open/Close label comes from the
+                //It gives whether THIS tile is a door, and the layer of its panel; the Open/Close label comes from the
                 //server's state below (Doors), because DoorTable has some pairs
                 //with their (closed, open) columns reversed relative to reality.
-                var isDoorTile = DoorTable.GetOpenTileId(lfg).HasValue
-                                 || DoorTable.GetOpenTileId(rfg).HasValue
-                                 || DoorTable.GetClosedTileId(lfg).HasValue
-                                 || DoorTable.GetClosedTileId(rfg).HasValue;
-
-                if (!isDoorTile)
+                if (DoorTable.DoorLayerOf(lfg, rfg) is not { } layer)
                     continue;
 
                 //tile image is 56x27 with diamond centered at (HALF_TILE_WIDTH, HALF_TILE_HEIGHT) relative to top-left
@@ -2113,7 +2006,7 @@ public sealed partial class WorldScreen
                 var doorX = tx;
                 var doorY = ty;
 
-                Action callback = () => Game.Connection.ClickDoor(doorX, doorY);
+                Action callback = () => Game.Connection.ClickDoor(doorX, doorY, layer);
 
                 results.Add(new DoorProximityDedup.DoorHit<(string, Action)>(distSq, tx, ty, (label, callback)));
             }
@@ -2148,7 +2041,7 @@ public sealed partial class WorldScreen
         if (player is null || !player.IsAtRest)
             return;
 
-        var viewport = WorldHud.ViewportBounds;
+        var viewport = MainHud.ViewportBounds;
 
         if ((mouseX < viewport.X)
             || (mouseX >= (viewport.X + viewport.Width))

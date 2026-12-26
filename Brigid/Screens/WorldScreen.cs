@@ -5,7 +5,6 @@ using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
-using Brigid.Controls.World.Hud.Panel.Slots;
 using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Boards;
 using Brigid.Controls.World.Popups.Dialog;
@@ -187,16 +186,14 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private GroupTabControl GroupPanel = null!;
     private HotkeyHelpControl HotkeyHelp = null!;
     private bool IsGameMaster => WorldState.Attributes.IsGameMaster;
-    private ItemTooltipControl ItemTooltip = null!;
 
     //the window of the new hud whose item tooltip shows, and whether the item is the player's (ShowWindowTooltip)
     private (UIElement Window, bool PlayerItem)? WindowTooltipOf;
     //the user option of the group open state (the server's group toggle)
     private const int GROUP_OPEN_OPTION = 12;
 
-    //the classic and the large hud show on a retail server only (BRIG-156 D-E9); the lobby host does not change in a world
-    private readonly HudLayoutSwitch HudSwitch = new(GlobalSettings.IsCursed);
-    private LargeWorldHudControl LargeHud = null!;
+    //true while the new hud shows, false while a retail layout does
+    private bool ShowsNewLayout => MainHud.Layout == HudLayout.New;
     private TileClickTracker LeftClickTracker;
     private readonly LightingSystem Lighting = new();
     private PauseMenuControl PauseMenu = null!;
@@ -250,7 +247,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         DecideNextFrame
     }
 
-    //last transport state pushed to the HUDs, so the per-frame poll only writes on a change.
+    //last transport state pushed to the HUD, so the per-frame poll only writes on a change.
     private bool TransportSecure;
     //the server and character whose local files this screen loaded. The files load once at world entry, not at each
     //map change, so unsaved typing in Options stays. The client does not support a hand edit of these files while it
@@ -271,7 +268,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private StatusBookTab SelfProfileRequestedTab = StatusBookTab.Equipment;
     private SilhouetteRenderer SilhouetteRenderer = null!;
     private MainHudControl MainHud = null!;
-    private WorldHudControl SmallHud = null!;
     private SystemMessagePaneControl SystemMessagePane = null!;
     private SocialStatusControl SocialStatusPicker = null!;
     private long LastSpacebarMs;
@@ -285,7 +281,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
     //tile cursor: dashed ellipse drawn on the hovered tile
     private Texture2D? TileCursorTexture;
-    private IWorldHud WorldHud = null!;
     private WorldListControl WorldList = null!;
     private CommunityWindowControl CommunityWindow = null!;
     private EventsWindowControl EventsWindow = null!;
@@ -306,8 +301,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     internal const string MAIL_FORM_NOT_SENT
         = "The Mail window has a mail that is not sent. Send it or discard it with D in the Inbox, or wait for the answer to its send. Then send the text by mail.";
 
-    //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the classic HUDs (BRIG-155)
-    private IBoardView BoardView => WorldHud == MainHud ? MailWindow : BoardsModal;
+    //the view of the boards and the mail: the Mail window on the new HUD, the boards modal on the retail layouts (BRIG-155)
+    private IBoardView BoardView => ShowsNewLayout ? MailWindow : BoardsModal;
 
     //the one rule for a Hybrasyl server in the world screen: the host or the server name says so (ServerProfileKey)
     private bool OnHybrasyl => ServerProfileKey.IsHybrasyl(GlobalSettings.LobbyHost, Game.Connection.ServerName);
@@ -352,30 +347,18 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     {
         Device = graphicsDevice;
 
-        //create the hud layouts. On retail '/' swaps the classic and the large hud, and shift+/ changes to the new hud and
-        //back; on any other server only the new hud shows (HudSwitch). zindex=-1 so hud frames render behind all popup panels
-        SmallHud = new WorldHudControl
+        MainHud = new MainHudControl
         {
-            ZIndex = -1
-        };
-
-        LargeHud = new LargeWorldHudControl
-        {
-            Visible = false,
-            ZIndex = -1
-        };
-        //the new hud shows the classic hud's panels while its own parts are built (BRIG-127 D41)
-        MainHud = new MainHudControl(SmallHud)
-        {
-            Visible = false,
             ZIndex = MainHudControl.LAYER
         };
-        WorldHud = SmallHud;
 
-        var viewport = WorldHud.ViewportBounds;
+        //the retail layouts show on a retail server only (BRIG-156 D-E9); the lobby host does not change in a world
+        MainHud.SetLayout(HudLayoutSwitch.Start(GlobalSettings.IsCursed, ClientSettings.RetailHudLayout));
 
-        //shared floating system-message pane at Root: the classic and the large hud show it, and its fade timer keeps
-        //ticking across their swaps. ActivateHud moves it to the viewport, and hides and empties it on the new hud.
+        var viewport = MainHud.ViewportBounds;
+
+        //shared floating system-message pane at Root: the retail layouts show it, and its fade timer keeps
+        //ticking across a step between them. PlaceForViewport moves it to the viewport, and hides and empties it on New and while / hides the hud.
         SystemMessagePane = new SystemMessagePaneControl(viewport)
         {
             ZIndex = -1
@@ -413,7 +396,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         {
             ZIndex = -2
         };
-        PauseMenu.SetViewportBounds(WorldHud.ViewportBounds);
+        PauseMenu.SetViewportBounds(MainHud.ViewportBounds);
         WireOptionsDialog();
 
         //initialize client-local settings into useroptions from persisted config
@@ -459,7 +442,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         HotkeyHelp = new HotkeyHelpControl();
 
         GroupPanel = new GroupTabControl();
-        GroupPanel.SetViewportBounds(WorldHud.ViewportBounds);
+        GroupPanel.SetViewportBounds(MainHud.ViewportBounds);
 
         GroupPanel.MembersPanel.OnKick += KickGroupMember;
 
@@ -492,7 +475,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
 
         GroupBoxViewer = new GroupBoxViewerControl();
-        GroupBoxViewer.SetViewportBounds(WorldHud.ViewportBounds);
+        GroupBoxViewer.SetViewportBounds(MainHud.ViewportBounds);
 
         GroupBoxViewer.OnRequestJoin += name => Game.Connection.SendGroupInvite(ClientGroupSwitch.RequestToJoin, name);
 
@@ -500,10 +483,11 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         {
             ZIndex = -2
         };
-        WorldList.SetViewportBounds(WorldHud.ViewportBounds);
+        WorldList.SetViewportBounds(MainHud.ViewportBounds);
+        WorldList.OnWhisperRequested += name => MainHud.ChatInput.FocusWhisperTo(name);
 
-        //on the new hud the Trade window shows an exchange; on the classic huds TradeWindowSwitch shows this window
-        Exchange = new ExchangeControl(WorldHud.ViewportBounds, showsOnStart: false);
+        //on the new hud the Trade window shows an exchange; on the retail layouts TradeWindowSwitch shows this window
+        Exchange = new ExchangeControl(MainHud.ViewportBounds, showsOnStart: false);
 
         GoldDrop = new GoldAmountControl
         {
@@ -524,10 +508,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
             else
                 Game.Connection.DropGold(amount, GoldDrop.TargetTileX, GoldDrop.TargetTileY);
         };
-
-        //match retail: while the gold amount popup is open, the HUD description bar shows what's
-        //being operated on even though nothing is hovered. clear it when the popup closes.
-        GoldDrop.OnClose += () => WorldHud.SetDescription(null);
 
         //OK sends the amount as the text of the NPC's entry; a cancel closes the entry, as the dialogue's Close does
         NpcGold = new GoldAmountControl
@@ -554,8 +534,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 ItemAmount.ItemSlot,
                 (byte)amount);
         };
-
-        ItemAmount.OnClose += () => WorldHud.SetDescription(null);
 
         //ZIndex 10 = the top modal tier, and no SetViewportBounds — like the Options modal it centers on the
         //window rather than the play area, which is smaller than the modal.
@@ -645,15 +623,15 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         StatusBook.OnAbilityDetailRequested += entry =>
         {
-            AbilityMetadataDetails.ShowEntry(entry, WorldHud.ViewportBounds);
+            AbilityMetadataDetails.ShowEntry(entry, MainHud.ViewportBounds);
         };
-        StatusBook.OnEventDetailRequested += (entry, state) => EventMetadataDetails.ShowEntry(entry, state, WorldHud.ViewportBounds);
+        StatusBook.OnEventDetailRequested += (entry, state) => EventMetadataDetails.ShowEntry(entry, state, MainHud.ViewportBounds);
 
         SelfProfileTextEditor = new SelfProfileTextEditorControl
         {
             ZIndex = 3
         };
-        SelfProfileTextEditor.SetViewportBounds(WorldHud.ViewportBounds);
+        SelfProfileTextEditor.SetViewportBounds(MainHud.ViewportBounds);
 
         SelfProfileTextEditor.OnSave += text =>
         {
@@ -759,24 +737,16 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         ChatTabEditor.SetViewportBounds(viewport);
 
-        ItemTooltip = new ItemTooltipControl
-        {
-            ZIndex = 3
-        };
-
         Root = new WorldRootPanel(this)
         {
             Name = "WorldRoot",
             Width = ChaosGame.VIRTUAL_WIDTH,
             Height = ChaosGame.VIRTUAL_HEIGHT
         };
-        Root.AddChild(SmallHud);
-        Root.AddChild(LargeHud);
         Root.AddChild(MainHud);
         Root.AddChild(SystemMessagePane);
         Root.AddChild(NpcSession);
         Root.AddChild(DialogueWindow);
-        Root.AddChild(ItemTooltip);
         Root.AddChild(PauseMenu);
         Root.AddChild(OptionsModal);
         Root.AddChild(KeybindCapture);
@@ -826,22 +796,13 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(DisconnectPopup);
         Root.AddChild(ExitConfirmPopup);
 
-        WireHudPanels(SmallHud);
-        WireHudPanels(LargeHud);
         WireMainHud();
 
-        //off retail the world starts on the new hud. The switch goes through ActivateHud, after the wiring, so the start
-        //places the camera and the popups and shows the state of each window as a later switch does
-        if (HudFor(HudSwitch.Active) != WorldHud)
-            ActivateHud(HudFor(HudSwitch.Active));
+        //after the wiring, so the start places the camera and the popups and shows the state of each window as a later
+        //change of layout does
+        ActivateLayout(MainHud.Layout);
 
-        //once, not for each hud: each reset clears both legacy huds, and UnloadContent removes each one once
-        WorldState.Board.SessionClosed += ResetBulletinButtonSelection;
-        WorldState.Board.SessionClosed += ResetMailButtonSelection;
-
-        //with new status art, the HUDs show the status at once; with none, they keep the prefab frame until a pick
-        if (StatusIcon.HasArt(SocialStatusPicker.CurrentStatus))
-            UpdateHuds(HudOps.SetEmoteStatus, SocialStatusPicker.CurrentStatus);
+        MainHud.SetSocialStatus(WorldState.SocialStatus);
 
         //build ui atlas after all hud controls are constructed
         UiRenderer.Instance?.BuildAtlas();
@@ -899,7 +860,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 //toggle actually leaves a group, and retail's response shape is unverified. Legacy clients flip
                 //the indicator on click; we match that. Subsequent SelfProfile updates (e.g., on next /stats)
                 //will reconcile if server state diverges.
-                UpdateHuds(HudOps.SetGroupOpen, value);
                 StatusBook.SetGroupOpen(value);
                 Game.Connection.ToggleGroup();
 
@@ -935,8 +895,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WorldState.Board.SessionClosed -= HideAllBoardControls;
         WorldState.Board.SessionOpened -= OnBoardSessionOpened;
         WorldState.Board.ResponseReceived -= HandleBoardResponse;
-        WorldState.Board.SessionClosed -= ResetBulletinButtonSelection;
-        WorldState.Board.SessionClosed -= ResetMailButtonSelection;
         WorldState.GroupInvite.Received -= HandleGroupInviteReceived;
         Game.Connection.OnEditableProfileRequest -= HandleEditableProfileRequest;
         Game.Connection.OnSelfProfile -= HandleSelfProfile;
@@ -957,18 +915,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Game.Connection.OnDisplayEditableNotepad -= HandleDisplayEditableNotepad;
         Game.Connection.OnWorldMap -= HandleWorldMap;
         Game.Connection.OnDoor -= HandleDoor;
-
-        //unwire panel click-to-use events, on both legacy huds: WireHudPanels wired both
-        foreach (var hud in new IWorldHud[] { SmallHud, LargeHud })
-        {
-            hud.Inventory.OnSlotClicked -= HandleInventorySlotClicked;
-            hud.SkillBook.OnSlotClicked -= HandleSkillSlotClicked;
-            hud.SkillBookAlt.OnSlotClicked -= HandleSkillSlotClicked;
-            hud.SpellBook.OnSlotClicked -= HandleSpellSlotClicked;
-            hud.SpellBookAlt.OnSlotClicked -= HandleSpellSlotClicked;
-            hud.Tools.WorldSkills.OnSlotClicked -= HandleSkillSlotClicked;
-            hud.Tools.WorldSpells.OnSlotClicked -= HandleSpellSlotClicked;
-        }
 
         //stop the bed before the disposals below. a stop that does not occur is audible (the bed plays on over
         //the lobby), and these two calls cannot throw

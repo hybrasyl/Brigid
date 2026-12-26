@@ -23,7 +23,7 @@ public class ChatPromptRestoreTests
 
     private static (ChatInputControl Chat, UITextBox Box) PromptOpen(int prompts = 1)
     {
-        var chat = new ChatInputControl(new ControlPrefabSet("_test"));
+        var chat = new ChatInputControl(Microsoft.Xna.Framework.Rectangle.Empty);
 
         for (var i = 0; i < prompts; i++)
             chat.ShowPrompt(string.Empty, PROMPT_MAX_LENGTH, _ => { });
@@ -45,8 +45,8 @@ public class ChatPromptRestoreTests
     public void APromptClaimsTheChatRegistration()
     {
         using var dispatcher = new InputDispatcher();
-        var first = new ChatInputControl(new ControlPrefabSet("_test"));
-        var second = new ChatInputControl(new ControlPrefabSet("_test"));
+        var first = new ChatInputControl(Microsoft.Xna.Framework.Rectangle.Empty);
+        var second = new ChatInputControl(Microsoft.Xna.Framework.Rectangle.Empty);
 
         Assert.Same(second.FindChild<UITextBox>("chat_text_box"), dispatcher.ChatInputTextBox);
 
@@ -103,7 +103,7 @@ public class ChatPromptRestoreTests
     [Fact]
     public void OnKeyDown_EnterSendsThePromptTextAndRestoresTheChatBox()
     {
-        var chat = new ChatInputControl(new ControlPrefabSet("_test"));
+        var chat = new ChatInputControl(Microsoft.Xna.Framework.Rectangle.Empty);
         string? sent = null;
         chat.ShowPrompt(string.Empty, PROMPT_MAX_LENGTH, text => sent = text);
         var box = chat.FindChild<UITextBox>("chat_text_box")!;

@@ -144,7 +144,7 @@ internal sealed class MerchantFlow
         switch (type)
         {
             case MenuType.Menu or MenuType.MenuWithArgs:
-                var byPursuit = options.Any(option => option.Pursuit >= HYBRASYL_FIRST);
+                var byPursuit = IsByPursuit(options.Select(option => option.Pursuit));
                 var kinds = new Dictionary<MerchantOption, MerchantMenuOption>();
 
                 foreach (var option in options)
@@ -454,6 +454,9 @@ internal sealed class MerchantFlow
         [0xFF24] = MerchantOption.WithdrawGold,
         [0xFF25] = MerchantOption.DepositGold
     };
+
+    /// <summary>True for a menu with a Hybrasyl pursuit, whose options <see cref="OptionKindOf" /> reads by pursuit.</summary>
+    public static bool IsByPursuit(IEnumerable<ushort> pursuits) => pursuits.Any(pursuit => pursuit >= HYBRASYL_FIRST);
 
     /// <summary>
     ///     What a main-menu option opens. In a menu with Hybrasyl pursuits (<paramref name="byPursuit" />) only the pursuit

@@ -116,7 +116,7 @@ public sealed class ChatInputDisposeTests
     public void AChatBoxGivesUpItsRegistrationAtItsDispose()
     {
         using var dispatcher = new InputDispatcher(registerAsInstance: true);
-        var chat = new ChatInputControl(new ControlPrefabSet("_test"));
+        var chat = new ChatInputControl(Microsoft.Xna.Framework.Rectangle.Empty);
         Assert.NotNull(dispatcher.ChatInputTextBox);
 
         chat.Dispose();

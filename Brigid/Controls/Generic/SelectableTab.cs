@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Extensions;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -12,7 +13,8 @@ namespace Brigid.Controls.Generic;
 ///     text when <see cref="IsSelected" />. <see cref="TabStrip" /> uses it, and so do the class filters of
 ///     <c>WorldListControl</c> and the categories of <c>BankShopPanel</c>, so tab columns look the same on every
 ///     from-scratch panel. It has no hover look. The <see cref="Hovered" /> and <see cref="Unhovered" /> events let a
-///     host show a tooltip, for example the bank and shop category name.
+///     host show a tooltip, for example the bank and shop category name. A tab can show an icon in place of its text
+///     (<see cref="IconRole" />).
 ///     <para>
 ///         A themed tab draws the <see cref="ThemeRoles.TabNormal" /> or <see cref="ThemeRoles.TabSelected" /> part, its
 ///         text in <see cref="ThemeRoles.Text" /> or <see cref="ThemeRoles.TextSelected" />. With no part, it draws the flat
@@ -24,10 +26,15 @@ public sealed class SelectableTab : UIPanel
 {
     //2px horizontal inset keeps a long label (set through SetText) off the 1px border
     private const int LABEL_INSET = 2;
+    private const int ICON_INSET = 3;
 
     private readonly UILabel Label;
+    private readonly RoleIcon Icon;
 
     public event ClickedHandler? Clicked;
+
+    /// <summary>The same left click as <see cref="Clicked" />, with its event, for a host that reads the modifier keys.</summary>
+    public event Action<MouseEvent>? ClickedWith;
 
     /// <summary>
     ///     Raised on a right click at a screen point, so that a host can open a menu for the tab there. With no handler, a
@@ -50,6 +57,13 @@ public sealed class SelectableTab : UIPanel
             field = value;
             RefreshVisual();
         }
+    }
+
+    /// <summary>The icon role that the tab shows at its centre, or null for none. A tab with an icon has no text.</summary>
+    public string? IconRole
+    {
+        get => Icon.Role;
+        set => Icon.Role = value;
     }
 
     public bool IsSelected
@@ -83,6 +97,10 @@ public sealed class SelectableTab : UIPanel
         };
 
         AddChild(Label);
+
+        Icon = new RoleIcon { Name = "icon" };
+        AddChild(Icon);
+        PlaceIcon();
         RefreshVisual();
     }
 
@@ -109,6 +127,13 @@ public sealed class SelectableTab : UIPanel
 
         Label.Width = bounds.Width - 2 * LABEL_INSET;
         Label.Height = bounds.Height;
+        PlaceIcon();
+    }
+
+    private void PlaceIcon()
+    {
+        var size = Math.Max(0, Math.Min(Width, Height) - 2 * ICON_INSET);
+        Icon.SetBounds(new Rectangle(0, 0, Width, Height).Center(size, size));
     }
 
     //the flat border is part of the look: the outline when idle, the selection accent when selected
@@ -172,6 +197,7 @@ public sealed class SelectableTab : UIPanel
             return;
 
         Clicked?.Invoke();
+        ClickedWith?.Invoke(e);
         e.Handled = true;
     }
 }

@@ -11,7 +11,7 @@ namespace Brigid.Models;
 public sealed record GroupBoxRequest(string Name, string Note, byte LowestLevel, byte HighestLevel, IReadOnlyList<byte> Wanted);
 
 /// <summary>
-///     The facts of the retail group box that the group window of the classic HUDs and Group Recruitment of the new HUD
+///     The facts of the retail group box that the group window of the retail layouts and Group Recruitment of the new HUD
 ///     (BRIG-200) share: the classes in the order of the packet, the counts of a group box from the server, the default
 ///     values of a new box, and the rules of the form.
 /// </summary>

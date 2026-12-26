@@ -52,23 +52,13 @@ public sealed class ChatInputControl : UIPanel
     private int MessageHistoryIndex = -1;
     private Action<string>? PromptCallback;
 
-    //last size and font generation applied to the prefix label and text box
-    private int AppliedTextSize = -1;
-    private int AppliedGeneration = -1;
+    private readonly FontGenerationStamp TextLaidOut = new();
 
-    /// <summary>
-    ///     The text style of the chat lines this input sits beneath. Set by the owning HUD after both exist, so the input
-    ///     matches the lines above it. Until it is set, the input uses the normal UI size and tracking.
-    /// </summary>
-    public IChatTextStyle? TextStyle { get; set; }
     private int WhisperHistoryIndex;
     private string? WhisperTarget;
 
     public ChatMode Mode { get; private set; }
     public bool IsFocused => TextBox.IsFocused;
-
-    public ChatInputControl(ControlPrefabSet prefabSet)
-        : this(PrefabPanel.GetRect(prefabSet, "SAY")) { }
 
     /// <summary>A chat input at <paramref name="rect" />, in the coordinates of its parent.</summary>
     public ChatInputControl(Rectangle rect)
@@ -171,7 +161,7 @@ public sealed class ChatInputControl : UIPanel
 
         //measure at the size the label itself is set to, not at a size fetched separately — those are the same thing
         //only if the two lookups agree, and ApplyTextStyle re-runs this whenever it changes the label
-        var measured = TextRenderer.MeasureWidth(prefix, PrefixLabel.FontSize, PrefixLabel.CharacterSpacing)
+        var measured = TextRenderer.MeasureWidth(prefix, PrefixLabel.FontSize)
                        + PrefixLabel.PaddingLeft;
 
         //a prompt wider than the input keeps MIN_TEXT_WIDTH for the text box: the label tightens its letters, and its
@@ -187,27 +177,18 @@ public sealed class ChatInputControl : UIPanel
         TextBox.Width = Width - prefixWidth;
     }
 
-    //the input takes the style of the lines above it, so the two draw at one size. The display owns the size, and the
-    //input asks it at each update, so the order of the updates does not matter.
+    //the normal UI size, as the chat lines above the input draw (ChatLogView)
     private void ApplyTextStyle()
     {
-        var (size, spacing) = TextStyle?.EnsureTextStyle() ?? (FontEngine.Instance.UiSize, 0f);
-        var generation = FontEngine.Instance.Generation;
-
-        //the resolved size alone is not enough. Generation also bumps on a layout-scale change, and MeasureWidth is
-        //layout-scale dependent (it measures at native pixel size and divides back), so the prefix can measure to a
-        //different virtual width without the size ever crossing a rung — leaving PrefixLabel.Width and the text
-        //box's X/Width laid out against the previous metrics.
-        if ((AppliedTextSize == size) && (AppliedGeneration == generation))
+        //the generation also changes with the window scale, which moves the measured width of the prefix at the same size
+        if (!TextLaidOut.Changed)
             return;
 
-        AppliedTextSize = size;
-        AppliedGeneration = generation;
+        TextLaidOut.Mark();
 
+        var size = FontEngine.Instance.UiSize;
         TextBox.FontSize = size;
-        TextBox.CharacterSpacing = spacing;
         PrefixLabel.FontSize = size;
-        PrefixLabel.CharacterSpacing = spacing;
 
         //the prefix width was measured at the previous size; re-lay it out at the new one
         if (Mode != ChatMode.None)
@@ -216,7 +197,7 @@ public sealed class ChatInputControl : UIPanel
 
     //--- focus methods ---
 
-    //claim the sticky-chat registration for this HUD's box: each HUD constructs a ChatInputControl, and construction
+    //claim the sticky-chat registration for this box: New and the retail layouts each have a ChatInputControl, and construction
     //order must not decide which box popups treat as the protected chat input — the one actually being focused is the
     //real one
     private void ClaimRegistration()

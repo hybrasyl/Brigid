@@ -81,10 +81,10 @@ public sealed partial class WorldScreen
         var inWorld = Game.Connection.State == ConnectionState.World;
 
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
-        //close that waited for it goes; out of the world the closes that wait do not go. A retail bank answers a withdraw
-        //from an empty bank with nothing, so that timeout gets the notice of the classic session, which shows its own
-        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.WaitIsWithdraw && DialogueWindow.Visible)
-            ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
+        //close that waited for it goes; out of the world the closes that wait do not go. The timeout of a pick
+        //that retail can answer with nothing gets a notice; the classic session shows its own
+        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.TimeoutNotice is { } notice && DialogueWindow.Visible)
+            ShowToast(new Toast(notice));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
         //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable
@@ -144,7 +144,7 @@ public sealed partial class WorldScreen
         if (secure != TransportSecure)
         {
             TransportSecure = secure;
-            UpdateHuds(HudOps.SetTransportSecure, secure);
+            MainHud.SetTransportSecure(secure);
 
             //a world transfer re-establishes the transport under a new connection; a panel left open
             //would otherwise keep describing the hop that has already gone.
@@ -264,22 +264,17 @@ public sealed partial class WorldScreen
         Lighting.Gather(MapFile, CurrentMapFlags, Camera);
 
         if (DarknessRenderer.IsActive)
-            DarknessRenderer.Update(Camera, WorldHud.ViewportBounds, Lighting.Sources);
+            DarknessRenderer.Update(Camera, MainHud.ViewportBounds, Lighting.Sources);
 
-        WeatherRenderer.Update(gameTime, WorldHud.ViewportBounds);
-
-        //tooltip follows cursor — always reposition regardless of active panel
-        if (ItemTooltip.Visible)
-            ItemTooltip.UpdatePosition(InputBuffer.MouseX, InputBuffer.MouseY);
+        WeatherRenderer.Update(gameTime, MainHud.ViewportBounds);
 
         HideBlockedItemTooltips();
 
         //── track which entity the mouse is hovering over ──
         var hoverEntity = GetEntityAtScreen(InputBuffer.MouseX, InputBuffer.MouseY);
 
-        //an item or gold drag of the classic inventory or of the Inventory window: a drop on the player goes to the ground
-        var isItemDrag = (GetDraggingPanel() is { } dragPanel && (dragPanel == WorldHud.Inventory))
-                         || InputDispatcher.Instance?.ActiveDragPayload is ItemDragPayload or GoldDragPayload;
+        //an item or gold drag of an inventory: a drop on the player goes to the ground
+        var isItemDrag = InputDispatcher.Instance?.ActiveDragPayload is ItemDragPayload or GoldDragPayload;
 
         var newHoveredId = hoverEntity?.Type is ClientEntityType.Aisling or ClientEntityType.Creature
                            && !hoverEntity.IsHidden
@@ -327,7 +322,7 @@ public sealed partial class WorldScreen
         WorldState.CurrentFrame.ShowTintHighlight = CastingSystem.IsTargeting || Game.Dispatcher.IsDragging;
         WorldState.CurrentFrame.UseDragCursor = Game.Dispatcher.IsDragging;
 
-        var worldViewport = WorldHud.ViewportBounds;
+        var worldViewport = MainHud.ViewportBounds;
 
         WorldState.CurrentFrame.HoveredGroupBoxId = Overlays
                                              .GetGroupBoxAtScreen(

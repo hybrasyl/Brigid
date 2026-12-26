@@ -10,7 +10,7 @@ using Microsoft.Xna.Framework.Input;
 namespace Brigid.Controls.World.Popups;
 
 /// <summary>
-///     Display-only town map overlay of the classic HUDs. When a <c>town_maps</c> .datf pack provides a full-panel image for
+///     Display-only town map overlay of the retail layouts. When a <c>town_maps</c> .datf pack provides a full-panel image for
 ///     the current map it is drawn as-is (no marker); otherwise it falls back to the legacy composite built from
 ///     <c>national.dat</c> assets — the national map background with an animated player marker. Triggered by T key or
 ///     HUD button, dismissed by Escape, T, or any click. The new HUD shows the Map window instead (BRIG-202), which puts the

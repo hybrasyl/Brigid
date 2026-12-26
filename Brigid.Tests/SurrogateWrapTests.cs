@@ -10,9 +10,8 @@ namespace Brigid.Tests;
 ///     <c>SanitizeSurrogates</c> replaces it with U+FFFD on the way to the draw — so an emoji that merely overflowed
 ///     the line came out as two replacement glyphs on two lines instead of wrapping intact.
 ///     <para>
-///         This matters because <c>ChatPanel</c> keeps wrapping as a deliberate backstop for exactly this input: the
-///         autofit budget covers the ASCII the DA protocol carries, but fallback faces (CJK, emoji) do not share the
-///         monospace advance, so an unusual message is expected to overflow and break.
+///         This matters because each chat view wraps a long line, and a message can hold glyphs of the fallback faces (CJK,
+///         emoji).
 ///     </para>
 ///     <para>
 ///         Two mechanisms, both reproduced before the fix. Pairs straddling an odd offset broke on the low surrogate

@@ -44,8 +44,8 @@ public sealed partial class WorldScreen
         {
             WorldState.PlayerName = args.Name;
             WorldState.SelfProfile.SetName(args.Name);
-            UpdateHuds(HudOps.SetPlayerName, args.Name);
-            UpdateHuds(HudOps.SetServerName, Game.Connection.ServerName);
+            MainHud.SetPlayerName(args.Name);
+            MainHud.SetServerName(Game.Connection.ServerName);
             MainHud.ConvertsExperiencePastCap = OnHybrasyl;
             LoadLocalFilesOnEntry(args.Name);
             SocialFiles.Load();
@@ -195,7 +195,7 @@ public sealed partial class WorldScreen
             player.IsRenderedAsCreatureSprite,
             true,
             walkFrames);
-        UpdateHuds(HudOps.SetCoords, player.TileX, player.TileY);
+        MainHud.SetCoords(player.TileX, player.TileY);
 
         return true;
     }
@@ -247,7 +247,7 @@ public sealed partial class WorldScreen
             true,
             walkFrames);
 
-        UpdateHuds(HudOps.SetCoords, serverX, serverY);
+        MainHud.SetCoords(serverX, serverY);
         Pathfinding.Clear();
     }
 
@@ -368,7 +368,7 @@ public sealed partial class WorldScreen
         switch (type)
         {
             case ServerMessageType.PersistentMessage:
-                UpdateHuds(HudOps.ShowPersistentMessage, args.Message);
+                MainHud.ShowPersistentMessage(args.Message);
 
                 break;
 
@@ -536,7 +536,7 @@ public sealed partial class WorldScreen
             menu.Menu is OptionsWithArgumentMenu withArgs ? withArgs.Argument : null,
             menu.Menu is PlayerItemListMenu playerItems ? playerItems.Slots : null);
 
-        switch (NpcWindows.WindowFor(WorldHud == MainHud))
+        switch (NpcWindows.WindowFor(ShowsNewLayout))
         {
             //a list of an NPC window that the player closed does not show
             case NpcMenuWindow.None:
@@ -568,7 +568,7 @@ public sealed partial class WorldScreen
 
         SendNpcMenuStep(waitedPick);
 
-        //(classic hud only: on the new hud every list shows in an NPC window, which says when it is empty)
+        //(a retail layout only: on the new hud every list shows in an NPC window, which says when it is empty)
         //an empty ShowItems list (e.g. withdrawing from an empty bank) shows a blank BankShopPanel and reads as a
         //dead no-op (retail behaviour). Surface it as a popup instead of showing the empty pane. A missing/non-
         //ItemListMenu body counts as empty too, covering the malformed case BankShopPanel would otherwise skip.
@@ -733,10 +733,6 @@ public sealed partial class WorldScreen
     {
         ItemAmount.SetViewportBounds(ExchangeBounds);
         ItemAmount.ShowForSlot(fromSlot);
-
-        //surface the slot's hover description (e.g. "Apple[ 10 ]") in the HUD bar while the popup
-        //is open — matches retail behavior of pinning the operated-on item's tooltip text.
-        WorldHud.SetDescription(WorldState.Inventory.GetSlot(fromSlot).NameWithCount);
     }
 
     private void HandleExchangeClosed(string? message)
@@ -846,7 +842,7 @@ public sealed partial class WorldScreen
                 var info = recruit.Info;
                 var sourceName = info.RecruiterName;
 
-                if (WorldHud == MainHud)
+                if (ShowsNewLayout)
                     ShowGroupBox(sourceName, info);
                 else if (sourceName.EqualsI(WorldState.PlayerName))
                 {
@@ -953,7 +949,7 @@ public sealed partial class WorldScreen
 
         //populate and show the status book
         StatusBook.SetPlayerInfo(
-            WorldHud.PlayerName,
+            MainHud.PlayerName,
             args.ClassName,
             args.GuildName,
             args.GuildRank,
@@ -1004,7 +1000,6 @@ public sealed partial class WorldScreen
         //group open state — server is source of truth, sync all ui
         StatusBook.SetGroupOpen(args.CanGroup);
         WorldState.UserOptions.SetValue(GROUP_OPEN_OPTION, args.CanGroup);
-        UpdateHuds(HudOps.SetGroupOpen, args.CanGroup);
 
         //group members — parse groupstring into state, ui subscribes via event. The spouse shows only when the player has
         //no group, so a profile with neither a group nor a spouse ends the marriage on the Family tab and the family list
@@ -1091,8 +1086,8 @@ public sealed partial class WorldScreen
                             m.Prefix))
                         .ToList();
 
-        //the new hud shows another player in the Inspect window (BRIG-196); the classic huds keep the other-profile view
-        if (WorldHud == MainHud)
+        //the new hud shows another player in the Inspect window (BRIG-196); the retail layouts keep the other-profile view
+        if (ShowsNewLayout)
         {
             ShowInspect(args, marks);
 
@@ -1358,7 +1353,7 @@ public sealed partial class WorldScreen
     //--- health / effects / light ---
 
     private void HandleEffect(StatusBarPacket args)
-        => UpdateHuds(HudOps.SetEffect, args.Icon, (EffectColor)(byte)args.Color);
+        => MainHud.SetEffect(args.Icon, (EffectColor)(byte)args.Color);
 
     private void HandleHealthBar(HealthBarPacket args)
     {
@@ -1408,18 +1403,10 @@ public sealed partial class WorldScreen
     //--- notepad ---
 
     private void HandleDisplayReadonlyNotepad(ReadonlyPaperPacket args)
-    {
-        ItemTooltip.Hide();
-
-        Notepad.ShowPaper(args.Text, args.Width, args.Height, args.Centered);
-    }
+        => Notepad.ShowPaper(args.Text, args.Width, args.Height, args.Centered);
 
     private void HandleDisplayEditableNotepad(EditablePaperPacket args)
-    {
-        ItemTooltip.Hide();
-
-        Notepad.ShowEditablePaper(args.Slot, args.Text, args.Width, args.Height);
-    }
+        => Notepad.ShowEditablePaper(args.Slot, args.Text, args.Width, args.Height);
 
     //--- exit / state ---
 
@@ -1479,12 +1466,10 @@ public sealed partial class WorldScreen
 
         //a changed Diary note saves when the exit is confirmed, so a cancelled exit keeps the choice with the player. A
         //save that fails stops the exit, so the note is not lost: the Diary shows the note with its error line, and the
-        //player saves it again or discards the change. The Diary is a window of the new hud, so a classic hud changes to it
+        //player saves it again or discards the change. The Diary is a window of the new hud, so a retail layout changes to New
         if (!ConfirmsExit(ExitFlow, DiaryWindow))
         {
-            if (WorldHud != MainHud)
-                ToggleMainHud();
-
+            ShowNewLayout();
             MainHud.Windows.Open(HudWindows.Diary);
 
             DiaryNotice.Show(NOTE_NOT_SAVED_EXIT);

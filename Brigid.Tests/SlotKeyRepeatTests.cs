@@ -8,7 +8,7 @@ namespace Brigid.Tests;
 
 // A held number key used its slot at each repeat of the OS: the buffer did not read the repeat flag, and the dispatcher
 // forgets the keys that it dispatched at each frame. One long press on a potion drank several. The repeat flag reaches
-// the key event now, and a slot key uses its slot once a press, on the new HUD and on the classic HUDs (Sabrael,
+// the key event now, and a slot key uses its slot once a press, on the new HUD and on the retail layouts (Sabrael,
 // 2026-11-19). Spacebar assail still takes the repeats.
 [Collection("UITextBoxFocus")]
 public sealed class SlotKeyRepeatTests
@@ -56,24 +56,23 @@ public sealed class SlotKeyRepeatTests
         Assert.Equal(2, root.Uses);
     }
 
-    //one table decides which classic panels take the number keys, for the press and for its repeats
+    //one table decides which tabs of a retail layout take the number keys, for the press and for its repeats
     [Theory]
-    [InlineData(HudTab.Inventory, 3, WorldScreen.ClassicSlotKind.Item, 3)]
-    [InlineData(HudTab.Skills, 3, WorldScreen.ClassicSlotKind.Skill, 3)]
-    [InlineData(HudTab.SkillsAlt, 3, WorldScreen.ClassicSlotKind.Skill, 39)]
-    [InlineData(HudTab.Spells, 12, WorldScreen.ClassicSlotKind.Spell, 12)]
-    [InlineData(HudTab.SpellsAlt, 1, WorldScreen.ClassicSlotKind.Spell, 37)]
-    [InlineData(HudTab.Tools, 6, WorldScreen.ClassicSlotKind.Skill, 78)]
-    [InlineData(HudTab.Tools, 7, WorldScreen.ClassicSlotKind.Spell, 73)]
-    [InlineData(HudTab.Chat, 2, WorldScreen.ClassicSlotKind.Macro, 2)]
-    [InlineData(HudTab.MessageHistory, 2, WorldScreen.ClassicSlotKind.Macro, 2)]
-    public void AClassicPanelGivesTheSlotOfANumberKey(HudTab tab, int slot, object kind, int bookSlot)
-        => Assert.Equal(((WorldScreen.ClassicSlotKind)kind, (byte)bookSlot), WorldScreen.ClassicSlotUseOf(tab, slot));
+    [InlineData(HudTab.Inventory, 3, WorldScreen.TabSlotKind.Item, 3)]
+    [InlineData(HudTab.Skills, 3, WorldScreen.TabSlotKind.Skill, 3)]
+    [InlineData(HudTab.SkillsAlt, 3, WorldScreen.TabSlotKind.Skill, 39)]
+    [InlineData(HudTab.Spells, 12, WorldScreen.TabSlotKind.Spell, 12)]
+    [InlineData(HudTab.SpellsAlt, 1, WorldScreen.TabSlotKind.Spell, 37)]
+    [InlineData(HudTab.Chat, 2, WorldScreen.TabSlotKind.Macro, 2)]
+    [InlineData(HudTab.MessageHistory, 2, WorldScreen.TabSlotKind.Macro, 2)]
+    public void ATabGivesTheSlotOfANumberKey(HudTab tab, int slot, object kind, int bookSlot)
+        => Assert.Equal(((WorldScreen.TabSlotKind)kind, (byte)bookSlot), WorldScreen.TabSlotUseOf(tab, slot));
 
     [Theory]
     [InlineData(HudTab.Stats)]
     [InlineData(HudTab.ExtendedStats)]
-    public void AClassicPanelWithNoSlotsTakesNoNumberKey(HudTab tab) => Assert.Null(WorldScreen.ClassicSlotUseOf(tab, 1));
+    [InlineData(HudTab.Tools)]
+    public void ATabWithNoSlotsTakesNoNumberKey(HudTab tab) => Assert.Null(WorldScreen.TabSlotUseOf(tab, 1));
 
     [Fact]
     public void AKeyEventForgetsTheRepeatAtAReset()

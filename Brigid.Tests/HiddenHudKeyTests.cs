@@ -36,8 +36,8 @@ public sealed class HiddenHudKeyTests
     {
         Keybinds.ResetAll();
 
-        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0, targeting: false));
-        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 1, targeting: false));
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0, targeting: false, HudLayout.New));
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 1, targeting: false, HudLayout.New));
     }
 
     [Theory]
@@ -52,7 +52,7 @@ public sealed class HiddenHudKeyTests
     {
         Keybinds.ResetAll();
 
-        Assert.False(WorldScreen.ShowsHiddenHud(Key(key), stackCount: 0, targeting: false));
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(key), stackCount: 0, targeting: false, HudLayout.New));
     }
 
     //the tab keys of the retail layouts do nothing on the new HUD, so the player can bind them to another action
@@ -66,7 +66,39 @@ public sealed class HiddenHudKeyTests
     {
         Keybinds.ResetAll();
 
-        Assert.False(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0, targeting: false));
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0, targeting: false, HudLayout.New));
+    }
+
+    //on a retail layout each tab key selects a tab of the bottom area, so each one shows the hidden HUD
+    [Theory]
+    [InlineData(Keys.A, true, HudLayout.Regular)]
+    [InlineData(Keys.S, true, HudLayout.Regular)]
+    [InlineData(Keys.D, false, HudLayout.Mini)]
+    [InlineData(Keys.D, true, HudLayout.Mini)]
+    [InlineData(Keys.H, false, HudLayout.Regular)]
+    [InlineData(Keys.G, true, HudLayout.Mini)]
+    public void OnARetailLayoutEachTabKeyShowsTheHud(Keys key, bool shift, HudLayout layout)
+    {
+        Keybinds.ResetAll();
+
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(key, shift), stackCount: 0, targeting: false, layout));
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Space), stackCount: 0, targeting: false, layout));
+    }
+
+    //a window key of a retail layout opens a popup, which / does not hide, so the first press opens it
+    [Theory]
+    [InlineData(Keys.W)]
+    [InlineData(Keys.E)]
+    [InlineData(Keys.R)]
+    [InlineData(Keys.T)]
+    [InlineData(Keys.Y)]
+    [InlineData(Keys.F7)]
+    public void OnARetailLayoutAPopupKeyStillWorks(Keys key)
+    {
+        Keybinds.ResetAll();
+
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(key), stackCount: 0, targeting: false, HudLayout.Regular));
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.Enter), stackCount: 0, targeting: false, HudLayout.Regular));
     }
 
     //a layout key that the player binds to a digit types the digit in the Gold prompt
@@ -93,15 +125,15 @@ public sealed class HiddenHudKeyTests
     {
         Keybinds.ResetAll();
 
-        Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 0, targeting: false));
-        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 1, targeting: false));
+        Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 0, targeting: false, HudLayout.New));
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 1, targeting: false, HudLayout.New));
     }
 
     //Escape cancels a spell that waits for a target, also while / hides the HUD, so it does not show the HUD then
     [Fact]
     public void EscapeCancelsTheTargetAndDoesNotShowTheHud()
     {
-        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 0, targeting: true));
+        Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.Escape), stackCount: 0, targeting: true, HudLayout.New));
     }
 
     //a key that the player binds to a window of the HUD shows it too
@@ -114,8 +146,8 @@ public sealed class HiddenHudKeyTests
         {
             Keybinds.SetBinding(CommandId.World_TownMap, new KeyChord(Keys.K, ChordMods.None));
 
-            Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.K), stackCount: 0, targeting: false));
-            Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.T), stackCount: 0, targeting: false));
+            Assert.True(WorldScreen.ShowsHiddenHud(Key(Keys.K), stackCount: 0, targeting: false, HudLayout.New));
+            Assert.False(WorldScreen.ShowsHiddenHud(Key(Keys.T), stackCount: 0, targeting: false, HudLayout.New));
         } finally
         {
             Keybinds.ResetAll();

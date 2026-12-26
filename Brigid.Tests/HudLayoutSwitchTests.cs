@@ -1,93 +1,34 @@
 #region
 using Brigid.Controls.World.Hud;
+using Brigid.Definitions;
 using Xunit;
 #endregion
 
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-144 (BRIG-127 D42) and BRIG-156 (the server gate): on a retail server the world starts on the classic HUD,
-///     Shift+/ changes to the new HUD and back to the HUD that showed before, and / swaps the classic and the large HUD,
-///     but does nothing while the new HUD shows. On any other server only the new HUD shows.
+///     BRIG-156 D-E9 and D-E13: on a retail server the world opens on the layout that the player used last, and Shift+/ steps
+///     New, Regular, Mini and New. On any other server only New shows, also with a saved retail layout.
 /// </summary>
 public class HudLayoutSwitchTests
 {
-    [Fact]
-    public void TheClassicHudShowsFirstOnRetail() => Assert.Equal(HudLayout.Classic, new HudLayoutSwitch(retail: true).Active);
-
-    //Q1: / hides the new HUD, and swaps the classic and the large HUD on retail
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void SlashHidesOnlyTheMainHud(bool retail)
+    [InlineData(HudLayout.New)]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void OnlyRetailOpensOnTheSavedLayout(HudLayout saved)
     {
-        var huds = new HudLayoutSwitch(retail);
-        Assert.Equal(!retail, huds.SlashHides);
-
-        if (!retail)
-            return;
-
-        huds.Swap();
-        Assert.False(huds.SlashHides);
-
-        huds.ToggleMain();
-        Assert.True(huds.SlashHides);
-    }
-
-    [Fact]
-    public void SwapChangesBetweenTheClassicAndTheLargeHud()
-    {
-        var huds = new HudLayoutSwitch(retail: true);
-
-        Assert.True(huds.Swap());
-        Assert.Equal(HudLayout.Large, huds.Active);
-
-        Assert.True(huds.Swap());
-        Assert.Equal(HudLayout.Classic, huds.Active);
+        Assert.Equal(saved, HudLayoutSwitch.Start(retail: true, saved));
+        Assert.Equal(HudLayout.New, HudLayoutSwitch.Start(retail: false, saved));
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheMainHudGoesBackToTheHudThatShowedBefore(bool fromLarge)
+    [InlineData(HudLayout.New, HudLayout.Regular)]
+    [InlineData(HudLayout.Regular, HudLayout.Mini)]
+    [InlineData(HudLayout.Mini, HudLayout.New)]
+    public void OnlyRetailSteps(HudLayout layout, HudLayout next)
     {
-        var huds = new HudLayoutSwitch(retail: true);
-
-        if (fromLarge)
-            huds.Swap();
-
-        var before = huds.Active;
-
-        Assert.True(huds.ToggleMain());
-        Assert.Equal(HudLayout.Main, huds.Active);
-
-        Assert.True(huds.ToggleMain());
-        Assert.Equal(before, huds.Active);
-    }
-
-    [Fact]
-    public void SwapDoesNothingWhileTheMainHudShows()
-    {
-        var huds = new HudLayoutSwitch(retail: true);
-        huds.ToggleMain();
-
-        Assert.False(huds.Swap());
-        Assert.Equal(HudLayout.Main, huds.Active);
-
-        //the HUD before the main HUD is still the one it goes back to
-        huds.ToggleMain();
-        Assert.Equal(HudLayout.Classic, huds.Active);
-    }
-
-    [Fact]
-    public void OffRetailOnlyTheMainHudShows()
-    {
-        var huds = new HudLayoutSwitch(retail: false);
-
-        Assert.Equal(HudLayout.Main, huds.Active);
-
-        Assert.False(huds.ToggleMain());
-        Assert.False(huds.Swap());
-        Assert.Equal(HudLayout.Main, huds.Active);
+        Assert.Equal(next, HudLayoutSwitch.Next(retail: true, layout));
+        Assert.Equal(HudLayout.New, HudLayoutSwitch.Next(retail: false, layout));
     }
 }

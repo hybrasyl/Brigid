@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
@@ -146,7 +145,7 @@ public sealed class JournalRecorderTests : IDisposable
     [Fact]
     public void TheJournalButtonShowsTheRecording()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
 
         try
         {

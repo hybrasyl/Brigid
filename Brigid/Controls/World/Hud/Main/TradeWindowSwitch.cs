@@ -8,11 +8,11 @@ namespace Brigid.Controls.World.Hud.Main;
 
 /// <summary>
 ///     The rules of the Trade window of the new HUD (BRIG-199), pure of the network: one exchange window shows an open
-///     exchange, the Trade window on the new HUD and the classic exchange window on the others.
+///     exchange, the Trade window on New and the classic exchange window on a retail layout.
 ///     <list type="bullet">
 ///         <item>
 ///             The start of an exchange opens the Trade window, centred at the top of the world. The window is part of the
-///             new HUD, so it shows only with it; it opens also on a classic HUD, so that a switch to the new HUD shows it.
+///             new HUD, so it shows only with it; it opens also on a retail layout, so that a switch to the new HUD shows it.
 ///         </item>
 ///         <item>
 ///             While the new HUD shows, the movable inventory opens under the Trade window (<see cref="MovableInventorySwitch.OpenForTrade" />),
@@ -20,7 +20,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///             the Trade window and puts the inventory back (<see cref="MovableInventorySwitch.EndTrade" />).
 ///         </item>
 ///         <item>
-///             On a classic HUD the classic window shows the exchange instead: at the start and at a switch to that HUD. A
+///             On a retail layout the classic window shows the exchange instead: at the start and at a change to that layout. A
 ///             switch to the new HUD hides it and shows the state again in the Trade window (<see cref="HudChanged" />),
 ///             because a request in the classic window raises no exchange event. The classic window hides itself when the
 ///             exchange closes.
@@ -89,7 +89,7 @@ internal sealed class TradeWindowSwitch : IDisposable
 
     /// <summary>
     ///     The HUD changed: on the new HUD the classic window hides, and the Trade window shows the state again and holds the
-    ///     inventory if it does not yet; on a classic HUD the classic window shows an open exchange.
+    ///     inventory if it does not yet; on a retail layout the classic window shows an open exchange.
     /// </summary>
     public void HudChanged()
     {

@@ -84,8 +84,6 @@ public sealed class SocialStatusControl : PrefabPanel
         }
     }
 
-
-    public event ClosedHandler? OnClosed;
     public event SocialStatusSelectedHandler? OnStatusSelected;
 
     public new void Show()
@@ -102,7 +100,6 @@ public sealed class SocialStatusControl : PrefabPanel
         {
             InputDispatcher.Instance?.RemoveControl(this);
             Visible = false;
-            OnClosed?.Invoke();
             e.Handled = true;
         }
     }
@@ -133,7 +130,6 @@ public sealed class SocialStatusControl : PrefabPanel
             OnStatusSelected?.Invoke(CurrentStatus);
             InputDispatcher.Instance?.RemoveControl(this);
             Visible = false;
-            OnClosed?.Invoke();
         };
     }
 }

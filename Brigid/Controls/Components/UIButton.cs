@@ -17,7 +17,6 @@ public class UIButton : UIElement
     public Texture2D? DisabledTexture { get; set; }
     public Texture2D? HoverTexture { get; set; }
     public bool IsHovered { get; private set; }
-    public string? TooltipText { get; set; }
     public bool IsPressed { get; private set; }
     public bool IsSelected { get; set; }
     public Texture2D? NormalTexture { get; set; }
@@ -101,7 +100,6 @@ public class UIButton : UIElement
     }
 
     public event ClickedHandler? Clicked;
-    public event ClickedWithModifiersHandler? ClickedWithModifiers;
     public event HoveredHandler? Hovered;
     public event UnhoveredHandler? Unhovered;
 
@@ -152,7 +150,6 @@ public class UIButton : UIElement
         if (e.Button == MouseButton.Left)
         {
             Clicked?.Invoke();
-            ClickedWithModifiers?.Invoke(e.Modifiers);
             e.Handled = true;
         }
     }

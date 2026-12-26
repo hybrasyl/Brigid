@@ -200,56 +200,6 @@ public abstract class PrefabPanel : UIPanel
         return label;
     }
 
-    protected UIProgressBar? CreateProgressBar(string name)
-    {
-        if (!PrefabSet.Contains(name))
-            return null;
-
-        if (ReuseOrRemoveExistingChild<UIProgressBar>(name) is { } existing)
-            return existing;
-
-        var prefab = PrefabSet[name];
-        var rect = prefab.Control.Rect;
-
-        if (rect is null)
-            return null;
-
-        var r = rect.Value;
-        var cache = UiRenderer.Instance!;
-        Texture2D[] frames;
-
-        //single-entry image lines in control files encode the last frame index.
-        //load all frames (0 through frameindex inclusive) from the referenced spf file.
-        if (prefab.Control.Images is [{ FrameIndex: > 1 } _] rawImages)
-        {
-            (var imageName, var lastFrameIndex) = rawImages[0];
-            var frameCount = lastFrameIndex + 1;
-            frames = new Texture2D[frameCount];
-
-            for (var i = 0; i < frameCount; i++)
-                frames[i] = cache.GetSpfTexture(imageName, i);
-        } else
-        {
-            frames = new Texture2D[prefab.Images.Count];
-
-            for (var i = 0; i < prefab.Images.Count; i++)
-                frames[i] = cache.GetPrefabTexture(PrefabSet.Name, name, i);
-        }
-
-        var bar = new UIProgressBar(frames)
-        {
-            Name = name,
-            X = (int)r.Left,
-            Y = (int)r.Top,
-            Width = (int)r.Width,
-            Height = (int)r.Height
-        };
-
-        AddChild(bar);
-
-        return bar;
-    }
-
     protected UITextBox? CreateTextBox(string name, int maxLength = 12)
     {
         if (!PrefabSet.Contains(name))
@@ -292,14 +242,12 @@ public abstract class PrefabPanel : UIPanel
         };
     }
 
-    protected Rectangle GetRect(string name) => GetRect(PrefabSet, name);
-
-    internal static Rectangle GetRect(ControlPrefabSet prefabSet, string name)
+    protected Rectangle GetRect(string name)
     {
-        if (!prefabSet.Contains(name))
+        if (!PrefabSet.Contains(name))
             return Rectangle.Empty;
 
-        var rect = prefabSet[name].Control.Rect;
+        var rect = PrefabSet[name].Control.Rect;
 
         if (rect is null)
             return Rectangle.Empty;

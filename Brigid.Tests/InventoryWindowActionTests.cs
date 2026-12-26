@@ -252,27 +252,6 @@ public class InventoryWindowActionTests : IDisposable
         Assert.Equal(1, swaps);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ADragOfAnInventoryItemHoldsAnInventorySlot(bool fromWindow)
-    {
-        object payload = fromWindow
-            ? new ItemDragPayload(3, null)
-            : new SlotDragPayload { Source = null!, SlotIndex = 3, SourcePanel = HudTab.Inventory };
-
-        Assert.True(WorldScreen.HoldsInventoryItem(payload));
-    }
-
-    [Fact]
-    public void ADragOfAnythingElseHoldsNoInventorySlot()
-    {
-        Assert.False(WorldScreen.HoldsInventoryItem(null));
-        Assert.False(WorldScreen.HoldsInventoryItem(new GoldDragPayload()));
-        Assert.False(WorldScreen.HoldsInventoryItem(new HotbarDragPayload(0, 0, null)));
-        Assert.False(WorldScreen.HoldsInventoryItem(new SlotDragPayload { Source = null!, SlotIndex = 3, SourcePanel = HudTab.Skills }));
-    }
-
     [Fact]
     public void HAndEAreDisabledWhileTheGridShowsEverySlot()
     {

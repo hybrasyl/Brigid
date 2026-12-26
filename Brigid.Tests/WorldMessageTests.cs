@@ -7,15 +7,14 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-111 item 7: two PR #60 fixes in the world messages. The Shift+F history panel stopped redrawing when its
-///     1000-entry ring buffer was full, because it compared the count; it now redraws on the Chat event. The panel
-///     needs game data, so the test pins what it relies on: the full buffer still raises one event for each message.
+///     BRIG-111 item 7: a chat view that compared the count of the log stopped when the 1000-entry ring buffer was full. The
+///     views follow the Chat event, so the test pins that the full buffer still raises one event for each message.
 ///     BRIG-28: the "map did not load" message names the refresh key that the player has.
 /// </summary>
 public sealed class WorldMessageTests
 {
     [Fact]
-    public void AFullOrangeBarHistoryStillRaisesAnEventForEachMessage()
+    public void AFullLogStillRaisesAnEventForEachMessage()
     {
         var chat = new Chat();
         var added = 0;
@@ -24,11 +23,9 @@ public sealed class WorldMessageTests
         for (var i = 0; i < 1005; i++)
             chat.Add(ChatChannel.System, $"message {i}", Microsoft.Xna.Framework.Color.Orange);
 
-        var history = chat.GetOrangeBarHistory();
-
         Assert.Equal(1005, added);
-        Assert.Equal(1000, history.Count);
-        Assert.Equal("message 1004", history[^1].Text);
+        Assert.Equal(1000, chat.Entries.Count);
+        Assert.Equal("message 1004", chat.Entries[^1].Text);
     }
 
     //a rebound key shows: a message with "F5" written in it fails here

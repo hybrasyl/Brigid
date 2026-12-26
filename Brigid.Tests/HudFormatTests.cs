@@ -10,7 +10,7 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-144 phase 2: the text of the top bar, the latency buckets that both HUDs use, and the mail and parcel decode
+///     BRIG-144 phase 2: the text of the top bar, the latency buckets of each layout, and the mail and parcel decode
 ///     (BRIG-127 D8, D15, D17, D39).
 /// </summary>
 public class HudFormatTests

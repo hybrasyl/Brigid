@@ -55,9 +55,8 @@ internal sealed class NpcDialogueSteps(NpcDialogue dialogue, INpcConnection conn
     }
 
     /// <summary>
-    ///     Picks the option <paramref name="index" />, from 0, and returns its text, or null when nothing went. A pick of a
-    ///     bank's withdraw option marks its wait (<see cref="NpcDialogue.WaitIsWithdraw" />): a retail bank answers a
-    ///     withdraw from an empty bank with nothing.
+    ///     Picks the option <paramref name="index" />, from 0, and returns its text, or null when nothing went. The wait
+    ///     takes the notice of the option (<see cref="NpcDialogue.NoticeOf" />).
     /// </summary>
     public string? PickOption(int index)
     {
@@ -66,7 +65,7 @@ internal sealed class NpcDialogueSteps(NpcDialogue dialogue, INpcConnection conn
 
         var text = dialogue.Choices[index].Text;
 
-        if (!dialogue.TryBeginReply(withdraw: MerchantFlow.OptionKindOfText(text) == MerchantOption.Withdraw))
+        if (!dialogue.TryBeginReply(dialogue.NoticeOf(index)))
             return null;
 
         Send(reply);

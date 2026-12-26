@@ -59,9 +59,21 @@ public enum LobbyStart
     Offline
 }
 
+/// <summary>The layouts of the HUD (BRIG-156 D-E9). The settings file keeps the name of a value.</summary>
+public enum HudLayout
+{
+    /// <summary>The new HUD: the one layout on a server other than retail.</summary>
+    New,
+
+    /// <summary>The retail HUD of the regular size, on a retail server only.</summary>
+    Regular,
+
+    /// <summary>The retail HUD with the larger world and the bottom strip of one row, on a retail server only.</summary>
+    Mini
+}
+
 /// <summary>
-///     Identifies which panel is active in the shared "center bottom" tab area of the HUD. Only one tab panel is visible
-///     at a time.
+///     The tab of a tab key: the tab that a retail layout shows, or what the key does on New.
 /// </summary>
 public enum HudTab
 {
@@ -75,48 +87,6 @@ public enum HudTab
     ExtendedStats,
     Tools,
     MessageHistory
-}
-
-/// <summary>
-///     Selects which page of a knowledge book a SkillBookPanel/SpellBookPanel views. The enum value is the
-///     slot offset into the book. Each page contains 35 usable slots inside a 36-cell address space — wire
-///     slots 36 and 72 are intentionally skipped page-divider markers, which is why <see cref="Page2" /> = 36
-///     and <see cref="Page3" /> = 72 rather than 35 and 70. SkillBook is 89 slots, SpellBook is 90.
-/// </summary>
-public enum SkillBookPage : byte
-{
-    /// <summary>Wire slots 1–35.</summary>
-    Page1 = 0,
-
-    /// <summary>Wire slots 37–71 (Shift+S / Shift+D alt panels).</summary>
-    Page2 = 36,
-
-    /// <summary>Wire slots 73–88 (skills) / 73–89 (spells). World abilities shown on the H tab.</summary>
-    Page3 = 72
-}
-
-/// <summary>
-///     Cooldown rendering style for panel slots.
-/// </summary>
-public enum CooldownStyle
-{
-    /// <summary>
-    ///     No cooldown rendering.
-    /// </summary>
-    None,
-
-    /// <summary>
-    ///     Spell-style: a blue-tinted copy of the icon replaces the normal icon for the full duration. Matches retail
-    ///     <c>SpellInvItemPane::Render</c> which applies a 50/50 blend with <c>legend.pal[0x58]</c> over the entire icon.
-    /// </summary>
-    Swap,
-
-    /// <summary>
-    ///     Skill-style: a grey-tinted base (50/50 blend with <c>legend.pal[0x18]</c>) overlaid by a blue-tinted copy
-    ///     (50/50 blend with <c>legend.pal[0x58]</c>) that is progressively revealed top-to-bottom as the cooldown
-    ///     elapses. Matches retail <c>SkillInvItemPane::Render</c>.
-    /// </summary>
-    Progressive
 }
 
 /// <summary>

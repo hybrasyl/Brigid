@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
@@ -210,7 +209,7 @@ public class LegendWindowTests : IDisposable
     [Fact]
     public void TheBookInTheTitleRowOfDetailsOpensLegend()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
         var details = hud.FindChild<HudPanel>("details_panel")!;
         var legend = hud.FindChild<HudPanel>("legend_panel")!;
@@ -257,7 +256,7 @@ public class LegendWindowTests : IDisposable
     [Fact]
     public void OnlyDetailsHasATitleLink()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
 
         Assert.Equal(["details_panel"], hud.Windows.Panels.Where(panel => panel.LinkButton is not null).Select(panel => panel.Name));

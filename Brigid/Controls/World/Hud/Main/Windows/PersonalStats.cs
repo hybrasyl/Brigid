@@ -55,7 +55,7 @@ internal static class PersonalStats
             _                            => stat.ToString()
         };
 
-    /// <summary>The value of <paramref name="stat" />; the maximum for health and mana, as the stats of the classic panel.</summary>
+    /// <summary>The value of <paramref name="stat" />; the maximum for health and mana.</summary>
     public static string ValueOf(PersonalStat stat, PlayerAttributes attrs)
         => stat switch
         {

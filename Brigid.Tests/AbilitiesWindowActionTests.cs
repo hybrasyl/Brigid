@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
@@ -18,8 +17,8 @@ namespace Brigid.Tests;
 /// <summary>
 ///     BRIG-149: the actions of the Abilities window. A left click uses a learned ability and does nothing on one that the
 ///     player can learn; a right click asks for the details of either; a drag of a learned ability carries its kind and
-///     slot; the cooldown of the book drives the swipe; on the new HUD S opens and closes the window, the other ability keys
-///     do nothing, and no key selects a hidden classic panel.
+///     slot; the cooldown of the book drives the swipe; on the new HUD S opens and closes the window, and the other ability
+///     keys do nothing.
 /// </summary>
 [Collection("FontEngine")]
 public class AbilitiesWindowActionTests : IDisposable
@@ -107,7 +106,7 @@ public class AbilitiesWindowActionTests : IDisposable
         Assert.Equal(new AbilityDragPayload(true, 40, null), drag.Payload);
     }
 
-    //a drop casts a spell at once, so an ability in its cooldown does not drag, as on the classic slots
+    //a drop casts a spell at once, so an ability in its cooldown does not drag
     [Fact]
     public void AnAbilityInItsCooldownDoesNotDrag()
     {
@@ -161,12 +160,10 @@ public class AbilitiesWindowActionTests : IDisposable
         Assert.Equal(0f, window.CooldownOf(RowOf(window, "Kick").Row!));
     }
 
-    private MainHudControl NewHud(out MainHudControlTests.RecordingHud classic)
+    private MainHudControl NewHud()
     {
-        var proxy = DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>();
-        var hud = new MainHudControl(proxy, attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
-        classic = (MainHudControlTests.RecordingHud)(object)proxy;
 
         return hud;
     }
@@ -182,7 +179,7 @@ public class AbilitiesWindowActionTests : IDisposable
     [InlineData(HudTab.Tools, false)]
     public void TheRetailAbilityKeysDoNothing(HudTab tab, bool shift)
     {
-        var hud = NewHud(out var classic);
+        var hud = NewHud();
 
         hud.HandleTabActivation(tab, shift);
         Assert.False(AbilitiesOpen(hud));
@@ -190,14 +187,12 @@ public class AbilitiesWindowActionTests : IDisposable
         hud.HandleTabActivation(HudTab.Skills, false);
         hud.HandleTabActivation(tab, shift);
         Assert.True(AbilitiesOpen(hud));
-
-        Assert.Empty(classic.Calls);
     }
 
     [Fact]
     public void TheOtherTabKeysDoNotOpenTheWindow()
     {
-        var hud = NewHud(out _);
+        var hud = NewHud();
 
         hud.HandleTabActivation(HudTab.Inventory, false);
         Assert.False(AbilitiesOpen(hud));

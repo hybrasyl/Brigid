@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
@@ -32,8 +31,7 @@ public sealed class FocusedChatTests : IDisposable
 
     private MainHudControl NewHud()
     {
-        var classic = DispatchProxy.Create<IWorldHud, ButtonTooltipTests.NoHud>();
-        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
 
         return hud;
@@ -166,7 +164,7 @@ public sealed class FocusedChatTests : IDisposable
         Assert.True(box.Place.Y + MainHudLayout.ChatBox.Height > MainHudLayout.World.Bottom);
 
         var hud = NewHud();
-        var children = hud.Children.ToList();
+        var children = hud.ChatBox.Parent!.Children.ToList();
         Assert.True(children.IndexOf(hud.ChatBox) > children.IndexOf(hud.HotbarStrip));
         Assert.True(children.IndexOf(hud.ChatBox) < children.IndexOf(hud.Windows.Panels.First()));
     }

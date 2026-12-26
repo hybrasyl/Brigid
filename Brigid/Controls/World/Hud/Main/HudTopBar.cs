@@ -135,14 +135,18 @@ internal sealed class HudTopBar : HudBarPanel
     public void ShowLatency(long? ms)
     {
         LatencyMs = ms;
-        LatencyIcon.Role = LatencyMonitor.QualityOf(ms) switch
+        LatencyIcon.Role = LatencyRoleOf(ms);
+    }
+
+    /// <summary>The latency icon of the bucket of <paramref name="ms" />.</summary>
+    internal static string LatencyRoleOf(long? ms)
+        => LatencyMonitor.QualityOf(ms) switch
         {
             LatencyQuality.Good => ThemeRoles.IconHudLatencyGood,
             LatencyQuality.Fair => ThemeRoles.IconHudLatencyFair,
             LatencyQuality.Poor => ThemeRoles.IconHudLatencyPoor,
             _                   => ThemeRoles.IconHudLatencyNone
         };
-    }
 
     public override void Update(GameTime gameTime)
     {
@@ -190,18 +194,22 @@ internal sealed class HudTopBar : HudBarPanel
         ClockLabel.Text = gameTime;
     }
 
-    private IReadOnlyList<TooltipLine> ServerLines()
+    private IReadOnlyList<TooltipLine> ServerLines() => ServerLinesOf(ServerName.Text, LatencyMs, SecureIcon.Visible, clickable: true);
+
+    /// <summary>The tooltip of the server: its name, the latency and the TLS line, and the click of a part that takes one.</summary>
+    internal static IReadOnlyList<TooltipLine> ServerLinesOf(string server, long? latencyMs, bool secure, bool clickable)
     {
         List<TooltipLine> lines =
         [
-            Line(ServerName.Text),
-            Line(LatencyMs is { } ms ? $"Latency {ms} ms" : "Latency: no reading")
+            Line(server),
+            Line(latencyMs is { } ms ? $"Latency {ms} ms" : "Latency: no reading")
         ];
 
-        if (SecureIcon.Visible)
+        if (secure)
             lines.Add(Line("Secure connection (TLS)"));
 
-        lines.Add(TooltipLine.Themed("Click for the connection details", ThemeRoles.TextDisabled));
+        if (clickable)
+            lines.Add(TooltipLine.Themed("Click for the connection details", ThemeRoles.TextDisabled));
 
         return lines;
     }

@@ -158,25 +158,6 @@ public class UILabel : UIElement
     }
 
     /// <summary>
-    ///     Persistent letter-spacing stacked on the face's tracking. Set to <c>-FontEngine.TrackingOf()</c> to draw at
-    ///     the face's natural advances, which is what autofit-sized text wants — see
-    ///     <see cref="TextElement.CharacterSpacing" />.
-    /// </summary>
-    public float CharacterSpacing
-    {
-        get => TextElement.CharacterSpacing;
-
-        set
-        {
-            if (TextElement.CharacterSpacing.Equals(value))
-                return;
-
-            TextElement.CharacterSpacing = value;
-            Invalidate(TextElement.Text, TextElement.Color);
-        }
-    }
-
-    /// <summary>
     ///     Total pixel height of the rendered content. For wrapped text, this may exceed the label bounds.
     /// </summary>
     public int ContentHeight => TextElement.Height;
