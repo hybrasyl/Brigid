@@ -800,6 +800,9 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     /// <summary>Fired when a group invite/recruit packet is received.</summary>
     public event Action<Server.GroupResponsePacket>? OnDisplayGroupInvite;
 
+    /// <summary>Fired when the server opens the Manufacture list or gives one of its recipes (BRIG-237).</summary>
+    public event Action<Server.ManufactureResponsePacket>? OnManufacture;
+
     /// <summary>Fired when an NPC menu should be displayed.</summary>
     public event Action<Server.NpcMenuPacket>? OnDisplayMenu;
 
@@ -1355,6 +1358,9 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
         SendIfWorld(packet);
     }
 
+    /// <summary>Sends a request of the Manufacture list: a recipe, or a make (BRIG-237).</summary>
+    public void SendManufacture(Cli.ManufacturePacket request) => SendIfWorld(request);
+
     /// <summary>
     ///     Requests the current ignore list from the server.
     /// </summary>
@@ -1755,6 +1761,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
         PacketHandlers[(byte)ServerOpcode.Board] = HandleDisplayBoard;
         PacketHandlers[(byte)ServerOpcode.Exchange] = HandleDisplayExchange;
         PacketHandlers[(byte)ServerOpcode.Group] = HandleDisplayGroupInvite;
+        PacketHandlers[(byte)ServerOpcode.Manufacture] = HandleManufacture;
 
         //profiles / lists
         PacketHandlers[(byte)ServerOpcode.RequestPortrait] = HandleEditableProfileRequest;
@@ -2058,6 +2065,8 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     private void HandleDisplayBoard(IServerPacket p) => OnDisplayBoard?.Invoke((Server.BoardResponsePacket)p);
 
     private void HandleDisplayExchange(IServerPacket p) => OnDisplayExchange?.Invoke((Server.ExchangeResponsePacket)p);
+
+    private void HandleManufacture(IServerPacket p) => OnManufacture?.Invoke((Server.ManufactureResponsePacket)p);
 
     private void HandleDisplayGroupInvite(IServerPacket p) => OnDisplayGroupInvite?.Invoke((Server.GroupResponsePacket)p);
 

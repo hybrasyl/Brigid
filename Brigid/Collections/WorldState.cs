@@ -134,6 +134,9 @@ public static class WorldState
     /// </summary>
     public static Inventory Inventory { get; } = new();
 
+    /// <summary>The Manufacture list that the server opened (BRIG-237). It reads the inventory, so it comes after it.</summary>
+    public static Manufacture Manufacture { get; } = new(Inventory);
+
     /// <summary>
     ///     Authoritative NPC dialog/menu interaction state.
     /// </summary>
@@ -365,6 +368,7 @@ public static class WorldState
         PlayerEntityId = 0;
         PlayerName = string.Empty;
         IsMaster = false;
+        Manufacture.Close();
         Inventory.Clear();
         SkillBook.Clear();
         SpellBook.Clear();
@@ -389,6 +393,18 @@ public static class WorldState
 
         //character-scoped: a re-login as a different class must not resolve ability names against the old SClass table.
         AbilityMetadata = null;
+    }
+
+    /// <summary>
+    ///     Ends what only the world server that the player left can finish, after a lost connection or at a transfer: an open
+    ///     exchange (a cancel that waits would wait forever) and the Manufacture list.
+    /// </summary>
+    internal static void LeaveServer()
+    {
+        if (Exchange.IsActive)
+            Exchange.Close();
+
+        Manufacture.Close();
     }
 
     /// <summary>
@@ -832,6 +848,26 @@ public static class WorldState
 
         //exchange
         connection.OnDisplayExchange += ApplyExchange;
+
+        //manufacture: an open asks for the first recipe
+        connection.OnManufacture += args =>
+        {
+            switch (args)
+            {
+                case OpenManufacturePacket open:
+                    if (Manufacture.Open(open) is { } request)
+                        connection.SendManufacture(request);
+
+                    break;
+
+                case ManufacturePagePacket page:
+                    Manufacture.ShowPage(page);
+
+                    break;
+            }
+        };
+
+        connection.OnMapInfo += args => Manufacture.EnterMap(args.MapId);
 
         //npc dialog/menu
         connection.OnDisplayDialog += args => NpcInteraction.ShowDialog(args);
