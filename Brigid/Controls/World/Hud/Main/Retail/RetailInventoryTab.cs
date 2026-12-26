@@ -41,7 +41,7 @@ internal sealed class RetailInventoryTab : UIPanel
             AddChild(slot);
         }
 
-        Gold = new GoldBagControl();
+        Gold = new GoldBagControl { ShowsSlot = true };
         AddChild(Gold);
         LayOut(3);
     }
@@ -70,10 +70,10 @@ internal sealed class RetailInventoryTab : UIPanel
         for (var i = 0; i < Slots.Length; i++)
         {
             Slots[i].Visible = i < last;
-            Slots[i].SetBounds(RetailTabLayout.InventoryCell(i, rows));
+            Slots[i].SetBounds(RetailTabLayout.Cell(i, rows));
         }
 
-        Gold.SetBounds(RetailTabLayout.InventoryCell(last, rows));
+        Gold.SetBounds(RetailTabLayout.Cell(last, rows));
     }
 
     public override void Update(GameTime gameTime)

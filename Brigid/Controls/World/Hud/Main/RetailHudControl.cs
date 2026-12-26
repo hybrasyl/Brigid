@@ -95,7 +95,7 @@ internal sealed class RetailHudControl : UIPanel
         InputBox = AddBox("chat_input_box");
 
         ServerBox = AddBox("server");
-        ServerName = ServerBox.AddLabel("server_name", Rectangle.Empty, HorizontalAlignment.Left);
+        ServerName = ServerBox.AddLabel("server_name", Rectangle.Empty, HorizontalAlignment.Center);
         SecureIcon = new RoleIcon { Name = "secure", Role = ThemeRoles.IconHudSecure, Visible = false };
         ServerBox.AddChild(SecureIcon);
         ServerBox.Entered += box => Tooltip.ShowAbove(box, () => ServerLines(clickable: true));
@@ -229,7 +229,11 @@ internal sealed class RetailHudControl : UIPanel
 
     public void SetServerName(string name) => ServerName.Text = name;
 
-    public void SetTransportSecure(bool secure) => SecureIcon.Visible = secure;
+    public void SetTransportSecure(bool secure)
+    {
+        SecureIcon.Visible = secure;
+        PlaceServerName();
+    }
 
     /// <summary>Shows the player's social status on the Emotes button, as on retail.</summary>
     public void SetSocialStatus(SocialStatus status)
@@ -299,7 +303,7 @@ internal sealed class RetailHudControl : UIPanel
         OrangeBox.Visible &= !IsCovered(OrangeBox);
         PlaceText(ServerBox, ServerName, Rects.Server);
         SecureIcon.SetBounds(new Rectangle(ServerBox.Width - SERVER_ICON - 2, BOX_PAD_Y, SERVER_ICON, SERVER_ICON));
-        ServerName.Width = Math.Max(0, ServerBox.Width - SERVER_ICON - 2 * BOX_PAD_X);
+        PlaceServerName();
         InputBox.Visible = !mini;
         InputBox.SetBounds(Padded(Rects.ChatInput));
 
@@ -339,6 +343,10 @@ internal sealed class RetailHudControl : UIPanel
         }
     }
 
+    //the name is centred in the space that the TLS icon leaves
+    private void PlaceServerName()
+        => ServerName.Width = Math.Max(0, ServerBox.Width - 2 * BOX_PAD_X - (SecureIcon.Visible ? SERVER_ICON : 0));
+
     //the area is not opaque, so what an expanded area covers hides
     private bool IsCovered(UIElement part) => Tabs.IsExpanded && Area.Bounds.Intersects(part.Bounds);
 
@@ -377,7 +385,7 @@ internal sealed class RetailHudControl : UIPanel
         //the box stays clear of the border of the frame at the right of the screen
         var place = Padded(bounds);
         box.SetBounds(place with { Width = Math.Min(place.Width, ChaosGame.VIRTUAL_WIDTH - BOX_PAD_X - place.X) });
-        text.SetBounds(new Rectangle(BOX_PAD_X, BOX_PAD_Y, bounds.Width, bounds.Height));
+        text.SetBounds(new Rectangle(BOX_PAD_X, RetailHudRects.TEXT_TOP, bounds.Width, TextRenderer.CHAR_HEIGHT));
     }
 
     private HudBarPanel AddSurface(string role, string name)

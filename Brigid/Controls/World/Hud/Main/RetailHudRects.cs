@@ -50,6 +50,15 @@ internal sealed record RetailHudRects
     /// <summary>The upright effect strip at the right edge: <see cref="EFFECT_SLOTS" /> slots above the buttons. No control file has it.</summary>
     public static readonly Rectangle Effects = new(618, 2, 22, EFFECT_SLOTS * EFFECT_PITCH);
 
+    /// <summary>
+    ///     The height of the box of a value. Most of the text has no letter below the baseline, so the line sits 1 px under
+    ///     the middle (<see cref="TEXT_TOP" />), and a letter that goes below it still has 1 px to the border.
+    /// </summary>
+    public const int BOX_HEIGHT = 17;
+
+    /// <summary>The top of the text line in the box of a value.</summary>
+    public const int TEXT_TOP = 3;
+
     public const int EFFECT_SLOTS = 10;
     private const int EFFECT_PITCH = 21;
     private const int EFFECT_SIZE = 18;
@@ -81,13 +90,13 @@ internal sealed record RetailHudRects
             new Rectangle(533, 422, 25, 23),
             new Rectangle(533, 446, 25, 24)
         ],
-        Name = new Rectangle(563, 338, 72, 12),
+        Name = new Rectangle(563, 337, 72, 13),
 
         //not the places of the file: the numbers are centred over and under the two columns, and the group is centred in the bottom area
         Health = new Rectangle(6, 334, 33, 123),
-        HealthText = new Rectangle(9, 318, 60, 12),
+        HealthText = new Rectangle(9, 317, 60, 13),
         Mana = new Rectangle(39, 334, 33, 123),
-        ManaText = new Rectangle(9, 461, 60, 12),
+        ManaText = new Rectangle(9, 461, 60, 13),
 
         //not the places of the file: with the three buttons at its left, the row is as wide as the tab area, and it has the same gap above and below
         Tile = new Rectangle(164, 462, 48, 13),
@@ -117,8 +126,8 @@ internal sealed record RetailHudRects
             [RetailButton.Community] = new Rectangle(621, 262, 17, 17),
             [RetailButton.Emotes] = new Rectangle(621, 284, 17, 17)
         },
-        OrangeBar = new Rectangle(91, 316, 436, 12),
-        Server = new Rectangle(564, 461, 72, 12)
+        OrangeBar = new Rectangle(91, 315, 436, 13),
+        Server = new Rectangle(564, 462, 72, 13)
     };
 
     /// <summary>The retail HUD with the larger world and the bottom strip of one row (<c>_nbk_l</c>).</summary>
@@ -137,16 +146,16 @@ internal sealed record RetailHudRects
             new Rectangle(235, 408, 23, 23),
             new Rectangle(270, 408, 23, 23)
         ],
-        Name = new Rectangle(6, 418, 72, 12),
+        Name = new Rectangle(6, 418, 72, 13),
         Health = new Rectangle(4, 439, 76, 16),
         HealthText = new Rectangle(14, 443, 60, 12),
         Mana = new Rectangle(4, 458, 76, 16),
         ManaText = new Rectangle(14, 462, 60, 12),
 
         //not the places of the file, whose boxes would lie over the tab area and over each other
-        Zone = new Rectangle(537, 437, 95, 12),
-        Tile = new Rectangle(589, 462, 44, 12),
-        Weight = new Rectangle(537, 462, 42, 12),
+        Zone = new Rectangle(537, 437, 95, 13),
+        Tile = new Rectangle(589, 462, 44, 13),
+        Weight = new Rectangle(537, 462, 42, 13),
         Latency = new Rectangle(299, 416, 12, 10),
         Buttons = new Dictionary<RetailButton, Rectangle>
         {

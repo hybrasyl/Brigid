@@ -265,7 +265,7 @@ public sealed class RetailHudControlTests : IDisposable
     [InlineData(HudTab.SpellsAlt, "spells_alt_tab")]
     [InlineData(HudTab.Stats, "stats_tab")]
     [InlineData(HudTab.ExtendedStats, "stats_tab")]
-    [InlineData(HudTab.Tools, "tool_skills,tool_spells")]
+    [InlineData(HudTab.Tools, "tool_skills,tool_spells,tool_divider")]
     public void ATabShowsItsPartsOnly(HudTab tab, string parts)
     {
         Hud.Tabs.Show(tab);
@@ -344,9 +344,14 @@ public sealed class RetailHudControlTests : IDisposable
             var grid = Hud.Area.GridOf(page.Name);
 
             for (var i = 0; i < page.Columns; i++)
-                Assert.Equal(
-                    (page.IsSpell ? WorldScreen.TabSlotKind.Spell : WorldScreen.TabSlotKind.Skill, grid.SlotList[i].Slot),
-                    WorldScreen.TabSlotUseOf(page.Tab, page.FirstKey + i + 1));
+            {
+                Assert.Equal(page.HasKeys, grid.SlotList[i].KeyShown.Length > 0);
+
+                if (page.HasKeys)
+                    Assert.Equal(
+                        (page.IsSpell ? WorldScreen.TabSlotKind.Spell : WorldScreen.TabSlotKind.Skill, grid.SlotList[i].Slot),
+                        WorldScreen.TabSlotUseOf(page.Tab, i + 1));
+            }
         }
     }
 
@@ -391,8 +396,9 @@ public sealed class RetailHudControlTests : IDisposable
 
         Assert.Equal((first, last), (grid.SlotList[0].Slot, grid.SlotList[^1].Slot));
 
-        //the slots 36 and 72 of the wire hold no ability, and slot 90 is past the end of the skill book
-        Assert.Equal(name == "tool_spells", grid.SlotList[^1].Usable);
+        //the slots 36, 72 and 90 of the wire hold no ability; the blank slot of the Tools tab shows the icon of its book
+        Assert.False(grid.SlotList[^1].Usable);
+        Assert.Equal(name switch { "tool_skills" => ThemeRoles.IconTabSkills, "tool_spells" => ThemeRoles.IconTabSpells, _ => null }, grid.SlotList[^1].BlankRole);
         var slot = grid.SlotList[1];
         Assert.NotNull(slot.Icon);
 
@@ -404,8 +410,7 @@ public sealed class RetailHudControlTests : IDisposable
         Drop(slot, payload);
         Drop(grid.SlotList[0], new AbilityDragPayload(!isSpell, from, null!));
 
-        if (!grid.SlotList[^1].Usable)
-            Drop(grid.SlotList[^1], payload);
+        Drop(grid.SlotList[^1], payload);
 
         Assert.Equal([$"use {kind} {from}", $"details {kind} {from}", $"swap {kind} {from} {first}"], Actions);
 
@@ -444,7 +449,7 @@ public sealed class RetailHudControlTests : IDisposable
         {
             inventory.LayOut(rows);
             Assert.Equal(last, inventory.Children.OfType<InventorySlotControl>().Count(slot => slot.Visible));
-            Assert.Equal(RetailTabLayout.InventoryCell(last, rows), inventory.Gold.Bounds);
+            Assert.Equal(RetailTabLayout.Cell(last, rows), inventory.Gold.Bounds);
         }
 
         inventory.Dispose();
@@ -519,6 +524,81 @@ public sealed class RetailHudControlTests : IDisposable
     [InlineData(1f, 100)]
     public void AColumnFillsFromTheBottom(float fraction, int height)
         => Assert.Equal(new Rectangle(5, 110 - height, 33, height), HudOrbColumn.FillIn(new Rectangle(5, 10, 33, 100), fraction));
+
+    //the cells do not move at a change of tab, and the gold bag has the place of the last cell
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void TheCellsOfEachTabAreAtTheSamePlace(HudLayout layout)
+    {
+        Hud.SetLayout(layout);
+        var cells = Enumerable.Range(1, Hud.Tabs.Rows * RetailTabLayout.COLUMNS - 1).Select(slot => Hud.Area.Inventory.SlotAt((byte)slot).Bounds).Append(Hud.Area.Inventory.Gold.Bounds).ToArray();
+
+        foreach (var name in new[] { "skills_tab", "skills_alt_tab", "spells_tab", "spells_alt_tab" })
+            Assert.Equal(cells, Hud.Area.GridOf(name).SlotList.Where(slot => slot.Visible).Select(slot => slot.Bounds));
+
+        var tools = new[] { "tool_skills", "tool_spells" }.SelectMany(name => Hud.Area.GridOf(name).SlotList).Where(slot => slot.Visible).Select(slot => slot.Bounds);
+        Assert.Equal(cells.OrderBy(cell => (cell.Y, cell.X)), tools.OrderBy(cell => (cell.Y, cell.X)));
+    }
+
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void OnlyTheToolsTabHasTheDividerBetweenItsHalves(HudLayout layout)
+    {
+        Hud.SetLayout(layout);
+        var divider = Part<DividerLine>("tool_divider");
+
+        Hud.Tabs.Show(HudTab.Skills);
+        Assert.False(divider.Visible);
+
+        Hud.Tabs.Show(HudTab.Tools);
+        Assert.True(divider.Visible);
+        Assert.All(new[] { "tool_skills", "tool_spells" }.SelectMany(name => Hud.Area.GridOf(name).SlotList), slot => Assert.False(slot.Bounds.Intersects(divider.Bounds)));
+    }
+
+    [Theory]
+    [InlineData(HudLayout.Regular, HudTab.Stats)]
+    [InlineData(HudLayout.Regular, HudTab.ExtendedStats)]
+    [InlineData(HudLayout.Mini, HudTab.Stats)]
+    [InlineData(HudLayout.Mini, HudTab.ExtendedStats)]
+    public void EachStatIsInABoxClearOfTheOthers(HudLayout layout, HudTab tab)
+    {
+        Hud.SetLayout(layout);
+        Hud.Tabs.Show(tab);
+        var shown = Hud.Area.Stats.Children.Where(child => child.Visible).ToArray();
+        var boxes = shown.OfType<HudBox>().Select(box => box.Bounds).ToArray();
+        var labels = shown.OfType<UILabel>().Select(label => label.Bounds).ToArray();
+
+        Assert.NotEmpty(labels);
+
+        Assert.All(
+            labels,
+            label => Assert.Single(boxes, box => new Rectangle(box.X + 2, box.Y + 2, box.Width - 4, box.Height - 4).Contains(label)));
+
+        for (var i = 0; i < boxes.Length; i++)
+            for (var j = i + 1; j < boxes.Length; j++)
+                Assert.False(boxes[i].Intersects(boxes[j]), $"{boxes[i]} and {boxes[j]}");
+
+        for (var i = 0; i < labels.Length; i++)
+            for (var j = i + 1; j < labels.Length; j++)
+                Assert.False(labels[i].Intersects(labels[j]), $"{labels[i]} and {labels[j]}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheServerNameIsCentredInTheSpaceThatTheTlsIconLeaves(bool secure)
+    {
+        Hud.SetLayout(HudLayout.Regular);
+        Hud.SetTransportSecure(secure);
+        var box = Part<HudBox>("server");
+        var name = Part<UILabel>("server_name");
+        var end = secure ? Part<RoleIcon>("secure").X : box.Width;
+
+        Assert.Equal(HorizontalAlignment.Center, name.HorizontalAlignment);
+        Assert.InRange(name.Bounds.Center.X - end / 2, -1, 1);
+    }
 
     [Fact]
     public void AStatArrowRaisesOnePointAndGoesWithTheLastPoint()

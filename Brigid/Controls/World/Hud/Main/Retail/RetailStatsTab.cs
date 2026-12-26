@@ -13,81 +13,79 @@ using Microsoft.Xna.Framework;
 namespace Brigid.Controls.World.Hud.Main.Retail;
 
 /// <summary>
-///     The two pages of the Stats tab of a retail layout (BRIG-156 D-E12): a caption and a value in each cell, at the
-///     places of the retail panels (<c>_nstatus</c>, and <c>_nstatur</c> for the one row of Mini). While the player has stat
+///     The two pages of the Stats tab of a retail layout (BRIG-156 D-E12): a caption and a value in each cell, in a
+///     box, in the order and the groups of the retail panels (<c>_nstatus</c>, and <c>_nstatur</c> for the one row of Mini). While the player has stat
 ///     points, an arrow at the right of each stat raises it at once, as on retail.
 /// </summary>
 internal sealed class RetailStatsTab : UIPanel
 {
-    private const int LINE = TextRenderer.CHAR_HEIGHT;
+    private const int PAD = 4;
+    private const int ROW_PITCH = 19;
+    private const int ARROW_X = 74;
 
-    /// <summary>A value of a page, with its caption at the left.</summary>
-    internal readonly record struct Cell(string Caption, int CaptionX, int X, int Y, int Right, Func<PlayerAttributes, string> Value)
+    /// <summary>A value of a page in its box, with the caption at the left end and the value at the right end, from <paramref name="X" />.</summary>
+    internal readonly record struct Cell(string Caption, Rectangle Box, int X, Func<PlayerAttributes, string> Value)
     {
-        public Rectangle CaptionBounds => new(CaptionX, Y, X - CaptionX, LINE);
-        public Rectangle ValueBounds => new(X, Y, Right - X, LINE);
+        public Rectangle CaptionBounds => new(Box.X + PAD, Box.Y + RetailHudRects.TEXT_TOP, X - Box.X - PAD, TextRenderer.CHAR_HEIGHT);
+        public Rectangle ValueBounds => new(X, Box.Y + RetailHudRects.TEXT_TOP, Box.Right - PAD - X, TextRenderer.CHAR_HEIGHT);
     }
 
-    /// <summary>The first page of three rows.</summary>
+    /// <summary>The first page of three rows: the stats on five lines, and the other values on the same lines but the middle one.</summary>
     internal static readonly IReadOnlyList<Cell> Main =
     [
-        new("STR", 8, 45, 10, 66, a => Text(a.Str)),
-        new("INT", 8, 45, 29, 66, a => Text(a.Int)),
-        new("WIS", 8, 45, 48, 66, a => Text(a.Wis)),
-        new("CON", 8, 45, 67, 66, a => Text(a.Con)),
-        new("DEX", 8, 45, 86, 66, a => Text(a.Dex)),
-        new("HP", 95, 169, 13, 221, a => Text(a.CurrentHp)),
-        new("/", 221, 227, 13, 279, a => Text(a.MaxHp)),
-        new("MP", 95, 169, 35, 221, a => Text(a.CurrentMp)),
-        new("/", 221, 227, 35, 279, a => Text(a.MaxMp)),
-        new("EXP", 95, 133, 62, 195, a => Text(a.TotalExp)),
-        new("AEXP", 208, 245, 62, 307, a => Text(a.TotalAbility)),
-        new("GOLD", 95, 133, 84, 195, a => Text(a.Gold)),
-        new("GP", 208, 253, 84, 307, a => Text(a.GamePoints)),
-        new("LEV", 324, 374, 15, 430, a => Text(a.Level)),
-        new("NEXT", 324, 364, 34, 430, a => Text(a.ToNextLevel)),
-        new("AB", 324, 374, 63, 430, a => Text(a.Ability)),
-        new("NEXT", 324, 364, 82, 430, a => Text(a.ToNextAbility))
+        new("STR", Box(8, Line(0), 64), 45, a => Text(a.Str)),
+        new("INT", Box(8, Line(1), 64), 45, a => Text(a.Int)),
+        new("WIS", Box(8, Line(2), 64), 45, a => Text(a.Wis)),
+        new("CON", Box(8, Line(3), 64), 45, a => Text(a.Con)),
+        new("DEX", Box(8, Line(4), 64), 45, a => Text(a.Dex)),
+        new("HP", Box(95, Line(0), 218), 131, a => $"{a.CurrentHp} / {a.MaxHp}"),
+        new("MP", Box(95, Line(1), 218), 131, a => $"{a.CurrentMp} / {a.MaxMp}"),
+        new("EXP", Box(95, Line(3), 106), 131, a => Text(a.TotalExp)),
+        new("AEXP", Box(207, Line(3), 106), 243, a => Text(a.TotalAbility)),
+        new("GOLD", Box(95, Line(4), 106), 131, a => Text(a.Gold)),
+        new("GP", Box(207, Line(4), 106), 243, a => Text(a.GamePoints)),
+        new("LEV", Box(319, Line(0), 117), 374, a => Text(a.Level)),
+        new("NEXT", Box(319, Line(1), 117), 360, a => Text(a.ToNextLevel)),
+        new("AB", Box(319, Line(3), 117), 374, a => Text(a.Ability)),
+        new("NEXT", Box(319, Line(4), 117), 360, a => Text(a.ToNextAbility))
     ];
 
     /// <summary>The second page of three rows.</summary>
     internal static readonly IReadOnlyList<Cell> Extended =
     [
-        new("Attack", 60, 127, 23, 183, a => a.OffenseElement.Name),
-        new("Defense", 60, 127, 49, 183, a => a.DefenseElement.Name),
-        new("Magic", 60, 127, 75, 183, a => $"{a.MagicResistancePercent}%"),
-        new("AC", 230, 274, 23, 306, a => Text(a.Ac)),
-        new("DMG", 230, 274, 49, 306, a => Text(a.Dmg)),
-        new("HIT", 230, 274, 75, 306, a => Text(a.Hit))
+        new("Attack", Box(95, 20, 132), 150, a => a.OffenseElement.Name),
+        new("Defense", Box(95, 46, 132), 150, a => a.DefenseElement.Name),
+        new("Magic", Box(95, 72, 132), 150, a => $"{a.MagicResistancePercent}%"),
+        new("AC", Box(265, 20, 84), 309, a => Text(a.Ac)),
+        new("DMG", Box(265, 46, 84), 309, a => Text(a.Dmg)),
+        new("HIT", Box(265, 72, 84), 309, a => Text(a.Hit))
     ];
 
     /// <summary>The first page of the one row of Mini.</summary>
     internal static readonly IReadOnlyList<Cell> MainRow =
     [
-        new("EXP", 8, 53, 11, 115, a => Text(a.TotalExp)),
-        new("GOLD", 8, 53, 28, 115, a => Text(a.Gold)),
-        new("HP", 140, 172, 11, 224, a => Text(a.CurrentHp)),
-        new("/", 224, 230, 11, 282, a => Text(a.MaxHp)),
-        new("MP", 140, 172, 28, 224, a => Text(a.CurrentMp)),
-        new("/", 224, 230, 28, 282, a => Text(a.MaxMp)),
-        new("LEV", 324, 374, 11, 430, a => Text(a.Level)),
-        new("NEXT", 324, 364, 28, 430, a => Text(a.ToNextLevel))
+        new("EXP", Box(8, 5, 111), 48, a => Text(a.TotalExp)),
+        new("GOLD", Box(8, 24, 111), 48, a => Text(a.Gold)),
+        new("HP", Box(125, 5, 188), 155, a => $"{a.CurrentHp} / {a.MaxHp}"),
+        new("MP", Box(125, 24, 188), 155, a => $"{a.CurrentMp} / {a.MaxMp}"),
+        new("LEV", Box(319, 5, 117), 374, a => Text(a.Level)),
+        new("NEXT", Box(319, 24, 117), 360, a => Text(a.ToNextLevel))
     ];
 
     /// <summary>The second page of the one row of Mini.</summary>
     internal static readonly IReadOnlyList<Cell> ExtendedRow =
     [
-        new("ATK", 5, 32, 19, 88, a => a.OffenseElement.Name),
-        new("DEF", 96, 123, 19, 179, a => a.DefenseElement.Name),
-        new("MR", 190, 217, 19, 273, a => $"{a.MagicResistancePercent}%"),
-        new("AC", 292, 317, 19, 349, a => Text(a.Ac)),
-        new("DMG", 366, 400, 11, 432, a => Text(a.Dmg)),
-        new("HIT", 366, 400, 28, 432, a => Text(a.Hit))
+        new("ATK", Box(8, 14, 86), 34, a => a.OffenseElement.Name),
+        new("DEF", Box(100, 14, 86), 126, a => a.DefenseElement.Name),
+        new("MR", Box(192, 14, 86), 218, a => $"{a.MagicResistancePercent}%"),
+        new("AC", Box(284, 14, 62), 310, a => Text(a.Ac)),
+        new("DMG", Box(352, 5, 84), 378, a => Text(a.Dmg)),
+        new("HIT", Box(352, 24, 84), 378, a => Text(a.Hit))
     ];
 
     private readonly StatRaise Raise;
     private readonly IconButton[] Arrows = new IconButton[StatRaise.Stats.Length];
-    private readonly List<(UILabel Caption, UILabel Value)> Labels = [];
+    private readonly List<(HudBox Box, UILabel Caption, UILabel Value)> Rows = [];
     private IReadOnlyList<Cell> Cells = [];
     private PlayerAttributes? Shown;
 
@@ -100,9 +98,11 @@ internal sealed class RetailStatsTab : UIPanel
 
         for (var i = 0; i < Main.Count; i++)
         {
+            var box = new HudBox($"box_{i}", Rectangle.Empty);
             var caption = HudText.Label($"caption_{i}", ThemeRoles.TextTitle);
             var value = HudText.Label($"value_{i}", ThemeRoles.Text, HorizontalAlignment.Right);
-            Labels.Add((caption, value));
+            Rows.Add((box, caption, value));
+            AddChild(box);
             AddChild(caption);
             AddChild(value);
         }
@@ -110,7 +110,7 @@ internal sealed class RetailStatsTab : UIPanel
         for (var i = 0; i < Arrows.Length; i++)
         {
             var stat = StatRaise.Stats[i];
-            var arrow = new IconButton(ThemeRoles.IconDetailsRaise, new Rectangle(71, 6 + i * 19, 16, 18))
+            var arrow = new IconButton(ThemeRoles.IconDetailsRaise, new Rectangle(ARROW_X, Line(i), RetailHudRects.BOX_HEIGHT, RetailHudRects.BOX_HEIGHT))
             {
                 Name = $"raise_{stat.ToString().ToLowerInvariant()}",
                 TooltipLines = () => [TooltipLine.Themed($"Raise {stat}", ThemeRoles.Text), TooltipLine.Themed($"Stat points: {Raise.Remaining}", ThemeRoles.TextDisabled)],
@@ -131,7 +131,7 @@ internal sealed class RetailStatsTab : UIPanel
     {
         for (var i = 0; i < Cells.Count; i++)
             if (Cells[i].Caption == caption)
-                return Labels[i].Value.Text;
+                return Rows[i].Value.Text;
 
         throw new ArgumentException(caption);
     }
@@ -152,15 +152,16 @@ internal sealed class RetailStatsTab : UIPanel
             _          => Extended
         };
 
-        for (var i = 0; i < Labels.Count; i++)
+        for (var i = 0; i < Rows.Count; i++)
         {
-            var (caption, value) = Labels[i];
-            caption.Visible = value.Visible = i < Cells.Count;
+            var (box, caption, value) = Rows[i];
+            box.Visible = caption.Visible = value.Visible = i < Cells.Count;
 
             if (i >= Cells.Count)
                 continue;
 
             caption.Text = Cells[i].Caption;
+            box.SetBounds(Cells[i].Box);
             caption.SetBounds(Cells[i].CaptionBounds);
             value.SetBounds(Cells[i].ValueBounds);
         }
@@ -191,7 +192,7 @@ internal sealed class RetailStatsTab : UIPanel
             return;
 
         for (var i = 0; i < Cells.Count; i++)
-            Labels[i].Value.Text = Cells[i].Value(Shown);
+            Rows[i].Value.Text = Cells[i].Value(Shown);
     }
 
     private void ShowArrows()
@@ -212,6 +213,10 @@ internal sealed class RetailStatsTab : UIPanel
 
         ShowArrows();
     }
+
+    private static int Line(int index) => 7 + index * ROW_PITCH;
+
+    private static Rectangle Box(int x, int y, int width) => new(x, y, width, RetailHudRects.BOX_HEIGHT);
 
     private static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
 }

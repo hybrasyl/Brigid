@@ -22,6 +22,7 @@ internal sealed class RetailTabArea : HudBarPanel
 
     private readonly RetailTabState Tabs;
     private readonly RetailAbilityGrid[] Grids;
+    private readonly DividerLine ToolDivider;
 
     public RetailTabArea(RetailTabState tabs, RetailHudSources sources, HudTooltip tooltip, ClockWedgeCache wedges, Func<ushort, IconTexture?>? abilityIcon)
         : base(ThemeRoles.HudBox, Rectangle.Empty)
@@ -42,6 +43,9 @@ internal sealed class RetailTabArea : HudBarPanel
             grid.SwapRequested += (isSpell, from, to) => AbilitySwapRequested?.Invoke(isSpell, from, to);
             AddChild(grid);
         }
+
+        ToolDivider = new DividerLine(RetailTabLayout.ToolDivider(3), ThemeRoles.Border) { Name = "tool_divider" };
+        AddChild(ToolDivider);
 
         var lines = RetailTabLayout.ChatLines(3);
         ChatView = new ChatLogView(sources.Chat, lines, lines.Height);
@@ -84,6 +88,9 @@ internal sealed class RetailTabArea : HudBarPanel
             grid.SetBounds(inside);
             grid.LayOut(rows);
         }
+
+        ToolDivider.Visible = tab == HudTab.Tools;
+        ToolDivider.SetBounds(RetailTabLayout.ToolDivider(rows));
 
         Stats.Visible = tab is HudTab.Stats or HudTab.ExtendedStats;
         Stats.SetBounds(inside);

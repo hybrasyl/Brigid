@@ -63,8 +63,6 @@ public sealed class SlotKeyRepeatTests
     [InlineData(HudTab.SkillsAlt, 3, WorldScreen.TabSlotKind.Skill, 39)]
     [InlineData(HudTab.Spells, 12, WorldScreen.TabSlotKind.Spell, 12)]
     [InlineData(HudTab.SpellsAlt, 1, WorldScreen.TabSlotKind.Spell, 37)]
-    [InlineData(HudTab.Tools, 6, WorldScreen.TabSlotKind.Skill, 78)]
-    [InlineData(HudTab.Tools, 7, WorldScreen.TabSlotKind.Spell, 73)]
     [InlineData(HudTab.Chat, 2, WorldScreen.TabSlotKind.Macro, 2)]
     [InlineData(HudTab.MessageHistory, 2, WorldScreen.TabSlotKind.Macro, 2)]
     public void ATabGivesTheSlotOfANumberKey(HudTab tab, int slot, object kind, int bookSlot)
@@ -73,6 +71,7 @@ public sealed class SlotKeyRepeatTests
     [Theory]
     [InlineData(HudTab.Stats)]
     [InlineData(HudTab.ExtendedStats)]
+    [InlineData(HudTab.Tools)]
     public void ATabWithNoSlotsTakesNoNumberKey(HudTab tab) => Assert.Null(WorldScreen.TabSlotUseOf(tab, 1));
 
     [Fact]

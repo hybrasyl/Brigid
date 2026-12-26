@@ -18,8 +18,8 @@ internal readonly record struct RetailAbility(ushort Sprite, string? Name, float
 
 /// <summary>
 ///     A page of the skill or the spell book on a retail layout (BRIG-156 D-E12): the Skills, Spells and Tools tabs. It reads
-///     the book at each update. The slots 36 and 72 of the wire hold no ability, and a slot past the end of the book does
-///     not exist, so both show dimmed and take nothing.
+///     the book at each update. A slot of the wire that holds no ability (<see cref="RetailAbilityPage.HoldsAbility" />) shows
+///     dimmed and takes nothing; on the Tools tab it shows the icon of its book.
 /// </summary>
 internal sealed class RetailAbilityGrid : UIPanel
 {
@@ -40,7 +40,6 @@ internal sealed class RetailAbilityGrid : UIPanel
         Func<ushort, IconTexture?>? iconSource = null)
     {
         var isSpell = page.IsSpell;
-        var lastSlot = isSpell ? SpellBook.MAX_SLOTS : SkillBook.MAX_SLOTS;
         Name = page.Name;
         IsPassThrough = true;
         Page = page;
@@ -52,14 +51,17 @@ internal sealed class RetailAbilityGrid : UIPanel
         for (var i = 0; i < Slots.Length; i++)
         {
             var number = page.SlotAt(i);
-            var slot = new RetailAbilitySlotControl(isSpell, number, (number % RetailAbilityPage.SLOTS != 0) && (number <= lastSlot), wedges);
+            var slot = new RetailAbilitySlotControl(isSpell, number, RetailAbilityPage.HoldsAbility(number), wedges)
+            {
+                BlankRole = page.Tab == HudTab.Tools ? isSpell ? ThemeRoles.IconTabSpells : ThemeRoles.IconTabSkills : null
+            };
             slot.UseRequested += used => UseRequested?.Invoke(isSpell, used);
             slot.DetailsRequested += asked => DetailsRequested?.Invoke(isSpell, asked);
             slot.SwapRequested += (from, to) => SwapRequested?.Invoke(isSpell, from, to);
             slot.PointerChanged += Point;
 
-            if (i < page.Columns)
-                slot.ShowKey(page.FirstKey + i);
+            if (page.HasKeys && (i < page.Columns))
+                slot.ShowKey(i);
 
             Slots[i] = slot;
             AddChild(slot);
@@ -88,7 +90,7 @@ internal sealed class RetailAbilityGrid : UIPanel
         for (var i = 0; i < Slots.Length; i++)
         {
             Slots[i].Visible = i < rows * Page.Columns;
-            Slots[i].SetBounds(RetailTabLayout.AbilityCell(i, Page.Columns, Page.Left, rows));
+            Slots[i].SetBounds(RetailTabLayout.Cell(i, rows, Page.Columns, Page.Left));
         }
     }
 
@@ -136,6 +138,8 @@ internal sealed class RetailAbilityGrid : UIPanel
 /// </summary>
 internal sealed class RetailAbilitySlotControl : HudItemSlotControl
 {
+    private const int BLANK_INSET = 7;
+
     private readonly bool IsSpell;
     private readonly ClockWedgeCache Wedges;
 
@@ -153,6 +157,9 @@ internal sealed class RetailAbilitySlotControl : HudItemSlotControl
 
     /// <summary>What the slot shows.</summary>
     public RetailAbility Ability { get; private set; }
+
+    /// <summary>The icon that the slot shows under its dim when it takes nothing, or null.</summary>
+    public string? BlankRole { get; init; }
 
     protected override string SlotRole => ThemeRoles.HudHotbarSlot;
 
@@ -218,6 +225,15 @@ internal sealed class RetailAbilitySlotControl : HudItemSlotControl
     }
 
     protected override void OnPointer(bool entered) => PointerChanged?.Invoke(this, entered);
+
+    protected override void DrawEmpty(SpriteBatch spriteBatch, Rectangle bounds)
+    {
+        if (Usable || BlankRole is null)
+            return;
+
+        bounds.Inflate(-BLANK_INSET, -BLANK_INSET);
+        IconArt.TryDraw(spriteBatch, BlankRole, bounds, ClipRect);
+    }
 
     protected override void DrawOverIcon(SpriteBatch spriteBatch, Rectangle bounds)
     {
