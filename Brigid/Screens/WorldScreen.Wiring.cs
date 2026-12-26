@@ -359,7 +359,7 @@ public sealed partial class WorldScreen
         SocialStatusPicker.X = Math.Min(button.ScreenX, viewport.Right) - SocialStatusPicker.Width - 2;
         SocialStatusPicker.Y = Math.Min(button.ScreenY + button.Height, viewport.Bottom) - SocialStatusPicker.Height;
 
-        SocialStatusPicker.Show();
+        SocialStatusPicker.Show(WorldState.SocialStatus);
     }
 
     /// <summary>

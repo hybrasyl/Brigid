@@ -1846,13 +1846,12 @@ public sealed partial class WorldScreen
             ShowPlayerMenu(PlayerTarget(entity.Name, entity.Id), mouseX, mouseY);
     }
 
-    //the player's social status, from the classic picker or the Community window: the server, the status book, each
-    //layout and both pickers show it
+    //the player's social status, from the picker of the retail layouts or the Community window: the server, the Community
+    //window, the status book and each layout show it, and the picker reads it when it opens
     private void SetSocialStatus(SocialStatus status)
     {
         Game.Connection.SendSocialStatus(status);
         WorldState.SocialStatus = status;
-        SocialStatusPicker.SetCurrent(status);
         CommunityWindow.ShowStatus(status);
         StatusBook.ShowStatus(status);
         MainHud.SetSocialStatus(status);

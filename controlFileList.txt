@@ -488,14 +488,12 @@ lback.txt
   Note:     "lback" stays in the gui palette prefix table (palette 4)
 
 lemot.txt
-  Class:    SocialStatusControl : PrefabPanel
-  File:     Controls/World/Popups/SocialStatusControl.cs
+  Class:    (retired) — SocialStatusControl is a primitive FramePanel (BRIG-156); it keeps the places as constants
+  File:     Controls/World/Popups/SocialStatusControl.cs (reads no prefab)
   Purpose:  Social status/emoticon picker — 8 emotion buttons (Emot0-Emot7), description label
   Images referenced by controls:
     lemot.epf/.spf       — Anchor background (likely in Cious archive)
     emot*.epf/.spf       — Emotion button frames
-  Also manually loads:
-    emot000.epf          — Emoticon icons (8 frames, GetEpfTexture, palette 0)
 
 _nusers.txt
   Class:    (retired) — replaced by WorldListControl on FramePanel
@@ -581,7 +579,7 @@ spelled.epf
   Palette:    gui 0  (the default of the prefix table)
 
 emot000.epf
-  Loaded by:  SocialStatusControl.cs  (GetEpfTexture)
+  Loaded by:  (none — the picker shows the icon.status.* roles, BRIG-156)
   Purpose:    Emoticon/social status icons (8 frames for 8 status types)
   Palette:    gui 0
 
@@ -799,17 +797,17 @@ msg.tbl
 # SECTION 5: SUMMARY — QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Control .txt files:        50 catalogued: 3 loaded, 47 not loaded
-#   Popups/dialogs:          _nhotkem, _nhotkey, lemot
+# Control .txt files:        50 catalogued: 2 loaded, 48 not loaded
+#   Popups/dialogs:          _nhotkem, _nhotkey
 #   Retired (primitive now): _nmoney, litemex, _nui_ske, _nui_eve, _nbdlist, _narlist, _narti, _nartin, _nmaill, _nmailr, _nmails, lssbook,
 #                            _noptdlg, _nmacro, _nsett, _nfriend, _nstart, _nlogin, _ncreate, _nagree, _npw, _nexch,
 #                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nusers, _nload, _nloadm, _nsvr,
-#                            _nui, _nui_eq, _nui_eqa, _nui_sk, _nui_ski, _nui_dr, _nui_ev, _nui_al, _nui_fm, lnpcd, lnpcd2, lnpcd4
+#                            _nui, _nui_eq, _nui_eqa, _nui_sk, _nui_ski, _nui_dr, _nui_ev, _nui_al, _nui_fm, lnpcd, lnpcd2, lnpcd4, lemot
 #   Places kept as constants: _nbk_s, _nbk_l, _nstatus, _nstatur (the retail layouts of the HUD)
 #   Not loaded:              lback
 #
-# Standalone EPF files:      5 loaded (emot000, legends, leicon, skill001, spell001) and tmuser from national.dat;
-#                            butt001, popupbox, woodbk, spelled, levelup, skill003, mouse, scroll and dlgframe are catalogued but no longer loaded
+# Standalone EPF files:      4 loaded (legends, leicon, skill001, spell001) and tmuser from national.dat;
+#                            butt001, popupbox, woodbk, spelled, levelup, emot000, skill003, mouse, scroll and dlgframe are catalogued but no longer loaded
 # Standalone SPF files:      Setoa: _nui_nat, _nemots; national.dat: _nhke00-13, _t_back, _t_icon, _t{mapId}, _t{mapId}n;
 #                            retired: _nsettb, _nusersb, _nloadb0/1/2, _nchatbk, _ninv5, _ninvn, _ninvs3, _ni_gr0, _ni_gr0b, _nping, _nui_tb1, DlgBack2,
 #                            nd_f01-08 + nd_f08_1, nd_n00-02 (+on), nd_arw; control files only: _nhk_bk, _nhk_m

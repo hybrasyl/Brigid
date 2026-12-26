@@ -1,135 +1,98 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Data.Repositories;
+using Brigid.Rendering;
 using Chaos.DarkAges.Definitions;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Controls.World.Popups;
 
 /// <summary>
-///     Social status picker popup built from the lemot prefab. The prefab defines Emot0 and Emot1 as templates;
-///     Emot2-Emot7 are generated following the same layout pattern (3 frames per status from emot000.epf). Hovering shows
-///     frame[1] and updates the Description label. Clicking selects that status.
+///     The social status picker of the retail layouts (BRIG-156 E4), at the places of the control file <c>lemot</c>: a button
+///     for each status with its <c>icon.status.*</c> art, and the name of the status under the pointer, else of the player's
+///     status. A click picks a status and closes the picker; Escape closes it. New has the drop-down of the Community window.
 /// </summary>
-public sealed class SocialStatusControl : PrefabPanel
+public sealed class SocialStatusControl : FramePanel
 {
-    private const int STATUS_COUNT = 8;
-    private const int FRAMES_PER_STATUS = 3;
-    private readonly UILabel? DescriptionLabel;
-    private readonly UIButton?[] StatusButtons = new UIButton?[STATUS_COUNT];
-    public SocialStatus CurrentStatus { get; private set; }
+    private const int WIDTH = 150;
+    private const int HEIGHT = 56;
+    private const int BUTTON = 18;
+
+    private static readonly Point FirstButton = new(3, 9);
+    private static readonly Rectangle NamePlace = new(6, 30, 137, 12);
+
+    private readonly IconButton[] Buttons = new IconButton[ThemeRoles.StatusIcons.Length];
+    private readonly UILabel NameText = ThemedText.Label("status_name", ThemeRoles.Text, HorizontalAlignment.Center);
+    private SocialStatus Current;
 
     public SocialStatusControl()
-        : base("lemot")
     {
+        Name = "social_status";
         Visible = false;
+        UseTheme = true;
         UsesControlStack = true;
         ZIndex = 2;
+        SetBounds(new Rectangle(0, 0, WIDTH, HEIGHT));
 
-        //description label from prefab
-        DescriptionLabel = CreateLabel("Description", HorizontalAlignment.Center);
-
-        //wire emot buttons from the prefab — set hover and selected textures from prefab images
-        var cache = UiRenderer.Instance!;
-
-        for (var i = 0; i < STATUS_COUNT; i++)
+        for (var i = 0; i < Buttons.Length; i++)
         {
-            var btn = CreateButton($"Emot{i}");
-
-            if (btn is not null)
+            var status = (SocialStatus)i;
+            var button = new IconButton(ThemeRoles.StatusIcons[i], new Rectangle(FirstButton.X + i * BUTTON, FirstButton.Y, BUTTON, BUTTON))
             {
-                btn.HoverTexture = btn.PressedTexture;
-
-                //frame[2] = selected texture (not loaded by createbutton)
-                var prefab = PrefabSet[$"Emot{i}"];
-
-                if (prefab.Images.Count > 2)
-                    btn.SelectedTexture = cache.GetPrefabTexture(PrefabSet.Name, $"Emot{i}", 2);
-
-                WireButton(btn, i);
-                StatusButtons[i] = btn;
-            }
+                Name = $"status_{i}"
+            };
+            button.Clicked += () => Pick(status);
+            button.PointerEntered += _ => ShowName(status);
+            button.PointerLeft += _ => ShowName(Current);
+            Buttons[i] = button;
+            AddChild(button);
         }
 
-        //generate missing buttons (emot2-emot7) using the same layout pattern
-        if (StatusButtons[0] is { } first && StatusButtons[1] is { } second)
-        {
-            var stride = second.X - first.X;
-
-            for (var i = 2; i < STATUS_COUNT; i++)
-            {
-                if (StatusButtons[i] is not null)
-                    continue;
-
-                var frameBase = i * FRAMES_PER_STATUS;
-
-                var btn = new UIButton
-                {
-                    Name = $"Emot{i}",
-                    X = first.X + i * stride,
-                    Y = first.Y,
-                    Width = first.Width,
-                    Height = first.Height,
-                    NormalTexture = cache.GetEpfTexture("emot000.epf", frameBase),
-                    PressedTexture = cache.GetEpfTexture("emot000.epf", frameBase + 1),
-                    HoverTexture = cache.GetEpfTexture("emot000.epf", frameBase + 1),
-                    SelectedTexture = cache.GetEpfTexture("emot000.epf", frameBase + 2)
-                };
-
-                WireButton(btn, i);
-                AddChild(btn);
-                StatusButtons[i] = btn;
-            }
-        }
+        NameText.SetBounds(NamePlace);
+        AddChild(NameText);
     }
 
-    public event SocialStatusSelectedHandler? OnStatusSelected;
+    protected override string FrameRole => ThemeRoles.FramePopup;
 
-    public new void Show()
+    /// <summary>The player picked a status.</summary>
+    public event Action<SocialStatus>? StatusPicked;
+
+    /// <summary>Opens the picker with <paramref name="current" /> as the player's status.</summary>
+    public void Show(SocialStatus current)
     {
-        UpdateSelectedState();
-        DescriptionLabel?.Text = UiComponentRepository.GetSocialStatusName(CurrentStatus);
+        Current = current;
+
+        for (var i = 0; i < Buttons.Length; i++)
+            Buttons[i].IsSelected = i == (byte)current;
+
+        ShowName(current);
         InputDispatcher.Instance?.PushControl(this);
         Visible = true;
     }
 
+    public void Hide()
+    {
+        InputDispatcher.Instance?.RemoveControl(this);
+        Visible = false;
+    }
+
     public override void OnKeyDown(KeyDownEvent e)
     {
-        if (e.Key == Keys.Escape)
-        {
-            InputDispatcher.Instance?.RemoveControl(this);
-            Visible = false;
-            e.Handled = true;
-        }
+        if (e.Key != Keys.Escape)
+            return;
+
+        Hide();
+        e.Handled = true;
     }
 
-    /// <summary>Shows <paramref name="status" /> as the player's status, with no <see cref="OnStatusSelected" />.</summary>
-    public void SetCurrent(SocialStatus status)
+    private void Pick(SocialStatus status)
     {
-        CurrentStatus = status;
-        UpdateSelectedState();
+        Hide();
+        StatusPicked?.Invoke(status);
     }
 
-    private void UpdateSelectedState()
-    {
-        for (var i = 0; i < STATUS_COUNT; i++)
-            if (StatusButtons[i] is { } btn)
-                btn.IsSelected = i == (int)CurrentStatus;
-    }
-
-    private void WireButton(UIButton btn, int index)
-    {
-        btn.Hovered += _ => DescriptionLabel?.Text = UiComponentRepository.SocialStatusNames[index];
-        btn.Unhovered += _ => DescriptionLabel?.Text = UiComponentRepository.GetSocialStatusName(CurrentStatus);
-
-        btn.Clicked += () =>
-        {
-            CurrentStatus = (SocialStatus)index;
-            UpdateSelectedState();
-            OnStatusSelected?.Invoke(CurrentStatus);
-            InputDispatcher.Instance?.RemoveControl(this);
-            Visible = false;
-        };
-    }
+    private void ShowName(SocialStatus status) => NameText.Text = UiComponentRepository.GetSocialStatusName(status);
 }

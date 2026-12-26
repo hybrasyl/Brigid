@@ -252,11 +252,6 @@ public delegate void ChantSetHandler(string name, string[] lines, bool isSpell);
 public delegate void AmountConfirmedHandler(uint amount);
 
 /// <summary>
-///     A social status was selected.
-/// </summary>
-public delegate void SocialStatusSelectedHandler(SocialStatus status);
-
-/// <summary>
 ///     A notepad was saved.
 /// </summary>
 public delegate void NotepadSavedHandler(byte index, string content);

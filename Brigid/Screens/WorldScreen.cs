@@ -658,8 +658,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
 
         SocialStatusPicker = new SocialStatusControl();
-
-        SocialStatusPicker.OnStatusSelected += SetSocialStatus;
+        SocialStatusPicker.StatusPicked += SetSocialStatus;
 
         TextPopup = new TextPopupControl
         {
