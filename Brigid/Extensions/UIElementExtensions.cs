@@ -41,8 +41,6 @@ public static class UIElementExtensions
             element.Y = rect.CenterY(element.Height);
         }
 
-        public void CenterOnScreen() => element.CenterIn(ScreenRect);
-
         public void CenterVerticallyIn(Rectangle rect) => element.Y = rect.CenterY(element.Height);
 
         public void CenterVerticallyOnScreen() => element.Y = ScreenRect.CenterY(element.Height);

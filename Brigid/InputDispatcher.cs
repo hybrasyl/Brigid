@@ -90,7 +90,7 @@ public sealed class InputDispatcher : IDisposable
 
     /// <summary>
     ///     Singleton accessor for use by UI controls that need to push/remove themselves
-    ///     from the control stack (e.g. PrefabPanel.Show/Hide).
+    ///     from the control stack.
     /// </summary>
     public static InputDispatcher? Instance { get; private set; }
 

@@ -6,8 +6,8 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     The cache of values made from a source (BRIG-227): a tint is made again when its icon was read again, and a prefab
-///     texture when its set was read again. The old value is kept until the clear, as a bound control can hold it.
+///     The cache of values made from a source (BRIG-227): a tint is made again when its icon was read again. The old
+///     value is kept until the clear, as a bound control can hold it.
 /// </summary>
 public sealed class SourcedCacheTests
 {
@@ -78,9 +78,9 @@ public sealed class SourcedCacheTests
         using var cache = NewCache();
         var source = new Source();
 
-        var first = Make(cache, source, "prefab:_nbk:Icon:0");
+        var first = Make(cache, source, "hover:Icon:0");
 
-        Assert.Same(first, Make(cache, source, "prefab:_NBK:icon:0"));
+        Assert.Same(first, Make(cache, source, "HOVER:icon:0"));
         Assert.Equal(1, Makes);
     }
 }

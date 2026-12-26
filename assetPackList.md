@@ -345,9 +345,16 @@ Manifest fields read: **none**. Art guidance: `docs/plans/brigid/reference/stati
 
 ## `ui_sprite_overrides`
 
-`Brigid.Data/AssetPacks/UiSpriteOverridePack.cs` — generic per-frame override for any EPF or SPF the
-client loads from `setoa.dat` (and `cious.dat` on the prefab path). The catch-all for UI reskinning:
-one pack can cover the entire interface.
+`Brigid.Data/AssetPacks/UiSpriteOverridePack.cs` — per-frame override of the legacy UI frames that the client still reads (BRIG-156). It is not a way to reskin the interface: the windows and the HUD draw no legacy art, and a `ui_theme` pack gives their look.
+
+| File | Shows | Asked before it |
+| --- | --- | --- |
+| `legends.epf` | Legend mark icons | `legend_mark_icons` packs |
+| `_nui_nat.spf` | Nation badges, frame `nationId - 1` | `nation_badges` packs |
+| `leicon.epf` | Event state icons | The `icon.event.*` theme parts, then Brigid's own icons |
+| `_nemots.spf` | Social status icons | The `icon.status.*` theme parts, then Brigid's own icons |
+
+Brigid ships its own icon for each event state and each social status, so an override of the last two files does not show. An override of any other file does nothing.
 
 ```csharp
 return ReadImage($"{fileName}/{frameIndex:D4}.png", out image);     // UiSpriteOverridePack.cs:33
@@ -355,39 +362,28 @@ return ReadImage($"{fileName}/{frameIndex:D4}.png", out image);     // UiSpriteO
 
 - Regex: `^[^/]+\.(epf|spf)/\d{4}\.png$` by convention — the folder name is whatever the caller
   passes, so the extension is not validated in code.
-- The folder name is the **full legacy filename including extension**, lowercased: `butt001.epf/`,
-  `dlgback2.spf/`, `_nui_tb1.spf/`. The extension matters because EPF and SPF can share a stem.
+- The folder name is the **full legacy filename including extension**, lowercased: `legends.epf/`,
+  `_nui_nat.spf/`. The extension matters because EPF and SPF can share a stem.
 - The PNG name is the zero-padded frame index: `0000.png`, `0015.png`.
 - Frames need not be contiguous — ship `0015.png` and `0016.png` alone and frames 0–14 stay legacy.
   A frame index beyond the legacy file's frame count is silently ignored.
 - Guards: empty `fileName` or `frameIndex < 0` → miss.
 - Manifest fields read: **none**.
-- **Files that the client no longer reads (BRIG-217).** An override of `mouse.epf`, `scroll.epf`, `dlgframe.epf`, `_nsvr` or `_nloadm` with `_nloadb0`–`2` does nothing. Use the `ui_theme` parts: `cursor.pointer` and `cursor.hand` for the cursor; `scrollbar.up`, `scrollbar.down`, `scrollbar.left`, `scrollbar.right` and their `.pressed` parts for the scroll arrows; `frame.panel` for the markdown notice and the map loading window, with `progress.track` and `progress.fill` for its bar; the modal parts with `row.hover` and `row.selected` for the server list.
+- **Files that the client no longer reads (BRIG-217).** For example, an override of `mouse.epf`, `scroll.epf`, `dlgframe.epf`, `_nsvr` or `_nloadm` with `_nloadb0`–`2` does nothing. Use the `ui_theme` parts: `cursor.pointer` and `cursor.hand` for the cursor; `scrollbar.up`, `scrollbar.down`, `scrollbar.left`, `scrollbar.right` and their `.pressed` parts for the scroll arrows; `frame.panel` for the markdown notice and the map loading window, with `progress.track` and `progress.fill` for its bar; the modal parts with `row.hover` and `row.selected` for the server list.
 
-**Four consuming call sites:**
+**Three consuming call sites:**
 
 | Method | Behavior |
 | --- | --- |
 | `UiRenderer.GetEpfTexture(fileName, frameIndex)` | Pack probed first, then `UiComponentRepository.GetLegacyEpfImage`; frames past `GetEpfFrameCount` give the missing texture |
 | `UiRenderer.GetSpfTexture(fileName, frameIndex)` | Pack probed first, then `UiComponentRepository.GetLegacySpfImage` |
-| `UiComponentRepository.ReadPrefabOverride(imageName, frameIndex)` (prefab sets) | Probes `{stem}.epf/` then `{stem}.spf/` before the archive |
 | `UiRenderer.ReadNationBadge(nationId)` | After the `nation_badges` packs, probes `_nui_nat.spf/` at frame `nationId - 1`, then the legacy frame |
 
-The key is identical on all four paths; the breakdown matters only when debugging a missed override. A frame that could not be read (BRIG-227) shows the legacy frame and is read again after the retry time: the `UiRenderer` frames and badges at their next get, and a prefab set at the next get of the set, so a panel shows the override when it is built again.
+The key is identical on all three paths; the breakdown matters only when debugging a missed override. A frame that could not be read (BRIG-227) shows the legacy frame and is read again after the retry time: the `UiRenderer` frames and badges at their next get.
 
 **Typed packs win.** If both `legend_mark_icons` and `ui_sprite_overrides` cover `legends.epf` frame
 0, the typed pack's `legend0000.png` is used — typed lookups happen at a higher renderer layer than
 this repository-level substitution.
-
-**Finding prefab-resolved stems.** Most HUD art is resolved through prefab `.txt` control files, so
-the legacy filename isn't guessable. Set `CHAOS_PREFAB_DUMP=1` or run
-`Scripts/dump-prefab-images.{sh,ps1}`, then grep `output/prefab-dump.log`:
-
-```text
-[prefab-dump] _nbk_l/InventoryBackgroundExpanded -> _ninv5.spf[0]
-```
-
-→ the override key is `_ninv5.spf/0000.png`. `controlFileList.txt` has the full asset catalog.
 
 ---
 
@@ -675,12 +671,12 @@ The format is extensible; a new type is one `Factories` entry plus a pack class.
 | `content_type` | Covers                                                     | Expected manifest additions                            |
 | -------------- | ----------------------------------------------------------- | ------------------------------------------------------ |
 | `tiles`        | Animated/palette-cycled map tiles `static_tiles` can't express | Per-tile frame array + timings                      |
-| `ui_panels`    | Pack-controlled panel layouts (replaces prefab `.txt`); per-control art above the `ui_theme` roles | `panel_ids` coverage list; schema bump to `2` |
+| `ui_panels`    | Pack-controlled panel layouts; per-control art above the `ui_theme` roles | `panel_ids` coverage list; schema bump to `2` |
 | `effects`      | Spell/combat effects (replaces EFA)                          | Frame timings, blend mode (additive), anchor           |
 | `bundle`       | Multi-type pack (one archive, several categories)            | `covers` enumerates multiple categories                |
 
 **Known `ui_panels` blocker.** The design keys overrides on `{panel_id}.{control_name}`, where
-`control_name` is `UIElement.Name`. Roughly half the from-scratch (non-prefab) controls never set
+`control_name` is `UIElement.Name`. Roughly half the controls never set
 `Name`, so they are not addressable under that scheme. Resolving this — either by requiring `Name`
 on every addressable control or by keying on something else — is a prerequisite, not a detail.
 `Brigid.Tests/UiPrimitivesReportTests.cs` and `Scripts/dump-ui-primitives.{sh,ps1}` inventory the
@@ -705,9 +701,8 @@ Document repo, `docs/plans/brigid/`:
 
 In this repo:
 
-- `controlFileList.txt` — legacy control/EPF/SPF catalog (what `ui_sprite_overrides` overrides)
+- `controlFileList.txt` — catalog of the legacy control files and UI art, with the files that the client still reads
 - `Scripts/sample-packs/items-test-001-002/` — old hand-editable manifest scaffold (an explicit `dyeable` list)
-- `Scripts/dump-prefab-images.{sh,ps1}` — resolve prefab control names to EPF/SPF stems
 - `Scripts/item-dye-compare/` — compares the pack dye with the legacy dye on real item art (BRIG-41)
 
 Packs are authored with **Taliesin** (`../taliesin/`), the Hybrasyl asset-management tool — the

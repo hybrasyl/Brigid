@@ -352,7 +352,6 @@ public static class DebugOverlay
 
         var color = element switch
         {
-            UIButton  => Color.Lime,
             UITextBox => Color.Cyan,
             UILabel   => Color.Yellow,
             UIImage   => Color.Magenta,

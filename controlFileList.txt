@@ -1,13 +1,13 @@
 # Setoa Archive — Control Files, EPF, SPF, and Asset Mapping
 #
-# This document catalogs all assets in the Setoa (and Cious) DAT archives used by the client,
-# mapping control files (.txt) to their referenced image files (.epf/.spf) and the C# classes
-# that consume them.
+# This document catalogs the control files (.txt) and the UI images (.epf/.spf) of the Setoa and
+# Cious DAT archives, and names the class that replaced each control file.
 #
-# Resolution order:
-#   Control .txt files: Cious first, then Setoa
-#   Image files (EPF/SPF): Setoa first, then Cious
-#   Image name resolution: try {name}.epf first, then {name}.spf
+# The client loads no control file (BRIG-156). Section 1 is a reference of the retail layouts.
+# Section 2 names the image files that the client still reads ("Loaded by") and the ones that it
+# does not read now.
+#
+# An image name in a control file has no extension: {name}.epf, else {name}.spf.
 #
 # Palette selection for EPF images is determined by the GetGuiPaletteNumber() prefix table
 # in UiComponentRepository.cs. SPF files use their own embedded palette (colorized or primary).
@@ -17,12 +17,11 @@
 # CONTROL .TXT FILE FORMAT
 #
 # Each .txt file in the Setoa/Cious archives defines controls as
-# <CONTROL>...<ENDCONTROL> blocks. Loaded via DataContext.UserControls.Get("_name")
-# -> ControlPrefabSet. First control is always the Anchor (type 0) with panel
-# dimensions and background.
+# <CONTROL>...<ENDCONTROL> blocks. DALib reads one (ControlFile.FromEntry). The first control
+# is always the Anchor (type 0) with the panel dimensions and background.
 #
 # Tags:
-#   <NAME> "name"                  -- Control name (key in ControlPrefabSet, case-insensitive)
+#   <NAME> "name"                  -- Control name (case-insensitive)
 #   <TYPE> N                       -- ControlType enum integer (see table below)
 #   <RECT> left top right bottom   -- Bounding rectangle (relative to anchor)
 #   <IMAGE>                        -- Lines of "imageName" frameIndex
@@ -32,27 +31,22 @@
 #
 # ControlType enum (DALib.Definitions):
 #   0 = Anchor           -- Panel background + dimensions (always index 0)
-#   3 = ReturnsValue     -- UIButton, interactive, produces a return value
-#   4 = Returns0         -- UIButton, always returns 0
+#   3 = ReturnsValue     -- Button, produces a return value
+#   4 = Returns0         -- Button, always returns 0
 #   5 = ReadonlyText     -- Static text display region
-#   6 = EditableText     -- UITextBox, editable text input field
+#   6 = EditableText     -- Editable text input field
 #   7 = DoesNotReturnValue -- Non-interactive display area (label, text region, image)
 #
-# ControlPrefab data:
-#   Control -- DALib object: Name, Type (ControlType), Rect (nullable SKRectI),
-#              Images (IReadOnlyList<SKImage>, pre-rendered frames), ReturnValue, ColorIndexes
-#   For buttons: Images[0]=normal, Images[1]=pressed
+#   A button has two images: normal, then pressed.
 #
-# DALib parses into ControlFile (KeyedCollection) via ControlFile.FromArchive(archive)
-# or ControlFile.FromEntry(entry).
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# SECTION 1: CONTROL FILES (.txt) — Loaded via DataContext.UserControls.Get()
+# SECTION 1: CONTROL FILES (.txt) — Reference only, the client loads none
 #
 # Each control .txt file defines a UI panel layout with <CONTROL> blocks.
 # The <IMAGE> section in each block references an image name (bare, no extension)
-# and a frame index. UiComponentRepository resolves these to EPF/SPF files at load time.
+# and a frame index.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Login / Lobby Flow ─────────────────────────────────────────────────────────
@@ -535,11 +529,9 @@ _nloadm.txt
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# SECTION 2: STANDALONE IMAGE FILES — Loaded directly (not via control .txt)
+# SECTION 2: IMAGE FILES THAT NO CONTROL FILE NAMES
 #
-# These EPF/SPF files are loaded by specific controls outside of the control file
-# parsing pipeline. They are accessed via TextureConverter.Load*, GetEpfImages,
-# GetSpfImage/GetSpfImages, or GetFieldImage.
+# UiRenderer and UiComponentRepository read the files that a "Loaded by" line names.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── EPF Files (from Setoa) ─────────────────────────────────────────────────────
@@ -751,7 +743,7 @@ field###.epf + field###.pal  (dynamic names from the server's world map packet F
 
 gui.pal  (multi-palette, indices 0-17)
   Loaded by:  UiComponentRepository.cs  (Palette.FromArchive("gui", DatArchives.Setoa))
-  Purpose:    Master GUI palette set — used for all EPF rendering in control files
+  Purpose:    Master GUI palette set — the EPF files of Setoa
   Archive:    Setoa
 
 gui06.pal

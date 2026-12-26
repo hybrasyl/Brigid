@@ -46,8 +46,8 @@ public class UIPanel : UIElement
     protected internal virtual IReadOnlyList<UIElement> HitTestFirst => [];
 
     /// <summary>
-    ///     When true, this panel participates in the InputDispatcher control stack. PrefabPanel.Show/Hide
-    ///     automatically push/remove the panel. Non-PrefabPanel subclasses must push/remove manually.
+    ///     When true, this panel participates in the InputDispatcher control stack. The subclass
+    ///     pushes the panel when it shows and removes it when it hides.
     /// </summary>
     public bool UsesControlStack { get; set; }
 

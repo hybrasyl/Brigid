@@ -1,8 +1,8 @@
 namespace Brigid.Rendering;
 
 /// <summary>
-///     A cache of values that each come from a source: a tint of an icon, a texture of a prefab frame (BRIG-227). A get
-///     with a key gives the cached value while its source is the same object; when the source is another object (the icon
+///     A cache of values that each come from a source: a tint of an icon (BRIG-227). A get with a key
+///     gives the cached value while its source is the same object; when the source is another object (the icon
 ///     was read again from its pack), it makes the value again. The old value is kept until <see cref="Clear" />, because
 ///     a deferred <c>SpriteBatch</c> or a bound control can still hold it, and <paramref name="replaced" /> gets it at
 ///     once. It is not thread safe: use it from one thread.

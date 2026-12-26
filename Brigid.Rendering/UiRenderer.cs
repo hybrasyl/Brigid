@@ -45,9 +45,8 @@ public sealed class UiRenderer : IDisposable
     private readonly PackArtCache<(string File, int Frame), Art> EpfFrames;
     private readonly PackArtCache<(string File, int Frame), Art> SpfFrames;
 
-    //a tint is made again when its icon was read again; a prefab frame when its set was read again
+    //a tint is made again when its icon was read again
     private readonly SourcedCache<Texture2D, CachedTexture2D> Tints = new(Release, LeaveAtlas);
-    private readonly SourcedCache<ControlPrefabSet, CachedTexture2D> PrefabTextures = new(Release, LeaveAtlas);
 
     private readonly GraphicsDevice Device;
     private readonly Dictionary<string, int> EpfFrameCounts = new(StringComparer.OrdinalIgnoreCase);
@@ -137,7 +136,6 @@ public sealed class UiRenderer : IDisposable
         EpfFrames.Clear();
         SpfFrames.Clear();
         Tints.Clear();
-        PrefabTextures.Clear();
         EpfFrameCounts.Clear();
 
         MissingTextureField?.ForceDispose();
@@ -178,9 +176,6 @@ public sealed class UiRenderer : IDisposable
             yield return ($"spf:{key.File}:{key.Frame}", art.Texture);
 
         foreach ((var key, var texture) in Tints.Entries)
-            yield return (key, texture);
-
-        foreach ((var key, var texture) in PrefabTextures.Entries)
             yield return (key, texture);
     }
 
@@ -412,48 +407,6 @@ public sealed class UiRenderer : IDisposable
         Cache[key] = texture;
 
         return texture;
-    }
-
-    /// <summary>
-    ///     Loads a single SPF frame from national.dat and caches the resulting texture.
-    /// </summary>
-    public Texture2D GetNationalSpfTexture(string fileName, int frameIndex = 0)
-    {
-        var key = $"nspf:{fileName}:{frameIndex}";
-
-        if (Cache.TryGetValue(key, out var cached))
-            return cached;
-
-        using var image = DataContext.UserControls.GetNationalSpfImage(fileName, frameIndex);
-
-        if (image is null)
-            return MissingTexture;
-
-        var texture = Convert(image);
-        Cache[key] = texture;
-
-        return texture;
-    }
-
-    /// <summary>
-    ///     Returns the texture for a specific image index within a named control of a ControlPrefabSet. A set that the
-    ///     repository read again gives a new texture.
-    /// </summary>
-    public Texture2D GetPrefabTexture(string prefabSetName, string controlName, int imageIndex)
-    {
-        var prefabSet = DataContext.UserControls.Get(prefabSetName);
-
-        if (prefabSet is null || !prefabSet.Contains(controlName))
-            return MissingTexture;
-
-        if ((imageIndex < 0) || (imageIndex >= prefabSet[controlName].Images.Count))
-            return MissingTexture;
-
-        return PrefabTextures.Get(
-            $"prefab:{prefabSetName}:{controlName}:{imageIndex}",
-            prefabSet,
-            (Renderer: this, Control: controlName, Index: imageIndex),
-            static (set, at) => at.Renderer.Convert(set[at.Control].Images[at.Index]));
     }
 
     /// <summary>
