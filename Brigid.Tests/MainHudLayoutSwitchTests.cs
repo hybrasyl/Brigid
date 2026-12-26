@@ -182,7 +182,7 @@ public sealed class MainHudLayoutSwitchTests : IDisposable
         Hud.SetEffect(7, EffectColor.White);
 
         string TextOf(string name) => Hud.Retail.FindChild<UILabel>(name)!.Text;
-        Assert.Equal(("Sabrael", "Mileth", "4, 3", HudFormat.Weight(42, 120)), (TextOf("name"), TextOf("zone"), TextOf("tile"), TextOf("weight")));
+        Assert.Equal(("Sabrael", "Mileth", "4, 3", HudFormat.Weight(42, 120)), (TextOf("name_text"), TextOf("zone_text"), TextOf("tile_text"), TextOf("weight_text")));
         Assert.Equal("Temuair", Hud.Retail.FindChild<HudBox>("server")!.FindChild<UILabel>("server_name")!.Text);
         Assert.Equal(7, Hud.Retail.EffectStrip.SlotList[0].Icon!.Value);
     }

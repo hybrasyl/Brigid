@@ -10,7 +10,8 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     BRIG-156 D-E11: the rectangles of the retail layouts are those of the retail control files <c>_nbk_s</c> and
-///     <c>_nbk_l</c>. The numbers here are the left, top, right and bottom that the files give.
+///     <c>_nbk_l</c>. The numbers here are the left, top, right and bottom that the files give,
+///     but for the parts that a comment of <see cref="RetailHudRects" /> names, which lay over another part.
 /// </summary>
 public class RetailHudRectsTests
 {
@@ -28,20 +29,21 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Tile), 170, 464, 218, 476)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Weight), 396, 464, 450, 476)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Latency), 592, 316, 604, 326)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.Expand), 557, 310, 578, 331)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.LayoutStep), 619, 310, 640, 331)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.Expand), 559, 311, 580, 332)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.LayoutStep), 619, 311, 640, 332)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Legend), 568, 377, 586, 395)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Map), 590, 377, 608, 395)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Group), 612, 377, 630, 395)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Settings), 568, 407, 586, 425)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Screenshot), 590, 407, 608, 425)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Help), 612, 407, 630, 425)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.MailMark), 81, 464, 102, 479)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.GroupOpen), 103, 464, 124, 479)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.PauseMenu), 620, 218, 638, 236)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.Boards), 620, 240, 638, 258)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.Community), 620, 262, 638, 280)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.Emotes), 620, 284, 638, 302)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.Mail), 81, 462, 102, 478)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.QuickScreenshot), 125, 462, 146, 478)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.GroupOpen), 103, 462, 124, 478)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.PauseMenu), 621, 218, 638, 235)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.Boards), 621, 240, 638, 257)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.Community), 621, 262, 638, 279)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.Emotes), 621, 284, 638, 301)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.OrangeBar), 91, 316, 527, 328)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Server), 564, 461, 636, 473)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.World), 3, 3, 619, 406)]
@@ -53,9 +55,9 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.HealthText), 14, 443, 74, 455)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Mana), 4, 458, 80, 474)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.ManaText), 14, 462, 74, 474)]
-    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Zone), 543, 437, 633, 449)]
-    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Tile), 587, 462, 635, 474)]
-    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Weight), 532, 462, 586, 474)]
+    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Zone), 537, 437, 632, 449)]
+    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Tile), 589, 462, 633, 474)]
+    [InlineData(HudLayout.Mini, nameof(RetailHudRects.Weight), 537, 462, 579, 474)]
     [InlineData(HudLayout.Mini, nameof(RetailHudRects.Latency), 299, 416, 311, 426)]
     [InlineData(HudLayout.Mini, nameof(RetailButton.Expand), 533, 411, 554, 432)]
     [InlineData(HudLayout.Mini, nameof(RetailButton.LayoutStep), 619, 411, 640, 432)]
@@ -65,12 +67,13 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Mini, nameof(RetailButton.Settings), 464, 412, 482, 430)]
     [InlineData(HudLayout.Mini, nameof(RetailButton.Screenshot), 486, 412, 504, 430)]
     [InlineData(HudLayout.Mini, nameof(RetailButton.Help), 508, 412, 526, 430)]
-    [InlineData(HudLayout.Mini, nameof(RetailButton.MailMark), 392, 412, 410, 430)]
+    [InlineData(HudLayout.Mini, nameof(RetailButton.Mail), 392, 412, 410, 430)]
+    [InlineData(HudLayout.Mini, nameof(RetailButton.QuickScreenshot), 436, 412, 454, 430)]
     [InlineData(HudLayout.Mini, nameof(RetailButton.GroupOpen), 414, 412, 432, 430)]
-    [InlineData(HudLayout.Mini, nameof(RetailButton.PauseMenu), 620, 324, 638, 342)]
-    [InlineData(HudLayout.Mini, nameof(RetailButton.Boards), 620, 346, 638, 364)]
-    [InlineData(HudLayout.Mini, nameof(RetailButton.Community), 620, 368, 638, 386)]
-    [InlineData(HudLayout.Mini, nameof(RetailButton.Emotes), 620, 390, 638, 408)]
+    [InlineData(HudLayout.Mini, nameof(RetailButton.PauseMenu), 621, 322, 638, 339)]
+    [InlineData(HudLayout.Mini, nameof(RetailButton.Boards), 621, 344, 638, 361)]
+    [InlineData(HudLayout.Mini, nameof(RetailButton.Community), 621, 366, 638, 383)]
+    [InlineData(HudLayout.Mini, nameof(RetailButton.Emotes), 621, 388, 638, 405)]
     public void ARectangleIsThatOfTheControlFile(HudLayout layout, string name, int left, int top, int right, int bottom)
         => Assert.Equal(new Rectangle(left, top, right - left, bottom - top), RectOf(RetailHudRects.Of(layout)!, name));
 

@@ -10,11 +10,14 @@ internal enum RetailButton
     Screenshot,
     Help,
 
-    /// <summary>The mark of unread mail, which shows only while a letter is unread.</summary>
-    MailMark,
+    /// <summary>The mail button of the status row, marked while a letter is unread.</summary>
+    Mail,
 
     /// <summary>The group open state, and its change.</summary>
     GroupOpen,
+
+    /// <summary>The second screenshot button, in the status row (<c>CShot</c>).</summary>
+    QuickScreenshot,
     PauseMenu,
     Boards,
     Community,

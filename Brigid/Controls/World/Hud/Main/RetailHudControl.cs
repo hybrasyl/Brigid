@@ -52,12 +52,12 @@ internal sealed class RetailHudControl : UIPanel
     private readonly UILabel ServerName;
     private readonly RoleIcon SecureIcon;
     private readonly RoleIcon LatencyIcon;
-    private readonly UILabel NameText;
-    private readonly UILabel ZoneText;
-    private readonly UILabel TileText;
-    private readonly UILabel WeightText;
-    private readonly UILabel HealthText;
-    private readonly UILabel ManaText;
+    private readonly (HudBox Box, UILabel Text) PlayerName;
+    private readonly (HudBox Box, UILabel Text) Zone;
+    private readonly (HudBox Box, UILabel Text) Tile;
+    private readonly (HudBox Box, UILabel Text) Weight;
+    private readonly (HudBox Box, UILabel Text) Health;
+    private readonly (HudBox Box, UILabel Text) Mana;
 
     private readonly SelectableTab[] TabRow = new SelectableTab[RetailTabState.Row.Count];
     private readonly Dictionary<RetailButton, IconButton> Buttons = [];
@@ -107,12 +107,12 @@ internal sealed class RetailHudControl : UIPanel
         LatencyIcon.PointerLeft += Tooltip.HideFor;
         AddChild(LatencyIcon);
 
-        NameText = AddText("name", ThemeRoles.TextTitle, HorizontalAlignment.Center);
-        ZoneText = AddText("zone", ThemeRoles.Text, HorizontalAlignment.Center);
-        TileText = AddText("tile", ThemeRoles.Text, HorizontalAlignment.Center);
-        WeightText = AddText("weight", ThemeRoles.Text, HorizontalAlignment.Center);
-        HealthText = AddText("health_text", ThemeRoles.Text, HorizontalAlignment.Center);
-        ManaText = AddText("mana_text", ThemeRoles.Text, HorizontalAlignment.Center);
+        PlayerName = AddFact("name", ThemeRoles.TextTitle);
+        Zone = AddFact("zone");
+        Tile = AddFact("tile");
+        Weight = AddFact("weight");
+        Health = AddFact("health");
+        Mana = AddFact("mana");
 
         HealthColumn = AddColumn("health_column", ThemeRoles.HudOrbColumnHealthFill, DialogPalette.HealthFill, HealthLine);
         ManaColumn = AddColumn("mana_column", ThemeRoles.HudOrbColumnManaFill, DialogPalette.ManaFill, ManaLine);
@@ -132,8 +132,9 @@ internal sealed class RetailHudControl : UIPanel
         AddButton(RetailButton.Settings, ThemeRoles.IconMenuConfig, "Settings", CommandId.World_Settings);
         AddButton(RetailButton.Screenshot, ThemeRoles.IconWindowScreenshot, "Screenshot");
         AddButton(RetailButton.Help, ThemeRoles.IconWindowHelp, "Help", CommandId.World_ToggleHelp);
-        AddButton(RetailButton.MailMark, ThemeRoles.IconHudMail, "Unread mail");
+        AddButton(RetailButton.Mail, ThemeRoles.IconHudMail, () => Attributes is { HasUnreadMail: true } ? "Unread mail" : "Mail");
         AddButton(RetailButton.GroupOpen, ThemeRoles.StatusGrouped, () => ButtonOf(RetailButton.GroupOpen).IsSelected ? "Group open" : "Group closed");
+        AddButton(RetailButton.QuickScreenshot, ThemeRoles.IconWindowScreenshot, "Screenshot");
         AddButton(RetailButton.PauseMenu, ThemeRoles.IconWindowMenu, "Menu", CommandId.World_TogglePauseMenu);
         AddButton(RetailButton.Boards, ThemeRoles.IconWindowMail, "Boards and mail", CommandId.World_ToggleBoard);
         AddButton(RetailButton.Community, ThemeRoles.IconWindowCommunity, "Aisling list", CommandId.World_ToggleWorldList);
@@ -220,11 +221,11 @@ internal sealed class RetailHudControl : UIPanel
     /// <summary>Scrolls the chat lines, or the message history, while one of them shows. Returns false when it did not move.</summary>
     public bool ScrollChat(int delta) => Visible && Area.ChatView.Visible && Area.ChatView.Scroll(delta);
 
-    public void SetPlayerName(string name) => NameText.Text = name;
+    public void SetPlayerName(string name) => PlayerName.Text.Text = name;
 
-    public void SetZoneName(string zone) => ZoneText.Text = zone;
+    public void SetZoneName(string zone) => Zone.Text.Text = zone;
 
-    public void SetCoords(int x, int y) => TileText.Text = $"{x}, {y}";
+    public void SetCoords(int x, int y) => Tile.Text.Text = $"{x}, {y}";
 
     public void SetServerName(string name) => ServerName.Text = name;
 
@@ -246,11 +247,10 @@ internal sealed class RetailHudControl : UIPanel
         ManaColumn.SetFill(attributes.CurrentMp, attributes.MaxMp);
         HealthMeter.SetFill(attributes.CurrentHp, attributes.MaxHp);
         ManaMeter.SetFill(attributes.CurrentMp, attributes.MaxMp);
-        HealthText.Text = HealthMeter.Value = HudFormat.Number(attributes.CurrentHp);
-        ManaText.Text = ManaMeter.Value = HudFormat.Number(attributes.CurrentMp);
-        WeightText.Text = HudFormat.Weight(attributes.CurrentWeight, attributes.MaxWeight);
-        ShowMailMark();
-        ButtonOf(RetailButton.Boards).IsMarked = attributes.HasUnreadMail;
+        Health.Text.Text = HealthMeter.Value = HudFormat.Number(attributes.CurrentHp);
+        Mana.Text.Text = ManaMeter.Value = HudFormat.Number(attributes.CurrentMp);
+        Weight.Text.Text = HudFormat.Weight(attributes.CurrentWeight, attributes.MaxWeight);
+        ButtonOf(RetailButton.Mail).IsMarked = ButtonOf(RetailButton.Boards).IsMarked = attributes.HasUnreadMail;
         Area.Stats.ShowAttributes(attributes);
     }
 
@@ -309,18 +309,17 @@ internal sealed class RetailHudControl : UIPanel
 
         LatencyIcon.SetBounds(Rects.Latency);
         LatencyIcon.Visible = !IsCovered(LatencyIcon);
-        NameText.SetBounds(Rects.Name);
-        ZoneText.SetBounds(Rects.Zone);
-        TileText.SetBounds(Rects.Tile);
-        WeightText.SetBounds(Rects.Weight);
-
-        HealthText.SetBounds(Rects.HealthText);
-        ManaText.SetBounds(Rects.ManaText);
+        PlaceText(PlayerName.Box, PlayerName.Text, Rects.Name);
+        PlaceText(Zone.Box, Zone.Text, Rects.Zone);
+        PlaceText(Tile.Box, Tile.Text, Rects.Tile);
+        PlaceText(Weight.Box, Weight.Text, Rects.Weight);
+        PlaceText(Health.Box, Health.Text, Rects.HealthText);
+        PlaceText(Mana.Box, Mana.Text, Rects.ManaText);
         HealthColumn.SetBounds(Rects.Health);
         ManaColumn.SetBounds(Rects.Mana);
         HealthMeter.SetBounds(Rects.Health);
         ManaMeter.SetBounds(Rects.Mana);
-        HealthText.Visible = ManaText.Visible = HealthColumn.Visible = ManaColumn.Visible = !mini;
+        Health.Box.Visible = Mana.Box.Visible = HealthColumn.Visible = ManaColumn.Visible = !mini;
         HealthMeter.Visible = ManaMeter.Visible = mini;
 
         foreach (var (id, button) in Buttons)
@@ -329,7 +328,6 @@ internal sealed class RetailHudControl : UIPanel
             button.Visible = !IsCovered(button);
         }
 
-        ShowMailMark();
         var expand = ButtonOf(RetailButton.Expand);
         expand.Role = Tabs.IsExpanded ? ThemeRoles.IconChatWindowed : ThemeRoles.IconChatMaximize;
         expand.IsSelected = Tabs.IsExpanded;
@@ -343,12 +341,6 @@ internal sealed class RetailHudControl : UIPanel
 
     //the area is not opaque, so what an expanded area covers hides
     private bool IsCovered(UIElement part) => Tabs.IsExpanded && Area.Bounds.Intersects(part.Bounds);
-
-    private void ShowMailMark()
-    {
-        var mark = ButtonOf(RetailButton.MailMark);
-        mark.Visible = Attributes is { HasUnreadMail: true } && !IsCovered(mark);
-    }
 
     private void ShowNewest(ChatEntry entry)
     {
@@ -404,12 +396,12 @@ internal sealed class RetailHudControl : UIPanel
         return box;
     }
 
-    private UILabel AddText(string name, string role, HorizontalAlignment alignment)
+    //a value of the player or of the map, in a box of its own
+    private (HudBox Box, UILabel Text) AddFact(string name, string role = ThemeRoles.Text)
     {
-        var label = HudText.Label(name, role, alignment);
-        AddChild(label);
+        var box = AddBox(name);
 
-        return label;
+        return (box, box.AddLabel($"{name}_text", Rectangle.Empty, HorizontalAlignment.Center, role));
     }
 
     private HudOrbColumn AddColumn(string name, string role, Color fill, Func<IReadOnlyList<TooltipLine>> lines)

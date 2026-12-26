@@ -429,8 +429,9 @@ public sealed partial class WorldScreen
         retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings), () => OptionsModal.Visible);
         retail.Bind(RetailButton.Screenshot, Game.RequestScreenshot);
         retail.Bind(RetailButton.Help, ToggleHelp, () => HotkeyHelp.Visible);
-        retail.Bind(RetailButton.MailMark, RequestBoardList);
+        retail.Bind(RetailButton.Mail, RequestBoardList);
         retail.Bind(RetailButton.GroupOpen, ToggleGroupOpen, () => WorldState.UserOptions[GROUP_OPEN_OPTION]);
+        retail.Bind(RetailButton.QuickScreenshot, Game.RequestScreenshot);
         retail.Bind(RetailButton.PauseMenu, TogglePauseMenu, () => PauseMenu.Visible);
         retail.Bind(RetailButton.Boards, ToggleBoards, () => BoardsModal.Visible);
         retail.Bind(RetailButton.Community, ToggleWorldList, () => WorldList.Visible);

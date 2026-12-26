@@ -9,7 +9,7 @@ namespace Brigid.Controls.World.Hud.Main;
 /// <summary>
 ///     The rectangles of a retail layout, in virtual px on the 640 × 480 screen (BRIG-156 D-E11). They are the rectangles
 ///     of the retail control files, copied one time, so the client reads no prefab: <c>_nbk_s</c> for Regular and
-///     <c>_nbk_l</c> for Mini. The controls of the Korean client (<c>WebShop</c>, <c>ShoppingBag</c>, <c>CShot</c>,
+///     <c>_nbk_l</c> for Mini. The controls of the Korean client (<c>WebShop</c>, <c>ShoppingBag</c>,
 ///     <c>SZ_IME</c>) are not here.
 /// </summary>
 internal sealed record RetailHudRects
@@ -93,20 +93,25 @@ internal sealed record RetailHudRects
         Latency = new Rectangle(592, 316, 12, 10),
         Buttons = new Dictionary<RetailButton, Rectangle>
         {
-            [RetailButton.Expand] = new Rectangle(557, 310, 21, 21),
-            [RetailButton.LayoutStep] = new Rectangle(619, 310, 21, 21),
+            //2 px to the left and 1 px higher in the file, over the first tab and the line of the bottom area
+            [RetailButton.Expand] = new Rectangle(559, 311, 21, 21),
+            //1 px higher in the file, over the same line
+            [RetailButton.LayoutStep] = new Rectangle(619, 311, 21, 21),
             [RetailButton.Legend] = new Rectangle(568, 377, 18, 18),
             [RetailButton.Map] = new Rectangle(590, 377, 18, 18),
             [RetailButton.Group] = new Rectangle(612, 377, 18, 18),
             [RetailButton.Settings] = new Rectangle(568, 407, 18, 18),
             [RetailButton.Screenshot] = new Rectangle(590, 407, 18, 18),
             [RetailButton.Help] = new Rectangle(612, 407, 18, 18),
-            [RetailButton.MailMark] = new Rectangle(81, 464, 21, 15),
-            [RetailButton.GroupOpen] = new Rectangle(103, 464, 21, 15),
-            [RetailButton.PauseMenu] = new Rectangle(620, 218, 18, 18),
-            [RetailButton.Boards] = new Rectangle(620, 240, 18, 18),
-            [RetailButton.Community] = new Rectangle(620, 262, 18, 18),
-            [RetailButton.Emotes] = new Rectangle(620, 284, 18, 18)
+            //at y 464 and 15 px high in the file; here they line up with the boxes of the values
+            [RetailButton.Mail] = new Rectangle(81, 462, 21, 16),
+            [RetailButton.GroupOpen] = new Rectangle(103, 462, 21, 16),
+            [RetailButton.QuickScreenshot] = new Rectangle(125, 462, 21, 16),
+            //18 px at x 620 in the file, which touches the border of the edge
+            [RetailButton.PauseMenu] = new Rectangle(621, 218, 17, 17),
+            [RetailButton.Boards] = new Rectangle(621, 240, 17, 17),
+            [RetailButton.Community] = new Rectangle(621, 262, 17, 17),
+            [RetailButton.Emotes] = new Rectangle(621, 284, 17, 17)
         },
         OrangeBar = new Rectangle(91, 316, 436, 12),
         Server = new Rectangle(564, 461, 72, 12)
@@ -133,9 +138,11 @@ internal sealed record RetailHudRects
         HealthText = new Rectangle(14, 443, 60, 12),
         Mana = new Rectangle(4, 458, 76, 16),
         ManaText = new Rectangle(14, 462, 60, 12),
-        Zone = new Rectangle(543, 437, 90, 12),
-        Tile = new Rectangle(587, 462, 48, 12),
-        Weight = new Rectangle(532, 462, 54, 12),
+
+        //not the places of the file, whose boxes would lie over the tab area and over each other
+        Zone = new Rectangle(537, 437, 95, 12),
+        Tile = new Rectangle(589, 462, 44, 12),
+        Weight = new Rectangle(537, 462, 42, 12),
         Latency = new Rectangle(299, 416, 12, 10),
         Buttons = new Dictionary<RetailButton, Rectangle>
         {
@@ -147,12 +154,14 @@ internal sealed record RetailHudRects
             [RetailButton.Settings] = new Rectangle(464, 412, 18, 18),
             [RetailButton.Screenshot] = new Rectangle(486, 412, 18, 18),
             [RetailButton.Help] = new Rectangle(508, 412, 18, 18),
-            [RetailButton.MailMark] = new Rectangle(392, 412, 18, 18),
+            [RetailButton.Mail] = new Rectangle(392, 412, 18, 18),
             [RetailButton.GroupOpen] = new Rectangle(414, 412, 18, 18),
-            [RetailButton.PauseMenu] = new Rectangle(620, 324, 18, 18),
-            [RetailButton.Boards] = new Rectangle(620, 346, 18, 18),
-            [RetailButton.Community] = new Rectangle(620, 368, 18, 18),
-            [RetailButton.Emotes] = new Rectangle(620, 390, 18, 18)
+            [RetailButton.QuickScreenshot] = new Rectangle(436, 412, 18, 18),
+            //18 px at x 620 and 2 px lower in the file, over the border of the edge and the line of the bottom area
+            [RetailButton.PauseMenu] = new Rectangle(621, 322, 17, 17),
+            [RetailButton.Boards] = new Rectangle(621, 344, 17, 17),
+            [RetailButton.Community] = new Rectangle(621, 366, 17, 17),
+            [RetailButton.Emotes] = new Rectangle(621, 388, 17, 17)
         }
     };
 

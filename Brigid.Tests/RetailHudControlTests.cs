@@ -148,6 +148,55 @@ public sealed class RetailHudControlTests : IDisposable
         }
     }
 
+    //the bars are the background of the boxes, and the text field of the chat is in its box
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void NoBoxButtonOrTabLiesOverAnother(HudLayout layout)
+    {
+        Hud.SetLayout(layout);
+
+        var parts = Hud.Children.Where(child => child.Visible && child is HudBox or IconButton or SelectableTab or HudMeter or HudOrbColumn)
+                       .Append(Hud.Area)
+                       .ToArray();
+
+        for (var i = 0; i < parts.Length; i++)
+            for (var j = i + 1; j < parts.Length; j++)
+                Assert.False(parts[i].Bounds.Intersects(parts[j].Bounds), $"{parts[i].Name} {parts[i].Bounds} and {parts[j].Name} {parts[j].Bounds}");
+    }
+
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void TheButtonsOfTheRightEdgeAreClearOfItsBorder(HudLayout layout)
+    {
+        var edge = RetailHudRects.Of(layout)!.RightEdge;
+        edge.Inflate(-2, -1);
+
+        Assert.All(
+            [RetailButton.PauseMenu, RetailButton.Boards, RetailButton.Community, RetailButton.Emotes],
+            button => Assert.True(edge.Contains(RetailHudRects.Of(layout)!.Buttons[button]), $"{button}"));
+    }
+
+    [Theory]
+    [InlineData(HudLayout.Regular, "name,zone,tile,weight,health,mana")]
+    [InlineData(HudLayout.Mini, "name,zone,tile,weight")]
+    public void EachValueShowsInABox(HudLayout layout, string names)
+    {
+        Hud.SetLayout(layout);
+
+        Assert.All(
+            names.Split(','),
+            name =>
+            {
+                var box = Part<HudBox>(name);
+                var text = box.FindChild<UILabel>($"{name}_text")!;
+
+                Assert.True(box.Visible);
+                Assert.True(new Rectangle(1, 1, box.Width - 2, box.Height - 2).Contains(text.Bounds), $"{name} {text.Bounds} in {box.Bounds}");
+            });
+    }
+
     [Fact]
     public void EachPartHasAName()
     {
@@ -406,13 +455,14 @@ public sealed class RetailHudControlTests : IDisposable
 
         Assert.Equal((0.25f, 1f), (Hud.HealthColumn.Fraction, Hud.ManaColumn.Fraction));
         Assert.Equal(HudFormat.Number(50), Part<UILabel>("health_text").Text);
-        Assert.Equal(HudFormat.Weight(42, 120), Part<UILabel>("weight").Text);
+        Assert.Equal(HudFormat.Weight(42, 120), Part<UILabel>("weight_text").Text);
         Assert.Equal("1234567", Hud.Area.Stats.ValueOf("GOLD"));
-        Assert.True(Hud.ButtonOf(RetailButton.MailMark).Visible);
+        Assert.True(Hud.ButtonOf(RetailButton.Mail).IsMarked);
         Assert.True(Hud.ButtonOf(RetailButton.Boards).IsMarked);
 
         Hud.ShowAttributes(Attributes());
-        Assert.False(Hud.ButtonOf(RetailButton.MailMark).Visible);
+        Assert.False(Hud.ButtonOf(RetailButton.Mail).IsMarked);
+        Assert.True(Hud.ButtonOf(RetailButton.Mail).Visible);
         Assert.False(Hud.ButtonOf(RetailButton.Boards).IsMarked);
     }
 
