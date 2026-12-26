@@ -22,7 +22,19 @@ internal static class NpcListContent
     /// <param name="spells">The spell book.</param>
     /// <param name="items">The inventory.</param>
     /// <param name="icons">The icon sources.</param>
-    public static List<NpcListEntry> Build(NpcMenu? menu, MenuType type, SkillBook skills, SpellBook spells, Inventory items, NpcListIcons icons)
+    /// <param name="listed">
+    ///     The items that the slots held when the list came (<see cref="ListedItems" />), or null for a list that just came. An
+    ///     entry whose slot holds another item after a move leaves the list, so a pick does not offer an item that the server
+    ///     did not name.
+    /// </param>
+    public static List<NpcListEntry> Build(
+        NpcMenu? menu,
+        MenuType type,
+        SkillBook skills,
+        SpellBook spells,
+        Inventory items,
+        NpcListIcons icons,
+        IReadOnlyDictionary<byte, string>? listed = null)
     {
         var entries = new List<NpcListEntry>();
 
@@ -52,7 +64,7 @@ internal static class NpcListContent
                 break;
             case MenuType.ShowPlayerItems when menu is PlayerItemListMenu list:
                 foreach (var slot in list.Slots)
-                    if (items.GetSlot(slot) is { IsOccupied: true } item)
+                    if (items.GetSlot(slot) is { IsOccupied: true } item && (listed is null || (listed.GetValueOrDefault(slot) == item.Name)))
                         entries.Add(new NpcListEntry(item.NameWithCount ?? item.Name!, slot, icons.Item(item.Sprite, item.Color), Item: item.Name));
 
                 break;
@@ -63,6 +75,18 @@ internal static class NpcListContent
         }
 
         return entries;
+    }
+
+    /// <summary>The item of each inventory slot that a list names, from the entries of the list when it came.</summary>
+    public static Dictionary<byte, string> ListedItems(IEnumerable<NpcListEntry> entries)
+    {
+        var listed = new Dictionary<byte, string>();
+
+        foreach (var entry in entries)
+            if (entry.Item is { } item)
+                listed[entry.Slot] = item;
+
+        return listed;
     }
 
     /// <summary>The mode of a list kind: learn, forget, or any other item list.</summary>

@@ -307,11 +307,6 @@ public delegate void GroupKickHandler(string name);
 public delegate void DeletePostHandler(short postId);
 
 /// <summary>
-///     Navigate to the next item.
-/// </summary>
-public delegate void NextHandler();
-
-/// <summary>
 ///     Navigate up one level.
 /// </summary>
 public delegate void UpHandler();
@@ -353,34 +348,10 @@ public delegate void SubmitPostHandler(string? recipient, string subject, string
 
 #region Controls/World/Popups/Dialog Delegates
 /// <summary>
-///     A dialog option was selected.
-/// </summary>
-public delegate void OptionSelectedHandler(int optionIndex);
-
-/// <summary>
-///     A protected text entry was submitted (visible text + hidden text).
-/// </summary>
-public delegate void ProtectedSubmitHandler(string visibleText, string hiddenText);
-
-/// <summary>
-///     A text entry was submitted.
-/// </summary>
-public delegate void TextSubmitHandler(string text);
-
-/// <summary>
 ///     A menu/merchant item was selected.
 /// </summary>
 public delegate void ItemSelectedHandler(int itemIndex);
 
-/// <summary>
-///     Navigate to the top of a dialog sequence.
-/// </summary>
-public delegate void TopHandler();
-
-/// <summary>
-///     Navigate to the previous dialog step.
-/// </summary>
-public delegate void PreviousHandler();
 #endregion
 
 #region Controls/World/Popups/Options Delegates

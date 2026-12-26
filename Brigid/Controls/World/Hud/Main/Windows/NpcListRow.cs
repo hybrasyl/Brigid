@@ -9,8 +9,9 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
-///     One row of the NPC list window: the icon at 32 by 32 and the name; an empty row hides. A double click picks the
-///     entry; a known learn entry shows its name in the disabled colour, its icon at half alpha, and takes no double click.
+///     One row of an NPC list, in the NPC list window and in the retail dialogue: the icon at 32 by 32 and the name; an empty
+///     row hides. A double click picks the entry; a known learn entry shows its name in the disabled colour, its icon at
+///     half alpha, and takes no click.
 /// </summary>
 internal sealed class NpcListRow : UIPanel
 {
@@ -35,6 +36,12 @@ internal sealed class NpcListRow : UIPanel
     /// <summary>A double click on an entry that the player can pick.</summary>
     public event Action<NpcListEntry>? Picked;
 
+    /// <summary>A click on an entry that the player can pick.</summary>
+    public event Action<NpcListEntry>? Clicked;
+
+    /// <summary>True for the selected entry of a host that selects (the retail dialogue).</summary>
+    public bool IsSelected { get; set; }
+
     public void Show(NpcListEntry? entry)
     {
         Entry = entry;
@@ -48,6 +55,17 @@ internal sealed class NpcListRow : UIPanel
     {
         base.SetBounds(bounds);
         NameText.SetBounds(new Rectangle(ICON + GAP, 0, Math.Max(0, bounds.Width - ICON - GAP), bounds.Height));
+    }
+
+    public override void OnClick(ClickEvent e)
+    {
+        if ((e.Button != MouseButton.Left) || Entry is not { } entry)
+            return;
+
+        if (!entry.Known)
+            Clicked?.Invoke(entry);
+
+        e.Handled = true;
     }
 
     public override void OnDoubleClick(DoubleClickEvent e)
@@ -73,7 +91,9 @@ internal sealed class NpcListRow : UIPanel
         Hovered = false;
     }
 
-    protected internal override Color? DrawnBackgroundColor => Hovered && Entry is { Known: false } ? ThemeColor(ThemeRoles.RowHover) : null;
+    protected internal override Color? DrawnBackgroundColor
+        => IsSelected ? ThemeColor(ThemeRoles.RowSelected)
+            : Hovered && Entry is { Known: false } ? ThemeColor(ThemeRoles.RowHover) : null;
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {

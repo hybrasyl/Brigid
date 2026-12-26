@@ -382,8 +382,8 @@ lgcpane.txt
     gc_pane2.epf/.spf    — 103×19 wooden-frame pane image
 
 lnpcd.txt
-  Class:    NpcSessionControl : PrefabPanel
-  File:     Controls/World/Popups/Dialog/NpcSessionControl.cs
+  Class:    (retired) — replaced by RetailDialogueControl, whose places are RetailDialogueLayout (BRIG-156)
+  File:     Controls/World/Popups/Dialog/RetailDialogueControl.cs (primitive, no prefab)
   Purpose:  NPC session (640x480 transparent anchor) — bottom message bar, NPC portrait tile, name, text,
             Top/Close/Prev/Next and the text scroll arrows; MenuDialog is the area of the sub-panels
   Images referenced by controls:
@@ -391,28 +391,28 @@ lnpcd.txt
     nd_npcbg.spf         — NPCTile portrait background
     _nbtn.spf            — Top/Close/Prev/Next button frames
     nd_arw.spf           — UpArrow/DownArrow frames
-  Also manually loads:
+  Also loaded by the retired class:
     nd_arw.spf           — Scroll arrow frames (GetSpfTexture)
 
 lnpcd2.txt
-  Class:    DialogOptionPanel, DialogProtectedTextEntryPanel, MenuListPanel, MenuTextEntryPanel (all FramedDialogPanelBase)
-  File:     Controls/World/Popups/Dialog/
+  Class:    (retired) — replaced by RetailOptionsPanel, RetailListPanel and RetailEntryPanel (BRIG-156)
+  File:     Controls/World/Popups/Dialog/ (primitive, no prefab)
   Purpose:  The rects of the NPC option menu, the item/skill/spell list, the text entries and the protected
             entry (426x194, no anchor image) — Content, TextInputContent, Text, TextMenu, Btn1
   Images referenced by controls:
     _nbtn.spf            — Btn1 (OK) frames
-  Also manually loads (FramedDialogPanelBase):
+  Also loaded by the retired classes:
     nd_f01.spf … nd_f08.spf, nd_f08_1.spf — Frame corners and edges
     DlgBack2.spf         — Tiled body background
-    nd_n00.spf … nd_n02.spf, nd_n00on.spf … nd_n02on.spf — Option stripes, normal and hovered (DialogOptionPanel)
+    nd_n00.spf … nd_n02.spf, nd_n00on.spf … nd_n02on.spf — Option stripes, normal and hovered
 
 lnpcd4.txt
-  Class:    DialogTextEntryPanel : FramedDialogPanelBase
-  File:     Controls/World/Popups/Dialog/DialogTextEntryPanel.cs
+  Class:    (retired) — replaced by RetailEntryPanel (BRIG-156)
+  File:     Controls/World/Popups/Dialog/RetailEntryPanel.cs (primitive, no prefab)
   Purpose:  NPC dialog text entry (426x102, no anchor image) — Prolog, TextInput, Epilog, Btn1
   Images referenced by controls:
     _nbtn.spf            — Btn1 (OK) frames
-  Also manually loads: the FramedDialogPanelBase frame (see lnpcd2)
+  Also loaded by the retired class: the frame of lnpcd2
 
 lssbook.txt
   Class:    (retired) — replaced by CastablePopupControl's Lines tab
@@ -620,7 +620,7 @@ spell001.epf
 # ── SPF Files (from Setoa) ─────────────────────────────────────────────────────
 
 DlgBack2.spf
-  Loaded by:  FramedDialogPanelBase.cs  (GetSpfTexture)
+  Loaded by:  (none — the retail NPC dialogue draws no dat art, BRIG-156)
   Purpose:    Dialog background tile — tiled to fill scalable dialog bodies
   Palette:    Embedded (SPF self-contained)
 
@@ -655,17 +655,17 @@ _nping.spf
   Palette:    Embedded
 
 nd_f01.spf … nd_f08.spf, nd_f08_1.spf
-  Loaded by:  FramedDialogPanelBase.cs  (GetSpfTexture)
+  Loaded by:  (none — the retail NPC dialogue draws no dat art, BRIG-156)
   Purpose:    NPC dialog frame — four corners, four edges, and the bottom edge with rivets
   Palette:    Embedded
 
 nd_n00.spf, nd_n01.spf, nd_n02.spf, nd_n00on.spf, nd_n01on.spf, nd_n02on.spf
-  Loaded by:  DialogOptionPanel.cs  (GetSpfTexture)
+  Loaded by:  (none — the retail NPC dialogue draws no dat art, BRIG-156)
   Purpose:    Three-slice stripe of an NPC menu option, normal and hovered
   Palette:    Embedded
 
 nd_arw.spf
-  Loaded by:  NpcSessionControl.cs  (GetSpfTexture, frames 0-3)
+  Loaded by:  (none — the retail NPC dialogue draws no dat art, BRIG-156)
   Purpose:    Dialog text scroll arrows — 0-1 up, 2-3 down
   Palette:    Embedded
 
@@ -799,20 +799,20 @@ msg.tbl
 # SECTION 5: SUMMARY — QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Control .txt files:        50 catalogued: 15 loaded, 35 not loaded
-#   Self-profile tabs:       _nui, _nui_eq, _nui_eqa, _nui_sk, _nui_ski, _nui_dr, _nui_ev, _nui_al, _nui_fm
-#   Popups/dialogs:          lnpcd, lnpcd2, lnpcd4, _nhotkem, _nhotkey, lemot
+# Control .txt files:        50 catalogued: 3 loaded, 47 not loaded
+#   Popups/dialogs:          _nhotkem, _nhotkey, lemot
 #   Retired (primitive now): _nmoney, litemex, _nui_ske, _nui_eve, _nbdlist, _narlist, _narti, _nartin, _nmaill, _nmailr, _nmails, lssbook,
 #                            _noptdlg, _nmacro, _nsett, _nfriend, _nstart, _nlogin, _ncreate, _nagree, _npw, _nexch,
-#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nusers, _nload, _nloadm, _nsvr
+#                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nusers, _nload, _nloadm, _nsvr,
+#                            _nui, _nui_eq, _nui_eqa, _nui_sk, _nui_ski, _nui_dr, _nui_ev, _nui_al, _nui_fm, lnpcd, lnpcd2, lnpcd4
 #   Places kept as constants: _nbk_s, _nbk_l, _nstatus, _nstatur (the retail layouts of the HUD)
 #   Not loaded:              lback
 #
 # Standalone EPF files:      5 loaded (emot000, legends, leicon, skill001, spell001) and tmuser from national.dat;
 #                            butt001, popupbox, woodbk, spelled, levelup, skill003, mouse, scroll and dlgframe are catalogued but no longer loaded
-# Standalone SPF files:      Setoa: _nui_tb1, _nui_nat, _nemots, DlgBack2,
-#                            nd_f01-08 + nd_f08_1, nd_n00-02 (+on), nd_arw; national.dat: _nhke00-13, _t_back, _t_icon, _t{mapId}, _t{mapId}n;
-#                            retired: _nsettb, _nusersb, _nloadb0/1/2, _nchatbk, _ninv5, _ninvn, _ninvs3, _ni_gr0, _ni_gr0b, _nping; control files only: _nhk_bk, _nhk_m
+# Standalone SPF files:      Setoa: _nui_nat, _nemots; national.dat: _nhke00-13, _t_back, _t_icon, _t{mapId}, _t{mapId}n;
+#                            retired: _nsettb, _nusersb, _nloadb0/1/2, _nchatbk, _ninv5, _ninvn, _ninvs3, _ni_gr0, _ni_gr0b, _nping, _nui_tb1, DlgBack2,
+#                            nd_f01-08 + nd_f08_1, nd_n00-02 (+on), nd_arw; control files only: _nhk_bk, _nhk_m
 # Palette files:             2  (gui multi-palette, gui06)
 # Data files:                1  (msg.tbl, national.dat)
 # Field image pairs:         Dynamic (field###.epf + field###.pal, server-driven)

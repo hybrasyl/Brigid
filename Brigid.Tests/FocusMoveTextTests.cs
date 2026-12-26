@@ -6,7 +6,7 @@ using Xunit;
 namespace Brigid.Tests;
 
 // A key that moves the focus to another field does not type into it. A HUD key in the Gold prompt moved the prompt
-// to the field of the NPC session, and its character then went into that field: 500 became 500/.
+// to the field of the NPC dialogue, and its character then went into that field: 500 became 500/.
 [Collection("UITextBoxFocus")]
 public sealed class FocusMoveTextTests
 {

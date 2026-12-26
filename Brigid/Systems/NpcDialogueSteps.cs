@@ -38,7 +38,7 @@ internal sealed class NpcConnection(ConnectionManager connection) : INpcConnecti
 }
 
 /// <summary>
-///     The steps of the player in an NPC dialogue (BRIG-201), for the classic session and the Dialogue window: each step
+///     The steps of the player in an NPC dialogue (BRIG-201), for the retail dialogue and the Dialogue window: each step
 ///     takes its replies from the <see cref="NpcDialogue" /> and sends them on the <see cref="INpcConnection" />. A step
 ///     goes only when no reply waits (<see cref="NpcDialogue.TryBeginReply" />); a close goes at once, or with the answer
 ///     to the reply that waits (<see cref="CloseByPlayer" />, <see cref="CloseAnswer" />). The world screen keeps the

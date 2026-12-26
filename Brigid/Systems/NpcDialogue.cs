@@ -63,8 +63,8 @@ internal sealed record SayReply(string Text) : NpcReply;
 
 /// <summary>
 ///     The NPC dialogue or menu that shows (BRIG-201): the state of the last <c>0x30</c> or <c>0x2F</c>, and the packets
-///     that each step of the player sends. It does not use the network or the controls. The classic
-///     <c>NpcSessionControl</c> and the Dialogue window of the new HUD reply through it, and use one wait.
+///     that each step of the player sends. It does not use the network or the controls. The
+///     dialogue of the retail layouts and the Dialogue window of New reply through it, and use one wait.
 ///     <list type="bullet">
 ///         <item>
 ///             Close sends the pursuit and the dialog id of a dialogue (<c>0x30</c>) back. A menu (<c>0x2F</c>) closes with
@@ -184,7 +184,7 @@ internal sealed class NpcDialogue
     /// <summary>The epilog after the text field of a dialogue's prompt; empty for a menu's prompt.</summary>
     public string PromptBottom { get; private set; } = string.Empty;
 
-    /// <summary>The most characters that the text field of a prompt takes.</summary>
+    /// <summary>The most characters that the text field of a prompt takes; a packet with 0 gives 255.</summary>
     public int PromptLength { get; private set; } = byte.MaxValue;
 
     /// <summary>The inventory slots of a list of the player's items.</summary>
@@ -266,7 +266,7 @@ internal sealed class NpcDialogue
                 {
                     PromptTop = input.TopCaption ?? string.Empty;
                     PromptBottom = input.BottomCaption ?? string.Empty;
-                    PromptLength = input.InputLength;
+                    PromptLength = input.InputLength > 0 ? input.InputLength : byte.MaxValue;
                 }
 
                 break;

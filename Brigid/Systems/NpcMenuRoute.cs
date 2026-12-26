@@ -8,13 +8,13 @@ namespace Brigid.Systems;
 ///     Where an NPC menu shows, and what a double click on an inventory item does while it shows (BRIG-198). On the new HUD
 ///     a shop's buy or sell list shows in the Merchant window, a bank's withdraw or deposit list in the Vault window, and
 ///     every other list (learn, forget, repair, or another item list) in the NPC list window; a menu that is not a list,
-///     and every menu on a retail layout, shows in the NPC session.
+///     and every menu on a retail layout, shows in the dialogue.
 /// </summary>
 internal static class NpcMenuRoute
 {
     /// <summary>
     ///     The window of a menu whose list kind is <paramref name="listShown" /> (null for no list). Each kind is named, so a
-    ///     new kind shows in the session until someone gives it a window.
+    ///     new kind shows in the dialogue until someone gives it a window.
     /// </summary>
     public static NpcMenuWindow WindowFor(bool newHud, MerchantListKind? listShown)
         => !newHud ? NpcMenuWindow.Session
@@ -40,8 +40,7 @@ internal static class NpcMenuRoute
 
     /// <summary>
     ///     True when the dialogue shows in the Dialogue window (BRIG-201): on the new HUD, for a text, options, a prompt or the
-    ///     Protected prompt. Else it shows in the classic NPC session, which also shows the lists that no window of the new HUD
-    ///     takes.
+    ///     Protected prompt. Else it shows in the retail dialogue, which also shows the lists.
     /// </summary>
     public static bool DialogueInWindow(bool newHud, NpcDialogue dialogue)
         => newHud && dialogue.State is NpcDialogueState.Text or NpcDialogueState.Options or NpcDialogueState.Prompt or NpcDialogueState.Protected;
@@ -56,8 +55,8 @@ internal static class NpcMenuRoute
 
     /// <summary>
     ///     True when a change of layout moves the open dialogue to the other window: a window of New (the Dialogue window or
-    ///     the Gold modal) shows it and the next layout is a retail layout, or the classic session shows, the next layout is
-    ///     New, and its window takes the state. A list of the NPC's items stays in the classic session.
+    ///     the Gold modal) shows it and the next layout is a retail layout, or the retail dialogue shows, the next layout is
+    ///     New, and its window takes the state. A list stays in the retail dialogue.
     /// </summary>
     public static bool DialogueMoves(bool newHud, bool windowShows, bool sessionShows, NpcDialogue dialogue)
         => dialogue.IsOpen && ((windowShows && !newHud) || (sessionShows && DialogueInWindow(newHud, dialogue)));
@@ -96,7 +95,7 @@ public enum NpcMenuWindow
     /// </summary>
     Kept,
 
-    /// <summary>The NPC session (the classic dialogue, until BRIG-201).</summary>
+    /// <summary>The dialogue: the Dialogue window of New, or the retail dialogue.</summary>
     Session,
 
     /// <summary>The Merchant window of the new HUD.</summary>

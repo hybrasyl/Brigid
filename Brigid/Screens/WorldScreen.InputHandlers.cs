@@ -112,8 +112,8 @@ public sealed partial class WorldScreen
         }
     }
 
-    //a panel that hides the item tooltip: the other profile, the npc session or the Dialogue window, or a modal
-    private bool ItemTooltipBlocked => OtherProfile.Visible || NpcSession.Visible || DialogueWindow.Visible || InputDispatcher.Instance?.TopModal is not null;
+    //a panel that hides the item tooltip: the other profile, the dialogue of an NPC, or a modal
+    private bool ItemTooltipBlocked => OtherProfile.Visible || RetailDialogue.Visible || DialogueWindow.Visible || InputDispatcher.Instance?.TopModal is not null;
 
     //q: the menu. The key and the menu button of the new hud call it
     private void TogglePauseMenu()
@@ -895,7 +895,7 @@ public sealed partial class WorldScreen
         //f1 — help merchant (server-side). Above the stack guard so that it also works while an NPC or vendor window is
         //the top popup; any other popup on top still blocks it
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
-            && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow))
+            && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, RetailDialogue, DialogueWindow))
         {
             NpcSteps.ClickEntity(uint.MaxValue);
             e.Handled = true;
@@ -906,7 +906,7 @@ public sealed partial class WorldScreen
         //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the window of
         //the next layout (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
         //takes only digits, so it passes the two keys on (NpcGold.PassesKey)
-        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, NpcSession, DialogueWindow, NpcGold))
+        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, RetailDialogue, DialogueWindow, NpcGold))
         {
             if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
             {
@@ -1414,7 +1414,7 @@ public sealed partial class WorldScreen
            || (layout == HudLayout.New ? NewLayoutCommands : RetailLayoutCommands).Any(command => Keybinds.Matches(e, command));
 
     /// <summary>
-    ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the classic session or
+    ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the retail dialogue or
     ///     the Dialogue window) is the top popup. Any other
     ///     popup on top blocks it.
     /// </summary>
@@ -2155,7 +2155,7 @@ public sealed partial class WorldScreen
     private void ShowTestPuzzle()
     {
         //only a dialogue that shows closes; a dialogue whose list another NPC window took stays with that window
-        if (NpcSession.Visible || DialogueWindow.Visible || NpcGold.Visible)
+        if (RetailDialogue.Visible || DialogueWindow.Visible || NpcGold.Visible)
         {
             HideNpcDialogue();
             CloseNpcDialogue();

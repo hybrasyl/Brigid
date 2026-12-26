@@ -390,24 +390,6 @@ public static class ImageUtil
     }
 
     /// <summary>
-    ///     Returns a new 1×<paramref name="height" /> texture containing a linear vertical alpha gradient from
-    ///     <paramref name="startAlpha" /> (top row) to <paramref name="endAlpha" /> (bottom row) over
-    ///     <paramref name="baseColor" />'s RGB channels. Used for dialog darkening overlays.
-    /// </summary>
-    public static Texture2D BuildVerticalAlphaGradient(GraphicsDevice device, int height, Color baseColor, byte startAlpha, byte endAlpha)
-    {
-        var pixels = new Color[height];
-        for (var y = 0; y < height; y++)
-        {
-            var alpha = (byte)Math.Clamp(y * (endAlpha - startAlpha) / Math.Max(1, height - 1) + startAlpha, 0, 255);
-            pixels[y] = new Color(baseColor.R, baseColor.G, baseColor.B, alpha);
-        }
-        var tex = new Texture2D(device, 1, height);
-        tex.SetData(pixels);
-        return tex;
-    }
-
-    /// <summary>
     ///     Draws a horizontally-stretchable rounded capsule (chat-bubble body) into <paramref name="pixels" /> at
     ///     <c>(x, y)</c> with the given <paramref name="width" /> and <paramref name="height" />. The outline is painted
     ///     with <paramref name="border" /> and the interior with <paramref name="fill" />. Rows are inset by a fixed

@@ -613,7 +613,7 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(0, answers);
     }
 
-    private static void TypeIn(UITextBox box, string text)
+    internal static void TypeIn(UITextBox box, string text)
     {
         box.IsFocused = true;
 
@@ -624,7 +624,7 @@ public sealed class DialogueWindowTests : IDisposable
     private void ShowPrompt(byte length = 20)
         => Show(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "Name:", InputLength = length, BottomCaption = "" }));
 
-    //the classic panels trim the text and send nothing when it is empty; Enter pressed once too often as a prompt
+    //a prompt trims the text and sends nothing when it is empty; Enter pressed once too often as a prompt
     //arrives sends nothing
     [Fact]
     public void APromptSendsItsTextTrimmedAndNothingWhenEmpty()
@@ -731,7 +731,7 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal("", Window.Prompt.Field.Text);
     }
 
-    //Enter and Space pick the first option of a menu, as in the classic session; while a reply waits they do nothing
+    //Enter and Space pick the first option of a menu; while a reply waits they do nothing
     [Theory]
     [InlineData(Keys.Enter)]
     [InlineData(Keys.Space)]

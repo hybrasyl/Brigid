@@ -229,7 +229,7 @@ internal sealed class MerchantFlow
     /// <summary>The window closed the list on the client, as retail closes a merchant list with no packet: no list shows.</summary>
     public void OnListClosed() => Shown = null;
 
-    /// <summary>The NPC session ended: nothing is kept.</summary>
+    /// <summary>The dialogue with the NPC ended: nothing is kept.</summary>
     public void Reset()
     {
         MainOptions.Clear();

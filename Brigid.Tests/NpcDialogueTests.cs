@@ -9,7 +9,7 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     BRIG-201: the state of each NPC dialogue and menu, and the packets of each step, which are the send rules of the
-///     classic NPC session before the move; the route of the dialogue on each HUD; and the one reply that waits.
+///     NPC session of the classic HUDs before the move; the route of the dialogue on each HUD; and the one reply that waits.
 /// </summary>
 public sealed class NpcDialogueTests
 {
@@ -33,7 +33,7 @@ public sealed class NpcDialogueTests
             Body = body ?? new TextDialog()
         };
 
-    private static NpcMenuPacket Menu(MenuType type, NpcMenu menu)
+    internal static NpcMenuPacket Menu(MenuType type, NpcMenu menu)
         => new()
         {
             MenuType = (NpcMenuType)(byte)type,
@@ -186,6 +186,10 @@ public sealed class NpcDialogueTests
         Assert.Equal(DialogArgsType.TextResponse, reply.ArgsType);
         Assert.Equal(["Brigid"], reply.Args!);
     }
+
+    [Fact]
+    public void APromptWithNoLengthTakes255Characters()
+        => Assert.Equal(255, Showing(Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "", InputLength = 0, BottomCaption = "" })).PromptLength);
 
     [Fact]
     public void ASpeakDialogueSaysThePromptTheTextAndTheEpilogFirst()
@@ -358,7 +362,7 @@ public sealed class NpcDialogueTests
         Assert.Equal(["500"], reply.Args!);
     }
 
-    //a hud switch moves an open dialogue from the window to the classic session and back; a classic list stays
+    //a hud switch moves an open dialogue from the window to the retail dialogue and back; a list stays
     [Theory]
     [InlineData(false, true, false, true)]
     [InlineData(true, false, true, true)]

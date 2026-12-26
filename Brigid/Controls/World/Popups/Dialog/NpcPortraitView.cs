@@ -8,7 +8,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Brigid.Controls.World.Popups.Dialog;
 
-/// <summary>A control that shows the portrait of the NPC that talks: the classic session or the Dialogue window.</summary>
+/// <summary>A control that shows the portrait of the NPC that talks: the retail dialogue or the Dialogue window.</summary>
 internal interface INpcPortraitHost
 {
     /// <summary>Shows <paramref name="texture" />, or no portrait; the host disposes a texture that it owns when it changes.</summary>
@@ -23,7 +23,7 @@ internal interface INpcPortraitHost
 }
 
 /// <summary>
-///     The portrait of the Dialogue window (BRIG-201): the NPC's illustration, or its creature or item sprite, fitted in
+///     The portrait of the Dialogue window (BRIG-201) and of the retail NPC dialogue (BRIG-156): the NPC's illustration, or its creature or item sprite, fitted in
 ///     its area with no change of aspect and centred. A smaller sprite keeps its size; a larger image becomes smaller.
 ///     It disposes an illustration that it owns when the portrait changes or the view goes. The puzzle's image uses it too.
 /// </summary>
@@ -32,7 +32,7 @@ internal sealed class NpcPortraitView : UIElement, INpcPortraitHost
     private Texture2D? Texture;
     private bool Owns;
 
-    //a sprite frame centres its visual anchor, as in the classic session
+    //a sprite frame centres its visual anchor, as on retail
     private Point FrameOffset;
 
     private Func<SpriteFrame?>? FrameSource;

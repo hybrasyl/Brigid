@@ -90,7 +90,7 @@ internal sealed class NpcWindowSwitch
 
     /// <param name="windows">The windows of the new HUD.</param>
     /// <param name="flow">The menu state of the NPC.</param>
-    /// <param name="sessionShows">True while the NPC session (the classic dialogue) shows.</param>
+    /// <param name="sessionShows">True while the dialogue of the NPC shows.</param>
     /// <param name="movableInventoryShows">True while the movable inventory window shows.</param>
     /// <param name="itemInSlot">The name of the item in an inventory slot, or null.</param>
     /// <param name="clock">The time in milliseconds; null for a monotonic clock.</param>
@@ -267,7 +267,7 @@ internal sealed class NpcWindowSwitch
         return Dismissed && (window != NpcMenuWindow.Session) ? NpcMenuWindow.None : window;
     }
 
-    /// <summary>The player picked an option of a menu in the NPC session.</summary>
+    /// <summary>The player picked an option of a menu in the dialogue.</summary>
     public void OnOptionPicked(string? text)
     {
         Dismissed = false;
@@ -622,7 +622,7 @@ internal sealed class NpcWindowSwitch
     }
 
     /// <summary>
-    ///     The player closed the NPC session: the send of the Vault ends, because the player closed the prompt or the answer
+    ///     The player closed the dialogue: the send of the Vault ends, because the player closed the prompt or the answer
     ///     that it waited for (a withdraw closed at "how many?" keeps its row). The sends that wait still go: the Vault asks
     ///     for its withdraw list again, and the next one goes when the list comes. A list that the Vault waits for still comes,
     ///     so its wait stays. The menu state ends unless an NPC window still shows its list. Returns the step to send, or null.

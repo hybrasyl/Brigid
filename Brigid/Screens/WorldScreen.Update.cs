@@ -80,11 +80,16 @@ public sealed partial class WorldScreen
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
         var inWorld = Game.Connection.State == ConnectionState.World;
 
-        //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
+        //a reply of the dialogue that the server did not answer stops waiting after its time (BRIG-201), and a
         //close that waited for it goes; out of the world the closes that wait do not go. The timeout of a pick
-        //that retail can answer with nothing gets a notice; the classic session shows its own
-        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.TimeoutNotice is { } notice && DialogueWindow.Visible)
-            ShowToast(new Toast(notice));
+        //that retail can answer with nothing gets a notice; a retail layout has no toasts, so its dialogue shows it
+        if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.TimeoutNotice is { } notice)
+        {
+            if (DialogueWindow.Visible)
+                ShowToast(new Toast(notice));
+            else if (RetailDialogue.Visible)
+                RetailDialogue.ShowNotice(notice);
+        }
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
         //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable

@@ -56,7 +56,7 @@ internal sealed class NpcListWindowControl : HudWindowContent
     private readonly HudScrollBar Bar;
     private readonly List<NpcListRow> Rows = [];
     private readonly List<NpcListEntry> Entries = [];
-    private readonly Dictionary<byte, string> ListedItems = [];
+    private Dictionary<byte, string> ListedItems = [];
     private NpcMenu? Body;
     private MenuType Type;
     private NpcListLayout? Layout;
@@ -263,25 +263,16 @@ internal sealed class NpcListWindowControl : HudWindowContent
 
     private void MarkDirty(byte slot) => Dirty = true;
 
-    //the entries of the list; the items that a list of the player's items names are kept when it comes, and an entry whose
-    //slot holds another item after a move leaves the list, so a pick does not offer an item that the server did not name
+    //the items that a list of the player's items names are kept when it comes (NpcListContent.Build)
     private void Rebuild(bool listCame)
     {
         Dirty = false;
         Entries.Clear();
 
-        var built = NpcListContent.Build(Body, Type, Skills, Spells, Items, Icons);
+        Entries.AddRange(NpcListContent.Build(Body, Type, Skills, Spells, Items, Icons, listCame ? null : ListedItems));
 
         if (listCame)
-        {
-            ListedItems.Clear();
-
-            foreach (var entry in built)
-                if (entry.Item is { } item)
-                    ListedItems[entry.Slot] = item;
-        }
-
-        Entries.AddRange(TakesInventoryItems ? built.Where(entry => ListedItems.GetValueOrDefault(entry.Slot) == entry.Item) : built);
+            ListedItems = NpcListContent.ListedItems(Entries);
 
         ApplyMetrics();
         PlaceRows();

@@ -3,6 +3,7 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
+using Brigid.Data.Models;
 using Brigid.Definitions;
 using Brigid.Networking;
 using Brigid.Rendering;
@@ -22,8 +23,8 @@ namespace Brigid.Controls.World.Popups.Dialog;
 ///     frame with primitives (no legacy SPF/EPF prefab), suppresses the NPC portrait, and lays out a centered window:
 ///     centered title, a vertical strip of text category tabs on the left (paginated by a tab &lt;/&gt; pager), item
 ///     rows (icon + name + right-aligned count) on the right (paginated by a separate item &lt;/&gt; pager), and a
-///     bottom bar with the gold readout and an OK button. Owned by <see cref="NpcSessionControl" />, which reuses the
-///     retail pacing latch and response dispatch. The item and category tooltips are <see cref="TooltipFrame" />s.
+///     bottom bar with the gold readout and an OK button. Owned by <see cref="RetailDialogueControl" />, which shows
+///     it alone and sends its picks. The item and category tooltips are <see cref="TooltipFrame" />s.
 ///     <para>
 ///         The panel takes the theme (BRIG-120): the frame art, the tab parts on the categories, and the role colours. The
 ///         gold readout stays gold. The tooltips take the theme's <c>frame.popup</c> part (BRIG-125); they have no parent,
@@ -106,6 +107,9 @@ public sealed class BankShopPanel : FramePanel
     public event ItemSelectedHandler? OnItemSelected;
     public event CloseHandler? OnClose;
 
+    /// <summary>The metafile entries of item names; null for the metafiles of the server. Internal for the tests.</summary>
+    internal Func<string[], IDictionary<string, ItemMetadataEntry>>? MetadataSource { get; set; }
+
     public BankShopPanel()
     {
         Name = "BankShop";
@@ -114,8 +118,7 @@ public sealed class BankShopPanel : FramePanel
         Height = PANEL_HEIGHT;
         UseTheme = true;
 
-        //centered (unlike the bottom-anchored/right-aligned legacy dialog sub-panels) because the suppressed chrome
-        //frees the whole screen — don't "fix" this to the sibling convention.
+        //centered on the screen, because the shop shows with no other part of the dialogue
 
         TitleLabel = new UILabel
         {
@@ -244,7 +247,7 @@ public sealed class BankShopPanel : FramePanel
             X = PANEL_WIDTH - PADDING - okW,
             Y = btnY
         };
-        OkButton.Clicked += HandleOk;
+        OkButton.Clicked += Confirm;
         AddChild(OkButton);
 
         ContentOffset = GrowAroundContent(PADDING);
@@ -366,7 +369,7 @@ public sealed class BankShopPanel : FramePanel
             return;
         }
 
-        Entries.AddRange(MerchantStock.Build(menu));
+        Entries.AddRange(MerchantStock.Build(menu, metadataSource: MetadataSource));
     }
 
     private void BuildCategories()
@@ -449,7 +452,7 @@ public sealed class BankShopPanel : FramePanel
         ItemNextButton.SetEnabled(ItemScroll.Offset < ItemScroll.Max);
 
         //OK is always actionable — it confirms the selection, or closes the shop when nothing is selected
-        //(HandleOk). With the session chrome suppressed there is no other mouse affordance to dismiss the bank.
+        //(Confirm). The shop shows alone, so no other button closes it.
     }
 
     private void HandleTabClick(int slot)
@@ -543,7 +546,8 @@ public sealed class BankShopPanel : FramePanel
         TooltipCachedIndex = -1;
     }
 
-    private void HandleOk()
+    /// <summary>OK, Enter and Space: picks the selected item, or closes the shop when no item is selected.</summary>
+    internal void Confirm()
     {
         if (SelectedIndex >= 0)
             OnItemSelected?.Invoke(SelectedIndex);
@@ -573,7 +577,7 @@ public sealed class BankShopPanel : FramePanel
         var localX = e.ScreenX - ScreenX - ContentOffset;
 
         //cursor over the left tab column scrolls categories; anywhere else scrolls the item rows. WheelBy matches the
-        //client-wide "wheel-up moves toward the top" convention (see MenuListPanel).
+        //client-wide "wheel-up moves toward the top" convention.
         if (localX < ITEM_X)
             ScrollTabs(TabScroll.WheelBy(e.Delta));
         else

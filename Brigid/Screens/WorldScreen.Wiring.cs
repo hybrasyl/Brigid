@@ -169,36 +169,40 @@ public sealed partial class WorldScreen
 
     #endregion
 
-    #region NPC Session Wiring
-    //the classic session: each step goes through the one reply that can wait (NpcDialogue), as the Dialogue window's
-    //steps do, so a hud switch keeps the wait. The session also keeps its own latch for its buttons
-    private void WireNpcSession()
+    #region NPC Dialogue Wiring
+    //the dialogue of the retail layouts (BRIG-156 E4): each step goes through the one reply that can wait (NpcDialogue), as
+    //the steps of the Dialogue window do, so a change of layout keeps the wait
+    private void WireRetailDialogue()
     {
-        NpcSession.OnClose += CloseNpcDialogue;
-        NpcSession.OnTop += () => NpcSteps.SendOnce(Dialogue.Top());
-        NpcSession.OnNext += () => NpcSteps.SendOnce(Dialogue.Next());
-        NpcSession.OnPrevious += () => NpcSteps.SendOnce(Dialogue.Previous());
-        NpcSession.OnOptionSelected += index =>
+        RetailDialogue.CloseRequested += CloseNpcDialogue;
+        RetailDialogue.TopRequested += () => NpcSteps.SendOnce(Dialogue.Top());
+        RetailDialogue.PreviousRequested += () => NpcSteps.SendOnce(Dialogue.Previous());
+        RetailDialogue.NextRequested += () => NpcSteps.SendOnce(Dialogue.Next());
+        RetailDialogue.OptionPicked += PickNpcOption;
+        RetailDialogue.TextSubmitted += NpcSteps.SubmitText;
+        RetailDialogue.ProtectedSubmitted += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
+        RetailDialogue.ShopItemPicked += name => NpcSteps.SendOnce(Dialogue.PickMerchantEntry(name));
+        RetailDialogue.EntryPicked += PickNpcListEntry;
+    }
+
+    //a pick by slot goes only while the slot still holds the item or the ability of the entry, and no move or reply holds
+    //the slot. A list whose slot holds another item now shows again from the books and the inventory
+    private void PickNpcListEntry(NpcListEntry entry)
+    {
+        if (NpcMenuRoute.SlotPanelOf(Dialogue.CurrentMenuType) is { } panel)
         {
-            NpcSession.PendingNotice = Dialogue.NoticeOf(index);
-            PickNpcOption(index);
-        };
-        NpcSession.OnTextSubmit += NpcSteps.SubmitText;
-        NpcSession.OnProtectedSubmit += (id, password) => NpcSteps.SendOnce(Dialogue.SubmitProtected(id, password));
+            if (Game.Connection.HoldsSlot(panel, entry.Slot))
+                return;
 
-        NpcSession.OnMerchantItemSelected += selectedIndex =>
-        {
-            if (NpcSession.GetMerchantEntryName(selectedIndex) is { } name)
-                NpcSteps.SendOnce(Dialogue.PickMerchantEntry(name));
-        };
+            if (!NpcMenuRoute.PickStillFits(entry.Item ?? entry.Name, NameInSlot(panel, entry.Slot), moveWaits: false))
+            {
+                RetailDialogue.RefreshList();
 
-        //a pick on a slot that a move or a reply holds does not go, so the session does not wait for it
-        NpcSession.ListItemBlocked = index => (NpcSession.GetListEntrySlot(index) is { } held)
-                                              && (NpcMenuRoute.SlotPanelOf(Dialogue.CurrentMenuType) is { } panel)
-                                              && Game.Connection.HoldsSlot(panel, held);
+                return;
+            }
+        }
 
-        NpcSession.OnListItemSelected += selectedIndex
-            => NpcSteps.SendOnce(Dialogue.PickListEntry(NpcSession.GetListEntrySlot(selectedIndex), NpcSession.GetListEntryName(selectedIndex)));
+        NpcSteps.SendOnce(Dialogue.PickListEntry(entry.Slot, entry.Name));
     }
 
     //the Dialogue window of the new hud (BRIG-201)
@@ -215,7 +219,7 @@ public sealed partial class WorldScreen
         DialogueWindow.PuzzleAnswered += index => NoticeDebugLog.Write(index is { } picked ? $"[puzzle] option {picked + 1}" : "[puzzle] cancelled");
     }
 
-    //the player closed the dialogue (the classic session or the Dialogue window): the menu state of the NPC ends with
+    //the player closed the dialogue (on a retail layout or in the Dialogue window): the menu state of the NPC ends with
     //it, unless the Merchant or Vault window still shows its list. Only a 0x30 dialogue closes with a packet (the echo of
     //its pursuit and dialog id, 0x3A-dialog-use.md); retail closes a menu (0x2F, the bank and the shop) on the client, and
     //reads a 0x3A there as a step out of range, which can drop the connection. While a reply waits, the close goes with
@@ -230,11 +234,11 @@ public sealed partial class WorldScreen
         SendNpcMenuStep(vaultStep, newRequest: false);
     }
 
-    //hides the dialogue in both windows and in the Gold modal with no close: the server ended it, or another window shows
+    //hides the dialogue on each layout and in the Gold modal with no close: the server ended it, or another window shows
     //the NPC
     private void HideNpcDialogue()
     {
-        NpcSession.HideAll();
+        RetailDialogue.Hide();
         DialogueWindow.Hide();
         NpcGold.Hide();
     }
@@ -247,7 +251,7 @@ public sealed partial class WorldScreen
     }
 
     //the dialogue shows on the new hud in the Gold modal for a gold entry (BRIG-203), else in the Dialogue window; and in
-    //the classic session on a retail layout or for a state that the window does not show (a list of the NPC's items)
+    //the retail dialogue on a retail layout
     private void ShowNpcDialogue()
     {
         var newHud = ShowsNewLayout;
@@ -266,7 +270,7 @@ public sealed partial class WorldScreen
 
         if (NpcMenuRoute.DialogueInWindow(newHud, Dialogue))
         {
-            NpcSession.HideAll();
+            RetailDialogue.Hide();
             DialogueWindow.ShowDialogue();
             ApplyNpcPortrait(DialogueWindow.Portrait);
 
@@ -275,19 +279,20 @@ public sealed partial class WorldScreen
 
         DialogueWindow.Hide();
 
-        if (Dialogue.Dialog is { } dialog)
-            NpcSession.ShowDialog(dialog);
-        else if (Dialogue.Menu is { } menu)
-            NpcSession.ShowMenu(menu);
+        RetailDialogue.ShowDialogue();
 
-        RenderNpcSessionPortrait();
+        //the shop shows no portrait
+        if (RetailDialogue.Visible && (Dialogue.State != NpcDialogueState.Merchant))
+            ApplyNpcPortrait(RetailDialogue);
+        else
+            RetailDialogue.SetPortrait(null, false);
     }
 
     //a change of layout moves an open dialogue to the window of the next layout, with the answer that the player typed and did
-    //not send; a list of the classic session stays there
+    //not send; a list of the retail dialogue stays there
     private void MoveNpcDialogue()
     {
-        if (!NpcMenuRoute.DialogueMoves(ShowsNewLayout, DialogueWindow.Visible || NpcGold.Visible, NpcSession.Visible, Dialogue))
+        if (!NpcMenuRoute.DialogueMoves(ShowsNewLayout, DialogueWindow.Visible || NpcGold.Visible, RetailDialogue.Visible, Dialogue))
             return;
 
         var typed = NpcAnswerFields().Select(field => field.Text).ToList();
@@ -297,11 +302,11 @@ public sealed partial class WorldScreen
             field.TakeTypedText(text);
     }
 
-    //the fields of the prompt that shows the dialogue: in the Dialogue window, the Gold modal or the classic session
+    //the fields of the prompt that shows the dialogue: in the Dialogue window, the Gold modal or the retail dialogue
     private IReadOnlyList<UITextBox> NpcAnswerFields()
         => DialogueWindow.Visible ? DialogueWindow.AnswerFields
             : NpcGold.Visible ? [NpcGold.AmountTextBox]
-            : NpcSession.AnswerFields;
+            : RetailDialogue.AnswerFields;
     #endregion
 
     #region Board/Mail Wiring
@@ -678,7 +683,7 @@ public sealed partial class WorldScreen
         NpcWindows = new NpcWindowSwitch(
             windows,
             NpcMenus,
-            () => NpcSession.Visible || DialogueWindow.Visible || NpcGold.Visible,
+            () => RetailDialogue.Visible || DialogueWindow.Visible || NpcGold.Visible,
             () => MovableInventory.Visible,
             slot => WorldState.Inventory.GetSlot(slot).Name,
             vaultHas: name => VaultWindow.HasItem(name),

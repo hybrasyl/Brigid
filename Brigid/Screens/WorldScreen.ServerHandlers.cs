@@ -590,19 +590,6 @@ public sealed partial class WorldScreen
 
     private static int MerchantItemCount(NpcMenuPacket pkt) => pkt.Menu is ItemListMenu list ? list.Items.Count : 0;
 
-    private void RenderNpcSessionPortrait()
-    {
-        //the BankShopPanel (ShowItems) suppresses the portrait entirely — don't load/own an illustration for it
-        if (NpcSession.ChromeSuppressed)
-        {
-            NpcSession.SetPortrait(null, false);
-
-            return;
-        }
-
-        ApplyNpcPortrait(NpcSession);
-    }
-
     //the portrait of the NPC that talks, from the dialogue: its illustration, else its creature or item sprite
     private void ApplyNpcPortrait(INpcPortraitHost host)
     {

@@ -11,7 +11,8 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 /// </summary>
 internal sealed class HudTextRow<T> : HudRow<T> where T : class
 {
-    private const int PAD = 4;
+    /// <summary>The space at each side of the text.</summary>
+    internal const int PAD = 4;
 
     private readonly UILabel Text;
 

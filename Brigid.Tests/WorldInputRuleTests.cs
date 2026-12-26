@@ -40,13 +40,13 @@ public sealed class WorldInputRuleTests
     [Fact]
     public void HelpPassesWithNoPopupOrUnderTheNpcWindowOnly()
     {
-        var npcSession = new UIPanel { Name = "npc" };
+        var npcDialogue = new UIPanel { Name = "npc" };
         var other = new UIPanel { Name = "other" };
 
-        Assert.True(WorldScreen.IsHelpAllowed(0, null, npcSession));
-        Assert.True(WorldScreen.IsHelpAllowed(1, npcSession, npcSession));
-        Assert.True(WorldScreen.IsHelpAllowed(2, npcSession, npcSession));
-        Assert.False(WorldScreen.IsHelpAllowed(1, other, npcSession));
-        Assert.False(WorldScreen.IsHelpAllowed(2, other, npcSession));
+        Assert.True(WorldScreen.IsHelpAllowed(0, null, npcDialogue));
+        Assert.True(WorldScreen.IsHelpAllowed(1, npcDialogue, npcDialogue));
+        Assert.True(WorldScreen.IsHelpAllowed(2, npcDialogue, npcDialogue));
+        Assert.False(WorldScreen.IsHelpAllowed(1, other, npcDialogue));
+        Assert.False(WorldScreen.IsHelpAllowed(2, other, npcDialogue));
     }
 }
