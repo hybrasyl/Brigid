@@ -81,7 +81,7 @@ internal sealed class RetailInventoryTab : UIPanel
         Gold.SetBounds(RetailTabLayout.Cell(last, rows));
     }
 
-    //a slot does not use this payload, so the drop comes here
+    //a slot does not use this payload, so the drop comes here; the area gives the drops between the cells
     public override void OnDragDrop(DragDropEvent e)
     {
         if (e.Payload is not EquipmentDragPayload equipped)

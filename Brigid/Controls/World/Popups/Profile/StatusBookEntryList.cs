@@ -81,6 +81,9 @@ internal sealed class StatusBookEntryList<T> : UIPanel where T : class
         Entries = entries;
         List.SetItems(entries, changed);
     }
+
+    /// <summary>Shows the same entries again at the next draw, because what a row says of its entry changed.</summary>
+    public void Refresh() => List.Refresh();
 }
 
 /// <summary>A row of a <see cref="StatusBookEntryList{T}" />: an icon, a name, and a line under the name.</summary>

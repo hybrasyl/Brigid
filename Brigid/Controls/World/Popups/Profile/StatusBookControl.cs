@@ -33,7 +33,7 @@ internal sealed class StatusBookControl : StatusBookFrame
             sources,
             new StatusBookEquipPage(false, sources.ItemIcon, sources.NationBadge) { SlotLines = spec => LinesOf(sources.Equipment, spec) },
             new LegendWindowControl(sources.Profile, sources.MarkIcon) { Name = "legend" },
-            new StatusBookSkillsPage(sources.AbilityState, sources.AbilityIcon),
+            new StatusBookSkillsPage(sources.Skills, sources.Spells, sources.Attributes, sources.AbilityState, sources.AbilityIcon),
             new StatusBookEventsPage(sources.Events),
             new StatusBookFamilyPage()) { }
 
@@ -129,6 +129,13 @@ internal sealed class StatusBookControl : StatusBookFrame
     /// <summary>Shows the player's figure; the book owns it.</summary>
     public void SetModel(Texture2D? figure) => Equip.Model.SetTexture(figure);
 
+    //the slots ask for their icons again, so the art of a pack that could not be read shows (BRIG-227)
+    public override void Show()
+    {
+        ShowEquipment();
+        base.Show();
+    }
+
     public override void Dispose()
     {
         Sources.Equipment.SlotChanged -= ShowSlot;
@@ -182,7 +189,13 @@ internal sealed class StatusBookControl : StatusBookFrame
 }
 
 /// <summary>The state that the status book shows, and the sources of its images; a null source reads the UI renderer.</summary>
-internal sealed record StatusBookSources(Equipment Equipment, SelfProfile Profile, PlayerAttributes Attributes, EventList Events)
+internal sealed record StatusBookSources(
+    Equipment Equipment,
+    SelfProfile Profile,
+    PlayerAttributes Attributes,
+    EventList Events,
+    SkillBook Skills,
+    SpellBook Spells)
 {
     public Func<ushort, DisplayColor, IconTexture?>? ItemIcon { get; init; }
     public Func<byte, Texture2D?>? NationBadge { get; init; }

@@ -26,6 +26,10 @@ internal sealed class ReliefBox : UIPanel
 
     public bool Raised { get; }
 
+    /// <summary>The line of text in <paramref name="box" />, <paramref name="pad" /> px in from each side.</summary>
+    public static Rectangle TextIn(Rectangle box, int pad)
+        => new(box.X + pad, box.Y + RetailHudRects.TEXT_TOP, box.Width - 2 * pad, TextRenderer.CHAR_HEIGHT);
+
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
         if (TryDrawThemePart(spriteBatch, Raised ? ThemeRoles.ButtonNormal : ThemeRoles.InputSlot, bounds))

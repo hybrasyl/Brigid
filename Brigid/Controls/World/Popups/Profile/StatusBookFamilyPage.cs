@@ -4,6 +4,7 @@ using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Retail;
 using Brigid.Data.Models;
 using Brigid.Rendering;
+using Brigid.ViewModel;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -92,14 +93,9 @@ internal sealed class StatusBookFamilyPage : UIPanel
 
         set
         {
-            string[] names =
-            [
-                value.Mother, value.Father, value.Son1, value.Son2, value.Brother1,
-                value.Brother2, value.Brother3, value.Brother4, value.Brother5, value.Brother6
-            ];
-
-            for (var i = 0; i < names.Length; i++)
-                Boxes[i].ResetText(names[i]);
+            //FromLegacy gives the ten members in the order of the fields
+            foreach (var (box, member) in Boxes.Zip(SocialLists.FromLegacy(value)))
+                box.ResetText(member.Name);
         }
     }
 

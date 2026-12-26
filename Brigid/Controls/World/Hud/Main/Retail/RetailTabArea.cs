@@ -108,6 +108,13 @@ internal sealed class RetailTabArea : HudBarPanel
         ChatView.ShowTab(tab == HudTab.Chat ? ChatLines : HistoryLines);
     }
 
+    //a drop between the cells: the inventory tab lets the mouse through there
+    public override void OnDragDrop(DragDropEvent e)
+    {
+        if (Inventory.Visible)
+            Inventory.OnDragDrop(e);
+    }
+
     public override void Dispose()
     {
         Tabs.Activated -= OnActivated;

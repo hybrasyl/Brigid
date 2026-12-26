@@ -977,8 +977,6 @@ public sealed partial class WorldScreen
             WorldState.Group.Clear();
         }
 
-        StatusBook.ShowSpouse(WorldState.Social.Spouse);
-
         //the server's own group box is in the profile: a box that it deleted (the group closed) or refused is not active
         if (args.Recruit is { } recruit && recruit.RecruiterName.EqualsI(WorldState.PlayerName))
             WorldState.Group.MarkGroupBoxActive();
@@ -1026,10 +1024,14 @@ public sealed partial class WorldScreen
     private void ShowStatusBook(StatusBookTab tab = StatusBookTab.Equipment)
     {
         StatusBook.ShowStatus(WorldState.SocialStatus);
-        StatusBook.SetModel(WorldState.GetPlayerEntity()?.Appearance is { } appearance ? Game.AislingRenderer.RenderSouthIdle(in appearance) : null);
+        StatusBook.SetModel(FigureOf(WorldState.GetPlayerEntity()));
         StatusBook.SwitchTab(tab);
         StatusBook.Show();
     }
+
+    //the figure of an aisling for a paperdoll, or null when the aisling is not on the screen
+    private Texture2D? FigureOf(WorldEntity? entity)
+        => entity?.Appearance is { } appearance ? Game.AislingRenderer.RenderSouthIdle(in appearance) : null;
 
     private void HandleOtherProfile(ProfilePacket args)
     {
@@ -1042,7 +1044,7 @@ public sealed partial class WorldScreen
                         .ToList();
 
         var profile = InspectProfile.From(args, DataContext.MetaFiles.GetNationName(args.NationFlag), marks);
-        var figure = WorldState.GetEntity(args.Id)?.Appearance is { } appearance ? Game.AislingRenderer.RenderSouthIdle(in appearance) : null;
+        var figure = FigureOf(WorldState.GetEntity(args.Id));
 
         //New shows another player in the Inspect window (BRIG-196), a retail layout in a status book
         if (ShowsNewLayout)

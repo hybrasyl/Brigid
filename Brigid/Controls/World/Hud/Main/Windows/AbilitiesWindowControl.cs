@@ -47,7 +47,7 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
     private bool Dirty = true;
 
     //the attributes that decide the state of an ability that the player can learn, as the last attributes packet gave them
-    private RequirementInputs Inputs;
+    private AbilityRequirementInputs Inputs;
 
     /// <param name="skills">The skill book.</param>
     /// <param name="spells">The spell book.</param>
@@ -103,7 +103,7 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
         Spells.SlotChanged += OnBookChanged;
         Spells.Cleared += OnChanged;
         Attributes.Changed += OnAttributesChanged;
-        Inputs = RequirementInputs.Of(Attributes);
+        Inputs = AbilityRequirementInputs.Of(Attributes);
     }
 
     /// <summary>A left click on a learned ability: the world screen uses it as a click on its book slot.</summary>
@@ -231,7 +231,7 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
     //requirement inputs of them
     private void OnAttributesChanged()
     {
-        var inputs = RequirementInputs.Of(Attributes);
+        var inputs = AbilityRequirementInputs.Of(Attributes);
 
         if (inputs == Inputs)
             return;
@@ -240,15 +240,6 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
 
         if (UnlearnedBox.Checked)
             Dirty = true;
-    }
-
-    //the inputs of the state of an ability that the player can learn (AbilityRequirements.UnlearnedIconState)
-    private readonly record struct RequirementInputs(bool HasData, byte Level, byte Ability, byte Str, byte Int, byte Wis, byte Con, byte Dex, bool IsMaster)
-    {
-        public static RequirementInputs Of(PlayerAttributes attributes)
-            => attributes.Current is { } attrs
-                ? new RequirementInputs(true, attrs.Level, attrs.Ability, attrs.Str, attrs.Int, attrs.Wis, attrs.Con, attrs.Dex, WorldState.IsMaster)
-                : new RequirementInputs(false, 0, 0, 0, 0, 0, 0, 0, WorldState.IsMaster);
     }
 
     private (CheckBox Box, UILabel Label) AddFilter(string name, string text, bool on)

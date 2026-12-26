@@ -13,24 +13,41 @@ namespace Brigid.Controls.World.Popups.Profile;
 
 /// <summary>
 ///     The Skills page of the status book (BRIG-156 E4): the spells and the skills of the player's class, from the class
-///     metadata, with the state of each one in its icon and its second line.
+///     metadata, with the state of each one in its icon and its second line. The states follow the books and the attributes.
 /// </summary>
 internal sealed class StatusBookSkillsPage : UIPanel
 {
+    private readonly SkillBook SkillBook;
+    private readonly SpellBook SpellBook;
+    private readonly PlayerAttributes Attributes;
     private readonly Func<AbilityMetadataEntry, AbilityIconState> StateOf;
     private readonly Func<AbilityMetadataEntry, AbilityIconState, IconTexture?> IconOf;
+    private AbilityRequirementInputs Inputs;
 
     /// <param name="stateOf">The state of an ability; null for the rules of <see cref="AbilityRequirements" />.</param>
     /// <param name="iconOf">The icon of an ability in a state; null for the icons of the UI renderer.</param>
     public StatusBookSkillsPage(
+        SkillBook skillBook,
+        SpellBook spellBook,
+        PlayerAttributes attributes,
         Func<AbilityMetadataEntry, AbilityIconState>? stateOf = null,
         Func<AbilityMetadataEntry, AbilityIconState, IconTexture?>? iconOf = null)
     {
         Name = "skills";
+        SkillBook = skillBook;
+        SpellBook = spellBook;
+        Attributes = attributes;
         StateOf = stateOf ?? AbilityRequirements.ResolveIconState;
         IconOf = iconOf ?? ((entry, state) => AbilityRequirements.ResolveIcon(entry, state));
         Spells = NewList("spells", "Spells", StatusBookLayout.LeftColumn);
         Skills = NewList("skills", "Skills", StatusBookLayout.RightColumn);
+
+        Inputs = AbilityRequirementInputs.Of(Attributes);
+        SkillBook.SlotChanged += OnBookChanged;
+        SkillBook.Cleared += ShowStates;
+        SpellBook.SlotChanged += OnBookChanged;
+        SpellBook.Cleared += ShowStates;
+        Attributes.Changed += OnAttributesChanged;
     }
 
     public event Action<AbilityMetadataEntry>? EntryClicked;
@@ -46,12 +63,41 @@ internal sealed class StatusBookSkillsPage : UIPanel
         Skills.SetEntries(metadata?.Skills ?? []);
     }
 
+    public override void Dispose()
+    {
+        SkillBook.SlotChanged -= OnBookChanged;
+        SkillBook.Cleared -= ShowStates;
+        SpellBook.SlotChanged -= OnBookChanged;
+        SpellBook.Cleared -= ShowStates;
+        Attributes.Changed -= OnAttributesChanged;
+        base.Dispose();
+    }
+
     /// <summary>The second line of an ability: learned, or what the player needs for it.</summary>
     internal static string DetailOf(AbilityMetadataEntry entry, AbilityIconState state)
         => state == AbilityIconState.Known ? "Learned"
             : entry.RequiresMaster ? "Master"
             : entry.AbilityLevel > 0 ? $"Ability {entry.AbilityLevel}"
             : $"Level {entry.Level}";
+
+    private void OnBookChanged(byte slot) => ShowStates();
+
+    private void OnAttributesChanged()
+    {
+        var inputs = AbilityRequirementInputs.Of(Attributes);
+
+        if (inputs == Inputs)
+            return;
+
+        Inputs = inputs;
+        ShowStates();
+    }
+
+    private void ShowStates()
+    {
+        Spells.Refresh();
+        Skills.Refresh();
+    }
 
     private StatusBookEntryList<AbilityMetadataEntry> NewList(string name, string header, Rectangle bounds)
     {

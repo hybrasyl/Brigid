@@ -31,10 +31,8 @@ internal sealed class RetailStatsTab : UIPanel
     /// </summary>
     internal readonly record struct Cell(string Caption, Rectangle? CaptionBox, Rectangle ValueBox, Func<PlayerAttributes, string> Value)
     {
-        public Rectangle CaptionBounds => CaptionBox is { } box ? TextIn(box, CAPTION_PAD) : Rectangle.Empty;
-        public Rectangle ValueBounds => TextIn(ValueBox, VALUE_PAD);
-
-        private static Rectangle TextIn(Rectangle box, int pad) => new(box.X + pad, box.Y + RetailHudRects.TEXT_TOP, box.Width - 2 * pad, TextRenderer.CHAR_HEIGHT);
+        public Rectangle CaptionBounds => CaptionBox is { } box ? ReliefBox.TextIn(box, CAPTION_PAD) : Rectangle.Empty;
+        public Rectangle ValueBounds => ReliefBox.TextIn(ValueBox, VALUE_PAD);
     }
 
     /// <summary>The first page of three rows: the stats on five lines, and the other values in two pairs of lines.</summary>

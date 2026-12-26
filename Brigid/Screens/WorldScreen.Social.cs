@@ -112,6 +112,7 @@ public sealed partial class WorldScreen
                     StatusBook.Family = legacy;
                 }
 
+                StatusBook.ShowSpouse(WorldState.Social.Spouse);
                 FamilyWindow.SetFamily(WorldState.Social.Family);
 
                 break;

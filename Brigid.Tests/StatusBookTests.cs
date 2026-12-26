@@ -1,6 +1,8 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Retail;
 using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.World.Popups.Profile;
@@ -32,6 +34,10 @@ public sealed class StatusBookTests : IDisposable
     private readonly SelfProfile Profile = new();
     private readonly PlayerAttributes Attributes = new();
     private readonly EventList Events;
+    private readonly SkillBook Skills = new();
+    private readonly SpellBook Spells = new();
+    private readonly HashSet<string> Known = ["Assail"];
+    private int IconReads;
     private readonly StatusBookControl Book;
     private readonly OtherProfileBook Other;
 
@@ -41,12 +47,17 @@ public sealed class StatusBookTests : IDisposable
         Events = new EventList(Attributes);
 
         Book = new StatusBookControl(
-            new StatusBookSources(Items, Profile, Attributes, Events)
+            new StatusBookSources(Items, Profile, Attributes, Events, Skills, Spells)
             {
-                ItemIcon = FakeIcon,
+                ItemIcon = (sprite, color) =>
+                {
+                    IconReads++;
+
+                    return FakeIcon(sprite, color);
+                },
                 NationBadge = _ => null,
                 MarkIcon = _ => null,
-                AbilityState = entry => entry.Name == "Assail" ? AbilityIconState.Known : AbilityIconState.Locked,
+                AbilityState = entry => Known.Contains(entry.Name) ? AbilityIconState.Known : AbilityIconState.Locked,
                 AbilityIcon = (_, _) => null
             });
         Other = new OtherProfileBook(FakeIcon, _ => null, _ => null);
@@ -301,7 +312,53 @@ public sealed class StatusBookTests : IDisposable
         Assert.Equal("Group open", Assert.Single(Book.TooltipLinesShown).Text);
     }
 
+    //a pack that could not be read when the item came gives its art at the next open (BRIG-227)
+    [Fact]
+    public void EachOpenAsksForTheItemIconsAgain()
+    {
+        Items.SetSlot(EquipmentSlot.Weapon, 12, DisplayColor.Default, "Dirk", 100, 40);
+        var reads = IconReads;
+
+        Book.Show();
+        Book.Close();
+        Book.Show();
+
+        Assert.Equal(reads + 2, IconReads);
+    }
+
     // ── skills and events ──
+
+    [Theory]
+    [InlineData("spell")]
+    [InlineData("skill")]
+    [InlineData("level")]
+    public void AnOpenSkillsPageFollowsTheBooksAndTheAttributes(string change)
+    {
+        Book.ShowAbilities(new AbilityMetadata([], [Spell("Ioc", 11)]));
+        string Detail() => Book.Skills.Spells.Rows.Single(row => row.Visible).DetailShown;
+        Assert.Equal("Level 11", Detail());
+
+        Known.Add("Ioc");
+        Assert.Equal("Level 11", Detail());
+
+        switch (change)
+        {
+            case "spell":
+                Spells.Clear();
+
+                break;
+            case "skill":
+                Skills.Clear();
+
+                break;
+            default:
+                Attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { Level = 11 } });
+
+                break;
+        }
+
+        Assert.Equal("Learned", Detail());
+    }
 
     [Fact]
     public void TheSkillsPageShowsTheAbilitiesOfTheClassWithTheirStates()
@@ -480,5 +537,35 @@ public sealed class StatusBookTests : IDisposable
         Assert.Equal([EquipmentSlot.Helmet], off);
         Assert.True(equipped.Handled);
         Assert.False(ability.Handled);
+    }
+
+    //the slots leave gaps, and the tab lets the mouse through there, so the area gets the drop
+    [Fact]
+    public void AnEquippedItemDroppedBetweenTheCellsComesOffWhileTheInventoryShows()
+    {
+        using var tooltip = new HudTooltip();
+        using var wedges = new ClockWedgeCache(31);
+        using var hud = new RetailHudControl(new RetailHudSources(new Chat(), new Inventory(), Skills, Spells), tooltip, wedges, _ => null) { Visible = true };
+        hud.SetLayout(HudLayout.Regular);
+        List<EquipmentSlot> off = [];
+        hud.Area.Inventory.UnequipRequested += off.Add;
+
+        foreach (var tab in new[] { HudTab.Inventory, HudTab.Skills })
+        {
+            hud.Tabs.Show(tab);
+            UiClips.Lay(hud);
+            var cell = hud.Area.Inventory.SlotAt(1);
+            var (x, y) = (cell.ScreenX + cell.Width + 1, cell.ScreenY + 4);
+            var target = InputDispatcher.HitTest(hud, x, y);
+            var drop = new DragDropEvent { Payload = new EquipmentDragPayload(EquipmentSlot.Helmet, null) };
+
+            if (tab == HudTab.Inventory)
+                Assert.Same(hud.Area, target);
+
+            hud.Area.OnDragDrop(drop);
+            Assert.Equal(tab == HudTab.Inventory, drop.Handled);
+        }
+
+        Assert.Equal([EquipmentSlot.Helmet], off);
     }
 }

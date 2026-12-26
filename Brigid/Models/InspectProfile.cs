@@ -32,6 +32,12 @@ public sealed record InspectProfile(
     byte NationId = 0,
     SocialStatus Status = default)
 {
+    /// <summary>True when the player can ask to join this player's group.</summary>
+    public bool CanAskToJoin => GroupOpen && (Name.Length > 0);
+
+    /// <summary>The tooltip of the group button.</summary>
+    public string GroupHint => GroupOpen ? "Ask to join the group" : "Group closed";
+
     /// <summary>
     ///     The profile of a packet. The nation name comes from the metafiles and the marks from the world screen, which
     ///     gives each mark its colour.

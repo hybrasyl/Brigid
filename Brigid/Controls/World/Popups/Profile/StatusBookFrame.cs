@@ -100,7 +100,7 @@ internal abstract class StatusBookFrame : FramePanel, ITooltipHost
             Pages[i].Page.Visible = i == index;
     }
 
-    public void Show()
+    public virtual void Show()
     {
         InputDispatcher.Instance?.PushControl(this);
         Visible = true;

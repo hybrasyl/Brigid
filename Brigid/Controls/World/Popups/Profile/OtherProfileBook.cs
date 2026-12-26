@@ -32,11 +32,11 @@ internal sealed class OtherProfileBook : StatusBookFrame
     {
         Equip = equip;
         Legend = legend;
-        GroupButton.TooltipLines = ButtonTooltip.Text(() => Profile?.GroupOpen == false ? "Group closed" : "Ask to join the group");
+        GroupButton.TooltipLines = ButtonTooltip.Text(() => Profile?.GroupHint ?? string.Empty);
 
         GroupButton.Clicked += () =>
         {
-            if (Profile is { GroupOpen: true, Name.Length: > 0 } profile)
+            if (Profile is { CanAskToJoin: true } profile)
                 GroupRequested?.Invoke(profile.Name);
         };
     }

@@ -73,22 +73,22 @@ internal sealed class StatusBookEquipPage : UIPanel
         StatusText = HudText.Label("status", ThemeRoles.Text, HorizontalAlignment.Center);
         StatusText.SetBounds(new Rectangle(StatusBox.X + STATUS_ICON + 1, StatusBox.Y, StatusBox.Width - STATUS_ICON - 2, StatusBox.Height));
 
-        AddChild(new BoxElement("status_box", StatusBox));
+        AddChild(new HudBox("status_box", StatusBox) { IsHitTestVisible = false });
         AddChild(StatusMark);
         AddChild(StatusText);
 
         FieldValues = AddFields();
         StatValues = readOnly ? [] : AddStats();
 
-        AddChild(new BoxElement("portrait_box", StatusBookLayout.Portrait));
+        AddChild(new HudBox("portrait_box", StatusBookLayout.Portrait) { IsHitTestVisible = false });
         Portrait = Image("portrait", StatusBookLayout.Portrait);
 
-        AddChild(new BoxElement("nation_badge_box", StatusBookLayout.NationBadge));
+        AddChild(new HudBox("nation_badge_box", StatusBookLayout.NationBadge) { IsHitTestVisible = false });
         var badge = StatusBookLayout.NationBadge;
         badge.Inflate(-BADGE_PAD, -BADGE_PAD);
         Badge = Image("nation_badge", badge);
 
-        AddChild(new BoxElement("nation_box", StatusBookLayout.NationName));
+        AddChild(new HudBox("nation_box", StatusBookLayout.NationName) { IsHitTestVisible = false });
         NationName = HudText.Label("nation", ThemeRoles.Text, HorizontalAlignment.Center);
         NationName.SetBounds(StatusBookLayout.NationName);
         AddChild(NationName);
@@ -239,7 +239,7 @@ internal sealed class StatusBookEquipPage : UIPanel
         var box = new ReliefBox(name, raised);
         box.SetBounds(bounds);
         AddChild(box);
-        label.SetBounds(new Rectangle(bounds.X + pad, bounds.Y + RetailHudRects.TEXT_TOP, bounds.Width - 2 * pad, TextRenderer.CHAR_HEIGHT));
+        label.SetBounds(ReliefBox.TextIn(bounds, pad));
         AddChild(label);
 
         return label;
@@ -258,25 +258,5 @@ internal sealed class StatusBookEquipPage : UIPanel
         AddChild(image);
 
         return image;
-    }
-
-    /// <summary>A box on the <see cref="ThemeRoles.HudBox" /> part, else a dark box with a border.</summary>
-    private sealed class BoxElement : UIElement
-    {
-        public BoxElement(string name, Rectangle bounds)
-        {
-            Name = name;
-            IsHitTestVisible = false;
-            SetBounds(bounds);
-        }
-
-        public override void Draw(SpriteBatch spriteBatch)
-        {
-            if (!Visible)
-                return;
-
-            base.Draw(spriteBatch);
-            DrawSlotBox(spriteBatch, ScreenBounds, ThemeRoles.HudBox);
-        }
     }
 }

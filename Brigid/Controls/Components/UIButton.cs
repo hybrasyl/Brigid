@@ -7,13 +7,6 @@ namespace Brigid.Controls.Components;
 
 public class UIButton : UIElement
 {
-    /// <summary>
-    ///     When true, textures smaller than the element's Width/Height are drawn centered. The element stays the size of the
-    ///     largest texture. Used for buttons with differently-sized textures per state (e.g. status book tabs: small normal,
-    ///     big selected).
-    /// </summary>
-    public bool CenterTexture { get; set; }
-
     public Texture2D? DisabledTexture { get; set; }
     public Texture2D? HoverTexture { get; set; }
     public bool IsHovered { get; private set; }
@@ -83,19 +76,10 @@ public class UIButton : UIElement
         if (texture is null)
             return;
 
-        var drawX = ScreenX;
-        var drawY = ScreenY;
-
-        if (CenterTexture)
-        {
-            drawX += (Width - texture.Width) / 2;
-            drawY += (Height - texture.Height) / 2;
-        }
-
         DrawTexture(
             spriteBatch,
             texture,
-            new Vector2(drawX, drawY) + TextureOffset,
+            new Vector2(ScreenX, ScreenY) + TextureOffset,
             Color.White);
     }
 

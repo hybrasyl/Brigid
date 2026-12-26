@@ -87,10 +87,10 @@ internal sealed class InspectWindowControl : HudWindowContent
                 LegendRequested?.Invoke(profile);
         };
 
-        GroupButton = panel.AddTitleTextButton("group", "G", ButtonTooltip.Text(() => Profile?.GroupOpen == false ? "Group closed" : "Ask to join the group"), atLeft: true);
+        GroupButton = panel.AddTitleTextButton("group", "G", ButtonTooltip.Text(() => Profile?.GroupHint ?? string.Empty), atLeft: true);
         GroupButton.Clicked += () =>
         {
-            if (Profile is { GroupOpen: true, Name.Length: > 0 } profile)
+            if (Profile is { CanAskToJoin: true } profile)
                 GroupRequested?.Invoke(profile.Name);
         };
     }

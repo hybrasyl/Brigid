@@ -605,7 +605,14 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         WireExchange();
         WireBoardControls();
 
-        StatusBook = new StatusBookControl(new StatusBookSources(WorldState.Equipment, WorldState.SelfProfile, WorldState.Attributes, WorldState.Events))
+        StatusBook = new StatusBookControl(
+            new StatusBookSources(
+                WorldState.Equipment,
+                WorldState.SelfProfile,
+                WorldState.Attributes,
+                WorldState.Events,
+                WorldState.SkillBook,
+                WorldState.SpellBook))
         {
             ZIndex = 2
         };
@@ -933,6 +940,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         Recorder.Stop();
 
+        //an open book gives the edits of its Family page at its close
+        StatusBook.Close();
         SocialFiles.EndSession();
         DataContext.LocalPlayerSettings.CloseCharacter();
 
