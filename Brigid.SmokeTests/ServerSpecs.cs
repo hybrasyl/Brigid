@@ -3,7 +3,7 @@ using Xunit;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     Specs 2 to 10 of BRIG-184 and spec 11 of BRIG-156, against the local server. Each spec makes its own character,
+///     Specs 2 to 10 of BRIG-184 and specs 11 and 12 of BRIG-156, against the local server. Each spec makes its own character,
 ///     which starts at map 137 (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are open, and 6, 4 is a
 ///     warp to map 200 (Mileth Inn Corridor 1).
 /// </summary>
@@ -19,6 +19,10 @@ public sealed class ServerSpecs(SmokeServer server)
     private const string OPTIONS = "options";
     private const string DETAILS_WINDOW = "details_window";
     private const string PAUSE_MENU = "pausemenu";
+
+    //the windows of the retail layouts
+    private static readonly string[] RetailWindows = ["status_book", "other_profile", "npc_dialogue", "social_status", "town_map_popup", "hotkey_help"];
+
     private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
 
     //the wait of a check that a key does not show or hide a control
@@ -286,6 +290,50 @@ public sealed class ServerSpecs(SmokeServer server)
                     await app.WaitForShownAsync(DETAILS_WINDOW);
                     Assert.False(await app.ShowsWithinAsync(PAUSE_MENU, shown: true, Moment), $"{key} opened the pause menu");
                     Assert.True(await app.FindAsync(DETAILS_WINDOW) is { Shown: true }, $"{key} closed the Details window");
+                }
+            });
+
+    /// <summary>
+    ///     Spec 12 (BRIG-156): on the new HUD the keys and the buttons of the retail windows open the windows of the new HUD,
+    ///     and no retail window shows. Another player and an NPC are not in the start room, so the unit tests have the
+    ///     routes of the NPC dialogue.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheNewHudOpensNoRetailWindow()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.WaitForShownAsync(MAIN_HUD);
+
+                await OpensAsync("community_window", () => app.PressAsync("R"));
+                await OpensAsync("map_window", () => app.PressAsync("T"));
+                await OpensAsync("help_window", () => app.ClickAsync(NEW_LAYOUT + "/window_buttons/help"));
+
+                //the large Help window covers the player
+                await app.PressAsync("Escape");
+                await app.WaitForHiddenAsync("help_window");
+
+                var player = await app.TileAsync(SmokeServer.START_X, SmokeServer.START_Y);
+                await OpensAsync(DETAILS_WINDOW, () => app.ClickAtAsync(player.X, player.Y, "left", "alt"));
+                await OpensAsync("legend_window", () => app.ClickAsync(NEW_LAYOUT + "/details_panel/link_legend"));
+
+                async Task OpensAsync(string window, Func<Task> open)
+                {
+                    Assert.False(await app.FindAsync(window) is { Shown: true }, $"{window} shows before its key or button");
+                    await open();
+                    await app.WaitForShownAsync(window);
+
+                    //the status book opens on a reply of the server, so the check waits for it
+                    Assert.False(await app.ShowsWithinAsync(RetailWindows[0], shown: true, Moment), $"{RetailWindows[0]} shows with {window}");
+
+                    foreach (var retail in RetailWindows)
+                    {
+                        var found = await app.FindAsync(retail);
+                        Assert.True(found is not null, $"no control is named {retail}, so this spec tests nothing");
+                        Assert.False(found.Shown, $"{retail} shows with {window}");
+                    }
                 }
             });
 
