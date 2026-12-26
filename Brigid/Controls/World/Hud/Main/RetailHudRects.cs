@@ -82,31 +82,35 @@ internal sealed record RetailHudRects
             new Rectangle(533, 446, 25, 24)
         ],
         Name = new Rectangle(563, 338, 72, 12),
-        Health = new Rectangle(6, 331, 33, 123),
-        HealthText = new Rectangle(6, 316, 60, 12),
-        Mana = new Rectangle(39, 331, 33, 123),
-        ManaText = new Rectangle(6, 463, 60, 12),
-        Zone = new Rectangle(234, 464, 150, 12),
-        Tile = new Rectangle(170, 464, 48, 12),
-        Weight = new Rectangle(396, 464, 54, 12),
+
+        //not the places of the file: the numbers are centred over and under the two columns, and the group is centred in the bottom area
+        Health = new Rectangle(6, 334, 33, 123),
+        HealthText = new Rectangle(9, 318, 60, 12),
+        Mana = new Rectangle(39, 334, 33, 123),
+        ManaText = new Rectangle(9, 461, 60, 12),
+
+        //not the places of the file: with the three buttons at its left, the row is as wide as the tab area, and it has the same gap above and below
+        Tile = new Rectangle(164, 462, 48, 13),
+        Zone = new Rectangle(228, 462, 229, 13),
+        Weight = new Rectangle(473, 462, 54, 13),
+
         //at y 306 in the retail file, on the line between the world and the bottom area; here it is clear of the line
         Latency = new Rectangle(592, 316, 12, 10),
         Buttons = new Dictionary<RetailButton, Rectangle>
         {
-            //2 px to the left and 1 px higher in the file, over the first tab and the line of the bottom area
-            [RetailButton.Expand] = new Rectangle(559, 311, 21, 21),
-            //1 px higher in the file, over the same line
-            [RetailButton.LayoutStep] = new Rectangle(619, 311, 21, 21),
+            //21 px in the file, over the first tab and the line of the bottom area; here they have the size of the buttons of the right edge
+            [RetailButton.Expand] = new Rectangle(561, 313, 17, 17),
+            [RetailButton.LayoutStep] = new Rectangle(621, 313, 17, 17),
             [RetailButton.Legend] = new Rectangle(568, 377, 18, 18),
             [RetailButton.Map] = new Rectangle(590, 377, 18, 18),
             [RetailButton.Group] = new Rectangle(612, 377, 18, 18),
             [RetailButton.Settings] = new Rectangle(568, 407, 18, 18),
             [RetailButton.Screenshot] = new Rectangle(590, 407, 18, 18),
             [RetailButton.Help] = new Rectangle(612, 407, 18, 18),
-            //at y 464 and 15 px high in the file; here they line up with the boxes of the values
-            [RetailButton.Mail] = new Rectangle(81, 462, 21, 16),
-            [RetailButton.GroupOpen] = new Rectangle(103, 462, 21, 16),
-            [RetailButton.QuickScreenshot] = new Rectangle(125, 462, 21, 16),
+            //from x 81 at y 464 and 15 px high in the file; here they line up with the tab area and with the boxes of the values
+            [RetailButton.Mail] = new Rectangle(87, 460, 21, 17),
+            [RetailButton.GroupOpen] = new Rectangle(109, 460, 21, 17),
+            [RetailButton.QuickScreenshot] = new Rectangle(131, 460, 21, 17),
             //18 px at x 620 in the file, which touches the border of the edge
             [RetailButton.PauseMenu] = new Rectangle(621, 218, 17, 17),
             [RetailButton.Boards] = new Rectangle(621, 240, 17, 17),

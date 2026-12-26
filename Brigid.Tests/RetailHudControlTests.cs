@@ -178,6 +178,38 @@ public sealed class RetailHudControlTests : IDisposable
             button => Assert.True(edge.Contains(RetailHudRects.Of(layout)!.Buttons[button]), $"{button}"));
     }
 
+    //the gap below is to the border of the bottom area, which is the last row of the screen
+    [Fact]
+    public void TheBottomRowOfRegularFillsTheWidthOfTheTabAreaWithEqualGaps()
+    {
+        Hud.SetLayout(HudLayout.Regular);
+        Rectangle[] row =
+        [
+            .. new[] { RetailButton.Mail, RetailButton.GroupOpen, RetailButton.QuickScreenshot }.Select(button => Hud.ButtonOf(button).Bounds),
+            .. new[] { "tile", "zone", "weight" }.Select(name => Hud.FindChild<HudBox>(name)!.Bounds)
+        ];
+        var area = RetailHudRects.Regular.TabArea;
+
+        Assert.Equal((area.Left, area.Right), (row[0].Left, row[^1].Right));
+        Assert.Single(row.Select(part => (part.Top, part.Bottom)).Distinct());
+        Assert.Single(row.Skip(2).Zip(row.Skip(3), (left, right) => right.Left - left.Right).Distinct());
+        Assert.Equal(row[0].Top - Hud.FindChild<HudBox>("chat_input_box")!.Bounds.Bottom, ChaosGame.VIRTUAL_HEIGHT - 1 - row[0].Bottom);
+    }
+
+    [Fact]
+    public void TheHealthAndManaOfRegularAreOneCentredGroup()
+    {
+        Hud.SetLayout(HudLayout.Regular);
+        var columns = Rectangle.Union(Hud.HealthColumn.Bounds, Hud.ManaColumn.Bounds);
+        var above = Hud.FindChild<HudBox>("health")!.Bounds;
+        var below = Hud.FindChild<HudBox>("mana")!.Bounds;
+        var panel = RetailHudRects.Regular.BottomArea;
+
+        Assert.Equal((columns.Center.X, columns.Center.X), (above.Center.X, below.Center.X));
+        Assert.Equal(columns.Top - above.Bottom, below.Top - columns.Bottom);
+        Assert.Equal(above.Top - panel.Top, panel.Bottom - below.Bottom);
+    }
+
     [Theory]
     [InlineData(HudLayout.Regular, "name,zone,tile,weight,health,mana")]
     [InlineData(HudLayout.Mini, "name,zone,tile,weight")]

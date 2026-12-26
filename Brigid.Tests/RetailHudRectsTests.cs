@@ -11,7 +11,7 @@ namespace Brigid.Tests;
 /// <summary>
 ///     BRIG-156 D-E11: the rectangles of the retail layouts are those of the retail control files <c>_nbk_s</c> and
 ///     <c>_nbk_l</c>. The numbers here are the left, top, right and bottom that the files give,
-///     but for the parts that a comment of <see cref="RetailHudRects" /> names, which lay over another part.
+///     but for the parts that a comment of <see cref="RetailHudRects" /> names.
 /// </summary>
 public class RetailHudRectsTests
 {
@@ -21,25 +21,25 @@ public class RetailHudRectsTests
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.ChatLines), 92, 338, 524, 434)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.ChatInput), 94, 444, 524, 456)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Name), 563, 338, 635, 350)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Health), 6, 331, 39, 454)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.HealthText), 6, 316, 66, 328)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Mana), 39, 331, 72, 454)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.ManaText), 6, 463, 66, 475)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Zone), 234, 464, 384, 476)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Tile), 170, 464, 218, 476)]
-    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Weight), 396, 464, 450, 476)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Health), 6, 334, 39, 457)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.HealthText), 9, 318, 69, 330)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Mana), 39, 334, 72, 457)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.ManaText), 9, 461, 69, 473)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Zone), 228, 462, 457, 475)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Tile), 164, 462, 212, 475)]
+    [InlineData(HudLayout.Regular, nameof(RetailHudRects.Weight), 473, 462, 527, 475)]
     [InlineData(HudLayout.Regular, nameof(RetailHudRects.Latency), 592, 316, 604, 326)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.Expand), 559, 311, 580, 332)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.LayoutStep), 619, 311, 640, 332)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.Expand), 561, 313, 578, 330)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.LayoutStep), 621, 313, 638, 330)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Legend), 568, 377, 586, 395)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Map), 590, 377, 608, 395)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Group), 612, 377, 630, 395)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Settings), 568, 407, 586, 425)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Screenshot), 590, 407, 608, 425)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Help), 612, 407, 630, 425)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.Mail), 81, 462, 102, 478)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.QuickScreenshot), 125, 462, 146, 478)]
-    [InlineData(HudLayout.Regular, nameof(RetailButton.GroupOpen), 103, 462, 124, 478)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.Mail), 87, 460, 108, 477)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.QuickScreenshot), 131, 460, 152, 477)]
+    [InlineData(HudLayout.Regular, nameof(RetailButton.GroupOpen), 109, 460, 130, 477)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.PauseMenu), 621, 218, 638, 235)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Boards), 621, 240, 638, 257)]
     [InlineData(HudLayout.Regular, nameof(RetailButton.Community), 621, 262, 638, 279)]
