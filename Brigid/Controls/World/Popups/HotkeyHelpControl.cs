@@ -1,254 +1,210 @@
 #region
 using Brigid.Controls.Components;
-using Brigid.Data;
-using Brigid.Data.Models;
+using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
+using Brigid.Definitions;
+using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Controls.World.Popups;
 
 /// <summary>
-///     Hotkey/help overlay using _nhotkem prefab (full-screen 640x480). Background from _nhk_bk.spf, keyboard diagram
-///     from _nhk_m.spf at MAIN rect. Hovering a key-group (C00-C13 from _nhotkey prefab) highlights that section on
-///     the keyboard and shows a detail explanation image (_nhke##.spf) in the EX area. Key-group rects are in
-///     keyboard-local space and offset by MAIN origin. Closed by Escape, Enter, or right-click.
+///     The hotkey help of the retail layouts (BRIG-156 E4), at the places of the control file <c>_nhotkem</c>: a keyboard, and
+///     above it what the keys under the pointer do now (<see cref="KeyBoardHelp" />). The keys that do something explain
+///     themselves with their group, as on retail; the others are dim. X, Escape, Enter and the two help keys close it. New
+///     has the Help window.
 /// </summary>
-public sealed class HotkeyHelpControl : PrefabPanel
+public sealed class HotkeyHelpControl : CenteredModalPanel
 {
-    private const int MAX_KEY_GROUPS = 14;
-    private readonly UIImage? DetailDisplay;
-    private readonly Texture2D?[] DetailImages = new Texture2D?[MAX_KEY_GROUPS];
+    private const string HINT = "Point at a key to see what it does.";
+    private const string REBIND_HINT = "To change a key, open the Keybinds tab of the settings.";
 
-    private readonly KeyGroupEntry[] KeyGroups = new KeyGroupEntry[MAX_KEY_GROUPS];
+    private const int LINE_H = 14;
+    private const int BOX_PADDING = 8;
+    private const int KEY_GAP = 10;
+    private const int COMMAND_COLUMNS = 2;
+
+    private static readonly Rectangle ExplanationPlace = new(36, 43, 536, 225);
+    private static readonly Rectangle KeyboardPlace = new(34, 279, KeyBoardHelp.WIDTH, KeyBoardHelp.HEIGHT);
+
+    private readonly HudBox Explanation = new("explanation", ExplanationPlace);
+    private readonly UILabel Hint = ThemedText.Label("hint", ThemeRoles.TextDisabled);
+    private readonly List<(BoardKey Key, BorderedLabel Label)> Board = [];
+    private readonly List<(UILabel Keys, UILabel Text)> Lines = [];
+    private readonly KeyLabelStamp KeysNamed = new();
+    private readonly FontGenerationStamp Measured = new();
+    private BoardKey? Pointed;
+    private int LinesShown;
+
     public HotkeyHelpControl()
-        : base("_nhotkem")
+        : base("Hotkeys", ChaosGame.VIRTUAL_WIDTH, ChaosGame.VIRTUAL_HEIGHT, ModalFrame.TitleRow)
     {
-        Name = "HotkeyHelp";
-        Visible = false;
-        UsesControlStack = true;
+        Name = "hotkey_help";
+        AddChild(Explanation);
 
-        //main rect — keyboard diagram position. c## key rects are relative to this.
-        var mainRect = GetRect("MAIN");
+        Hint.Text = HINT;
+        Hint.SetBounds(new Rectangle(BOX_PADDING, BOX_PADDING, ExplanationPlace.Width - 2 * BOX_PADDING, LINE_H));
+        Explanation.AddChild(Hint);
 
-        //ex area — where detail images appear on hover
-        var exRect = GetRect("EX");
+        var keyboard = new UIPanel { Name = "keyboard" };
+        keyboard.SetBounds(KeyboardPlace);
+        AddChild(keyboard);
 
-        if (exRect != Rectangle.Empty)
+        foreach (var key in KeyBoardHelp.Board)
         {
-            DetailDisplay = new UIImage
+            var label = new BorderedLabel
             {
-                Name = "DetailImage",
-                X = exRect.X,
-                Y = exRect.Y,
-                Width = exRect.Width,
-                Height = exRect.Height,
-                Visible = false,
-                IsHitTestVisible = false
+                Name = $"key_{key.Key.ToString().ToLowerInvariant()}",
+                PaddingLeft = 0,
+                PaddingRight = 0,
+                HorizontalAlignment = HorizontalAlignment.Center
             };
-
-            AddChild(DetailDisplay);
+            label.SetBounds(key.Bounds);
+            label.PointerEntered += _ => Explain(key);
+            label.PointerLeft += _ => StopExplaining(key);
+            Board.Add((key, label));
+            keyboard.AddChild(label);
         }
 
-        //load the second control file (_nhotkey) which defines the key-group hit rects
-        var keyPrefabSet = DataContext.UserControls.Get("_nhotkey");
-
-        if (keyPrefabSet is null || (mainRect == Rectangle.Empty))
-            return;
-
-        for (var i = 0; i < MAX_KEY_GROUPS; i++)
-        {
-            var name = $"C{i:D2}";
-
-            //standard single-rect key group
-            if (keyPrefabSet.Contains(name))
-            {
-                var (element, texture) = CreateKeyElement(keyPrefabSet[name], mainRect);
-
-                if (element is not null)
-                {
-                    KeyGroups[i] = new KeyGroupEntry(element, texture, null, null);
-                    DetailImages[i] = TryLoadDetailImage(i);
-                }
-
-                continue;
-            }
-
-            //multi-rect key group (e.g. c02 → c021, c022)
-            var subElements = new List<UIImage>();
-            var subTextures = new List<Texture2D?>();
-
-            for (var s = 1; s <= 9; s++)
-            {
-                var subName = $"{name}{s}";
-
-                if (!keyPrefabSet.Contains(subName))
-                    continue;
-
-                var (sub, subTex) = CreateKeyElement(keyPrefabSet[subName], mainRect);
-
-                if (sub is not null)
-                {
-                    subElements.Add(sub);
-                    subTextures.Add(subTex);
-                }
-            }
-
-            if (subElements.Count > 0)
-            {
-                KeyGroups[i] = new KeyGroupEntry(subElements[0], null, subElements.ToArray(), subTextures.ToArray());
-                DetailImages[i] = TryLoadDetailImage(i);
-            }
-        }
+        var rebindHint = ThemedText.Label("rebind_hint", ThemeRoles.TextDisabled, HorizontalAlignment.Center);
+        rebindHint.Text = REBIND_HINT;
+        rebindHint.SetBounds(new Rectangle(ExplanationPlace.X, KeyboardPlace.Bottom + 6, ExplanationPlace.Width, LINE_H));
+        AddChild(rebindHint);
     }
 
-    /// <summary>
-    ///     Creates a UIImage element from a _nhotkey prefab control, offset by the MAIN rect origin to convert from
-    ///     keyboard-local space to panel space. The element is always visible (so it participates in hit-testing) but
-    ///     starts with a null Texture — the highlight texture is returned separately and assigned on hover.
-    /// </summary>
-    private (UIImage? Image, Texture2D? Texture) CreateKeyElement(ControlPrefab prefab, Rectangle mainRect)
+    /// <summary>The lines that show. Internal for the tests.</summary>
+    internal IReadOnlyList<KeyHelpLine> ShownLines => [.. Lines.Take(LinesShown).Select(line => new KeyHelpLine(line.Keys.Text, line.Text.Text))];
+
+    public override void Show()
     {
-        var rect = prefab.Control.Rect;
-
-        if (rect is null || (prefab.Images.Count == 0))
-            return (null, null);
-
-        var r = rect.Value;
-        var highlightTexture = UiRenderer.Instance!.GetPrefabTexture("_nhotkey", prefab.Control.Name, 0);
-
-        var image = new UIImage
-        {
-            Name = prefab.Control.Name,
-            X = mainRect.X + (int)r.Left,
-            Y = mainRect.Y + (int)r.Top,
-            Width = (int)r.Width,
-            Height = (int)r.Height,
-            Texture = null,
-            IsHitTestVisible = false
-        };
-
-        AddChild(image);
-
-        return (image, highlightTexture);
+        Pointed = null;
+        Refresh();
+        base.Show();
     }
 
-    public override void Dispose()
+    public override void Update(GameTime gameTime)
     {
-        foreach (var tex in DetailImages)
-            tex?.Dispose();
+        if (Visible && (KeysNamed.Changed || Measured.Changed))
+            Refresh();
 
-        base.Dispose();
+        base.Update(gameTime);
     }
-
-    private int HitTestKeyGroup(int mouseX, int mouseY)
-    {
-        for (var i = 0; i < MAX_KEY_GROUPS; i++)
-        {
-            var group = KeyGroups[i];
-
-            if (group.Primary is null)
-                continue;
-
-            if (group.SubElements is not null)
-            {
-                foreach (var sub in group.SubElements)
-                    if (sub.ContainsPoint(mouseX, mouseY))
-                        return i;
-
-                continue;
-            }
-
-            if (group.Primary.ContainsPoint(mouseX, mouseY))
-                return i;
-        }
-
-        return -1;
-    }
-
-    public event CloseHandler? OnClose;
-
-    private void SetKeyGroupHighlighted(int index, bool highlighted)
-    {
-        var group = KeyGroups[index];
-
-        if (group.SubElements is not null && group.SubTextures is not null)
-            for (var i = 0; i < group.SubElements.Length; i++)
-                group.SubElements[i].Texture = highlighted ? group.SubTextures[i] : null;
-        else
-        {
-            group.Primary?.Texture = highlighted ? group.PrimaryTexture : null;
-        }
-    }
-
-    private static Texture2D TryLoadDetailImage(int index) => UiRenderer.Instance!.GetNationalSpfTexture($"_nhke{index:D2}.spf");
 
     public override void OnKeyDown(KeyDownEvent e)
     {
-        //the help key closes it too: the help is on the control stack, which blocks the world keys
-        if (e.Key is Keys.Escape or Keys.F1 or Keys.Enter || Keybinds.Matches(e, CommandId.World_ToggleHelp))
+        //the help is on the control stack, which blocks the world keys, so the help keys close it here
+        if ((e.Key == Keys.Enter) || Keybinds.Matches(e, CommandId.World_ToggleHelp) || Keybinds.Matches(e, CommandId.World_HelpMerchant))
         {
-            Hide();
-            OnClose?.Invoke();
+            CloseByPlayer();
             e.Handled = true;
+
+            return;
         }
+
+        base.OnKeyDown(e);
     }
 
-    public override void OnClick(ClickEvent e)
+    //names the keys, dims the keys with no use, and explains the pointed key again
+    private void Refresh()
     {
-        //consume clicks so they don't pass through to the world
-        e.Handled = true;
+        KeysNamed.Mark();
+        Measured.Mark();
+
+        foreach (var (key, label) in Board)
+        {
+            label.Text = key.Label;
+            label.SetEnabled(KeyBoardHelp.IsUsed(key));
+        }
+
+        ShowKeys();
     }
 
-    public override void OnMouseMove(MouseMoveEvent e)
+    private void Explain(BoardKey key)
     {
-        var newIndex = HitTestKeyGroup(e.ScreenX, e.ScreenY);
+        Pointed = key;
+        ShowKeys();
+    }
 
-        if (newIndex == HoveredIndex)
+    private void StopExplaining(BoardKey key)
+    {
+        //the pointer can be on the next key already
+        if (Pointed != key)
             return;
 
-        //hide previous key group highlight
-        if (HoveredIndex >= 0)
-        {
-            SetKeyGroupHighlighted(HoveredIndex, false);
-
-            DetailDisplay?.Visible = false;
-        }
-
-        HoveredIndex = newIndex;
-
-        //show new key group highlight and detail image
-        if (HoveredIndex >= 0)
-        {
-            SetKeyGroupHighlighted(HoveredIndex, true);
-
-            if ((DetailDisplay is not null) && DetailImages[HoveredIndex] is { } detailTex)
-            {
-                DetailDisplay.Texture = detailTex;
-                DetailDisplay.Visible = true;
-            }
-        }
+        Pointed = null;
+        ShowKeys();
     }
 
-    public override void OnMouseLeave()
+    private void ShowKeys()
     {
-        if (HoveredIndex >= 0)
-        {
-            SetKeyGroupHighlighted(HoveredIndex, false);
+        IReadOnlyList<BoardKey> keys = Pointed is { } pointed ? KeyBoardHelp.GroupOf(pointed) : [];
 
-            DetailDisplay?.Visible = false;
-        }
+        foreach (var (key, label) in Board)
+            label.Selected = label.Enabled && keys.Contains(key);
 
-        HoveredIndex = -1;
+        LinesShown = 0;
+        Hint.Visible = keys.Count == 0;
+
+        //with no key under the pointer, the keys that the keyboard does not have show under the hint
+        var lines = keys.Count == 0 ? KeyBoardHelp.OtherKeys() : KeyBoardHelp.LinesOf(keys);
+        var top = BOX_PADDING + (Hint.Visible ? 2 * LINE_H : 0);
+        var rows = (lines.Count + COMMAND_COLUMNS - 1) / COMMAND_COLUMNS;
+
+        for (var column = 0; column < COMMAND_COLUMNS; column++)
+            ShowColumn([.. lines.Skip(column * rows).Take(rows)], column, COMMAND_COLUMNS, top);
+
+        if (keys.Any(key => key.Group == KeyBoardHelp.NUMBER_GROUP))
+            for (var column = 0; column < EmoteKeys.Groups.Length; column++)
+            {
+                var group = EmoteKeys.Groups[column];
+                ShowColumn(
+                    [.. group.Emotes.Select((emote, index) => new KeyHelpLine(EmoteKeys.KeyTextOf(group, index), EmoteKeys.NameOf(emote)))],
+                    column,
+                    EmoteKeys.Groups.Length,
+                    top + rows * LINE_H + LINE_H / 2);
+            }
+
+        for (var i = LinesShown; i < Lines.Count; i++)
+            Lines[i].Keys.Visible = Lines[i].Text.Visible = false;
     }
 
-    private int HoveredIndex = -1;
+    //a column of lines, with the texts at the right of its widest keys
+    private void ShowColumn(IReadOnlyList<KeyHelpLine> lines, int column, int columns, int top)
+    {
+        if (lines.Count == 0)
+            return;
 
-    private record struct KeyGroupEntry(
-        UIImage? Primary,
-        Texture2D? PrimaryTexture,
-        UIImage[]? SubElements,
-        Texture2D?[]? SubTextures);
+        var width = (ExplanationPlace.Width - 2 * BOX_PADDING) / columns;
+        var left = BOX_PADDING + column * width;
+        var keysWidth = lines.Max(static line => TextRenderer.MeasureWidth(line.Keys)) + KEY_GAP;
+
+        for (var row = 0; row < lines.Count; row++)
+        {
+            var (keys, text) = NextLine();
+            var y = top + row * LINE_H;
+            keys.Text = lines[row].Keys;
+            keys.SetBounds(new Rectangle(left, y, keysWidth, LINE_H));
+            text.Text = lines[row].Text;
+            text.SetBounds(new Rectangle(left + keysWidth, y, width - keysWidth, LINE_H));
+        }
+    }
+
+    private (UILabel Keys, UILabel Text) NextLine()
+    {
+        if (LinesShown == Lines.Count)
+        {
+            var added = (ThemedText.Label($"line_keys_{LinesShown}", ThemeRoles.TextTitle), ThemedText.Label($"line_text_{LinesShown}", ThemeRoles.Text));
+            Lines.Add(added);
+            Explanation.AddChild(added.Item1);
+            Explanation.AddChild(added.Item2);
+        }
+
+        var line = Lines[LinesShown++];
+        line.Keys.Visible = line.Text.Visible = true;
+
+        return line;
+    }
 }
