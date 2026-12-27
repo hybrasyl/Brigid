@@ -18,8 +18,14 @@ namespace Brigid.Controls.Generic;
 /// </summary>
 public abstract class ButtonBase : UIPanel
 {
-    /// <summary>True while the mouse is over the button.</summary>
-    protected bool Hovered { get; private set; }
+    //the mouse is over the button
+    private bool PointerOver;
+
+    /// <summary>True while the mouse is over the button, or while it has the keyboard focus: both show the hover look.</summary>
+    protected bool Hovered => PointerOver || HasKeyFocus;
+
+    /// <summary>True while the button has the keyboard focus of its <see cref="ButtonFocus" />.</summary>
+    public bool HasKeyFocus { get; private set; }
 
     /// <summary>True while the left button is down on the button.</summary>
     protected bool Pressed { get; private set; }
@@ -43,6 +49,31 @@ public abstract class ButtonBase : UIPanel
     {
         if (Enabled)
             Clicked?.Invoke();
+    }
+
+    /// <summary>
+    ///     Gives the keyboard focus to the button or takes it away. The button shows it with the hover look and a border in
+    ///     the colour of selected text, so it differs from a button under the pointer, and shows its tooltip.
+    /// </summary>
+    internal void SetKeyFocus(bool value)
+    {
+        if (HasKeyFocus == value)
+            return;
+
+        HasKeyFocus = value;
+        OnStateChanged();
+
+        if (value)
+            ShowTooltip();
+        else if (!PointerOver)
+            HideTooltip();
+    }
+
+    /// <summary>Clicks the button from the keyboard. The tooltip goes, as at a press of the mouse.</summary>
+    internal void PressByKey()
+    {
+        HideTooltip();
+        PerformClick();
     }
 
     /// <summary>Enables or disables the button. A subclass whose look does not follow <see cref="UIElement.Enabled" /> at its draw refreshes it here.</summary>
@@ -79,10 +110,11 @@ public abstract class ButtonBase : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (TryDrawThemePart(spriteBatch, StateRole, bounds, ThemeRoles.ButtonNormal))
-            return;
+        if (!TryDrawThemePart(spriteBatch, StateRole, bounds, ThemeRoles.ButtonNormal))
+            base.DrawChrome(spriteBatch, bounds);
 
-        base.DrawChrome(spriteBatch, bounds);
+        if (HasKeyFocus && Enabled)
+            DrawBorderClipped(spriteBatch, bounds, ThemeColor(ThemeRoles.TextSelected));
     }
 
     /// <summary>
@@ -92,14 +124,14 @@ public abstract class ButtonBase : UIPanel
     internal void ShowState(bool hovered, bool pressed)
     {
         IsHitTestVisible = false;
-        Hovered = hovered;
+        PointerOver = hovered;
         Pressed = pressed;
         OnStateChanged();
     }
 
     public override void OnMouseEnter()
     {
-        Hovered = true;
+        PointerOver = true;
         OnStateChanged();
 
         ShowTooltip();
@@ -107,7 +139,7 @@ public abstract class ButtonBase : UIPanel
 
     public override void OnMouseLeave()
     {
-        Hovered = false;
+        PointerOver = false;
         Pressed = false;
         OnStateChanged();
 

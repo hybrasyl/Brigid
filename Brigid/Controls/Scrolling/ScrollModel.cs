@@ -1,3 +1,7 @@
+#region
+using Microsoft.Xna.Framework.Input;
+#endregion
+
 namespace Brigid.Controls.Scrolling;
 
 /// <summary>
@@ -149,6 +153,32 @@ public sealed class ScrollModel
     ///     flips it. Returns true if the offset moved.
     /// </summary>
     public bool PageBy(int direction) => ScrollTo(Offset + ((Inverted ? -1 : 1) * direction * PageStep));
+
+    /// <summary>Page Up, Page Down, Home and End move the offset. True when the key is one of them.</summary>
+    public bool ScrollByKey(Keys key)
+    {
+        switch (key)
+        {
+            case Keys.PageDown:
+                PageBy(1);
+
+                return true;
+            case Keys.PageUp:
+                PageBy(-1);
+
+                return true;
+            case Keys.Home:
+                ScrollToStart();
+
+                return true;
+            case Keys.End:
+                ScrollToEnd();
+
+                return true;
+            default:
+                return false;
+        }
+    }
 
     private bool Reclamp()
     {
