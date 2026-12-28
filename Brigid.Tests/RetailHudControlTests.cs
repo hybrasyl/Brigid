@@ -64,6 +64,26 @@ public sealed class RetailHudControlTests : IDisposable
 
     private SelectableTab Tab(string name) => Part<SelectableTab>($"tab_{name}");
 
+    //a trade of another player makes the area normal during a drag: the release would drop the item on the world. The press
+    //stands for the drag, because the slots have no icon here
+    [Theory]
+    [InlineData(HudLayout.Regular)]
+    [InlineData(HudLayout.Mini)]
+    public void AnAreaThatShrinksEndsAPressAndOneThatGrowsDoesNot(HudLayout layout)
+    {
+        using var dispatcher = new InputDispatcher();
+        Hud.SetLayout(layout);
+        UiClips.Lay(Hud);
+        var slot = Hud.Area.FindChild<RetailInventoryTab>("inventory_tab")!.SlotAt(2);
+        dispatcher.DispatchMouseButton(Hud, slot.ScreenX + 5, slot.ScreenY + 5, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
+
+        Hud.Tabs.ToggleExpand();
+        Assert.True(dispatcher.HasCapture);
+
+        Hud.Tabs.ShowNormalInventory();
+        Assert.False(dispatcher.HasCapture);
+    }
+
     [Theory]
     [InlineData(HudLayout.Regular)]
     [InlineData(HudLayout.Mini)]

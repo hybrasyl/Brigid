@@ -295,6 +295,10 @@ internal sealed class RetailHudControl : UIPanel
         //the tab row and the chat input of Mini are above the area, so they go up with it
         var raised = mini ? Rects.TabArea.Y - area.Y : 0;
 
+        //a smaller area gives its place to the world, and a drag that ends there drops the item on the ground
+        if (area.Height < Area.Height)
+            InputDispatcher.Instance?.ReleaseCapture();
+
         TopEdge.SetBounds(Rects.TopEdge);
         LeftEdge.SetBounds(Rects.LeftEdge);
         RightEdge.SetBounds(Rects.RightEdge);
