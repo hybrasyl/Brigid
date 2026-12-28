@@ -312,6 +312,10 @@ public sealed class StoryView : UIPanel
 
                 break;
 
+            //a key that is held from the Story button must not turn the pages
+            case Keys.Enter or Keys.Space when e.IsRepeat:
+                break;
+
             case Keys.Right:
             case Keys.Space:
             //Alt+Enter changes the window size; it must not turn the page

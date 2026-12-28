@@ -286,9 +286,12 @@ public abstract class LobbyFormPanel : CenteredModalPanel
     {
         switch (e.Key)
         {
-            //Alt+Enter changes the window size; it must not submit the form
+            //Alt+Enter changes the window size; it must not submit the form. An Enter that is held from the menu button
+            //that opened the form must not submit it either
             case Keys.Enter when !e.Alt:
-                HandleEnter();
+                if (!e.IsRepeat)
+                    HandleEnter();
+
                 e.Handled = true;
 
                 return;
