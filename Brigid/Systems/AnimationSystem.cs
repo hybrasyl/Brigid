@@ -72,6 +72,7 @@ public static class AnimationSystem
         entity.AnimState = EntityAnimState.Walking;
         entity.AnimFrameIndex = 0;
         entity.AnimElapsedMs = 0;
+        entity.StepStartedAt = null;
         entity.AnimFrameCount = frameCount;
 
         entity.AnimFrameIntervalMs = isCreature && !swimming
@@ -216,13 +217,14 @@ public static class AnimationSystem
         }
     }
 
+    /// <summary>The length of the walk of an entity that walks: a full interval for each frame, the last one included.</summary>
+    internal static float WalkDurationOf(WorldEntity entity) => Math.Max(MIN_WALK_DURATION_MS, entity.AnimFrameCount * entity.AnimFrameIntervalMs);
+
     private static void AdvanceWalk(WorldEntity entity, float elapsedMs, bool smoothScroll)
     {
         entity.AnimElapsedMs += elapsedMs;
 
-        //total duration includes all frames — each frame gets a full interval (including the last).
-        var totalDuration = Math.Max(MIN_WALK_DURATION_MS, entity.AnimFrameCount * entity.AnimFrameIntervalMs);
-        var progress = Math.Clamp(entity.AnimElapsedMs / totalDuration, 0f, 1f);
+        var progress = Math.Clamp(entity.AnimElapsedMs / WalkDurationOf(entity), 0f, 1f);
 
         //an entity with no walk frames has a zero offset (it snaps), but the walk state still lasts at least
         //MIN_WALK_DURATION_MS, and there is no frame stepping to do.

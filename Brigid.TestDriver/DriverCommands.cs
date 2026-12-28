@@ -43,6 +43,7 @@ internal static class DriverCommands
             "key"        => Key(request, context),
             "text"       => Text(RequiredString(request, "text"), context),
             "screenshot" => Screenshot(context),
+            "stall"      => Stall(RequiredInt(request, "after"), RequiredInt(request, "ms")),
             "quit"       => Quit(context),
             _            => throw new DriverException($"unknown command \"{command}\"")
         };
@@ -224,6 +225,18 @@ internal static class DriverCommands
         SdlInput.PushText(context.WindowId, text);
 
         yield return null;
+
+        yield return new JsonObject();
+    }
+
+    //holds the game thread for a time, after a number of updates: a stutter, which the game then catches up with a burst of
+    //updates (BRIG-239)
+    private static IEnumerator<JsonObject?> Stall(int after, int ms)
+    {
+        for (var update = 0; update < after; update++)
+            yield return null;
+
+        Thread.Sleep(ms);
 
         yield return new JsonObject();
     }
