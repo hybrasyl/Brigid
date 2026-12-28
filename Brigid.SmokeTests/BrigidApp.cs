@@ -36,6 +36,7 @@ public sealed record PlayerInfo(
     uint Hp,
     uint Mp,
     uint Gold,
+    bool Blind,
     IReadOnlyList<PlayerItem> Inventory,
     IReadOnlyDictionary<string, string> Equipment,
     IReadOnlyList<PlayerAbility> Skills,
@@ -45,11 +46,14 @@ public sealed record PlayerInfo(
     public int CountOf(string name) => Inventory.Where(item => item.Name == name).Sum(item => Math.Max(1, (int)item.Count));
 
     public override string ToString()
-        => $"level {Level}, {Points} points, Str {Str}, {Hp} HP, {Mp} MP, {Gold} gold; inventory: {string.Join(", ", Inventory)}; equipment: {string.Join(", ", Equipment)}; skills: {string.Join(", ", Skills)}; spells: {string.Join(", ", Spells)}";
+        => $"level {Level}, {Points} points, Str {Str}, {Hp} HP, {Mp} MP, {Gold} gold{(Blind ? ", blind" : "")}; inventory: {string.Join(", ", Inventory)}; equipment: {string.Join(", ", Equipment)}; skills: {string.Join(", ", Skills)}; spells: {string.Join(", ", Spells)}";
 }
 
-/// <summary>The virtual point at the centre of a world tile, and whether that point is in the map viewport.</summary>
-public sealed record TilePoint(int X, int Y, bool InViewport);
+/// <summary>
+///     The virtual point at the centre of a world tile, whether that point is in the map viewport, and whether a creature
+///     or an aisling stands on the tile.
+/// </summary>
+public sealed record TilePoint(int X, int Y, bool InViewport, bool Occupied);
 
 /// <summary>
 ///     One running client, driven through the test driver (BRIG-184). <see cref="RunAsync" /> starts a client in a new
@@ -286,7 +290,7 @@ public sealed partial class BrigidApp : IAsyncDisposable
     {
         var tile = await SendAsync("tile", new JsonObject { ["x"] = x, ["y"] = y });
 
-        return new TilePoint(tile["x"]!.GetValue<int>(), tile["y"]!.GetValue<int>(), tile["inViewport"]!.GetValue<bool>());
+        return new TilePoint(tile["x"]!.GetValue<int>(), tile["y"]!.GetValue<int>(), tile["inViewport"]!.GetValue<bool>(), tile["occupied"]!.GetValue<bool>());
     }
 
     /// <summary>Clicks the centre of the world tile (<paramref name="x" />, <paramref name="y" />), which must be in the map viewport.</summary>

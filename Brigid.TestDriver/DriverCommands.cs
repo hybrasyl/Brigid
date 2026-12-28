@@ -4,7 +4,9 @@ using Brigid.Controls.Components;
 using Brigid.Collections;
 using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Data;
+using Brigid.Definitions;
 using Brigid.DevModules;
 using Brigid.Screens;
 using Brigid.ViewModel;
@@ -37,7 +39,7 @@ internal static class DriverCommands
             "state"      => Result(State(context)),
             "paths"      => Result(Paths()),
             "player"     => Result(Player()),
-            "tile"       => Result(Tile(context, RequiredInt(request, "x"), RequiredInt(request, "y"))),
+            "tile"       => Tile(context, RequiredInt(request, "x"), RequiredInt(request, "y")),
             "orangebar"  => Result(OrangeBar()),
             "chat"       => Result(ChatLog()),
             "find"       => Result(Find(context, RequiredString(request, "path"))),
@@ -118,6 +120,7 @@ internal static class DriverCommands
             ["hp"] = attributes.CurrentHp,
             ["mp"] = attributes.CurrentMp,
             ["gold"] = attributes.Gold,
+            ["blind"] = attributes.Blind,
             ["inventory"] = inventory,
             ["equipment"] = equipment,
             ["skills"] = skills,
@@ -137,19 +140,24 @@ internal static class DriverCommands
         return new JsonObject { ["appRoot"] = AppPaths.AppRoot, ["profileFile"] = profileFile };
     }
 
-    //the virtual point at the centre of a world tile, and whether it is in the map viewport
-    private static JsonObject Tile(DriverContext context, int x, int y)
+    //the virtual point at the centre of a world tile, whether it is in the map viewport, and whether a creature or an aisling
+    //stands on the tile. the camera follows a walk of the player, so the point is right only when the walk is over
+    private static IEnumerator<JsonObject?> Tile(DriverContext context, int x, int y)
     {
+        while (WorldState.GetPlayerEntity() is { AnimState: EntityAnimState.Walking })
+            yield return null;
+
         if (context.Host.Screens.ActiveScreen is not WorldScreen world || world.TileToScreen(x, y) is not { } tile)
             throw new DriverException("no map is shown");
 
         var (point, inViewport) = tile;
 
-        return new JsonObject
+        yield return new JsonObject
         {
             ["x"] = point.X,
             ["y"] = point.Y,
-            ["inViewport"] = inViewport
+            ["inViewport"] = inViewport,
+            ["occupied"] = WorldState.HasBlockingEntityAt(x, y, 0)
         };
     }
 
@@ -182,6 +190,9 @@ internal static class DriverCommands
                 UILabel label     => label.Text,
                 UITextBox textBox => textBox.Text,
                 TooltipFrame tip  => string.Join('\n', tip.WrappedText),
+
+                //the icon number, and the sixths of the time that have gone
+                HudEffectSlot { Icon: { } icon } slot => $"{icon} {MathF.Round(slot.Gone * HudEffectBar.BANDS)}/{HudEffectBar.BANDS}",
                 _                 => null
             }
         };

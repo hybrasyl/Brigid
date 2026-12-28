@@ -126,14 +126,13 @@ public static class SmokeFlows
             player => (player.CountOf(TestWorld.SAUSAGES) == 5) && (player.CountOf(TestWorld.BOOTS) == 1) && (player.Gold >= 10_000),
             "the items and the gold");
 
-    /// <summary>Steps from the arrival tile to the tile that gives the skill and the two spells, and back.</summary>
+    /// <summary>Steps from the arrival tile to the tile that gives the skill and the spells, and back.</summary>
     public static Task<PlayerInfo> TakeAbilitiesAsync(this BrigidApp app)
         => app.TakeAsync(
             ("Left", -1, 0),
             "Right",
             player => player.Skills.Any(skill => skill.Name == TestWorld.STRIKE)
-                      && player.Spells.Any(spell => spell.Name == TestWorld.BOLT)
-                      && player.Spells.Any(spell => spell.Name == TestWorld.CHANT),
+                      && new[] { TestWorld.BOLT, TestWorld.CHANT, TestWorld.SHOD, TestWorld.BAREFOOT }.All(name => player.Spells.Any(spell => spell.Name == name)),
             "the skill and the spells");
 
     /// <summary>Steps from the arrival tile to the tile that gives a level or more, and back.</summary>

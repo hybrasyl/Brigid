@@ -13,5 +13,11 @@ internal static class TestWorld
     public const string BOLT = "Smoke Bolt";
     public const string CHANT = "Smoke Chant";
 
+    /// <summary>A spell that needs boots on.</summary>
+    public const string SHOD = "Smoke Shod";
+
+    /// <summary>A spell that needs boots off.</summary>
+    public const string BAREFOOT = "Smoke Barefoot";
+
     public static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "World");
 }
