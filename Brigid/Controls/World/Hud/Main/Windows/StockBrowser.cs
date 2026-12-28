@@ -179,7 +179,7 @@ internal sealed class StockBrowser : UIPanel
                             || MerchantStock.CategoryOf(Entries[i]).EqualsI(Categories[CategoryIndex])))
                         Shown.Add(i);
 
-                CategoryScroll.SetMetrics(Categories.Count, RowsShown);
+                CategoryScroll.SetMetrics(Categories.Count, Parts?.CategoriesShown ?? 0);
                 ApplyItemMetrics();
                 ItemScroll.ScrollToStart();
                 PlaceCategories();
@@ -222,10 +222,10 @@ internal sealed class StockBrowser : UIPanel
 
         var list = Local(parts.CategoryList);
 
-        while (CategoryRows.Count < parts.RowsShown)
+        while (CategoryRows.Count < parts.CategoriesShown)
         {
             var index = CategoryRows.Count;
-            var row = new SelectableTab(string.Empty, list.Width, MainHudLayout.MERCHANT_ROW) { Name = $"category_{index}" };
+            var row = new SelectableTab(string.Empty, list.Width, ButtonTier.Normal) { Name = $"category_{index}" };
             row.Clicked += () => SelectCategory(CategoryScroll.Offset + index);
             CategoryRows.Add(row);
             AddChild(row);
@@ -251,7 +251,7 @@ internal sealed class StockBrowser : UIPanel
             }
 
         for (var i = 0; i < CategoryRows.Count; i++)
-            CategoryRows[i].SetBounds(new Rectangle(list.X, list.Y + i * MainHudLayout.MERCHANT_ROW, list.Width, MainHudLayout.MERCHANT_ROW));
+            CategoryRows[i].SetBounds(new Rectangle(list.X, list.Y + i * MainHudLayout.MERCHANT_CATEGORY_ROW, list.Width, MainHudLayout.MERCHANT_CATEGORY_ROW));
 
         var items = Local(parts.ItemList);
 
@@ -264,13 +264,11 @@ internal sealed class StockBrowser : UIPanel
         PlaceItemsOnce(
             () =>
             {
-                CategoryScroll.SetMetrics(Categories.Count, parts.RowsShown);
+                CategoryScroll.SetMetrics(Categories.Count, parts.CategoriesShown);
                 ApplyItemMetrics();
                 PlaceCategories();
             });
     }
-
-    private int RowsShown => Parts?.RowsShown ?? 0;
 
     private Rectangle Local(Rectangle rect) => rect with { X = rect.X - Origin.X, Y = rect.Y - Origin.Y };
 

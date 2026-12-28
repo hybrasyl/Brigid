@@ -140,7 +140,7 @@ public sealed class ButtonTooltipTests : IDisposable
     public void AButtonWithNoHostShowsNothing()
     {
         var panel = new UIPanel();
-        var button = new TextButton("X", 10, 10) { TooltipLines = ButtonTooltip.Text("Close") };
+        var button = new TextButton("X", 14, ButtonTier.Small) { TooltipLines = ButtonTooltip.Text("Close") };
         panel.AddChild(button);
         Owned.Add(panel);
 

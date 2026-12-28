@@ -195,6 +195,7 @@ public sealed partial class WorldScreen
             player.IsRenderedAsCreatureSprite,
             true,
             walkFrames);
+        StepPace.StepSent(player);
         UpdateHuds(HudOps.SetCoords, player.TileX, player.TileY);
 
         return true;

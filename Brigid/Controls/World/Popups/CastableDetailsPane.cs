@@ -66,9 +66,8 @@ internal sealed class CastableDetailsPane : UIPanel
         //clear both the icon and the header rows beside it, whichever is taller.
         var descriptionY = Math.Max(ICON_SIZE, HEADER_ROWS * ROW_H) + ROW_GAP * 2;
 
-        DescriptionHeader = AddRow(0, descriptionY, pane.Width);
+        DescriptionHeader = AddRow(0, descriptionY, pane.Width, "description_label");
         DescriptionHeader.Text = "Description:";
-        DescriptionHeader.SetForegroundRole(ThemeRoles.Text);
 
         var bodyY = descriptionY + ROW_H;
 
@@ -78,10 +77,11 @@ internal sealed class CastableDetailsPane : UIPanel
         AddChild(Description);
     }
 
-    private UILabel AddRow(int x, int y, int width)
+    private UILabel AddRow(int x, int y, int width, string name = "")
     {
         var label = new UILabel
         {
+            Name = name,
             X = x,
             Y = y,
             Width = width,

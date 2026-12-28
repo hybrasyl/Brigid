@@ -224,7 +224,7 @@ public sealed class ThemeRoleTests : IDisposable
         Assert.Equal(border, InPanel(new CheckBox(), themed: true).DrawnBorderColor);
         Assert.Equal(border, InPanel(new FramePanel(), themed: true).DrawnBorderColor);
 
-        var button = InPanel(new TextButton("OK", 40, 16), themed: true);
+        var button = InPanel(new TextButton("OK", 40, ButtonTier.Normal), themed: true);
         Assert.Equal(border, button.DrawnBorderColor);
 
         button.Enabled = false;
@@ -234,7 +234,7 @@ public sealed class ThemeRoleTests : IDisposable
     [Fact]
     public void AFlatTabDrawsTheBorderAndSelectedColoursOfItsRoles()
     {
-        var tab = InPanel(new SelectableTab("Tab", 40, 16), themed: true);
+        var tab = InPanel(new SelectableTab("Tab", 40, ButtonTier.Normal), themed: true);
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.Border), tab.DrawnBorderColor);
 
         tab.IsSelected = true;

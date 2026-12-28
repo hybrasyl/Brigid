@@ -28,7 +28,19 @@ public sealed class TextButton : ButtonBase
     /// </summary>
     public event ClickedHandler? RightClicked;
 
-    public TextButton(string text, int width, int height)
+    /// <param name="text">The label.</param>
+    /// <param name="width">The width of the box.</param>
+    /// <param name="tier">The height of the box and the size of the label.</param>
+    public TextButton(string text, int width, ButtonTier tier)
+        : this(text, width, tier.Height, tier.TextSize) { }
+
+    /// <summary>
+    ///     A button with a height that is not a tier, for the tabs of the Options modal that still have the retail layout. A
+    ///     new button takes a <see cref="ButtonTier" />.
+    /// </summary>
+    internal static TextButton WithFreeHeight(string text, int width, int height) => new(text, width, height, TextSize.Normal);
+
+    private TextButton(string text, int width, int height, TextSize textSize)
     {
         Width = width;
         Height = height;
@@ -39,8 +51,10 @@ public sealed class TextButton : ButtonBase
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            CentersCapitals = true,
             ForegroundColor = LegendColors.White,
             ShrinkToFit = false,
+            TextSize = textSize,
             IsHitTestVisible = false
         };
 
@@ -65,9 +79,8 @@ public sealed class TextButton : ButtonBase
     }
 
     /// <summary>
-    ///     Pixels that the text draws lower than the centre of the button. A small button whose text is one glyph uses it: the
-    ///     text cell centres the ink of letters with descenders, so a glyph that is high in its face (a caret) touches the top
-    ///     border.
+    ///     Pixels that the text draws lower than its place. A caret in a Small button uses it: the caret is higher than the
+    ///     capitals in some faces, so it touches the top border.
     /// </summary>
     public int TextDrop
     {

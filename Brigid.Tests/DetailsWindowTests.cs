@@ -461,6 +461,18 @@ public class DetailsWindowTests : IDisposable
     public void FitWithEllipsisKeepsTheLongestStartThatFits(string text, int width, string expected)
         => Assert.Equal(expected, TextRenderer.FitWithEllipsis(text, width, value => value.Length * 6));
 
+    //a cut in the middle of a color code showed a part of it as text
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void FitWithEllipsisDoesNotSplitAColorCode(int width)
+    {
+        var fitted = TextRenderer.FitWithEllipsis("ab {=qred words", width, value => value.Length);
+
+        Assert.Equal("ab…", fitted);
+    }
+
     [Fact]
     public void AnInvisibleMarkAndASecondMarkWithTheSameTextAreEntries()
     {

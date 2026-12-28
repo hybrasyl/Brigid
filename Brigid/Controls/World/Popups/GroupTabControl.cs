@@ -20,7 +20,7 @@ namespace Brigid.Controls.World.Popups;
 public sealed class GroupTabControl : CenteredModalPanel
 {
     private const int TAB_W = 72;
-    private const int TAB_H = 18;
+    private const int TAB_H = ButtonTiers.NORMAL;
     private const int PANE_GAP = 4;
     private const int ACTION_W = 56;
     private const int PANE_W = GroupRecruitPanel.FORM_W;
@@ -52,7 +52,7 @@ public sealed class GroupTabControl : CenteredModalPanel
         var content = ContentBounds;
         var paneY = content.Y + TAB_H + PANE_GAP;
 
-        Tabs = new TabStrip(["Members", "Recruit"], TAB_W, TAB_H)
+        Tabs = new TabStrip(["Members", "Recruit"], TAB_W, ButtonTier.Normal)
         {
             Name = "tabs",
             X = content.X,
