@@ -255,8 +255,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //runs: the next save writes over it
     private string? LocalFilesKey;
     private SelfProfileTextEditorControl SelfProfileTextEditor = null!;
-    private Direction? QueuedWalkDirection;
     private readonly StepPace StepPace = new();
+
     //set on the game thread when a redirect arrives; HandleStateChanged, which can run on the network thread, reads and
     //clears it
     private volatile bool RedirectInProgress;

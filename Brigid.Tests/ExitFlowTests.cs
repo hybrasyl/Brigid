@@ -52,6 +52,13 @@ public sealed class ExitFlowTests
     public void TheConfirmationNamesTheReportThatIsLost(bool losesMail, string expected)
         => Assert.Equal(expected, WorldScreen.ExitConfirmationText(true, 10, waitsForOk: true, losesMail, losesReport: true).Text);
 
+    //the send that the player waited for went through while the question showed
+    [Fact]
+    public void TheConfirmationNamesNoFormAfterTheSend()
+        => Assert.Equal(
+            "The report or the mail is sent now.\nPress OK to exit.",
+            WorldScreen.ExitConfirmationText(true, 10, waitsForOk: true, losesMail: false, losesReport: false).Text);
+
     //a Cancel ends the wait, and the next exit with no form confirms by itself again
     [Fact]
     public void AfterACancelTheNextExitConfirmsByItself()

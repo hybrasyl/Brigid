@@ -190,13 +190,7 @@ public sealed partial class WorldScreen
             ? Game.CreatureRenderer.GetWalkFrameCount(player.SpriteId)
             : null;
 
-        AnimationSystem.StartWalk(
-            player,
-            direction,
-            player.IsRenderedAsCreatureSprite,
-            true,
-            walkFrames);
-        StepPace.StepSent(player);
+        StepPace.StartStep(player, direction, player.IsRenderedAsCreatureSprite, walkFrames);
         UpdateHuds(HudOps.SetCoords, player.TileX, player.TileY);
 
         return true;
@@ -228,7 +222,7 @@ public sealed partial class WorldScreen
 
         //no prediction in flight — this is a genuine server-initiated walk (push tile, knockback,
         //admin teleport). snap to the server's source position and animate the walk to the destination.
-        QueuedWalkDirection = null;
+        StepPace.DropQueued();
 
         (var dx, var dy) = direction.ToTileOffset();
         var serverX = oldX + dx;
@@ -1342,7 +1336,7 @@ public sealed partial class WorldScreen
     private void HandleMapChangePending()
     {
         MapPreloaded = false;
-        QueuedWalkDirection = null;
+        StepPace.DropQueued();
         Pathfinding.Clear();
         Doors.Clear();
         //WorldMap.HideMap() intentionally not called here — retail sends MapChangePending (0x67) immediately
@@ -1475,7 +1469,10 @@ public sealed partial class WorldScreen
             {
                 (true, true)  => $"A mail and a report are not sent.\nPress OK to {action}, and both are lost.",
                 (false, true) => $"The Report window has a report that is not sent.\nPress OK to {action}, and the report is lost.",
-                _             => $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost."
+                (true, false) => $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.",
+
+                //the send went through while the question showed
+                _ => $"The report or the mail is sent now.\nPress OK to {action}."
             });
 
         var counting = closesClient ? "Exiting the game" : "Logging out";

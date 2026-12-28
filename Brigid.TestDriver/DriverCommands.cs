@@ -5,6 +5,7 @@ using Brigid.Collections;
 using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
 using Brigid.Data;
+using Brigid.Definitions;
 using Brigid.DevModules;
 using Brigid.Screens;
 using Microsoft.Xna.Framework.Input;
@@ -26,6 +27,9 @@ internal static class DriverCommands
     //a screenshot that does not appear in this many updates fails
     private const int SCREENSHOT_UPDATES = 600;
 
+    //a stall whose step does not come in this many updates fails
+    private const int STALL_UPDATES = 600;
+
     internal static IEnumerator<JsonObject?> Start(JsonObject request, DriverContext context)
     {
         var command = request["cmd"]?.GetValue<string>() ?? throw new DriverException("the request has no \"cmd\"");
@@ -45,7 +49,7 @@ internal static class DriverCommands
             "key"        => Key(request, context),
             "text"       => Text(RequiredString(request, "text"), context),
             "screenshot" => Screenshot(context),
-            "stall"      => Stall(RequiredInt(request, "after"), RequiredInt(request, "ms")),
+            "stall"      => Stall(RequiredInt(request, "walkMs"), RequiredInt(request, "ms")),
             "quit"       => Quit(context),
             _            => throw new DriverException($"unknown command \"{command}\"")
         };
@@ -253,12 +257,17 @@ internal static class DriverCommands
         yield return new JsonObject();
     }
 
-    //holds the game thread for a time, after a number of updates: a stutter, which the game then catches up with a burst of
-    //updates (BRIG-239)
-    private static IEnumerator<JsonObject?> Stall(int after, int ms)
+    //holds the game thread for a time, when the walk of the player's step has run for walkMs: a stutter, which the game then
+    //catches up with a burst of updates (BRIG-239). The walk gives the time, because a request comes at any time of a step
+    private static IEnumerator<JsonObject?> Stall(int walkMs, int ms)
     {
-        for (var update = 0; update < after; update++)
+        for (var update = 0; WorldState.GetPlayerEntity() is not { AnimState: EntityAnimState.Walking } player || (player.AnimElapsedMs < walkMs); update++)
+        {
+            if (update == STALL_UPDATES)
+                throw new DriverException($"no step of the player ran for {walkMs} ms");
+
             yield return null;
+        }
 
         Thread.Sleep(ms);
 

@@ -17,6 +17,10 @@ public sealed class ServerSpecs(SmokeServer server)
 
     //a step takes 456 ms; the log writes whole milliseconds at the send
     private const double MIN_STEP_GAP_MS = 450;
+
+    //the stutter spec: the stall, and the time of the step at which it starts
+    private const int STALL_MS = 600;
+    private const int STALL_AT_MS = 300;
     private const string MAIN_HUD = "main_hud";
     private const string CHAT_BOX = "main_hud/chat_box";
     private const string CLASSIC_HUD = "GameHud";
@@ -413,15 +417,19 @@ public sealed class ServerSpecs(SmokeServer server)
             {
                 await app.EnterWorldAsNewCharacterAsync();
                 await app.ClickTileAsync(WARP_X, WARP_Y, "right");
-                await app.WaitForAsync(app.StateAsync, state => state.PlayerX == SmokeServer.START_X + 1, "the first step of the route");
 
-                //the stutter starts late in the first step, so the burst ends that step and runs most of the second one
-                await app.StallAsync(afterUpdates: 18, ms: 600);
+                //the stutter starts late in a step, so the burst ends that step and runs most of the next one
+                await app.StallAsync(walkMs: STALL_AT_MS, ms: STALL_MS);
                 await app.WaitForMapAsync(CORRIDOR_MAP_ID);
 
                 var walks = app.SentTimes(WALK_OPCODE);
                 Assert.Equal(3, walks.Count);
-                Assert.All(walks.Zip(walks.Skip(1), (first, second) => (second - first).TotalMilliseconds), gap => Assert.InRange(gap, MIN_STEP_GAP_MS, 5000));
+
+                var gaps = walks.Zip(walks.Skip(1), (first, second) => (second - first).TotalMilliseconds).ToArray();
+                Assert.All(gaps, gap => Assert.InRange(gap, MIN_STEP_GAP_MS, 5000));
+
+                //a stall in the last step has no step after it, and would test nothing
+                Assert.Contains(gaps, gap => gap >= STALL_AT_MS + STALL_MS);
             });
 
     private static async Task AssertNoClassicHudAsync(BrigidApp app)

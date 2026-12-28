@@ -5,6 +5,7 @@ using Brigid.Systems;
 using Chaos.Geometry;
 using Chaos.Geometry.Abstractions;
 using Chaos.Geometry.Abstractions.Definitions;
+using Microsoft.Xna.Framework.Input;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -28,12 +29,11 @@ public sealed class StepPaceTests
 
     private void Walk(int? creatureFrames = null)
     {
-        AnimationSystem.StartWalk(Player, Direction.Right, creatureFrames.HasValue, true, creatureFrames);
-        Pace.StepSent(Player);
+        Pace.StartStep(Player, Direction.Right, creatureFrames.HasValue, creatureFrames);
         Steps.Add(Clock.Ms);
     }
 
-    private void Update() => AnimationSystem.Advance(Player, Pace.AdvanceTimeOf(Player, FRAME_MS));
+    private void Update() => Pace.Advance(Player, FRAME_MS);
 
     //frames at the normal rate, with a stutter late in each step
     private void RunWithStutters(Action afterUpdate)
@@ -159,6 +159,69 @@ public sealed class StepPaceTests
         Assert.True(Player.IsAtRest);
         Assert.False(Pace.CanStep(Player));
         Assert.Equal(StepKeyAction.Queue, Pace.KeyActionFor(Player, Direction.Right));
+
+        Clock.Ms = 300;
+        Assert.True(Pace.CanStep(Player));
+    }
+
+    //the player at rest before the step is due: a new look ended the walk
+    private void RestEarly()
+    {
+        Walk();
+        Clock.Ms = 100;
+        AnimationSystem.CancelAllAnimations(Player);
+    }
+
+    private static KeyDownEvent RightKey(bool repeat) => new() { Key = Keys.Right, IsRepeat = repeat };
+
+    //the player held the key and stopped; the tap is a step that the player asked for
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARelease_TakesBackTheStepOfAHeldKeyOnly(bool repeat)
+    {
+        RestEarly();
+        Pace.Queue(Player, Direction.Right, RightKey(repeat));
+        Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: false, out _));
+
+        Pace.KeyReleased(Keys.Left);
+        Assert.Equal(Direction.Right, Pace.Queued);
+
+        Pace.KeyReleased(Keys.Right);
+        Clock.Ms = 456;
+        Assert.Equal(repeat ? StepKeyAction.None : StepKeyAction.Walk, Pace.TakeQueued(Player, hasRoute: false, out _));
+    }
+
+    [Fact]
+    public void AQueuedStep_GoesOnce_AndItsTurnGoesAtOnce()
+    {
+        RestEarly();
+        Pace.Queue(Player, Direction.Up, RightKey(repeat: false));
+
+        Assert.Equal(StepKeyAction.Turn, Pace.TakeQueued(Player, hasRoute: false, out var direction));
+        Assert.Equal(Direction.Up, direction);
+        Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: false, out _));
+    }
+
+    //a key ends a route, so a route that is there with a queued step is the newer one
+    [Fact]
+    public void ARoute_DropsTheQueuedStep()
+    {
+        Pace.Queue(Player, Direction.Right, RightKey(repeat: false));
+
+        Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: true, out _));
+        Assert.Null(Pace.Queued);
+    }
+
+    //after a warp the first step waited for the rest of the last walk; the server still needs its 250 ms
+    [Fact]
+    public void AMapChange_KeepsOnlyTheShortestTime()
+    {
+        RestEarly();
+        Pace.MapChanged();
+
+        Clock.Ms = 299;
+        Assert.False(Pace.CanStep(Player));
 
         Clock.Ms = 300;
         Assert.True(Pace.CanStep(Player));

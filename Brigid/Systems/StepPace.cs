@@ -1,6 +1,8 @@
 #region
+using Brigid.Definitions;
 using Brigid.Models;
 using Chaos.Geometry.Abstractions.Definitions;
+using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Systems;
@@ -21,7 +23,7 @@ internal enum StepKeyAction
 ///     with a full frame of game time, so a walk that counts game time ends early. Hybrasyl refuses a walk packet that comes
 ///     250 ms or less after the last one that it took, with a refresh of the map, which ends the route. So the walk of a
 ///     step lasts its time on the clock, and the next step waits for that time, also when a packet ends the walk early (a
-///     new look, a turn). Game thread only.
+///     new look, a turn). It also holds the step that a key queued. Game thread only.
 /// </summary>
 internal sealed class StepPace(TimeProvider? clock = null)
 {
@@ -35,24 +37,88 @@ internal sealed class StepPace(TimeProvider? clock = null)
     private long? LastStep;
     private float LastStepMs;
 
+    //the key that queued the step while the player held it at rest: its release takes the step back
+    private Keys? HeldKey;
+
+    /// <summary>The direction of the step that a key queued, or null.</summary>
+    public Direction? Queued { get; private set; }
+
     private bool IsDue => LastStep is not { } step || (ElapsedMs(step) >= LastStepMs);
 
     /// <summary>True when the player is at rest and the time of the last step has passed.</summary>
     public bool CanStep(WorldEntity player) => player.IsAtRest && IsDue;
 
-    /// <summary>Starts the time of a step that the client sent. Call it after the walk of the step starts.</summary>
-    public void StepSent(WorldEntity player)
+    /// <summary>Starts the walk of a step that the client sent, and its time.</summary>
+    public void StartStep(WorldEntity player, Direction direction, bool isCreatureSprite = false, int? walkFrames = null)
     {
+        AnimationSystem.StartWalk(player, direction, isCreatureSprite, true, walkFrames);
         LastStep = Clock.GetTimestamp();
         LastStepMs = Math.Max(MIN_STEP_MS, AnimationSystem.WalkDurationOf(player));
         player.StepStartedAt = LastStep;
     }
 
     /// <summary>
-    ///     The time to advance the player's animation by: for the walk of a step, the real time that the walk does not
-    ///     show yet; else the game time <paramref name="elapsedMs" />.
+    ///     The walk of the last step ended with its map. The next step waits only for the time that the server needs between
+    ///     two steps.
     /// </summary>
-    public float AdvanceTimeOf(WorldEntity player, float elapsedMs)
+    public void MapChanged() => LastStepMs = Math.Min(LastStepMs, MIN_STEP_MS);
+
+    /// <summary>
+    ///     Queues the step of a key. A release takes back only a step that a repeat of the key queued at rest: the player
+    ///     held the key to go on, and stopped. The step of a press stays, so a tap is not lost.
+    /// </summary>
+    public void Queue(WorldEntity player, Direction direction, KeyDownEvent e)
+    {
+        Queued = direction;
+        HeldKey = e.IsRepeat && player.IsAtRest ? e.Key : null;
+    }
+
+    /// <summary>The player released <paramref name="key" />.</summary>
+    public void KeyReleased(Keys key)
+    {
+        if (HeldKey == key)
+            DropQueued();
+    }
+
+    /// <summary>Drops the queued step: the player did something newer.</summary>
+    public void DropQueued()
+    {
+        Queued = null;
+        HeldKey = null;
+    }
+
+    /// <summary>
+    ///     Takes the queued step when it can go now: a turn or a walk in <paramref name="direction" />, else none. A route or a
+    ///     chase started after the key (a key ends both), so it drops the step.
+    /// </summary>
+    public StepKeyAction TakeQueued(WorldEntity player, bool hasRoute, out Direction direction)
+    {
+        if (hasRoute)
+            DropQueued();
+
+        direction = Queued ?? default;
+
+        if (Queued is null)
+            return StepKeyAction.None;
+
+        var action = KeyActionFor(player, direction);
+
+        if (action is not (StepKeyAction.Turn or StepKeyAction.Walk))
+            return StepKeyAction.None;
+
+        DropQueued();
+
+        return action;
+    }
+
+    /// <summary>
+    ///     Advances the player's animation: the walk of a step by the real time that it does not show yet, and all else by the
+    ///     game time <paramref name="elapsedMs" />.
+    /// </summary>
+    public void Advance(WorldEntity player, float elapsedMs, bool isSmooth = false)
+        => AnimationSystem.Advance(player, AdvanceTimeOf(player, elapsedMs), isSmooth);
+
+    internal float AdvanceTimeOf(WorldEntity player, float elapsedMs)
         => (player.AnimState == EntityAnimState.Walking) && player.StepStartedAt is { } start
             ? Math.Max(0f, ElapsedMs(start) - player.AnimElapsedMs)
             : elapsedMs;

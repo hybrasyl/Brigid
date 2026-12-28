@@ -87,10 +87,10 @@ internal static class PathWalker
 
     private static void Step(PathfindingState state, IPathWorld world)
     {
-        if (!world.CanStep || state.Path is not { Count: > 0 } path)
+        if (state.Path is not { Count: > 0 } path)
             return;
 
-        var next = path.Pop();
+        var next = path.Peek();
         var player = world.PlayerTile;
 
         if (Pathfinder.DirectionToward(player.X, player.Y, next.X, next.Y) is not { } stepDir)
@@ -100,7 +100,13 @@ internal static class PathWalker
             return;
         }
 
+        //the turn goes at once, and the step waits for its time
         world.Face(stepDir);
+
+        if (!world.CanStep)
+            return;
+
+        path.Pop();
 
         if (!world.TryWalk(stepDir))
             state.StepBlocked(next);
