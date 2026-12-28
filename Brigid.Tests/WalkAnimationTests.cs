@@ -1,3 +1,4 @@
+using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering.Definitions;
 using Brigid.Systems;
@@ -33,6 +34,84 @@ public class WalkAnimationTests
 
         Assert.Equal(4, entity.AnimFrameCount);
         Assert.NotEqual(Vector2.Zero, entity.VisualOffset);
+    }
+
+    //BRIG-246: the position of a walk comes from its time, one position for each pixel of the short axis, and each
+    //position is on the line of the step, two pixels across for each pixel down
+    [Theory]
+    [InlineData(Direction.Up)]
+    [InlineData(Direction.Right)]
+    [InlineData(Direction.Down)]
+    [InlineData(Direction.Left)]
+    public void Advance_AWalkGlidesOnTheLineOfItsStep(Direction direction)
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Aisling };
+        AnimationSystem.StartWalk(entity, direction, isLocalPlayer: true);
+
+        var start = entity.VisualOffset;
+        var positions = new HashSet<Vector2> { start };
+        var last = start;
+
+        Assert.Equal(28, Math.Abs(start.X));
+        Assert.Equal(14, Math.Abs(start.Y));
+
+        for (var ms = 0; (ms < 600) && (entity.AnimState == EntityAnimState.Walking); ms += 4)
+        {
+            AnimationSystem.Advance(entity, 4);
+
+            var offset = entity.VisualOffset;
+
+            Assert.Equal(offset.X, MathF.Truncate(offset.X));
+            Assert.Equal(offset.Y, MathF.Truncate(offset.Y));
+            Assert.Equal(Math.Abs(offset.X), 2 * Math.Abs(offset.Y));
+            Assert.True(Math.Abs(offset.Y) <= Math.Abs(last.Y));
+            Assert.True((offset == Vector2.Zero) || (Math.Sign(offset.X) == Math.Sign(start.X)));
+            Assert.True((offset == Vector2.Zero) || (Math.Sign(offset.Y) == Math.Sign(start.Y)));
+
+            positions.Add(offset);
+            last = offset;
+        }
+
+        Assert.Equal(EntityAnimState.Idle, entity.AnimState);
+        Assert.Equal(Vector2.Zero, entity.VisualOffset);
+        Assert.Equal(15, positions.Count);
+    }
+
+    [Fact]
+    public void Advance_OneLongUpdateGivesTheOffsetOfManyShortOnes()
+    {
+        //the offset is a function of the time of the walk, so a burst of updates after a stutter draws no other place
+        var stepped = new WorldEntity { Type = ClientEntityType.Aisling };
+        var jumped = new WorldEntity { Type = ClientEntityType.Aisling };
+        AnimationSystem.StartWalk(stepped, Direction.Right, isLocalPlayer: true);
+        AnimationSystem.StartWalk(jumped, Direction.Right, isLocalPlayer: true);
+
+        for (var i = 0; i < 25; i++)
+            AnimationSystem.Advance(stepped, 8);
+
+        AnimationSystem.Advance(jumped, 200);
+
+        Assert.Equal(jumped.VisualOffset, stepped.VisualOffset);
+        Assert.Equal(jumped.AnimFrameIndex, stepped.AnimFrameIndex);
+    }
+
+    [Fact]
+    public void Advance_TheLegFramesStillStepFourTimes()
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Aisling };
+        AnimationSystem.StartWalk(entity, Direction.Down, isLocalPlayer: true);
+
+        var frames = new List<int>();
+
+        while (entity.AnimState == EntityAnimState.Walking)
+        {
+            if ((frames.Count == 0) || (frames[^1] != entity.AnimFrameIndex))
+                frames.Add(entity.AnimFrameIndex);
+
+            AnimationSystem.Advance(entity, 4);
+        }
+
+        Assert.Equal([0, 1, 2, 3], frames);
     }
 
     [Fact]

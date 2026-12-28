@@ -399,8 +399,7 @@ public sealed partial class WorldScreen
     private void UpdateCameraOffset(XnaRectangle viewport) => Camera.Offset = CameraPlacement.OffsetFor(viewport);
 
     /// <summary>
-    ///     Updates camera position to follow the player entity's visual position, including walk interpolation offset. In
-    ///     rough scroll mode, only updates at fixed intervals for a choppier look.
+    ///     Updates camera position to follow the drawn position of the player, so the world scrolls with the walk.
     /// </summary>
     private void FollowPlayerCamera()
     {
@@ -412,8 +411,7 @@ public sealed partial class WorldScreen
         if (player is null)
             return;
 
-        var tileWorld = Camera.TileToWorld(player.TileX, player.TileY, MapFile.Height);
-        Camera.Position = tileWorld + player.VisualOffset;
+        Camera.Position = DrawnPosition.OriginOf(player, MapFile.Height);
     }
 
     private static void InitializeEmptyTiles(MapFile mapFile)

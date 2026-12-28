@@ -570,7 +570,7 @@ public sealed partial class WorldScreen
             return;
 
         //hitbox: 28px wide centered on tile screen x, 60px tall bottom-aligned to texture bottom
-        var tileScreenPos = Camera.WorldToScreen(new Vector2(tileCenterX + entity.VisualOffset.X, tileCenterY + entity.VisualOffset.Y));
+        var tileScreenPos = Camera.WorldToScreen(DrawnPosition.CentreOf(entity, tileCenterX, tileCenterY));
         var hitboxX = (int)tileScreenPos.X - HITBOX_WIDTH / 2;
         var hitboxY = entityTextureBottom - HITBOX_HEIGHT;
 
@@ -641,7 +641,7 @@ public sealed partial class WorldScreen
         //hit-testing — skip the draw and anchor the hitbox bottom to the tile center (feet position).
         if (entity.IsHidden)
         {
-            var tileScreenPos = Camera.WorldToScreen(new Vector2(tileCenterX + entity.VisualOffset.X, tileCenterY + entity.VisualOffset.Y));
+            var tileScreenPos = Camera.WorldToScreen(DrawnPosition.CentreOf(entity, tileCenterX, tileCenterY));
 
             return (int)tileScreenPos.Y;
         }

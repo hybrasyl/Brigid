@@ -248,12 +248,7 @@ public sealed class WorldDebugRenderer
         if (player is null)
             return;
 
-        var playerWorld = Camera.TileToWorld(player.TileX, player.TileY, mapFile.Height);
-
-        var playerCenter = camera.WorldToScreen(
-            new Vector2(
-                playerWorld.X + DaLibConstants.HALF_TILE_WIDTH + player.VisualOffset.X,
-                playerWorld.Y + DaLibConstants.HALF_TILE_HEIGHT + player.VisualOffset.Y));
+        var playerCenter = camera.WorldToScreen(DrawnPosition.CentreOf(player, mapFile.Height));
 
         spriteBatch.Draw(
             pixel,

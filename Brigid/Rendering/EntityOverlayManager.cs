@@ -169,9 +169,9 @@ public sealed class EntityOverlayManager
             groupBox.IsHovered = hoveredGroupBoxId == entity.Id;
 
             //position panel centered on entity, bottom edge at y offset; UpdateText sized it for the current theme
-            var tileWorld = Camera.TileToWorld(entity.TileX, entity.TileY, mapHeight);
-            var entityWorldX = tileWorld.X + DaLibConstants.HALF_TILE_WIDTH + entity.VisualOffset.X;
-            var entityWorldY = tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT + entity.VisualOffset.Y - GROUP_BOX_Y_OFFSET;
+            var drawn = DrawnPosition.CentreOf(entity, mapHeight);
+            var entityWorldX = drawn.X;
+            var entityWorldY = drawn.Y - GROUP_BOX_Y_OFFSET;
 
             var screenPos = camera.WorldToScreen(
                 new Vector2(entityWorldX - groupBox.Width / 2f, entityWorldY - groupBox.Height));
@@ -234,9 +234,9 @@ public sealed class EntityOverlayManager
             if (!cachedText.HasContent)
                 continue;
 
-            var tileWorld = Camera.TileToWorld(entity.TileX, entity.TileY, mapHeight);
-            var entityWorldX = tileWorld.X + DaLibConstants.HALF_TILE_WIDTH + entity.VisualOffset.X;
-            var entityWorldY = tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT + entity.VisualOffset.Y - NAME_TAG_Y_OFFSET;
+            var drawn = DrawnPosition.CentreOf(entity, mapHeight);
+            var entityWorldX = drawn.X;
+            var entityWorldY = drawn.Y - NAME_TAG_Y_OFFSET;
             var screenPos = camera.WorldToScreen(new Vector2(entityWorldX - cachedText.Width / 2, entityWorldY));
 
             cachedText.Draw(spriteBatch, screenPos);
@@ -376,14 +376,11 @@ public sealed class EntityOverlayManager
                 continue;
             }
 
-            var tileWorld = Camera.TileToWorld(entity.TileX, entity.TileY, mapHeight);
-            var tileCenterX = tileWorld.X + DaLibConstants.HALF_TILE_WIDTH;
-            var tileCenterY = tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT;
-
             var offset = ResolveOverlayOffset(CHANT_Y_OFFSET, entity, creatureRenderer);
 
-            var entityWorldX = tileCenterX + entity.VisualOffset.X;
-            var entityWorldY = tileCenterY + entity.VisualOffset.Y - offset;
+            var drawn = DrawnPosition.CentreOf(entity, mapHeight);
+            var entityWorldX = drawn.X;
+            var entityWorldY = drawn.Y - offset;
 
             var overlayX = entityWorldX - overlay.Width / 2f;
             var overlayY = entityWorldY - overlay.Height;
@@ -430,14 +427,11 @@ public sealed class EntityOverlayManager
                 continue;
             }
 
-            var tileWorld = Camera.TileToWorld(entity.TileX, entity.TileY, mapHeight);
-            var tileCenterX = tileWorld.X + DaLibConstants.HALF_TILE_WIDTH;
-            var tileCenterY = tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT;
-
             var offset = ResolveOverlayOffset(CHAT_BUBBLE_Y_OFFSET, entity, creatureRenderer);
 
-            var entityWorldX = tileCenterX + entity.VisualOffset.X;
-            var entityWorldY = tileCenterY + entity.VisualOffset.Y - offset;
+            var drawn = DrawnPosition.CentreOf(entity, mapHeight);
+            var entityWorldX = drawn.X;
+            var entityWorldY = drawn.Y - offset;
 
             var bubbleX = entityWorldX - bubble.Width / 2f;
             var bubbleY = entityWorldY - bubble.Height;
@@ -486,9 +480,9 @@ public sealed class EntityOverlayManager
 
             var offset = ResolveOverlayOffset(HEALTH_BAR_Y_OFFSET, entity, creatureRenderer);
 
-            var tileWorld = Camera.TileToWorld(entity.TileX, entity.TileY, mapHeight);
-            var entityWorldX = tileWorld.X + DaLibConstants.HALF_TILE_WIDTH + entity.VisualOffset.X;
-            var entityWorldY = tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT + entity.VisualOffset.Y - offset;
+            var drawn = DrawnPosition.CentreOf(entity, mapHeight);
+            var entityWorldX = drawn.X;
+            var entityWorldY = drawn.Y - offset;
 
             var screenPos = camera.WorldToScreen(new Vector2(entityWorldX - bar.Width / 2f, entityWorldY));
             bar.X = (int)screenPos.X + 1;

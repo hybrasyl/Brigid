@@ -158,7 +158,6 @@ public sealed partial class WorldScreen
         MapRenderer.UpdatePaletteCycling(AnimationTick);
 
         //advance entity animations and active effects
-        var smoothScroll = ClientSettings.ScrollLevel > 0;
         var player = WorldState.GetPlayerEntity();
 
         //animation advancement doesn't depend on sort order — iterate unordered to avoid a stale sort
@@ -168,13 +167,10 @@ public sealed partial class WorldScreen
             //update water tile state before animation so swimming idle tick advances
             UpdateEntityWaterState(entity);
 
-            //all entities step discretely by default. player gets smooth lerp only if setting enabled.
-            var isSmooth = (entity == player) && smoothScroll;
-
             if (entity == player)
-                StepPace.Advance(entity, elapsedMs, isSmooth);
+                StepPace.Advance(entity, elapsedMs);
             else
-                AnimationSystem.Advance(entity, elapsedMs, isSmooth);
+                AnimationSystem.Advance(entity, elapsedMs);
 
             //update the optional standing animation cycle of a creature sprite, including an aisling in monster form.
             //a swimmer draws the swim sprite, whose idle keeps the default interval.

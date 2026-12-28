@@ -115,8 +115,8 @@ internal sealed class StepPace(TimeProvider? clock = null)
     ///     Advances the player's animation: the walk of a step by the real time that it does not show yet, and all else by the
     ///     game time <paramref name="elapsedMs" />.
     /// </summary>
-    public void Advance(WorldEntity player, float elapsedMs, bool isSmooth = false)
-        => AnimationSystem.Advance(player, AdvanceTimeOf(player, elapsedMs), isSmooth);
+    public void Advance(WorldEntity player, float elapsedMs)
+        => AnimationSystem.Advance(player, AdvanceTimeOf(player, elapsedMs));
 
     internal float AdvanceTimeOf(WorldEntity player, float elapsedMs)
         => (player.AnimState == EntityAnimState.Walking) && player.StepStartedAt is { } start

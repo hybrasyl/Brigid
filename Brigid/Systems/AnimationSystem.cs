@@ -191,11 +191,7 @@ public static class AnimationSystem
     /// </summary>
     /// <param name="entity">The entity whose animation state to advance.</param>
     /// <param name="elapsedMs">Milliseconds elapsed since the last frame.</param>
-    /// <param name="smoothScroll">
-    ///     When true, the player's walk visual offset lerps continuously between frames. When false (default),
-    ///     the visual offset steps discretely with each animation frame, matching how all non-player entities move.
-    /// </param>
-    public static void Advance(WorldEntity entity, float elapsedMs, bool smoothScroll = false)
+    public static void Advance(WorldEntity entity, float elapsedMs)
     {
         //idle animation ticks independently so it survives body animations.
         //aislings use idleanimframecount (from "04" epf); creature sprites always tick, including an aisling in
@@ -206,7 +202,7 @@ public static class AnimationSystem
         switch (entity.AnimState)
         {
             case EntityAnimState.Walking:
-                AdvanceWalk(entity, elapsedMs, smoothScroll);
+                AdvanceWalk(entity, elapsedMs);
 
                 break;
 
@@ -220,7 +216,7 @@ public static class AnimationSystem
     /// <summary>The length of the walk of an entity that walks: a full interval for each frame, the last one included.</summary>
     internal static float WalkDurationOf(WorldEntity entity) => Math.Max(MIN_WALK_DURATION_MS, entity.AnimFrameCount * entity.AnimFrameIntervalMs);
 
-    private static void AdvanceWalk(WorldEntity entity, float elapsedMs, bool smoothScroll)
+    private static void AdvanceWalk(WorldEntity entity, float elapsedMs)
     {
         entity.AnimElapsedMs += elapsedMs;
 
@@ -232,21 +228,8 @@ public static class AnimationSystem
             ? Math.Clamp((int)(progress * entity.AnimFrameCount), 0, entity.AnimFrameCount - 1)
             : 0;
 
-        //both smooth and stepped use integer-only offsets to prevent sub-pixel wobble.
-        //the walk start offsets are always integer (±28, ±14), and integer division
-        //ensures every intermediate value is also integer.
-        if (smoothScroll)
-        {
-            //smooth: interpolate at 2x the stepped frame rate (double the visual steps).
-            var smoothFrameCount = entity.AnimFrameCount * 2;
-            var smoothFrameIndex = smoothFrameCount > 0
-                ? Math.Clamp((int)(progress * smoothFrameCount), 0, smoothFrameCount - 1)
-                : 0;
-            entity.VisualOffset = GetSteppedWalkOffset(entity.WalkStartOffset, smoothFrameIndex, smoothFrameCount);
-        } else
-
-            //stepped: offset jumps discretely with each animation frame
-            entity.VisualOffset = GetSteppedWalkOffset(entity.WalkStartOffset, entity.AnimFrameIndex, entity.AnimFrameCount);
+        //the position comes from the time of the walk, not from the frame of the legs (BRIG-246)
+        entity.VisualOffset = entity.AnimFrameCount > 0 ? GetGlideOffset(entity.WalkStartOffset, progress) : Vector2.Zero;
 
         if (progress >= 1f)
             ResetToIdle(entity);
@@ -697,33 +680,24 @@ public static class AnimationSystem
     ///     Returns a pixel-snapped walk offset for the given frame. Uses integer division to distribute the total pixel delta
     ///     evenly across frames, avoiding fractional positions that cause wobble on the isometric grid.
     /// </summary>
-    private static Vector2 GetSteppedWalkOffset(Vector2 startOffset, int frameIndex, int frameCount)
+    /// <summary>
+    ///     The offset of a walk at <paramref name="progress" /> (0 to 1): from <paramref name="startOffset" /> to zero, one
+    ///     position for each pixel of the short axis. Each position is a whole pixel on the line of the step (two pixels
+    ///     across for each pixel down), so the sprite and the camera do not wobble off that line.
+    /// </summary>
+    internal static Vector2 GetGlideOffset(Vector2 startOffset, float progress)
     {
-        if (frameCount <= 0)
-            return Vector2.Zero;
-
-        //compute remaining offset, ensuring x is always even so that y = x/2 is exact.
-        //this maintains the 2:1 isometric pixel ratio and prevents 1px wobble.
         var startX = (int)startOffset.X;
         var startY = (int)startOffset.Y;
 
         //a zero start offset means the direction did not map to a cardinal walk vector
-        //(GetWalkOffset returned Vector2.Zero). there is no slope to follow — short-circuit
-        //before the y = x * startY / startX division would throw.
-        if (startX == 0)
+        if ((startX == 0) || (startY == 0))
             return Vector2.Zero;
 
-        var framesLeft = frameCount - (frameIndex + 1);
+        var positions = Math.Abs(startY);
+        var left = (int)MathF.Round(positions * (1f - Math.Clamp(progress, 0f, 1f)));
 
-        var x = startX * framesLeft / frameCount;
-
-        //round x to nearest even number (toward zero) to keep the 2:1 ratio exact
-        if ((x & 1) != 0)
-            x += x > 0 ? -1 : 1;
-
-        var y = x * startY / startX;
-
-        return new Vector2(x, y);
+        return new Vector2(startX / positions * left, Math.Sign(startY) * left);
     }
 
     /// <summary>

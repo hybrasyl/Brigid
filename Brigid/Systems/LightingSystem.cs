@@ -65,10 +65,7 @@ public sealed class LightingSystem
 
             var tileOffsets = GetTileOffsets(entity.LanternSize, entity.Direction);
 
-            var tileWorld = Camera.TileToWorld(entity.TileX, entity.TileY, mapFile.Height);
-            var tileCenterX = tileWorld.X + DaLibConstants.HALF_TILE_WIDTH;
-            var tileCenterY = tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT;
-            var screenPos = camera.WorldToScreen(new Vector2(tileCenterX + entity.VisualOffset.X, tileCenterY + entity.VisualOffset.Y));
+            var screenPos = camera.WorldToScreen(DrawnPosition.CentreOf(entity, mapFile.Height));
 
             if (Count >= Buffer.Length)
                 Array.Resize(ref Buffer, Buffer.Length * 2);
