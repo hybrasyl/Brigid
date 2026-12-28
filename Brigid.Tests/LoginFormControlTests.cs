@@ -81,6 +81,21 @@ public class LoginFormControlTests
         form.PasswordField.IsFocused = false;
     }
 
+    //BRIG-223: an Enter that is held from the Continue button
+    [Fact]
+    public void AHeldEnterDoesNotSubmitTheForm()
+    {
+        var form = new LoginFormControl();
+        var oks = 0;
+        form.OnOk += () => oks++;
+
+        var e = new KeyDownEvent { Key = Keys.Enter, IsRepeat = true };
+        form.OnKeyDown(e);
+
+        Assert.True(e.Handled);
+        Assert.Equal(0, oks);
+    }
+
     [Fact]
     public void AltEnterDoesNotLogIn()
     {

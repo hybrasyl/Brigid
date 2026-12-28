@@ -17,7 +17,8 @@ namespace Brigid.Controls.LobbyLogin;
 ///     codes; the screen normalizes the retail text before <see cref="Show(string)" />.
 ///     <para>
 ///         OK raises <see cref="Accepted" />, and the menu buttons then work. Cancel raises <see cref="Declined" />, and the
-///         client exits. Enter is OK. Escape does nothing: the player must choose.
+///         client exits. Tab, Left and Right move the focus between the two, which starts on OK, and Enter presses the button
+///         that has it. Up, Down, the page keys, Home and End scroll the text. Escape does nothing: the player must choose.
 ///     </para>
 /// </summary>
 public sealed class ServerGreetingControl : CenteredModalPanel
@@ -31,6 +32,8 @@ public sealed class ServerGreetingControl : CenteredModalPanel
 
     //the FontEngine generation the scroll range was read at; a resize or a face change wraps the text again
     private readonly FontGenerationStamp Wrapped = new();
+
+    private readonly ButtonFocus Focus;
 
     public TextButton OkButton { get; }
     public TextButton CancelButton { get; }
@@ -53,6 +56,8 @@ public sealed class ServerGreetingControl : CenteredModalPanel
 
         CancelButton = AddBottomBarButton("Cancel", ACTION_W, Decline, "cancel");
         OkButton = AddBottomBarButton("OK", ACTION_W, Accept, "ok");
+
+        Focus = new ButtonFocus([OkButton, CancelButton]);
 
         BodyScroll = new ScrollView { Name = "body" };
 
@@ -97,6 +102,7 @@ public sealed class ServerGreetingControl : CenteredModalPanel
         BodyScroll.Sync();
         BodyScroll.ScrollToStart();
         Wrapped.Mark();
+        Focus.Focus(OkButton);
 
         base.Show();
     }
@@ -125,9 +131,18 @@ public sealed class ServerGreetingControl : CenteredModalPanel
     {
         switch (e.Key)
         {
-            //Alt+Enter changes the window size; it must not accept the greeting
+            //Alt+Enter changes the window size; it must not answer the greeting. An Enter held from before the greeting
+            //opened must not answer it either
             case Keys.Enter when !e.Alt:
-                Accept();
+                if (!e.IsRepeat)
+                    Focus.Press();
+
+                e.Handled = true;
+
+                return;
+
+            case Keys.Up or Keys.Down:
+                BodyScroll.Model.ScrollBy(e.Key == Keys.Up ? -1 : 1);
                 e.Handled = true;
 
                 return;
@@ -137,6 +152,13 @@ public sealed class ServerGreetingControl : CenteredModalPanel
                 e.Handled = true;
 
                 return;
+        }
+
+        if (Focus.TakeMoveKey(e) || BodyScroll.Model.ScrollByKey(e.Key))
+        {
+            e.Handled = true;
+
+            return;
         }
 
         base.OnKeyDown(e);
