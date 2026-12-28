@@ -302,6 +302,10 @@ public sealed class StoryView : UIPanel
     {
         switch (e.Key)
         {
+            //a key that is held from the Story button must not turn the pages
+            case not Keys.Escape when e.IsHeldFromElsewhere:
+                break;
+
             case Keys.Escape:
                 Hide();
 
@@ -310,10 +314,6 @@ public sealed class StoryView : UIPanel
             case Keys.Left:
                 Back();
 
-                break;
-
-            //a key that is held from the Story button must not turn the pages
-            case Keys.Enter or Keys.Space when e.IsRepeat:
                 break;
 
             case Keys.Right:

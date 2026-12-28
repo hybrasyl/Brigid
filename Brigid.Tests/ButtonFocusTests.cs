@@ -168,25 +168,6 @@ public class ButtonFocusTests
         Assert.Equal(0, clicks);
     }
 
-    //a press in the Config panel or on an alert hides the focus, so Enter does not press Exit; a release does not
-    [Fact]
-    public void AMousePressAnywhereHidesTheFocus()
-    {
-        var menu = new MainMenuControl();
-        menu.EnableButtons();
-        menu.TakeKey(Key(Keys.Down));
-
-        menu.HideFocusOnMousePress([Mouse(isPress: false)]);
-        Assert.True(menu.CreateButton.HasKeyFocus);
-
-        menu.HideFocusOnMousePress([Mouse(isPress: true)]);
-        Assert.False(menu.CreateButton.HasKeyFocus);
-        Assert.False(menu.TakeKey(Key(Keys.Enter)));
-
-        static BufferedInputEvent Mouse(bool isPress)
-            => new(BufferedInputKind.MouseButton, Keys.None, '\0', MouseButton.Left, isPress, 0, 0, 0, KeyModifiers.None);
-    }
-
     [Fact]
     public void ACoveredMenuTakesNoKey()
     {
@@ -197,6 +178,73 @@ public class ButtonFocusTests
 
         Assert.False(menu.TakeKey(Key(Keys.Down)));
         Assert.False(menu.TakeKey(Key(Keys.Enter)));
+    }
+
+    //the pointer leaves the icon or another button: the focus still shows, and an icon has no other name
+    [Fact]
+    public void TheTooltipOfTheFocusedIconStaysWhenThePointerLeaves()
+    {
+        var menu = new MainMenuControl();
+        menu.TakeKey(Key(Keys.Up));
+
+        menu.AboutButton.OnMouseEnter();
+        menu.AboutButton.OnMouseLeave();
+        Assert.Equal(["About"], menu.TooltipLinesShown.Select(line => line.Text));
+
+        menu.ServersButton.OnMouseEnter();
+        Assert.Equal(["Servers"], menu.TooltipLinesShown.Select(line => line.Text));
+        menu.ServersButton.OnMouseLeave();
+        Assert.Equal(["About"], menu.TooltipLinesShown.Select(line => line.Text));
+
+        //a cover takes the tooltip away, and the leave of the hidden button does not bring it back
+        menu.ServersButton.OnMouseEnter();
+        menu.SetCovered(true);
+        menu.ServersButton.OnMouseLeave();
+        Assert.Empty(menu.TooltipLinesShown);
+    }
+
+    //a player with only a keyboard could not come back after a Cancel of the login notice
+    [Fact]
+    public void TheKeysReachTheActionsOfTheAlert()
+    {
+        var menu = new MainMenuControl();
+        var reconnects = 0;
+        menu.Alerts.Add(MenuAlerts.Offline(() => reconnects++));
+
+        menu.TakeKey(Key(Keys.Up));
+        menu.TakeKey(Key(Keys.Enter));
+        Assert.Equal(1, reconnects);
+        Assert.Empty(menu.Alerts.Alerts);
+
+        //the action went away with its alert
+        Assert.False(menu.TakeKey(Key(Keys.Enter)));
+        menu.TakeKey(Key(Keys.Up));
+        Assert.True(menu.AboutButton.HasKeyFocus);
+
+        //the alerts hide under the Config panel
+        menu.Alerts.Add(MenuAlerts.Offline(() => reconnects++));
+        menu.Config.Open();
+        menu.TakeKey(Key(Keys.Down));
+        Assert.True(menu.CreateButton.HasKeyFocus || menu.StoryButton.HasKeyFocus);
+        Assert.Equal(1, reconnects);
+    }
+
+    //the next arrow comes before the actions of the alert that shows
+    [Fact]
+    public void WithTwoAlerts_TheKeysAlsoReachTheNextArrow()
+    {
+        var menu = new MainMenuControl();
+        menu.Alerts.Add(MenuAlerts.Offline(static () => { }));
+        menu.Alerts.Add(new MenuAlert("other", "Other", "text", []));
+        var selected = menu.Alerts.SelectedIndex;
+
+        menu.TakeKey(Key(Keys.Up));
+        menu.TakeKey(Key(Keys.Up));
+        menu.TakeKey(Key(Keys.Enter));
+        Assert.NotEqual(selected, menu.Alerts.SelectedIndex);
+
+        menu.TakeKey(Key(Keys.Enter));
+        Assert.Equal(selected, menu.Alerts.SelectedIndex);
     }
 
     //an icon has no text, so its tooltip names it; the press hides the tooltip

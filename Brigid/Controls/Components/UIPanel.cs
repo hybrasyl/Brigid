@@ -220,7 +220,7 @@ public class UIPanel : UIElement
 
     public override void OnKeyDown(KeyDownEvent e)
     {
-        if (e.Key != Keys.Tab)
+        if ((e.Key != Keys.Tab) || e.IsHeldFromElsewhere)
             return;
 
         //collect all visible istabstop textboxes, sorted by y then x

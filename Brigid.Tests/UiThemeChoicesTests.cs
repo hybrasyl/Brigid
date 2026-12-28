@@ -101,6 +101,7 @@ public sealed class UiThemeChoicesTests : IDisposable
         Assert.False(LobbyLoginScreen.RepeatsLastButton(enter, 0, false, configOpen: true));
         Assert.False(LobbyLoginScreen.RepeatsLastButton(new KeyDownEvent { Key = Keys.Enter, IsRepeat = true }, 0, false, false));
         Assert.False(LobbyLoginScreen.RepeatsLastButton(enter, 1, false, false));
+        Assert.False(LobbyLoginScreen.RepeatsLastButton(new KeyDownEvent { Key = Keys.Enter, Modifiers = KeyModifiers.Ctrl }, 0, false, false));
         Assert.False(LobbyLoginScreen.RepeatsLastButton(enter, 0, true, false));
     }
 

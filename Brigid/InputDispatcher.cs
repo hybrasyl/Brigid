@@ -83,6 +83,14 @@ public sealed class InputDispatcher : IDisposable
     //the top of ProcessInput so the same allocation is reused every frame.
     private readonly HashSet<Keys> DispatchedKeys = [];
 
+    //the top of the control stack at the press of each key that is down
+    private readonly Dictionary<Keys, UIPanel?> PressedOn = [];
+
+    /// <summary>
+    ///     Raised at each press of a mouse button, before the press goes to an element, also when a popup or a modal takes it.
+    /// </summary>
+    internal event Action? MousePressed;
+
     //the key whose text input is dropped while it is held, and whether its next text input is. The text of a key can come in
     //the frame after its press, so both stay until the key is released or another key goes down
     private Keys SilentKey;
@@ -421,6 +429,7 @@ public sealed class InputDispatcher : IDisposable
         PressedText = null;
         PressedTextStack = [];
         ControlStack.Clear();
+        PressedOn.Clear();
         StashedFocus.Clear();
         TextFocusKeepers.Clear();
         ClearExplicitFocus();
@@ -569,7 +578,10 @@ public sealed class InputDispatcher : IDisposable
                 case BufferedInputKind.MouseButton:
                 {
                     if (evt.IsPress)
+                    {
+                        MousePressed?.Invoke();
                         EndTypingOnPressOutside(evt.X, evt.Y);
+                    }
 
                     if (evt.IsPress && DismissPopupsOutside(evt.X, evt.Y, evt.Button))
                         break;
@@ -621,6 +633,11 @@ public sealed class InputDispatcher : IDisposable
                     KeyDown.LabelKey = evt.LabelKey;
                     KeyDown.Modifiers = evt.Modifiers;
                     KeyDown.IsRepeat = evt.IsRepeat;
+
+                    if (!evt.IsRepeat)
+                        PressedOn[evt.Key] = TopControl;
+
+                    KeyDown.IsHeldFromElsewhere = !PressedOn.TryGetValue(evt.Key, out var pressedOn) || (pressedOn != TopControl);
                     DispatchKeyboardEvent(root, KeyDown);
 
                     //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
@@ -643,6 +660,7 @@ public sealed class InputDispatcher : IDisposable
                 case BufferedInputKind.KeyUp:
                 {
                     DispatchedKeys.Remove(evt.Key);
+                    PressedOn.Remove(evt.Key);
 
                     //the text input of a key comes before its release, so a later one is not of this key (an IME, or a key
                     //that InputBuffer does not map)
