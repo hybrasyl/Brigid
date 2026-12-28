@@ -228,6 +228,9 @@ public sealed partial class WorldScreen
         var serverX = oldX + dx;
         var serverY = oldY + dy;
 
+        if ((player.TileX != oldX) || (player.TileY != oldY))
+            AnimationSystem.SnapToTile(player);
+
         player.TileX = serverX;
         player.TileY = serverY;
         WorldState.MarkSortDirty();
@@ -1228,13 +1231,9 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var sourceWorld = Camera.TileToWorld(sourceEntity.TileX, sourceEntity.TileY, MapFile.Height);
-        var targetWorld = Camera.TileToWorld(targetEntity.TileX, targetEntity.TileY, MapFile.Height);
-
-        var srcX = sourceWorld.X + DaLibConstants.HALF_TILE_WIDTH;
-        var srcY = sourceWorld.Y + DaLibConstants.HALF_TILE_HEIGHT;
-        var tgtX = targetWorld.X + DaLibConstants.HALF_TILE_WIDTH;
-        var tgtY = targetWorld.Y + DaLibConstants.HALF_TILE_HEIGHT;
+        //a projectile leaves and aims at the places where the two entities draw, not at their tiles (BRIG-246)
+        (var srcX, var srcY) = DrawnPosition.CentreOf(sourceEntity, MapFile.Height);
+        (var tgtX, var tgtY) = DrawnPosition.CentreOf(targetEntity, MapFile.Height);
 
         var dx = tgtX - srcX;
         var dy = tgtY - srcY;

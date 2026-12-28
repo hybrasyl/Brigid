@@ -395,9 +395,7 @@ public sealed partial class WorldScreen
 
         if (targetEntity is not null)
         {
-            var targetWorld = Camera.TileToWorld(targetEntity.TileX, targetEntity.TileY, MapFile!.Height);
-            proj.LastKnownTargetX = targetWorld.X + DaLibConstants.HALF_TILE_WIDTH;
-            proj.LastKnownTargetY = targetWorld.Y + DaLibConstants.HALF_TILE_HEIGHT;
+            (proj.LastKnownTargetX, proj.LastKnownTargetY) = DrawnPosition.CentreOf(targetEntity, MapFile!.Height);
         }
 
         var dx = proj.LastKnownTargetX - proj.CurrentX;

@@ -571,7 +571,10 @@ public static class WorldState
             return;
 
         entity.Direction = direction;
-        AnimationSystem.CancelAllAnimations(entity);
+
+        //a turn in a walk does not end the walk: the entity goes on to its tile and faces the new direction (BRIG-246)
+        if (entity.AnimState != EntityAnimState.Walking)
+            AnimationSystem.CancelAllAnimations(entity);
     }
 
     /// <summary>
@@ -586,6 +589,10 @@ public static class WorldState
     {
         if (!Entities.TryGetValue(id, out var entity))
             return;
+
+        //the walk goes on from the drawn position only when the entity comes from the tile where the client has it
+        if ((entity.TileX != oldX) || (entity.TileY != oldY))
+            AnimationSystem.SnapToTile(entity);
 
         //compute new position from oldpoint + direction
         (var dx, var dy) = direction.ToTileOffset();

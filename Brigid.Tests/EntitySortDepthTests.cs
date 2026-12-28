@@ -16,6 +16,52 @@ public sealed class EntitySortDepthTests
     private const uint OTHER = 0x7E57_0011;
 
     [Fact]
+    public void HandleCreatureTurn_ATurnInAWalkDoesNotEndTheWalk()
+    {
+        try
+        {
+            WorldState.AddOrUpdateAisling(Display(WALKER, Body()));
+
+            var walker = WorldState.GetEntity(WALKER)!;
+            WorldState.HandleCreatureWalk(WALKER, walker.TileX, walker.TileY, Direction.Right);
+            AnimationSystem.Advance(walker, 200);
+
+            var offset = walker.VisualOffset;
+            Assert.NotEqual(Microsoft.Xna.Framework.Vector2.Zero, offset);
+
+            WorldState.HandleCreatureTurn(WALKER, Direction.Down);
+
+            Assert.Equal(Direction.Down, walker.Direction);
+            Assert.Equal(offset, walker.VisualOffset);
+        } finally
+        {
+            WorldState.RemoveEntity(WALKER);
+        }
+    }
+
+    [Fact]
+    public void HandleCreatureWalk_AWalkFromAnotherTileStartsAtItsOwnOffset()
+    {
+        try
+        {
+            WorldState.AddOrUpdateAisling(Display(WALKER, Body()));
+
+            var walker = WorldState.GetEntity(WALKER)!;
+            WorldState.HandleCreatureWalk(WALKER, walker.TileX, walker.TileY, Direction.Right);
+            AnimationSystem.Advance(walker, 200);
+
+            //the server says that the aisling comes from a tile where the client does not have it
+            WorldState.HandleCreatureWalk(WALKER, 9, 9, Direction.Right);
+
+            Assert.Equal((10, 9), (walker.TileX, walker.TileY));
+            Assert.Equal(new Microsoft.Xna.Framework.Vector2(-28, -14), walker.VisualOffset);
+        } finally
+        {
+            WorldState.RemoveEntity(WALKER);
+        }
+    }
+
+    [Fact]
     public void GetSortedEntities_SortsAgainWhenAWalkEnds()
     {
         try

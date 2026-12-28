@@ -95,42 +95,48 @@ public class WalkAnimationTests
         Assert.Equal(jumped.AnimFrameIndex, stepped.AnimFrameIndex);
     }
 
-    [Fact]
-    public void StartWalk_AStepInTheSameDirectionGoesOnFromTheDrawnPosition()
+    //BRIG-246 step 2: a walk goes on from the place where the entity draws
+    [Theory]
+    [InlineData(Direction.Right, Direction.Right)]
+    [InlineData(Direction.Right, Direction.Down)]
+    [InlineData(Direction.Right, Direction.Up)]
+    [InlineData(Direction.Up, Direction.Left)]
+    public void StartWalk_AnEarlyStepGoesOnFromTheDrawnPosition(Direction first, Direction second)
     {
         //the server can send the next step of a creature before its walk ended: the creature must not jump to its tile
         var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
-        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 5);
-        var step = entity.VisualOffset;
-
+        AnimationSystem.StartWalk(entity, first, isCreature: true, walkFrameOverride: 5);
         AnimationSystem.Advance(entity, 400);
+
         var left = entity.VisualOffset;
         Assert.NotEqual(Vector2.Zero, left);
 
-        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 5);
-        Assert.Equal(step + left, entity.VisualOffset);
+        var step = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(step, second, isCreature: true, walkFrameOverride: 5);
+
+        AnimationSystem.StartWalk(entity, second, isCreature: true, walkFrameOverride: 5);
+
+        var start = entity.VisualOffset;
+        Assert.Equal(step.VisualOffset + left, start);
+
+        var last = start;
 
         while (entity.AnimState == EntityAnimState.Walking)
         {
             AnimationSystem.Advance(entity, 4);
-            Assert.Equal(Math.Abs(entity.VisualOffset.X), 2 * Math.Abs(entity.VisualOffset.Y));
+
+            var offset = entity.VisualOffset;
+
+            //whole pixels, and never away from the tile on an axis
+            Assert.Equal(MathF.Truncate(offset.X), offset.X);
+            Assert.Equal(MathF.Truncate(offset.Y), offset.Y);
+            Assert.True(Math.Abs(offset.X) <= Math.Abs(last.X));
+            Assert.True(Math.Abs(offset.Y) <= Math.Abs(last.Y));
+
+            last = offset;
         }
 
         Assert.Equal(Vector2.Zero, entity.VisualOffset);
-    }
-
-    [Fact]
-    public void StartWalk_AStepInAnotherDirectionStartsAtItsOwnOffset()
-    {
-        var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
-        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 5);
-        AnimationSystem.Advance(entity, 400);
-
-        var other = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
-        AnimationSystem.StartWalk(other, Direction.Down, isCreature: true, walkFrameOverride: 5);
-
-        AnimationSystem.StartWalk(entity, Direction.Down, isCreature: true, walkFrameOverride: 5);
-        Assert.Equal(other.VisualOffset, entity.VisualOffset);
     }
 
     [Fact]
@@ -138,10 +144,58 @@ public class WalkAnimationTests
     {
         var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
 
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 8; i++)
             AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 4);
 
-        Assert.True(Math.Abs(entity.VisualOffset.Y) <= 28);
+        //two steps from the tile that it comes from, at most
+        Assert.True(Math.Abs(entity.VisualOffset.Y) <= 42);
+        Assert.True(Math.Abs(entity.VisualOffset.X) <= 84);
+    }
+
+    [Fact]
+    public void StartWalk_AfterASnapTheWalkStartsAtItsOwnOffset()
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 5);
+        AnimationSystem.Advance(entity, 200);
+
+        var step = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(step, Direction.Down, isCreature: true, walkFrameOverride: 5);
+
+        AnimationSystem.SnapToTile(entity);
+        AnimationSystem.StartWalk(entity, Direction.Down, isCreature: true, walkFrameOverride: 5);
+
+        Assert.Equal(step.VisualOffset, entity.VisualOffset);
+    }
+
+    [Fact]
+    public void StartWalk_ACreatureWithASpriteAndNoWalkFramesGlidesOnItsStandingFrame()
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 0);
+
+        Assert.NotEqual(Vector2.Zero, entity.VisualOffset);
+
+        AnimationSystem.Advance(entity, 200);
+        Assert.Equal(EntityAnimState.Walking, entity.AnimState);
+        Assert.Equal(0, entity.AnimFrameIndex);
+        Assert.NotEqual(Vector2.Zero, entity.VisualOffset);
+
+        AnimationSystem.Advance(entity, 200);
+        Assert.Equal(EntityAnimState.Idle, entity.AnimState);
+        Assert.Equal(Vector2.Zero, entity.VisualOffset);
+    }
+
+    [Fact]
+    public void StartWalk_ARemoteAislingWalksForTheTimeOfAStepOfAPlayer()
+    {
+        //a player steps each 456 ms; a shorter walk made the aisling stop on each tile
+        var remote = new WorldEntity { Type = ClientEntityType.Aisling };
+        var local = new WorldEntity { Type = ClientEntityType.Aisling };
+        AnimationSystem.StartWalk(remote, Direction.Right);
+        AnimationSystem.StartWalk(local, Direction.Right, isLocalPlayer: true);
+
+        Assert.Equal(AnimationSystem.WalkDurationOf(local), AnimationSystem.WalkDurationOf(remote));
     }
 
     //a walk up the screen changes the tile at its start, and the body still draws on the tile that it comes from: until

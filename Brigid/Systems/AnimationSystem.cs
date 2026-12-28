@@ -17,7 +17,12 @@ public static class AnimationSystem
 {
     private const int DEFAULT_WALK_FRAMES = 4;
     private const float DEFAULT_WALK_FRAME_MS = 114;
-    private const float REMOTE_AISLING_WALK_FRAME_MS = 100f;
+
+    //a visible creature with no walk frames glides for this time on its standing frame
+    private const float NO_FRAME_WALK_MS = 400f;
+
+    //a walk goes on from the drawn position of the entity when that is at most this many steps from the new tile
+    private const int MAX_STEPS_BEHIND = 2;
     private const float CREATURE_WALK_FRAME_MS = 100f;
     private const float MORPHED_AISLING_WALK_FRAME_MS = 75f;
     private const float MIN_WALK_DURATION_MS = 75f;
@@ -43,9 +48,15 @@ public static class AnimationSystem
     /// <param name="walkFrameOverride">
     ///     The creature sprite's walk frame count. Null for a creature that the server moves means it has no sprite
     ///     (sprite id 0), so there is no walk animation and the walk snaps to the destination. A sprite id whose sprite
-    ///     is missing gets the one-frame placeholder animation, not null. Null for the local player or a paperdoll aisling
-    ///     means the human default: the local player's walk length paces its walk input.
+    ///     is missing gets the one-frame placeholder animation, not null. Zero is a sprite with no walk frames: it glides
+    ///     on its standing frame. Null for the local player or a paperdoll aisling means the human default: the local
+    ///     player's walk length paces its walk input.
     /// </param>
+    /// <remarks>
+    ///     The walk goes on from the place where the entity draws (BRIG-246): a step or a turn that the server sends before
+    ///     the last walk ended does not make the entity jump to its tile first. The caller must call
+    ///     <see cref="SnapToTile" /> before it, when the entity did not come from the tile beside the new one.
+    /// </remarks>
     public static void StartWalk(
         WorldEntity entity,
         Direction direction,
@@ -57,12 +68,10 @@ public static class AnimationSystem
         //and WalkStartOffset locked in lockstep, preventing the sprite from facing one way while
         //the screen scrolls another (e.g. when the server rubberbands the player into a walk
         //direction the client did not predict).
-        //a step that the server sends before the last walk ended goes on from where the entity draws, so the entity does
-        //not jump to its tile first. Only a step in the same direction, so the offset stays on the line of the step, and
-        //only the rest of one step, so a burst of steps does not leave the entity far behind its tile
-        var leftOfLastWalk = (entity.AnimState == EntityAnimState.Walking)
-                             && (entity.Direction == direction)
-                             && (Math.Abs(entity.VisualOffset.Y) <= DaLibConstants.HALF_TILE_HEIGHT)
+        //what is left of the last walk. An entity that a burst of steps left far behind its tile jumps to the tile
+        //that it comes from, so it is never more than a step and that limit from the new tile
+        var leftOfLastWalk = (Math.Abs(entity.VisualOffset.X) <= (MAX_STEPS_BEHIND * DaLibConstants.HALF_TILE_WIDTH))
+                             && (Math.Abs(entity.VisualOffset.Y) <= (MAX_STEPS_BEHIND * DaLibConstants.HALF_TILE_HEIGHT))
             ? entity.VisualOffset
             : Vector2.Zero;
 
@@ -71,9 +80,11 @@ public static class AnimationSystem
         //swimming is not a form — use swim animation frame count and normal walk speed on water tiles
         var swimming = entity is { IsOnSwimmingTile: true, SwimWalkFrames: > 0 };
 
-        //a creature that the server moves and that has no sprite snaps: zero frames give a zero walk offset.
+        //a creature that the server moves and that has no sprite snaps: there is nothing to draw on the way.
         //the local player keeps the human walk, because the walk ends before the next walk can start, and a 75 ms walk
         //would send walks faster than the server accepts them.
+        var snaps = !swimming && isCreature && !isLocalPlayer && walkFrameOverride is null;
+
         var frameCount = swimming
             ? entity.SwimWalkFrames
             : walkFrameOverride ?? (isCreature && !isLocalPlayer ? 0 : DEFAULT_WALK_FRAMES);
@@ -86,12 +97,9 @@ public static class AnimationSystem
 
         entity.AnimFrameIntervalMs = isCreature && !swimming
             ? entity.Type == ClientEntityType.Aisling ? MORPHED_AISLING_WALK_FRAME_MS : CREATURE_WALK_FRAME_MS
-            : isLocalPlayer
-                ? DEFAULT_WALK_FRAME_MS
-                : REMOTE_AISLING_WALK_FRAME_MS;
+            : DEFAULT_WALK_FRAME_MS;
 
-        //an entity with no walk frames snaps: its walk has no offset
-        entity.WalkStartOffset = frameCount > 0 ? GetWalkOffset(direction) + leftOfLastWalk : Vector2.Zero;
+        entity.WalkStartOffset = snaps ? Vector2.Zero : GetWalkOffset(direction) + leftOfLastWalk;
         entity.VisualOffset = entity.WalkStartOffset;
     }
 
@@ -224,7 +232,13 @@ public static class AnimationSystem
     }
 
     /// <summary>The length of the walk of an entity that walks: a full interval for each frame, the last one included.</summary>
-    internal static float WalkDurationOf(WorldEntity entity) => Math.Max(MIN_WALK_DURATION_MS, entity.AnimFrameCount * entity.AnimFrameIntervalMs);
+    internal static float WalkDurationOf(WorldEntity entity)
+    {
+        //a walk with no frames still lasts the time of its glide, or MIN_WALK_DURATION_MS when it snaps
+        var glideMs = (entity.AnimFrameCount == 0) && (entity.WalkStartOffset != Vector2.Zero) ? NO_FRAME_WALK_MS : 0f;
+
+        return Math.Max(MIN_WALK_DURATION_MS, Math.Max(glideMs, entity.AnimFrameCount * entity.AnimFrameIntervalMs));
+    }
 
     private static void AdvanceWalk(WorldEntity entity, float elapsedMs)
     {
@@ -232,8 +246,7 @@ public static class AnimationSystem
 
         var progress = Math.Clamp(entity.AnimElapsedMs / WalkDurationOf(entity), 0f, 1f);
 
-        //an entity with no walk frames has a zero offset (it snaps), but the walk state still lasts at least
-        //MIN_WALK_DURATION_MS, and there is no frame stepping to do.
+        //an entity with no walk frames has no frame stepping to do
         entity.AnimFrameIndex = entity.AnimFrameCount > 0
             ? Math.Clamp((int)(progress * entity.AnimFrameCount), 0, entity.AnimFrameCount - 1)
             : 0;
@@ -327,6 +340,12 @@ public static class AnimationSystem
                 ResetToIdle(entity);
         }
     }
+
+    /// <summary>
+    ///     Draws the entity on its tile now. Call it before <see cref="StartWalk" /> when the entity did not come from the
+    ///     tile beside its new one, so the walk does not go on from a place that is not on its way.
+    /// </summary>
+    public static void SnapToTile(WorldEntity entity) => entity.VisualOffset = Vector2.Zero;
 
     public static void ResetToIdle(WorldEntity entity)
     {
@@ -687,23 +706,21 @@ public static class AnimationSystem
         };
 
     /// <summary>
-    ///     The offset of a walk at <paramref name="progress" /> (0 to 1): from <paramref name="startOffset" /> to zero, one
-    ///     position for each pixel of the short axis. Each position is a whole pixel on the line of the step (two pixels
-    ///     across for each pixel down), so the sprite and the camera do not wobble off that line.
+    ///     The offset of a walk at <paramref name="progress" /> (0 to 1): from <paramref name="startOffset" /> to zero, in
+    ///     whole pixels. A start on the line of a step (two pixels across for each pixel down) has one position for each
+    ///     pixel down, each on that line, so the sprite and the camera do not wobble off it. A walk that goes on from the
+    ///     end of a walk in another direction starts off that line, and goes straight to the tile.
     /// </summary>
     internal static Vector2 GetGlideOffset(Vector2 startOffset, float progress)
     {
-        var startX = (int)startOffset.X;
-        var startY = (int)startOffset.Y;
+        var left = 1f - Math.Clamp(progress, 0f, 1f);
 
-        //a zero start offset means the direction did not map to a cardinal walk vector
-        if ((startX == 0) || (startY == 0))
-            return Vector2.Zero;
+        if (Math.Abs(startOffset.X) != (2 * Math.Abs(startOffset.Y)))
+            return new Vector2(MathF.Round(startOffset.X * left), MathF.Round(startOffset.Y * left));
 
-        var positions = Math.Abs(startY);
-        var left = (int)MathF.Round(positions * (1f - Math.Clamp(progress, 0f, 1f)));
+        var down = MathF.Round(Math.Abs(startOffset.Y) * left);
 
-        return new Vector2(startX / positions * left, Math.Sign(startY) * left);
+        return new Vector2(Math.Sign(startOffset.X) * 2 * down, Math.Sign(startOffset.Y) * down);
     }
 
     /// <summary>
