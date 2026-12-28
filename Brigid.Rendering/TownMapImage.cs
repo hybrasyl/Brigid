@@ -47,7 +47,7 @@ public sealed class TownMapImage : IDisposable
     ///     of the pack read (BRIG-227): <see cref="PackRead.Unreadable" /> when a pack could not be read, so the caller
     ///     loads the map again later.
     /// </summary>
-    public static TownMapImage? Load(short mapId, int mapWidth, int mapHeight, out PackRead read)
+    public static TownMapImage? Load(ushort mapId, int mapWidth, int mapHeight, out PackRead read)
     {
         read = AssetPackRegistry.ReadTownMap(mapId, out var image, out var declared);
 
@@ -57,7 +57,7 @@ public sealed class TownMapImage : IDisposable
         return LoadLegacy(mapId);
     }
 
-    private static TownMapImage? LoadLegacy(short mapId)
+    private static TownMapImage? LoadLegacy(ushort mapId)
     {
         if (TownMapCoords.Find(mapId) is not { } entry)
             return null;

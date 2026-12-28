@@ -333,7 +333,7 @@ public static class AssetPackRegistry
     ///     The town map image of <paramref name="mapId" />, from the first <c>town_maps</c> pack that gives one, with the
     ///     projection that the same pack declares for it, or null (BRIG-202). A bad entry passes to the next pack.
     /// </summary>
-    public static PackRead ReadTownMap(short mapId, out SKImage? image, out TownMapProjection? projection)
+    public static PackRead ReadTownMap(ushort mapId, out SKImage? image, out TownMapProjection? projection)
     {
         var walk = new PackWalk();
 

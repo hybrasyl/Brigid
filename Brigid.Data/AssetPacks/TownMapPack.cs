@@ -28,7 +28,7 @@ public sealed class TownMapPack : AssetPack
 {
     private const string CONTENT_TYPE = "town_maps";
 
-    private readonly Dictionary<short, TownMapProjection> Projections = [];
+    private readonly Dictionary<ushort, TownMapProjection> Projections = [];
 
     internal TownMapPack(ZipArchive archive, AssetPackManifest manifest)
         : base(archive, manifest)
@@ -40,14 +40,14 @@ public sealed class TownMapPack : AssetPack
             return;
 
         foreach ((var key, var entry) in members)
-            if (short.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var mapId)
+            if (ushort.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var mapId)
                 && (mapId > 0)
                 && ParseProjection(entry) is { } projection)
                 Projections[mapId] = projection;
     }
 
     /// <summary>The projection that the manifest declares for <paramref name="mapId" />, or null.</summary>
-    public TownMapProjection? ProjectionFor(short mapId) => Projections.TryGetValue(mapId, out var projection) ? projection : null;
+    public TownMapProjection? ProjectionFor(ushort mapId) => Projections.TryGetValue(mapId, out var projection) ? projection : null;
 
     /// <summary>
     ///     Reads <c>{ "projection": { "origin": [x, y], "tile": [w, h] } }</c>. Null when a part is absent, is not a pair
@@ -85,15 +85,15 @@ public sealed class TownMapPack : AssetPack
     }
 
     /// <summary>
-    ///     Decodes the full-panel PNG for the given map ID. A map ID that is not positive is <see cref="PackRead.Missing" />.
+    ///     Decodes the full-panel PNG for the given map ID. Map ID 0 is <see cref="PackRead.Missing" />.
     ///     When it is not <see cref="PackRead.Found" />, the caller falls back to the legacy <c>national.dat</c> town-map
     ///     composite.
     /// </summary>
-    public PackRead ReadTownMapImage(short mapId, out SKImage? image)
+    public PackRead ReadTownMapImage(ushort mapId, out SKImage? image)
     {
         image = null;
 
-        if (mapId <= 0)
+        if (mapId == 0)
             return PackRead.Missing;
 
         return ReadImage($"town_{mapId:D5}.png", out image);

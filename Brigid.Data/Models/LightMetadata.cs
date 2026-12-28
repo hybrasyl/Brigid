@@ -27,9 +27,9 @@ public sealed class LightMetadata
     /// <summary>
     ///     Map ID to light type name (lowercase).
     /// </summary>
-    public IReadOnlyDictionary<short, string> MapLightTypes { get; }
+    public IReadOnlyDictionary<ushort, string> MapLightTypes { get; }
 
-    private LightMetadata(Dictionary<string, LightPropertyEntry> lightProperties, Dictionary<short, string> mapLightTypes)
+    private LightMetadata(Dictionary<string, LightPropertyEntry> lightProperties, Dictionary<ushort, string> mapLightTypes)
     {
         LightProperties = lightProperties;
         MapLightTypes = mapLightTypes;
@@ -41,7 +41,7 @@ public sealed class LightMetadata
     public static LightMetadata Parse(MetaFile metaFile)
     {
         var lightProperties = new Dictionary<string, LightPropertyEntry>(StringComparer.OrdinalIgnoreCase);
-        var mapLightTypes = new Dictionary<short, string>();
+        var mapLightTypes = new Dictionary<ushort, string>();
 
         foreach (var entry in metaFile)
             if (entry.Key.Contains('_'))
@@ -60,7 +60,7 @@ public sealed class LightMetadata
                     r,
                     g,
                     b);
-            } else if (short.TryParse(entry.Key, out var mapId) && (entry.Properties.Count > 0))
+            } else if (ushort.TryParse(entry.Key, out var mapId) && (entry.Properties.Count > 0))
                 mapLightTypes[mapId] = entry.Properties[0]
                                             .ToLowerInvariant();
 

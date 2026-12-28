@@ -33,8 +33,8 @@ public sealed partial class WorldScreen
         //same map (refresh) — skip expensive teardown, just clear transient entity state. checksum must
         //also match: a server-side map edit reuses the same id but changes the bytes, so a mismatch means
         //the cached MapFile is stale and we have to take the full reload path. A map that did not load completely also
-        //takes the full reload path, so a refresh asks for it again. The id is a u16 on the wire and a short here
-        if (((short)args.MapId == CurrentMapId) && (args.Checksum == CurrentMapCheckSum) && MapFile is not null && !MapDataIncomplete)
+        //takes the full reload path, so a refresh asks for it again.
+        if ((args.MapId == CurrentMapId) && (args.Checksum == CurrentMapCheckSum) && MapFile is not null && !MapDataIncomplete)
         {
             ClearTransientState();
 
@@ -44,7 +44,7 @@ public sealed partial class WorldScreen
             if (newFlags != CurrentMapFlags)
             {
                 CurrentMapFlags = newFlags;
-                DarknessRenderer.OnMapChanged((short)args.MapId, CurrentMapFlags.HasFlag(MapFlags.Darkness));
+                DarknessRenderer.OnMapChanged(args.MapId, CurrentMapFlags.HasFlag(MapFlags.Darkness));
                 WeatherRenderer.OnMapChanged(CurrentMapFlags);
                 UpdateWeatherAmbience();
             }
@@ -71,7 +71,7 @@ public sealed partial class WorldScreen
 
         Load.Begin();
         MapDataIncomplete = false;
-        CurrentMapId = (short)args.MapId;
+        CurrentMapId = args.MapId;
         CurrentMapCheckSum = args.Checksum;
         CurrentMapFlags = (MapFlags)args.Flags;
         MapLoading.Show();
@@ -95,7 +95,7 @@ public sealed partial class WorldScreen
         Game.ItemRenderer.Clear();
 
         //reset darkness state and load hea light map for the new map
-        DarknessRenderer.OnMapChanged((short)args.MapId, CurrentMapFlags.HasFlag(MapFlags.Darkness));
+        DarknessRenderer.OnMapChanged(args.MapId, CurrentMapFlags.HasFlag(MapFlags.Darkness));
         WeatherRenderer.OnMapChanged(CurrentMapFlags);
         UpdateWeatherAmbience();
 
@@ -160,14 +160,14 @@ public sealed partial class WorldScreen
         }
 
         if (MapRows.Problems is { } problems)
-            NoticeDebugLog.Write($"[map] map {(ushort)CurrentMapId} is complete, with rows that were not accepted: {problems}");
+            NoticeDebugLog.Write($"[map] map {CurrentMapId} is complete, with rows that were not accepted: {problems}");
 
         //a complete map that does not match the checksum still loads, and a refresh does not request it again: a server
         //map file with bytes after its tiles never matches, so an orange-bar message would show at each entry to that map
         if (MapCache.ToCacheBytes(MapFile, CurrentMapCheckSum) is { } bytes)
-            MapCache.TrySave(AppPaths.MapsDir, (ushort)CurrentMapId, bytes);
+            MapCache.TrySave(AppPaths.MapsDir, CurrentMapId, bytes);
         else
-            NoticeDebugLog.Write($"[map] map {(ushort)CurrentMapId} does not match the checksum the server sent; it is used but not saved");
+            NoticeDebugLog.Write($"[map] map {CurrentMapId} does not match the checksum the server sent; it is used but not saved");
 
         FinalizeMapLoad();
     }
@@ -198,7 +198,7 @@ public sealed partial class WorldScreen
         var problems = MapRows?.Problems is { } rows ? $"; rows not accepted: {rows}" : string.Empty;
         MapDataIncomplete = true;
 
-        NoticeDebugLog.Write($"[map] map {(ushort)CurrentMapId} did not load completely: {reason}{problems}; the map loads with the rows that arrived");
+        NoticeDebugLog.Write($"[map] map {CurrentMapId} did not load completely: {reason}{problems}; the map loads with the rows that arrived");
         WorldState.Chat.Add(ChatChannel.System, IncompleteMapMessage(Keybinds.Effective(CommandId.World_Refresh).Primary), TextColors.System);
         FinalizeMapLoad();
     }

@@ -26,7 +26,7 @@ public sealed class DarknessRenderer : IDisposable
     private int CachedLayerIndex0 = -1;
     private int CachedLayerIndex1 = -1;
     private bool CacheValid;
-    private short CurrentMapId;
+    private ushort CurrentMapId;
     private string CurrentLightType = "default";
     private Color DarknessColor;
     private HeaFile? HeaFile;
@@ -276,7 +276,7 @@ public sealed class DarknessRenderer : IDisposable
     ///     <c>MapFlags.Darkness</c> flag always produces pure black darkness on entry; light metadata only refines
     ///     this via <see cref="OnLightLevel" /> when the map has an explicit metadata entry.
     /// </summary>
-    public void OnMapChanged(short mapId, bool isDarkMap)
+    public void OnMapChanged(ushort mapId, bool isDarkMap)
     {
         IsDarkMap = isDarkMap;
         CurrentMapId = mapId;
@@ -618,7 +618,7 @@ public sealed class DarknessRenderer : IDisposable
         }
     }
 
-    private static HeaFile? TryLoadHeaFile(short mapId)
+    private static HeaFile? TryLoadHeaFile(ushort mapId)
     {
         var heaName = $"{mapId:D6}";
 

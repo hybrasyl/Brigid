@@ -143,11 +143,11 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
     private ushort CurrentMapCheckSum;
     private MapFlags CurrentMapFlags;
-    private short CurrentMapId;
+    private ushort CurrentMapId;
     private string CurrentMapName = string.Empty;
 
     /// <summary>The map that the screen shows, for the BRIG-184 test driver: its id, and true once its tiles are loaded.</summary>
-    internal (short Id, bool Loaded) MapState => (CurrentMapId, MapFile is not null);
+    internal (ushort Id, bool Loaded) MapState => (CurrentMapId, MapFile is not null);
 
     private DarknessRenderer DarknessRenderer = null!;
     private WeatherRenderer WeatherRenderer = null!;

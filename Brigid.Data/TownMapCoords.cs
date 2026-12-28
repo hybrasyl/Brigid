@@ -41,7 +41,7 @@ public static class TownMapCoords
     private static List<TownMapEntry>? Entries;
 
     /// <summary>The line of <paramref name="mapId" />, or null when the map has no legacy town map.</summary>
-    public static TownMapEntry? Find(short mapId)
+    public static TownMapEntry? Find(ushort mapId)
     {
         Entries ??= Load();
 

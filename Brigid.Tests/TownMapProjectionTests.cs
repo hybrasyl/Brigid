@@ -133,7 +133,7 @@ public sealed class TownMapProjectionTests : IDisposable
         return data.ToArray();
     }
 
-    private static void Register(string packId, string covers, params short[] mapIds)
+    private static void Register(string packId, string covers, params ushort[] mapIds)
     {
         var stream = new MemoryStream();
 
@@ -172,6 +172,17 @@ public sealed class TownMapProjectionTests : IDisposable
 
         Assert.Equal(PackRead.Missing, AssetPackRegistry.ReadTownMap(800, out image, out projection));
         Assert.Null(image);
+    }
+
+    //a map id is a u16 on the wire; an id above 32,767 was read as a negative number (BRIG-248)
+    [Fact]
+    public void AHighMapIdHasItsImageAndItsProjection()
+    {
+        Register("high", """{ "40000": { "projection": { "origin": [1, 2], "tile": [4, 2] } } }""", 40000);
+
+        Assert.Equal(PackRead.Found, AssetPackRegistry.ReadTownMap(40000, out var image, out var projection));
+        image!.Dispose();
+        Assert.Equal(TownMapProjection.Declared(1, 2, 4, 2), projection);
     }
 
     //a pack image with no declared projection takes the standard one of the map's size
