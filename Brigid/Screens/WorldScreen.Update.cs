@@ -87,15 +87,14 @@ public sealed partial class WorldScreen
             ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable
-        //paper (its slot names an item of the old server, so its save would write to another item)
+        //timer would confirm to no server), the state objects of LeaveServer, and an editable paper (its slot names an item
+        //of the old server, so its save would write to another item)
         if (!inWorld)
         {
             if (ExitFlow.IsConfirming)
                 CancelExit();
 
-            if (WorldState.Exchange.IsActive)
-                WorldState.Exchange.Close();
+            WorldState.LeaveServer();
 
             if (Notepad.IsEditable)
                 Notepad.Discard();
