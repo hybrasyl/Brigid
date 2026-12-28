@@ -104,7 +104,6 @@ public sealed class WorldListControl : FramePanel
 
     private static string PlayerName => WorldState.PlayerName;
 
-    public event CloseHandler? OnClose;
     public event WhisperRequestedHandler? OnWhisperRequested;
 
     public WorldListControl(string serverName)
@@ -331,7 +330,6 @@ public sealed class WorldListControl : FramePanel
 
         Visible = false;
         InputDispatcher.Instance?.RemoveControl(this);
-        OnClose?.Invoke();
     }
 
     //a list that comes shows the window only when it asked for it (ExpectList) or shows already: the Community window of

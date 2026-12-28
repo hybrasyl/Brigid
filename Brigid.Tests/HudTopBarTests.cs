@@ -1,6 +1,5 @@
 #region
 using System.Globalization;
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
@@ -48,7 +47,7 @@ public class HudTopBarTests : IDisposable
     private (MainHudControl Hud, HudTopBar Bar, FixedClock Clock) NewHud(PlayerAttributes? attributes = null)
     {
         var clock = new FixedClock(Evening);
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), clock, attributes ?? new PlayerAttributes(), new Chat());
+        var hud = new MainHudControl(clock, attributes ?? new PlayerAttributes(), new Chat());
         Huds.Add(hud);
 
         return (hud, hud.FindChild<HudTopBar>("top_bar")!, clock);
@@ -105,7 +104,7 @@ public class HudTopBarTests : IDisposable
         hud.SetServerName("Hybrasyl");
         hud.SetZoneName("Mileth Village");
         hud.SetCoords(54, 37);
-        hud.SetWeight(42, 96);
+        bar.SetWeight(42, 96);
         bar.SetGold(12480);
 
         Assert.Equal("Hybrasyl", TextOf(bar, "server_box", "server_name"));
@@ -297,7 +296,7 @@ public class HudTopBarTests : IDisposable
         var tooltip = hud.FindChild<HudTooltip>("hud_tooltip")!;
 
         bar.FindChild<HudBox>("weight_box")!.OnMouseEnter();
-        hud.SetWeight(50, 96);
+        bar.SetWeight(50, 96);
         tooltip.Update(new GameTime());
 
         Assert.Contains("Weight 50 of 96", tooltip.WrappedText);

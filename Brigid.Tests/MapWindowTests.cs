@@ -1,4 +1,3 @@
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Definitions;
@@ -177,7 +176,7 @@ public sealed class MapWindowTests : IDisposable
     [Fact]
     public void ACloseKeepsTheImageOfTheMap()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
         var window = NewWindow();
         var loads = 0;
@@ -197,7 +196,7 @@ public sealed class MapWindowTests : IDisposable
     [Fact]
     public void TheMapButtonOpensTheLargeMapPanel()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
         var window = NewWindow();
         var opened = 0;

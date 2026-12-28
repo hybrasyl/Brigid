@@ -1,6 +1,6 @@
 namespace Brigid.Systems;
 
-/// <summary>The bucket of a latency reading, which each HUD shows as one icon.</summary>
+/// <summary>The bucket of a latency reading, which each layout of the HUD shows as one icon.</summary>
 public enum LatencyQuality
 {
     /// <summary>No reading.</summary>
@@ -18,12 +18,12 @@ public enum LatencyQuality
 
 /// <summary>
 ///     Passive sink for the most recent application-layer round-trip-time measurement.
-///     Producers call <see cref="Update" /> with a fresh sample (or null to clear), on any thread. Each HUD reads
+///     Producers call <see cref="Update" /> with a fresh sample (or null to clear), on any thread. The HUD reads
 ///     <see cref="LatencyMs" /> at its update, on the game thread, and shows its bucket (<see cref="QualityOf" />).
 /// </summary>
 public static class LatencyMonitor
 {
-    /// <summary>The bucket of <paramref name="ms" />: the one rule that the latency icon of each HUD uses.</summary>
+    /// <summary>The bucket of <paramref name="ms" />: the one rule that the latency icon of each layout uses.</summary>
     public static LatencyQuality QualityOf(long? ms)
         => ms switch
         {

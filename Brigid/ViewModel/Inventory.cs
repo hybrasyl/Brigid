@@ -87,21 +87,9 @@ public sealed class Inventory
     }
 
     /// <summary>
-    ///     Fired when the gold amount changes.
+    ///     Updates the gold amount.
     /// </summary>
-    public event GoldChangedHandler? GoldChanged;
-
-    /// <summary>
-    ///     Updates the gold amount. Fires <see cref="GoldChanged" />.
-    /// </summary>
-    public void SetGold(uint gold)
-    {
-        if (Gold == gold)
-            return;
-
-        Gold = gold;
-        GoldChanged?.Invoke();
-    }
+    public void SetGold(uint gold) => Gold = gold;
 
     /// <summary>
     ///     Sets or updates an inventory slot. Fires <see cref="SlotChanged" />.

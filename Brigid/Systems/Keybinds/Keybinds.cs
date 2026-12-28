@@ -292,7 +292,7 @@ public static class Keybinds
 
     /// <summary>
     ///     The number row, in the order of the slots: 1 to 9, 0, - and =. It is the one table of these keys: the slot keys
-    ///     of the hotbar on the new HUD and of the panel that shows on the classic HUDs, the emotes (all but =) and the
+    ///     of the hotbar on the new HUD and of the active tab on the retail layouts, the emotes (all but =) and the
     ///     labels of the hotbar slots read it (BRIG-146). The keys are literal, not commands, until a later keybind card.
     /// </summary>
     public static readonly ImmutableArray<Keys> NumberRowKeys =
@@ -302,8 +302,8 @@ public static class Keybinds
     public static int NumberRowIndexOf(Keys key) => NumberRowKeys.IndexOf(key);
 
     //the number row is scanned by two literal handlers in OnRootKeyDown — the slot hotkeys and the emote hotkeys
-    //(Ctrl/Alt + number) — both of which dispatch before the movement and chat-scroll resolver checks. On the classic
-    //HUDs the slot hotkeys take a number key with any modifier while a HUD panel is open; on the new HUD they take the
+    //(Ctrl/Alt + number) — both of which dispatch before the movement and chat-scroll resolver checks. On a retail
+    //layout the slot hotkeys take a number key with any modifier while the active tab has slots; on the new HUD they take the
     //bare key always (the hotbar, also an empty slot) and leave a key with a modifier free. A command routed after them
     //bound onto a number-row key is therefore overridden in some HUD states. This is conditional (it depends on the HUD
     //and the command's dispatch position — an earlier-dispatched command like Shout=Shift+1 still works), so it warns
@@ -313,7 +313,7 @@ public static class Keybinds
     /// <summary>
     ///     True if <paramref name="chord" /> uses a number-row key contested by the WorldHud slot/emote hotkeys
     ///     (see <see cref="WorldHudNumberRowKeys" />). A soft signal: the collision bites only in some HUD states (a
-    ///     bare key on the new HUD, any key while a classic HUD panel is open) and only for commands dispatched after
+    ///     bare key on the new HUD, any key while a retail tab has slots) and only for commands dispatched after
     ///     those handlers, so the rebinder warns and still allows the bind rather than refusing it. (The slot/emote number-row handlers are the remaining literal
     ///     dispatch ahead of the resolver; migrating them is a documented follow-up.)
     /// </summary>

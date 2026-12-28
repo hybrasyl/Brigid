@@ -10,8 +10,8 @@ using Xunit;
 namespace Brigid.Tests;
 
 /// <summary>
-///     BRIG-145 phase 1: the one chat log. Each message is one entry with its channel; the legacy chat panel and the
-///     orange bar select their entries by channel, so the classic and large HUDs show what they showed before.
+///     BRIG-145 phase 1: the one chat log. Each message is one entry with its channel; the chat tab and the
+///     message lines of a retail layout select their entries by channel.
 /// </summary>
 public sealed class ChatLogTests
 {
@@ -59,18 +59,6 @@ public sealed class ChatLogTests
         Assert.Equal(1003, chat.FirstSequence);
     }
 
-    [Fact]
-    public void TheOrangeBarHistoryHoldsOnlyItsChannels()
-    {
-        var chat = new Chat();
-
-        foreach (var channel in Enum.GetValues<ChatChannel>())
-            chat.Add(channel, channel.ToString(), Color.White);
-
-        Assert.Equal(["Whisper", "Group", "Guild", "System", "Combat"], chat.GetOrangeBarHistory().Select(e => e.Text));
-        Assert.Equal(Enum.GetValues<ChatChannel>().Length, chat.Entries.Count);
-    }
-
     [Theory]
     [InlineData(ChatChannel.Say, true, false)]
     [InlineData(ChatChannel.Shout, true, false)]
@@ -80,14 +68,14 @@ public sealed class ChatLogTests
     [InlineData(ChatChannel.Guild, true, true)]
     [InlineData(ChatChannel.Combat, true, true)]
     [InlineData(ChatChannel.System, false, true)]
-    public void EachChannelShowsWhereTheLegacyHudShowedIt(ChatChannel channel, bool chatPanel, bool orangeBar)
+    public void EachChannelShowsWhereRetailShowsIt(ChatChannel channel, bool chatPanel, bool orangeBar)
     {
         Assert.Equal(chatPanel, Chat.ShowsInChatPanel(channel));
         Assert.Equal(orangeBar, Chat.ShowsInOrangeBar(channel));
     }
 
     [Fact]
-    public void ClearEmptiesTheLogAndTheHistory()
+    public void ClearEmptiesTheLog()
     {
         var chat = new Chat();
         var cleared = 0;
@@ -97,7 +85,6 @@ public sealed class ChatLogTests
         chat.Clear();
 
         Assert.Empty(chat.Entries);
-        Assert.Empty(chat.GetOrangeBarHistory());
         Assert.Equal(1, cleared);
     }
 

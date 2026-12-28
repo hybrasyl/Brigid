@@ -1,4 +1,3 @@
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
@@ -55,7 +54,7 @@ public sealed class DiaryWindowTests : IDisposable
 
     private (MainHudControl Hud, DiaryWindowControl Window) NewWindow(DiaryMode mode = DiaryMode.Journals, bool open = true)
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
 
         var window = new DiaryWindowControl { Now = () => Morning };

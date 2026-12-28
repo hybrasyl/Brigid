@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Rendering;
@@ -278,16 +277,14 @@ public class HudEffectBarTests : IDisposable
     [Fact]
     public void TheNewHudShowsTheEffectsAndADividerUnderThem()
     {
-        var classic = DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>();
-        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
 
         hud.SetEffect(300, EffectColor.Red);
 
         Assert.Equal([new HudEffect(300, EffectColor.Red)], hud.EffectBar.Effects);
 
-        var divider = hud.Children.Single(child => child.Name == "effect_divider");
+        var divider = hud.FindChild<Brigid.Controls.Components.UIElement>("effect_divider")!;
         Assert.Equal(MainHudLayout.EffectDivider, new Rectangle(divider.X, divider.Y, divider.Width, divider.Height));
-        Assert.Empty(((MainHudControlTests.RecordingHud)(object)classic).Calls);
     }
 }

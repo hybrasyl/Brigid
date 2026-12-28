@@ -33,3 +33,5 @@ The arrows of the stat raise of the Details window of the new HUD (BRIG-151), `i
 The page arrows of the hotbar of the new HUD (BRIG-146), `icon.hotbar.page_up` and `icon.hotbar.page_down`, are drawn at 56 by 56 for a 14 by 10 button (the icon area is 10 by 6), as solid white triangles that fill the width of the image; the button draws the square image in its 10 by 6 icon area at 6 by 6: up and down, as in the wireframe.
 
 The icon row of the lobby main menu (BRIG-218) is drawn at 80 by 80 for a 20 by 20 icon in a 24 by 24 button, in white line art with a 2-unit stroke like the status icons: `icon.menu.servers` (a rack of three stacked units, each with a light), `icon.menu.config` (a gear), `icon.menu.homepage` (a house) and `icon.menu.about` (an i in a circle; a question mark is for help in the house apps).
+
+The tabs of the retail layouts (BRIG-156), `icon.tab.*`, are drawn at 72 by 72 for an 18 by 18 icon in a 25 by 24 tab, in white line art with a 2-unit stroke: `inventory` (a backpack), `skills` (a sword), `spells` (a star), `chat` (a speech bubble), `stats` (a solid head and shoulders) and `tools` (a toolbox).

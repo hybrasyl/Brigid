@@ -17,8 +17,7 @@ public sealed class PersistentMessageControl : UILabel
     public PersistentMessageControl(Rectangle viewportBounds)
     {
         Name = "PersistentMessage";
-        X = viewportBounds.Right - LABEL_WIDTH - 2;
-        Y = viewportBounds.Top + 10;
+        SetViewportBounds(viewportBounds);
         Width = LABEL_WIDTH;
         Height = TextRenderer.CHAR_HEIGHT;
         PaddingLeft = 0;
@@ -28,6 +27,12 @@ public sealed class PersistentMessageControl : UILabel
         ForegroundColor = Color.White;
         IsHitTestVisible = false;
         Visible = false;
+    }
+
+    public void SetViewportBounds(Rectangle viewportBounds)
+    {
+        X = viewportBounds.Right - LABEL_WIDTH - 2;
+        Y = viewportBounds.Top + 10;
     }
 
     public void SetMessage(string text)

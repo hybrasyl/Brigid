@@ -15,7 +15,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The Group Recruitment window of the new HUD (BRIG-200, D50), a compact panel with no window button in place of the
-///     group window (<c>GroupTabControl</c>), which the classic HUDs keep. The fields: Name, Size (the members, and the sum
+///     group window (<c>GroupTabControl</c>), which the retail layouts keep. The fields: Name, Size (the members, and the sum
 ///     of the counts wanted; read-only), Level (the lowest and the highest) and Note. The Recruit tab has a row for each
 ///     class of the retail group box (<see cref="GroupBoxRules.Classes" />): the class (a drop-down, disabled until a server sends
 ///     roles), the count wanted and the count in the group, which only the server's group box gives. The status line shows

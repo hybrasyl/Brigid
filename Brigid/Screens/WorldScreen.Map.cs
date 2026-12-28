@@ -49,7 +49,7 @@ public sealed partial class WorldScreen
                 UpdateWeatherAmbience();
             }
 
-            UpdateHuds(HudOps.SetZoneName, args.Name);
+            MainHud.SetZoneName(args.Name);
             CurrentMapName = args.Name;
             MapWindow.SetMapName(args.Name);
 
@@ -100,8 +100,8 @@ public sealed partial class WorldScreen
         WeatherRenderer.OnMapChanged(CurrentMapFlags);
         UpdateWeatherAmbience();
 
-        UpdateHuds(HudOps.SetZoneName, args.Name);
-        UpdateHuds(HudOps.ShowPersistentMessage, string.Empty);
+        MainHud.SetZoneName(args.Name);
+        MainHud.ShowPersistentMessage(string.Empty);
         CurrentMapName = args.Name;
         RefreshMapWindow();
     }
@@ -369,7 +369,7 @@ public sealed partial class WorldScreen
 
     private void HandleLocationChanged(int x, int y)
     {
-        UpdateHuds(HudOps.SetCoords, x, y);
+        MainHud.SetCoords(x, y);
 
         var player = WorldState.GetPlayerEntity();
 

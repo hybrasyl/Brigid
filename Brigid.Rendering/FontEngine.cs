@@ -32,8 +32,8 @@ public sealed class FontEngine : ITextMeasurer
     /// <summary>Pixel size faces are rasterized at for virtual-space layout. Visual glyph size; not the line grid.</summary>
     public const int RENDER_SIZE = 15;
 
-    /// <summary>Floor for <see cref="LargestSizeFitting" />. Below this, text is legible only in principle.</summary>
-    public const int MIN_AUTOFIT_SIZE = 8;
+    /// <summary>Floor of <see cref="UiSize" />. Below this, text is legible only in principle.</summary>
+    public const int MIN_UI_SIZE = 8;
 
     /// <summary>The tallest glyph ink, in px, of <see cref="SmallSize" />.</summary>
     public const int SMALL_INK_HEIGHT = 10;
@@ -401,37 +401,6 @@ public sealed class FontEngine : ITextMeasurer
         Generation++;
     }
 
-    /// <summary>
-    ///     The largest pixel size, at or below <see cref="UiSize" />, at which <paramref name="charCount" />
-    ///     characters of the active face fit within <paramref name="availableWidth" />. Returns
-    ///     <see cref="MIN_AUTOFIT_SIZE" /> when even that overflows, so a caller always gets a usable size.
-    ///     <para>
-    ///         The size ladder is coarse — several adjacent sizes routinely share one advance width, and there is no
-    ///         size between the steps. Callers wanting slack should widen <paramref name="availableWidth" /> rather than
-    ///         expect a fractional size.
-    ///     </para>
-    ///     <para>
-    ///         Probes with 'M' so a proportional face (Pixelzone) is measured at its widest glyph and therefore under-
-    ///         rather than over-estimates the fit. Measures through <see cref="MeasureWidth(string,
-    ///         int, FontStyle)" /> so the answer is in the same space, tracking and layout scale included, that the
-    ///         wrap and draw paths use — a fit computed any other way can disagree with where text actually breaks.
-    ///     </para>
-    /// </summary>
-    public int LargestSizeFitting(int charCount, int availableWidth, float extraSpacing = 0f)
-    {
-        if ((charCount <= 0) || (availableWidth <= 0))
-            return MIN_AUTOFIT_SIZE;
-
-        var probe = new string('M', charCount);
-
-        //start at UiSize, never above it — a wider box is no licence to clip glyphs out of the line cell
-        for (var size = UiSize; size > MIN_AUTOFIT_SIZE; size--)
-            if (MeasureWidth(probe, size, FontStyle.Regular, extraSpacing) <= availableWidth)
-                return size;
-
-        return MIN_AUTOFIT_SIZE;
-    }
-
     /// <summary>Pixel width of <paramref name="text" /> as laid out by the font (single line, no color codes).</summary>
     public int MeasureWidth(string text) => MeasureWidth(text, UiSize, FontStyle.Regular);
 
@@ -443,8 +412,8 @@ public sealed class FontEngine : ITextMeasurer
 
     /// <summary>
     ///     As <see cref="MeasureWidth(string, int, FontStyle)" />, with <paramref name="extraSpacing" /> stacked on top
-    ///     of the face's tracking (<see cref="TrackingOf" />). Pass <c>-TrackingOf()</c> (as <c>ChatTextStyle.Spacing</c>
-    ///     does) to measure at the face's natural advances, which autofit needs.
+    ///     of the face's tracking (<see cref="TrackingOf" />). Pass <c>-TrackingOf()</c> to
+    ///     measure at the face's natural advances.
     /// </summary>
     public int MeasureWidth(string text, int size, FontStyle style, float extraSpacing)
         => (int)MathF.Round(MeasureWidthExact(text, size, style, extraSpacing));
@@ -817,7 +786,7 @@ public sealed class FontEngine : ITextMeasurer
         {
             var size = RENDER_SIZE;
 
-            while ((size > MIN_AUTOFIT_SIZE) && (InkHeightFor(size) > height))
+            while ((size > MIN_UI_SIZE) && (InkHeightFor(size) > height))
                 size--;
 
             return size;
