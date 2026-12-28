@@ -941,6 +941,16 @@ public sealed partial class WorldScreen
             }
         }
 
+        //the inventory keys work while the Manufacture window is the top popup, because the player drags an item from there
+        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, ManufactureWindow)
+            && (Keybinds.Matches(e, CommandId.World_TabInventory) || Keybinds.Matches(e, CommandId.World_TabInventoryExpand)))
+        {
+            MainHud.HandleTabActivation(HudTab.Inventory, Keybinds.Matches(e, CommandId.World_TabInventoryExpand));
+            e.Handled = true;
+
+            return;
+        }
+
         //stack guard: suppress all game hotkeys when a popup is active
         if (Game.Dispatcher.ControlStackCount > 0)
             return;
@@ -1069,6 +1079,15 @@ public sealed partial class WorldScreen
         if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.P, Ctrl: true })
         {
             ShowTestPuzzle();
+            e.Handled = true;
+
+            return;
+        }
+
+        //ctrl+n while the debug overlay is up: a test Manufacture list (BRIG-156). No server opens one
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.N, Ctrl: true })
+        {
+            ManufactureTestList.Open(WorldState.Manufacture);
             e.Handled = true;
 
             return;

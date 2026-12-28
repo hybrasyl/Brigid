@@ -46,9 +46,11 @@ public sealed class ManufactureTests
             HasAddItem = addItem
         };
 
+    private ManufacturePacket? Open(OpenManufacturePacket packet, params byte[] held) => List.Open(packet, held.Contains);
+
     private void OpenOn(byte index, byte count = 3, bool addItem = false)
     {
-        List.Open(Opening(count));
+        Open(Opening(count));
         List.ShowPage(Page(index, addItem));
     }
 
@@ -59,7 +61,7 @@ public sealed class ManufactureTests
     [Fact]
     public void AnOpenAsksForTheFirstRecipeWithTheBytesOfTheList()
     {
-        var request = List.Open(Opening(3));
+        var request = Open(Opening(3));
 
         Assert.Equal(new RequestManufacturePagePacket { ManufactureType = KIND, Slot = SOURCE, PageIndex = 0 }, request);
         Assert.True(List.IsOpen);
@@ -71,7 +73,7 @@ public sealed class ManufactureTests
     [Fact]
     public void AnEmptyListOpensWithNoRequest()
     {
-        Assert.Null(List.Open(Opening(0)));
+        Assert.Null(Open(Opening(0)));
         Assert.True(List.IsOpen);
         Assert.Null(Step(1));
         Assert.Null(Make());
@@ -80,7 +82,7 @@ public sealed class ManufactureTests
     [Fact]
     public void AListWithNoSourceItemInItsSlotDoesNotOpen()
     {
-        Assert.Null(List.Open(Opening(3, slot: 5)));
+        Assert.Null(Open(Opening(3, slot: 5)));
         Assert.False(List.IsOpen);
     }
 
@@ -88,7 +90,7 @@ public sealed class ManufactureTests
     [Fact]
     public void AListWithASlotOutsideTheInventoryOpens()
     {
-        Assert.NotNull(List.Open(Opening(3, slot: HYBRASYL_NO_SOURCE)));
+        Assert.NotNull(Open(Opening(3, slot: HYBRASYL_NO_SOURCE)));
         Assert.True(List.IsOpen);
     }
 
@@ -112,20 +114,70 @@ public sealed class ManufactureTests
         Assert.Equal(0, List.Recipe!.Index);
     }
 
+    //the page has the bytes that the list has after a close
     [Fact]
     public void APageWithNoOpenListIsDropped()
     {
+        OpenOn(1);
+        List.Close();
+        var changes = Changes;
         List.ShowPage(Page(0));
 
         Assert.False(List.IsOpen);
         Assert.Null(List.Recipe);
+        Assert.Equal(changes, Changes);
+    }
+
+    [Fact]
+    public void APagePastTheEndIsDropped()
+    {
+        OpenOn(1);
+        List.ShowPage(Page(3));
+
+        Assert.Equal(1, List.Recipe!.Index);
+    }
+
+    [Fact]
+    public void AListWhoseSourceItemMovesDoesNotOpen()
+    {
+        Assert.Null(Open(Opening(3), held: SOURCE));
+        Assert.False(List.IsOpen);
+
+        Assert.NotNull(Open(Opening(3), held: 7));
+        Assert.NotNull(Open(Opening(3, slot: HYBRASYL_NO_SOURCE), held: HYBRASYL_NO_SOURCE));
+    }
+
+    //the recipe that shows is the old one until the page comes; a page that does not come leaves the step free to go again
+    [Fact]
+    public void AMakeWaitsForThePageOfAStep()
+    {
+        OpenOn(0);
+        Assert.NotNull(Step(1));
+
+        Assert.False(List.CanMake);
+        Assert.Null(Make());
+        Assert.Equal(1, Step(1)!.PageIndex);
+
+        List.ShowPage(Page(1));
+        Assert.True(List.CanMake);
+        Assert.Equal("Recipe 1", Make()!.RecipeName);
+    }
+
+    [Fact]
+    public void AStepThatWaitedDoesNotHoldTheNextList()
+    {
+        OpenOn(0);
+        Step(1);
+        OpenOn(0);
+
+        Assert.True(List.CanMake);
     }
 
     [Fact]
     public void ANewOpenReplacesTheList()
     {
         OpenOn(2);
-        var request = (RequestManufacturePagePacket?)List.Open(Opening(5, kind: 1));
+        var request = (RequestManufacturePagePacket?)Open(Opening(5, kind: 1));
 
         Assert.Equal(1, request!.ManufactureType);
         Assert.Equal(5, List.RecipeCount);
@@ -202,7 +254,7 @@ public sealed class ManufactureTests
     [Fact]
     public void AListWithNoSourceItemWaitsForNoMove()
     {
-        List.Open(Opening(3, slot: HYBRASYL_NO_SOURCE));
+        Open(Opening(3, slot: HYBRASYL_NO_SOURCE));
         List.ShowPage(Page(0, slot: HYBRASYL_NO_SOURCE));
 
         Assert.NotNull(List.Make(static _ => true));
@@ -240,6 +292,19 @@ public sealed class ManufactureTests
     {
         OpenOn(1);
         Put(SOURCE, "Ruby");
+
+        Assert.False(List.IsOpen);
+    }
+
+    //a second manual of the same name is another item
+    [Theory]
+    [InlineData(2, DisplayColor.Default, 0)]
+    [InlineData(1, DisplayColor.Black, 0)]
+    [InlineData(1, DisplayColor.Default, 50)]
+    public void AnotherItemOfTheSameNameInTheSourceSlotClosesTheList(ushort sprite, DisplayColor color, int durability)
+    {
+        OpenOn(1);
+        Items.SetSlot(SOURCE, sprite, color, "Manual", true, 1, 100, durability);
 
         Assert.False(List.IsOpen);
     }

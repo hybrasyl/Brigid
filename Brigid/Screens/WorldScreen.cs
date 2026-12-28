@@ -163,6 +163,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private EventMetadataDetailsControl EventMetadataDetails = null!;
 
     private ExchangeControl Exchange = null!;
+    private ManufactureControl ManufactureWindow = null!;
     private OkPopupMessageControl ExchangeResultPopup = null!;
 
     //shown when a merchant/bank ShowItems list arrives empty (e.g. withdrawing from an empty bank) instead of a blank pane
@@ -489,6 +490,11 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //on the new hud the Trade window shows an exchange; on the retail layouts TradeWindowSwitch shows this window
         Exchange = new ExchangeControl(MainHud.ViewportBounds, showsOnStart: false);
 
+        ManufactureWindow = new ManufactureControl(WorldState.Manufacture);
+        PlaceManufacture(MainHud.ViewportBounds);
+        ManufactureWindow.StepRequested += delta => SendManufacture(WorldState.Manufacture.Step(delta, Game.Connection.HoldsInventorySlot));
+        ManufactureWindow.MakeRequested += () => SendManufacture(WorldState.Manufacture.Make(Game.Connection.HoldsInventorySlot));
+
         GoldDrop = new GoldAmountControl
         {
             ZIndex = 2
@@ -755,6 +761,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(GroupBoxViewer);
         Root.AddChild(WorldList);
         Root.AddChild(Exchange);
+        Root.AddChild(ManufactureWindow);
         Root.AddChild(GoldDrop);
         Root.AddChild(NpcGold);
         Root.AddChild(ItemAmount);

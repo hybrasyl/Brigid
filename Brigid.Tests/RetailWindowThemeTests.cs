@@ -55,7 +55,7 @@ public sealed class RetailWindowThemeTests : IDisposable
         =>
         [
             "book_equipment", "book_legend", "book_skills", "book_events", "book_album", "book_family", "other_profile", "dialogue_text",
-            "dialogue_options", "dialogue_list", "dialogue_entry", "dialogue_protected", "social_status", "hotkey_help"
+            "dialogue_options", "dialogue_list", "dialogue_entry", "dialogue_protected", "social_status", "hotkey_help", "manufacture"
         ];
 
     [Theory]
@@ -146,6 +146,8 @@ public sealed class RetailWindowThemeTests : IDisposable
                 picker.Show(SocialStatus.Awake);
 
                 return picker;
+            case "manufacture":
+                return ManufactureControlTests.Shown();
             case "hotkey_help":
                 var help = new HotkeyHelpControl();
                 help.Show();

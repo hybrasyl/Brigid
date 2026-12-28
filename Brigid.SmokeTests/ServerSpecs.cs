@@ -3,7 +3,7 @@ using Xunit;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     Specs 2 to 10 of BRIG-184, specs 11 and 13 of BRIG-156 and spec 12 of BRIG-239, against the local server. Each spec makes
+///     Specs 2 to 10 of BRIG-184, specs 11, 13 and 14 of BRIG-156 and spec 12 of BRIG-239, against the local server. Each spec makes
 ///     its own character, which starts at map 137 (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are
 ///     open, and 6, 4 is a warp to map 200 (Mileth Inn Corridor 1).
 /// </summary>
@@ -468,6 +468,38 @@ public sealed class ServerSpecs(SmokeServer server)
                         Assert.False(found.Shown, $"{retail} shows with {window}");
                     }
                 }
+            });
+
+    /// <summary>
+    ///     Spec 14 (BRIG-156): the Manufacture window. No server opens a list, so the test list of the debug overlay opens it
+    ///     and answers its steps. A opens the inventory beside the window, which takes the item, and Escape closes the list.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheManufactureWindowShowsAList()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                const string WINDOW = "manufacture";
+
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("F11");
+                await app.PressAsync("N", "ctrl");
+                await app.PressAsync("F11");
+                await PageShowsAsync("1/3");
+
+                await app.ClickAsync(WINDOW + "/next");
+                await PageShowsAsync("2/3");
+                await app.PressAsync("A");
+                await app.WaitForShownAsync("inventory_window");
+                Assert.True(await app.FindAsync(WINDOW) is { Shown: true }, "the inventory key closed the Manufacture window");
+
+                await app.PressAsync("Escape");
+                await app.WaitForHiddenAsync(WINDOW);
+                Assert.True(await app.FindAsync("inventory_window") is { Shown: true }, "Escape closed the inventory too");
+
+                Task PageShowsAsync(string page)
+                    => app.WaitForAsync(() => app.FindAsync(WINDOW + "/page"), label => label is { Shown: true } && (label.Text == page), $"the page {page}");
             });
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);

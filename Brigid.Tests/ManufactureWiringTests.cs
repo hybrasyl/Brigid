@@ -91,6 +91,18 @@ public sealed class ManufactureWiringTests : IDisposable
         Assert.False(WorldState.Exchange.IsActive);
     }
 
+    //a transfer can go by between two updates of the world screen, and the new server knows nothing of the list
+    [Fact]
+    public void AWorldEntryEndsTheListOfTheLastServer()
+    {
+        OpenList();
+        WorldState.Exchange.Start(5, "Ana");
+        Manager.ProcessPackets([]);
+
+        Assert.False(WorldState.Manufacture.IsOpen);
+        Assert.False(WorldState.Exchange.IsActive);
+    }
+
     [Fact]
     public void ALoginEndsTheList()
     {

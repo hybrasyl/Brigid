@@ -23,8 +23,10 @@ public sealed class Manufacture
     private byte Kind;
     private byte SourceSlot;
     private int? MapId;
-    private string? SourceName;
-    private Inventory.InventorySlotData AddedItem;
+    private Inventory.InventorySlotData SourceItem;
+
+    //a step waits for its page, so the recipe that shows is not the one that the player asked for
+    private bool AwaitsStep;
 
     /// <param name="items">The inventory that holds the item that opened the list, and the item that the player adds.</param>
     public Manufacture(Inventory items)
@@ -43,6 +45,12 @@ public sealed class Manufacture
     /// <summary>The inventory slot of the item that the player adds, from 1, or 0 for none.</summary>
     public byte AddItemSlot { get; private set; }
 
+    /// <summary>The item that the player adds, as it was when they added it; empty for none.</summary>
+    public Inventory.InventorySlotData AddedItem { get; private set; }
+
+    /// <summary>True when a recipe shows and no step waits for its page.</summary>
+    public bool CanMake => Recipe is not null && !AwaitsStep;
+
     public bool HasPrevious => Recipe is { Index: > 0 };
 
     public bool HasNext => Recipe is { } recipe && (recipe.Index + 1 < RecipeCount);
@@ -52,20 +60,21 @@ public sealed class Manufacture
 
     /// <summary>
     ///     Opens a list in the place of the last one, and returns the request for its first recipe. An empty list opens with
-    ///     no request. A list whose source item is not in the inventory does not open.
+    ///     no request. A list whose source item is not in the inventory does not open, and neither does one whose source item
+    ///     moves now (<paramref name="isHeld" />), because the item leaves the slot that the list names.
     /// </summary>
-    public ManufacturePacket? Open(OpenManufacturePacket packet)
+    public ManufacturePacket? Open(OpenManufacturePacket packet, Func<byte, bool> isHeld)
     {
         Close();
 
         var source = Items.GetSlot(packet.Slot);
 
-        if (IsInventorySlot(packet.Slot) && !source.IsOccupied)
+        if (IsInventorySlot(packet.Slot) && (!source.IsOccupied || isHeld(packet.Slot)))
             return null;
 
         Kind = packet.ManufactureType;
         SourceSlot = packet.Slot;
-        SourceName = source.Name;
+        SourceItem = source;
         RecipeCount = packet.RecipeCount;
         IsOpen = true;
         Changed?.Invoke();
@@ -73,13 +82,14 @@ public sealed class Manufacture
         return RecipeCount > 0 ? PageRequest(0) : null;
     }
 
-    /// <summary>Shows the recipe of a page. A page of another list, or with no open list, changes nothing.</summary>
+    /// <summary>Shows the recipe of a page. A page of another list, past the end of the list, or with no open list changes nothing.</summary>
     public void ShowPage(ManufacturePagePacket page)
     {
-        if (!IsOpen || (page.ManufactureType != Kind) || (page.Slot != SourceSlot))
+        if (!IsOpen || (page.ManufactureType != Kind) || (page.Slot != SourceSlot) || (page.PageIndex >= RecipeCount))
             return;
 
         Recipe = new ManufactureRecipe(page.PageIndex, page.Sprite, page.RecipeName, page.Description, page.Ingredients, page.HasAddItem);
+        AwaitsStep = false;
         ForgetAddItem();
         Changed?.Invoke();
     }
@@ -96,7 +106,13 @@ public sealed class Manufacture
 
         var index = Math.Clamp(recipe.Index + delta, 0, RecipeCount - 1);
 
-        return index == recipe.Index ? null : PageRequest((byte)index);
+        if (index == recipe.Index)
+            return null;
+
+        AwaitsStep = true;
+        Changed?.Invoke();
+
+        return PageRequest((byte)index);
     }
 
     /// <summary>Adds the item in the inventory slot <paramref name="slot" /> to the make. False when the recipe takes none, or the slot is empty.</summary>
@@ -123,13 +139,13 @@ public sealed class Manufacture
     }
 
     /// <summary>
-    ///     The request to make the recipe that shows, with the added item. Null with no recipe, or while a move of the added
-    ///     item or the source item waits for the server (<paramref name="isHeld" />): the slot could name another item there.
-    ///     The list stays open.
+    ///     The request to make the recipe that shows, with the added item. Null with no recipe, while a step waits
+    ///     for its page, or while a move of the added item or the source item waits for the server
+    ///     (<paramref name="isHeld" />): the slot could name another item there. The list stays open.
     /// </summary>
     public ManufacturePacket? Make(Func<byte, bool> isHeld)
     {
-        if (Recipe is not { } recipe || SourceMoves(isHeld) || ((AddItemSlot != 0) && isHeld(AddItemSlot)))
+        if (!CanMake || Recipe is not { } recipe || SourceMoves(isHeld) || ((AddItemSlot != 0) && isHeld(AddItemSlot)))
             return null;
 
         return new MakeManufacturePacket
@@ -167,9 +183,9 @@ public sealed class Manufacture
 
     private bool SourceMoves(Func<byte, bool> isHeld) => IsInventorySlot(SourceSlot) && isHeld(SourceSlot);
 
-    //the list belongs to its source item, so it closes when that item goes. An added item that is gone or replaced comes off:
-    //a second item of the same name can have another colour or durability, so only the count of a stack can change. A swap of
-    //two items updates each slot with no clear between, so both rules compare the item
+    //the list belongs to its source item, so it closes when that item goes, and an added item that is gone or replaced comes
+    //off. A second item of the same name can have another colour or durability, so only the count of a stack can change. A
+    //swap of two items updates each slot with no clear between, so both rules compare the item
     private void OnSlotChanged(byte slot)
     {
         if (!IsOpen)
@@ -177,7 +193,7 @@ public sealed class Manufacture
 
         var item = Items.GetSlot(slot);
 
-        if ((slot == SourceSlot) && (!item.IsOccupied || (item.Name != SourceName)))
+        if ((slot == SourceSlot) && !IsSameItem(item, SourceItem))
             Close();
         else if ((slot == AddItemSlot) && !IsSameItem(item, AddedItem))
             RemoveAddItem();

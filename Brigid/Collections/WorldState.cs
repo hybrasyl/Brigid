@@ -396,7 +396,7 @@ public static class WorldState
     }
 
     /// <summary>
-    ///     Ends what only the world server that the player left can finish, after a lost connection or at a transfer: an open
+    ///     Ends what only the world server that the player left can finish, after a lost connection or at a world entry: an open
     ///     exchange (a cancel that waits would wait forever) and the Manufacture list.
     /// </summary>
     internal static void LeaveServer()
@@ -855,7 +855,7 @@ public static class WorldState
             switch (args)
             {
                 case OpenManufacturePacket open:
-                    if (Manufacture.Open(open) is { } request)
+                    if (Manufacture.Open(open, connection.HoldsInventorySlot) is { } request)
                         connection.SendManufacture(request);
 
                     break;
@@ -868,6 +868,9 @@ public static class WorldState
         };
 
         connection.OnMapInfo += args => Manufacture.EnterMap(args.MapId);
+
+        //the world screen ends these states at an update out of the world, but a transfer can go by between two updates
+        connection.WorldEntering += LeaveServer;
 
         //npc dialog/menu
         connection.OnDisplayDialog += args => NpcInteraction.ShowDialog(args);

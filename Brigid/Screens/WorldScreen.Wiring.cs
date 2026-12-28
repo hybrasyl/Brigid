@@ -26,6 +26,7 @@ using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using ManufacturePacket = DALib.Networking.Packets.Client.ManufacturePacket;
 #endregion
 
 namespace Brigid.Screens;
@@ -121,6 +122,23 @@ public sealed partial class WorldScreen
 
         //doors
         Game.Connection.OnDoor += HandleDoor;
+    }
+    #endregion
+
+    #region Manufacture Wiring
+    //the player drags an item from the inventory, which on New is a panel at the right of the world
+    private void PlaceManufacture(Rectangle viewport) => ManufactureWindow.SetViewportBounds(ShowsNewLayout ? MainHudLayout.BesideRightPanel(viewport) : viewport);
+
+    //a request that the state refuses is null, and nothing goes
+    private void SendManufacture(ManufacturePacket? request)
+    {
+        if (request is null)
+            return;
+
+        if (ManufactureTestList.Answers(request))
+            ManufactureTestList.Answer(WorldState.Manufacture, request);
+        else
+            Game.Connection.SendManufacture(request);
     }
     #endregion
 
@@ -1370,6 +1388,7 @@ public sealed partial class WorldScreen
         Notepad.SetViewportBounds(viewport);
         SelfProfileTextEditor.SetViewportBounds(viewport);
         Exchange.SetViewportBounds(viewport);
+        PlaceManufacture(viewport);
         DialogueWindow.SetViewportBounds(viewport);
         MoveNpcDialogue();
 

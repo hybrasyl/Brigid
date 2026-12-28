@@ -107,6 +107,12 @@ internal static class MainHudLayout
     /// <summary>The compact panel on the right, where one open compact panel is.</summary>
     public static readonly Rectangle CompactRight = new(LargePanel.Right - CompactWidth, LargePanel.Y, CompactWidth, LargePanel.Height);
 
+    /// <summary>
+    ///     The part of <paramref name="world" /> at the left of the right compact panel, for a popup that takes a drag from
+    ///     the Inventory panel.
+    /// </summary>
+    public static Rectangle BesideRightPanel(Rectangle world) => world with { Width = CompactRight.X - world.X };
+
     //the Abilities window (BRIG-149, the approved wireframe), in the content of its panel: the tabs at the left of the
     //first line and the page arrows with the page number at its right; the filters of the Abilities tab on the second
     //line; then two columns of eight rows. The window lays out from the size of its content, and the rows come closer
