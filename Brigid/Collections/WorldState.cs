@@ -27,6 +27,7 @@ public static class WorldState
 {
     private static readonly Dictionary<uint, WorldEntity> Entities = [];
     private static readonly List<WorldEntity> SortBuffer = [];
+    private static readonly List<int> SortedDepths = [];
     private static int SortVersion;
     private static int LastSortedVersion = -1;
 
@@ -512,7 +513,7 @@ public static class WorldState
     /// </summary>
     public static IReadOnlyList<WorldEntity> GetSortedEntities()
     {
-        if (SortVersion == LastSortedVersion)
+        if ((SortVersion == LastSortedVersion) && !HasNewSortDepth())
             return SortBuffer;
 
         LastSortedVersion = SortVersion;
@@ -536,7 +537,22 @@ public static class WorldState
             return a.Id.CompareTo(b.Id);
         });
 
+        SortedDepths.Clear();
+
+        foreach (var entity in SortBuffer)
+            SortedDepths.Add(entity.SortDepth);
+
         return SortBuffer;
+    }
+
+    //the stripe of an entity changes in a walk with no change of its tile, so the sort checks the stripes that it used
+    private static bool HasNewSortDepth()
+    {
+        for (var i = 0; i < SortBuffer.Count; i++)
+            if (SortBuffer[i].SortDepth != SortedDepths[i])
+                return true;
+
+        return false;
     }
 
     public static Dictionary<uint, WorldEntity>.ValueCollection GetEntities() => Entities.Values;

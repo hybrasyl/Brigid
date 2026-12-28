@@ -112,7 +112,13 @@ public sealed class WorldEntity
     public Vector2 VisualOffset { get; internal set; }
     public Vector2 WalkStartOffset { get; set; }
 
-    public int SortDepth => TileX + TileY;
+    /// <summary>
+    ///     The stripe in which the entity draws. A walk to a tile that is farther up the screen changes the tile at its
+    ///     start, but the body still draws in front of that tile, on the tile that it comes from. So while the walk draws
+    ///     the entity lower than its tile, the entity keeps the stripe of the place where it draws, and the foreground of
+    ///     the tiles that it passes does not draw over it (BRIG-246).
+    /// </summary>
+    public int SortDepth => TileX + TileY + (int)MathF.Ceiling(Math.Max(0f, VisualOffset.Y) / DaLibConstants.HALF_TILE_HEIGHT);
 
     /// <summary>
     ///     True when the entity is rendered as a creature sprite (either a native creature or an aisling in monster form).

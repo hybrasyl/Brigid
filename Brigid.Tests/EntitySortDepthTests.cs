@@ -1,0 +1,43 @@
+using Brigid.Collections;
+using Brigid.Systems;
+using Chaos.Geometry.Abstractions.Definitions;
+using Xunit;
+using static Brigid.Tests.DisplayUserPackets;
+
+namespace Brigid.Tests;
+
+// The draw order follows the stripe of each entity (BRIG-246). The stripe of an entity changes at the end of a walk with
+// no change of its tile, so the sorted list must be made again then: the draw reads the entities stripe by stripe, and
+// an entity in a stale place would hold back every entity after it.
+[Collection("WorldState")]
+public sealed class EntitySortDepthTests
+{
+    private const uint WALKER = 0x7E57_0010;
+    private const uint OTHER = 0x7E57_0011;
+
+    [Fact]
+    public void GetSortedEntities_SortsAgainWhenAWalkEnds()
+    {
+        try
+        {
+            //both at 1, 1: the one with the lower id is first
+            WorldState.AddOrUpdateAisling(Display(WALKER, Body()));
+            WorldState.AddOrUpdateAisling(Display(OTHER, Body()));
+
+            var walker = WorldState.GetEntity(WALKER)!;
+            AnimationSystem.StartWalk(walker, Direction.Up);
+            WorldState.MarkSortDirty();
+
+            Assert.Equal([OTHER, WALKER], WorldState.GetSortedEntities().Select(entity => entity.Id));
+
+            //the walk ends with no change of a tile and no mark
+            AnimationSystem.Advance(walker, 1000);
+
+            Assert.Equal([WALKER, OTHER], WorldState.GetSortedEntities().Select(entity => entity.Id));
+        } finally
+        {
+            WorldState.RemoveEntity(WALKER);
+            WorldState.RemoveEntity(OTHER);
+        }
+    }
+}

@@ -144,6 +144,36 @@ public class WalkAnimationTests
         Assert.True(Math.Abs(entity.VisualOffset.Y) <= 28);
     }
 
+    //a walk up the screen changes the tile at its start, and the body still draws on the tile that it comes from: until
+    //it is on its tile, the entity draws in the stripe of that tile, so the foreground beside its path is not over it
+    [Theory]
+    [InlineData(Direction.Up)]
+    [InlineData(Direction.Left)]
+    public void SortDepth_AWalkUpTheScreenKeepsTheStripeThatItComesFrom(Direction direction)
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Aisling, TileX = 5, TileY = 5 };
+        AnimationSystem.StartWalk(entity, direction, isLocalPlayer: true);
+
+        Assert.Equal(11, entity.SortDepth);
+
+        AnimationSystem.Advance(entity, 400);
+        Assert.Equal(11, entity.SortDepth);
+
+        AnimationSystem.Advance(entity, 100);
+        Assert.Equal(10, entity.SortDepth);
+    }
+
+    [Theory]
+    [InlineData(Direction.Down)]
+    [InlineData(Direction.Right)]
+    public void SortDepth_AWalkDownTheScreenHasTheStripeOfItsTile(Direction direction)
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Aisling, TileX = 5, TileY = 5 };
+        AnimationSystem.StartWalk(entity, direction, isLocalPlayer: true);
+
+        Assert.Equal(10, entity.SortDepth);
+    }
+
     [Fact]
     public void Advance_TheLegFramesStillStepFourTimes()
     {
