@@ -26,7 +26,7 @@ public sealed class SmokeServer : IAsyncLifetime
     public const int PORT = 2610;
 
     /// <summary>The <c>ceridwen</c> commit that every smoke run uses, so that a change upstream cannot break a run.</summary>
-    public const string CERIDWEN_COMMIT = "1b6e5ebba6fce3f6f4ee52d9f5a155f390c0e61b";
+    public const string CERIDWEN_COMMIT = "1d6a4fc44d4912bd52e6aba632818ca210fb6fde";
 
     /// <summary>
     ///     The one start room of the run, so that every new character starts at the same place: ceridwen's first start
