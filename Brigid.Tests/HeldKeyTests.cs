@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Controls.LobbyLogin;
 using Brigid.Definitions;
 using Brigid.Rendering;
@@ -37,7 +38,7 @@ public sealed class HeldKeyTests : IDisposable
     private static BufferedInputEvent Up(Keys key) => BufferedInputEvent.ForKeyUp(key, KeyModifiers.None, key);
 
     private static BufferedInputEvent Press()
-        => new(BufferedInputKind.MouseButton, Keys.None, '\0', MouseButton.Left, true, 0, 5, 5, KeyModifiers.None);
+        => BufferedInputEvent.ForMouseButton(MouseButton.Left, true, 5, 5, KeyModifiers.None);
 
     private void Frame(params BufferedInputEvent[] events) => Dispatcher.DispatchEvents(Root, events, 0);
 
@@ -61,6 +62,49 @@ public sealed class HeldKeyTests : IDisposable
         //a key that went down in the greeting repeats there
         Frame(Down(key, repeat: true));
         Assert.True(greeting.OkButton.HasKeyFocus);
+    }
+
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Space)]
+    [InlineData(Keys.Right)]
+    public void AKeyHeldFromTheStoryButton_TurnsNoPage(Keys key)
+    {
+        const string PAGES = """{ "pages": [{ "kind": "text", "text": "a" }, { "kind": "text", "text": "b" }, { "kind": "text", "text": "c" }] }""";
+        var view = new StoryView();
+        Root.AddChild(view);
+        Frame(Down(key));
+        view.Show(StoryScript.Parse(PAGES, message => Assert.Fail(message)));
+
+        Frame(Down(key, repeat: true));
+        Assert.Equal(0, view.PageIndex);
+
+        //a key that the player pressed here and holds turns them
+        Frame(Up(key), Down(key));
+        Frame(Down(key, repeat: true));
+        Assert.Equal(2, view.PageIndex);
+    }
+
+    //Space is the assail key, and a group invite can come while the player holds it
+    [Theory]
+    [InlineData(Keys.Space)]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Escape)]
+    public void AKeyHeldInTheWorld_DoesNotAnswerAPopup(Keys key)
+    {
+        var popup = new OkPopupMessageControl("Group Invite", showCancel: true);
+        var answers = 0;
+        popup.OnOk += () => answers++;
+        popup.OnCancel += () => answers++;
+        Root.AddChild(popup);
+        Frame(Down(key));
+        popup.Show("Join the group?");
+
+        Frame(Down(key, repeat: true));
+        Assert.Equal(0, answers);
+
+        Frame(Up(key), Down(key));
+        Assert.Equal(1, answers);
     }
 
     [Fact]

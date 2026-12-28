@@ -90,24 +90,6 @@ public class StoryTests
         Assert.Empty(warnings);
     }
 
-    //BRIG-223: a key that is held from the Story button
-    [Theory]
-    [InlineData(Keys.Enter)]
-    [InlineData(Keys.Space)]
-    [InlineData(Keys.Right)]
-    public void AHeldKeyDoesNotTurnThePage(Keys key)
-    {
-        var view = new StoryView();
-        view.Show(ThreePages());
-
-        view.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true, IsHeldFromElsewhere = true });
-        Assert.Equal(0, view.PageIndex);
-
-        //a key that the player pressed here and holds turns them
-        view.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true });
-        Assert.Equal(1, view.PageIndex);
-    }
-
     [Fact]
     public void AltEnterDoesNotTurnThePage()
     {

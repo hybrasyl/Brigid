@@ -229,6 +229,21 @@ public class ButtonFocusTests
         Assert.Equal(1, reconnects);
     }
 
+    //the action runs before the focus hears of the click, and its button is gone then
+    [Fact]
+    public void AMouseClickOnTheActionOfTheAlertRunsIt()
+    {
+        var menu = new MainMenuControl();
+        var reconnects = 0;
+        menu.Alerts.Add(MenuAlerts.Offline(() => reconnects++));
+
+        menu.Alerts.ActionButtons[0].OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal(1, reconnects);
+        menu.TakeKey(Key(Keys.Up));
+        Assert.True(menu.AboutButton.HasKeyFocus);
+    }
+
     //the next arrow comes before the actions of the alert that shows
     [Fact]
     public void WithTwoAlerts_TheKeysAlsoReachTheNextArrow()

@@ -1059,6 +1059,10 @@ public sealed class InputDispatcher : IDisposable
                 return;
         }
 
+        //a repeat of a key that the player held before a modal opened does nothing in the modal: a held Space would answer a
+        //question that just came. A text box takes it, because it has the focus only since it opened
+        var isDropped = e is KeyDownEvent { IsHeldFromElsewhere: true } && TopControl is { IsModal: true };
+
         //phase 1: explicit focus (single target, no bubbling). the element is held in a local: a box that loses focus
         //during its own dispatch clears ExplicitFocusElement, and phase 1.5 still needs its parent
         var focused = ExplicitFocusElement;
@@ -1073,7 +1077,7 @@ public sealed class InputDispatcher : IDisposable
             //phase 1.5: if the focused element is not a panel, bubble to its immediate
             //parent panel. this lets parent controls handle keys their children don't
             //(e.g. dialogtextentrypanel closes on escape, chat panel unfocuses on escape).
-            if (focused is not UIPanel && focused.Parent is { } parentPanel)
+            if (!isDropped && focused is not UIPanel && focused.Parent is { } parentPanel)
             {
                 DispatchSingle(parentPanel, e);
 
@@ -1084,6 +1088,9 @@ public sealed class InputDispatcher : IDisposable
 
             //explicit focus is no longer visible — clear it
             ClearExplicitFocus();
+
+        if (isDropped)
+            return;
 
         //phase 1.75: the copy and select all keys go to the text that the last left press went to. A window of the new HUD
         //is not on the stack, so its text gets no keys in phase 2. A focused text box owns the two keys, also with no

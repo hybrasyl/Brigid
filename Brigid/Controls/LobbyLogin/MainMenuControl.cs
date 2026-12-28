@@ -236,13 +236,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
             Alerts.NextButton
         ]);
 
-        Alerts.ActionsChanged += FocusAlertActions;
-
-        if (InputDispatcher.Instance is { } dispatcher)
-        {
-            Dispatcher = dispatcher;
-            dispatcher.MousePressed += Focus.Hide;
-        }
+        Alerts.ActionsChanged += () => Focus.SetLast(Alerts.ActionButtons);
+        Dispatcher = InputDispatcher.Instance;
+        Dispatcher?.MousePressed += Focus.Hide;
 
         //over the alerts, which hide while it is open
         Config = new ConfigPanelControl(
@@ -402,8 +398,6 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
         return true;
     }
-
-    private void FocusAlertActions() => Focus.SetLast(Alerts.ActionButtons);
 
     /// <summary>True while the menu waits for the server greeting.</summary>
     public bool IsWaitingForGreeting => GreetingWaitMs > 0;

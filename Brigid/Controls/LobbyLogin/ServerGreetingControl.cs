@@ -129,14 +129,6 @@ public sealed class ServerGreetingControl : CenteredModalPanel
 
     public override void OnKeyDown(KeyDownEvent e)
     {
-        //a key held from before the greeting opened moves nothing: a held Tab would go to Cancel
-        if (e.IsHeldFromElsewhere)
-        {
-            e.Handled = true;
-
-            return;
-        }
-
         switch (e.Key)
         {
             //Alt+Enter changes the window size; it must not answer the greeting. A held Enter answers one

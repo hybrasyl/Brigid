@@ -30,7 +30,7 @@ internal sealed record ReportDraft(
 }
 
 /// <summary>
-///     One report in the form of <c>POST /v1/reports</c>: each text in its limit, with no control character but a tab and
+///     One report in the form of <c>POST /v1/reports</c>: each text but the details in its limit, with no control character but a tab and
 ///     a new line. The server counts a text in characters and the details in bytes of UTF-8.
 /// </summary>
 internal sealed record Report
@@ -53,7 +53,7 @@ internal sealed record Report
     public string Kind { get; }
     public string Title { get; }
     public string Text { get; }
-    public string? Details { get; private init; }
+    public string? Details { get; }
     public string? Contact { get; }
 
     public Report(Guid id, ReportDraft draft)
@@ -62,40 +62,24 @@ internal sealed record Report
         Kind = draft.Kind == ReportKind.Bug ? "bug" : "feedback";
         Title = TextCut.To(OneLine(draft.Title), TITLE_MAX);
         Text = TextCut.To(Clean(draft.Text), TEXT_MAX);
-        Details = NullIfEmpty(ReportBlock.Fit(Clean(draft.Details), ReportBlock.MAX_BYTES));
+        Details = NullIfEmpty(Clean(draft.Details));
         Contact = NullIfEmpty(TextCut.To(OneLine(draft.Contact), CONTACT_MAX));
     }
 
     /// <summary>
-    ///     True when all of the details of <paramref name="draft" /> go to the server. The field counts characters, so a
-    ///     block of another script or with many quotes can be too long.
+    ///     True when the server takes all of <paramref name="draft" />. The field counts characters, so a block of another
+    ///     script can be over the limit in bytes, and JSON writes a quote in two bytes and an emoji in twelve.
     /// </summary>
     public static bool Fits(ReportDraft draft)
     {
-        var details = Clean(draft.Details);
+        var report = new Report(Guid.Empty, draft);
 
-        return (Encoding.UTF8.GetByteCount(details) <= ReportBlock.MAX_BYTES)
-               && (JsonSerializer.SerializeToUtf8Bytes(new Report(Guid.Empty, draft), Options).Length <= BODY_MAX_BYTES);
+        return (Encoding.UTF8.GetByteCount(report.Details ?? string.Empty) <= ReportBlock.MAX_BYTES)
+               && (report.ToJson().Length <= BODY_MAX_BYTES);
     }
 
-    /// <summary>
-    ///     The body of the request, in <see cref="BODY_MAX_BYTES" />. JSON writes a quote in two bytes and an emoji in
-    ///     twelve, so details in their own limit can still be too long here; they lose their oldest log lines then.
-    /// </summary>
-    public byte[] ToJson()
-    {
-        var report = this;
-        var json = JsonSerializer.SerializeToUtf8Bytes(report, Options);
-
-        while ((json.Length > BODY_MAX_BYTES) && report.Details is { } details)
-        {
-            var room = Encoding.UTF8.GetByteCount(details) - (json.Length - BODY_MAX_BYTES);
-            report = report with { Details = room > 0 ? NullIfEmpty(ReportBlock.Fit(details, room)) : null };
-            json = JsonSerializer.SerializeToUtf8Bytes(report, Options);
-        }
-
-        return json;
-    }
+    /// <summary>The body of the request. The server refuses one longer than <see cref="BODY_MAX_BYTES" /> (<see cref="Fits" />).</summary>
+    public byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(this, Options);
 
     private static string? NullIfEmpty(string text) => text.Length == 0 ? null : text;
 

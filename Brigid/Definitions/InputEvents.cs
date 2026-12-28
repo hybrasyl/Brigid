@@ -124,7 +124,7 @@ public sealed class KeyDownEvent : KeyEvent
 
     /// <summary>
     ///     True for a repeat of a key whose press did not go to the panel that has the keys now: the panel opened while the
-    ///     key was down. A panel that must not act on such a key drops it, until the player releases it.
+    ///     key was down. <see cref="InputDispatcher" /> drops such a repeat for a modal; another panel that must not act on it drops it itself.
     /// </summary>
     public bool IsHeldFromElsewhere { get; set; }
 

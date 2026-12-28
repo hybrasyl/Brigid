@@ -48,9 +48,8 @@ public sealed class ButtonFocus
     {
         foreach (var button in buttons)
         {
-            var index = Buttons.Count;
             Buttons.Add(button);
-            button.Clicked += () => OnClicked(index);
+            button.Clicked += () => OnClicked(button);
         }
     }
 
@@ -63,13 +62,10 @@ public sealed class ButtonFocus
     /// <summary>Gives the focus to a button of the group.</summary>
     public void Focus(ButtonBase button)
     {
-        for (var i = 0; i < Buttons.Count; i++)
-            if (Buttons[i] == button)
-            {
-                Set(i, true);
+        var index = Buttons.IndexOf(button);
 
-                return;
-            }
+        if (index >= 0)
+            Set(index, true);
     }
 
     /// <summary>Hides the focus. The next move key goes on from its place.</summary>
@@ -144,9 +140,12 @@ public sealed class ButtonFocus
         }
     }
 
-    private void OnClicked(int index)
+    //the click of an alert's action can take its button out of the group first
+    private void OnClicked(ButtonBase button)
     {
-        if (!Pressing)
+        var index = Buttons.IndexOf(button);
+
+        if (!Pressing && (index >= 0))
             Set(index, false);
     }
 

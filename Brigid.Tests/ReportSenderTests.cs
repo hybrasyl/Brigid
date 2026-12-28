@@ -90,29 +90,27 @@ public class ReportSenderTests
     public void ATextAtTheLimits_FitsTheServer(string unit)
     {
         var text = string.Concat(Enumerable.Repeat(unit, 40_000));
-        var report = new Report(Guid.NewGuid(), new ReportDraft(ReportKind.Bug, text, text, ReportBlock.WithLog(text, text), text));
+        var report = new Report(Guid.NewGuid(), new ReportDraft(ReportKind.Bug, text, text, string.Empty, text));
         var body = report.ToJson();
 
         Assert.InRange(report.Title.Length, Report.TITLE_MAX - 1, Report.TITLE_MAX);
         Assert.InRange(report.Text.Length, Report.TEXT_MAX - 1, Report.TEXT_MAX);
-        Assert.True(Encoding.UTF8.GetByteCount(report.Details!) <= ReportBlock.MAX_BYTES);
         Assert.True(body.Length <= Report.BODY_MAX_BYTES, $"{body.Length} bytes");
 
         using var json = JsonDocument.Parse(body);
         Assert.DoesNotContain('\u0001', json.RootElement.GetProperty("text").GetString()!);
     }
 
+    //the block is in its own limit, and JSON writes each quote in two bytes
     [Fact]
-    public void ALogThatIsTooLongInJson_LosesItsOldestLines()
+    public void ALogThatIsTooLongInJson_DoesNotFit()
     {
         var log = string.Join('\n', Enumerable.Range(0, 3000).Select(i => $"{i} {new string('"', 40)}"));
-        var body = new Report(Guid.NewGuid(), Draft with { Text = new string('"', 4000), Details = ReportBlock.WithLog("top", log) }).ToJson();
-        using var json = JsonDocument.Parse(body);
-        var details = json.RootElement.GetProperty("details").GetString()!;
+        var draft = Draft with { Text = new string('"', 4000), Details = ReportBlock.WithLog("top", log) };
 
-        Assert.InRange(body.Length, Report.BODY_MAX_BYTES * 3 / 4, Report.BODY_MAX_BYTES);
-        Assert.StartsWith("top\n\n", details);
-        Assert.Contains("\n2999 ", details);
+        Assert.True(Encoding.UTF8.GetByteCount(draft.Details) <= ReportBlock.MAX_BYTES);
+        Assert.False(Report.Fits(draft));
+        Assert.True(Report.Fits(draft with { Details = "top" }));
     }
 
     [Theory]
