@@ -187,7 +187,7 @@ internal sealed class StatusBookEventsPage : UIPanel
 
     private TextButton NewButton(string name, string text, string tooltip, Rectangle bounds, int step)
     {
-        var button = new TextButton(text, bounds.Width, bounds.Height)
+        var button = new TextButton(text, bounds.Width, ButtonTier.Small)
         {
             Name = name,
             X = bounds.X,

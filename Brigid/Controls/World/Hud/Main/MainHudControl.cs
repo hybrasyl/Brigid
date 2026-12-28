@@ -142,6 +142,8 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
         ChatBox.FocusRequested += () => SetChatFocused(true);
         ChatBox.WindowedRequested += () => SetChatFocused(false);
+        ChatBox.StateChanged += PlaceToasts;
+        Windows.PanelsPlaced += () => ChatBox.PlaceBar(MainHudLayout.ChatBarBeside(Windows.IsLeftOpen, Windows.IsRightOpen));
         NewParts.AddChild(ChatBox);
 
         //the unit frames (BRIG-200) are over the world and under the panels
@@ -211,7 +213,7 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         LeftEdge.SetBounds(focused ? MainHudLayout.FocusedLeftEdge : MainHudLayout.LeftEdge);
         RightEdge.SetBounds(focused ? MainHudLayout.FocusedRightEdge : MainHudLayout.RightEdge);
         Windows.SetFocusedRow(focused);
-        Toasts.SetBounds(focused ? MainHudLayout.FocusedToastStack : MainHudLayout.ToastStack);
+        PlaceToasts();
         Tooltip.Hide();
 
         if (changed)
@@ -223,10 +225,14 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
 
     /// <summary>
     ///     Shows the parts of <paramref name="layout" />. The windows and the chat box of New hide on a retail layout and
-    ///     keep their state. The world screen places the camera and its popups again.
+    ///     keep their state. The world screen places the camera and its popups again. A press or a drag ends first: Regular and
+    ///     Mini use the same slots, so an item of a slot that moved would drop on the world that takes its place.
     /// </summary>
     public void SetLayout(HudLayout layout)
     {
+        if (layout != Layout)
+            InputDispatcher.Instance?.ReleaseCapture();
+
         Layout = layout;
         var retail = RetailHudRects.Of(layout);
 
@@ -238,6 +244,13 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         Retail.Visible = retail is not null;
         Tooltip.Hide();
     }
+
+    //the toasts rise from the top of what covers the bottom of the world: the focused chat, or the bar of a hidden box
+    private void PlaceToasts()
+        => Toasts.SetBounds(
+            IsChatFocused ? MainHudLayout.FocusedToastStack
+            : ChatBox.IsCollapsed ? MainHudLayout.ChatBarToastStack
+            : MainHudLayout.ToastStack);
 
     /// <summary>
     ///     True while / shows the world only (BRIG-156 Q1): every part of the HUD hides, the open windows too, and the world
@@ -261,6 +274,9 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         WorldOnlyChanged?.Invoke();
     }
 
+    /// <summary>True while the layout has chat lines to scroll: always on New, on the Chat tab of a retail layout.</summary>
+    internal bool ShowsChat => !IsWorldOnly && (NewParts.Visible || Retail.ShowsChat);
+
     /// <summary>
     ///     Scrolls the chat box, or the chat lines of a retail layout, by a wheel turn over the world. Returns false when it
     ///     did not move, or while the player cannot see it.
@@ -281,10 +297,10 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
 
     /// <summary>Shows the head of the aisling of <paramref name="appearance" /> on the player plate.</summary>
     public void SetPlayerAppearance(AislingRenderer renderer, in AislingAppearance appearance)
-        => Plate.SetIcon(renderer.RenderHead(in appearance, MainHudLayout.PlateIcon.Width));
+        => Plate.ShowHead(in appearance, head => renderer.RenderHead(in head, MainHudLayout.PlateIcon.Width));
 
     /// <summary>Shows no head on the player plate, for a form that is not an aisling.</summary>
-    public void ClearPlayerAppearance() => Plate.SetIcon(null);
+    public void ClearPlayerAppearance() => Plate.ClearHead();
 
     /// <summary>The windows of the HUD: its button row, its panels and the windows that the world screen binds.</summary>
     internal HudWindowHost Windows { get; }

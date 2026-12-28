@@ -81,11 +81,11 @@ internal sealed class NpcListWindowControl : HudWindowContent
         Items = items;
         Icons = icons ?? NpcListIcons.Renderer;
 
-        Tabs = new TabStrip(["Skill", "Spell", "Trait"], MainHudLayout.MERCHANT_TAB_WIDTH, MainHudLayout.MERCHANT_TAB_HEIGHT) { Name = "tabs" };
+        Tabs = new TabStrip(["Skill", "Spell", "Trait"], MainHudLayout.MERCHANT_TAB_WIDTH, ButtonTier.Small) { Name = "tabs" };
         Tabs.TabClicked += OnTabClicked;
         AddChild(Tabs);
 
-        ShopTabs = new TabStrip(["Buy", "Sell"], MainHudLayout.MERCHANT_TAB_WIDTH, MainHudLayout.MERCHANT_TAB_HEIGHT) { Name = "shop_tabs" };
+        ShopTabs = new TabStrip(["Buy", "Sell"], MainHudLayout.MERCHANT_TAB_WIDTH, ButtonTier.Small) { Name = "shop_tabs" };
         ShopTabs.TabClicked += OnTabClicked;
         AddChild(ShopTabs);
 

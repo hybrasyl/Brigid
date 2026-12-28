@@ -9,6 +9,7 @@ using Brigid.Systems;
 using Brigid.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Controls.LobbyLogin;
@@ -35,7 +36,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private const int TITLE_SIZE = 56;
 
     private const int BUTTON_WIDTH = 132;
-    private const int BUTTON_HEIGHT = 24;
+    private const int BUTTON_HEIGHT = ButtonTiers.LARGE;
     private const int BUTTON_GAP = 6;
     private const int BUTTON_COUNT = 5;
     private const int BUTTON_COLUMN_RIGHT_MARGIN = 36;
@@ -68,6 +69,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     private const int CONFIG_WIDTH = 310;
     private const int CONFIG_GAP = 6;
 
+    private readonly DisplayTitle Title;
     private readonly UIPanel Buttons;
     private readonly UIPanel Icons;
     //over the hovered button, as the new HUD shows the tooltip of a button in the lower half of the screen
@@ -79,6 +81,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     //the buttons that need a lobby connection. Story, Exit and the icons work without one.
     private readonly TextButton[] ConnectionButtons;
+
+    //the keyboard focus (BRIG-223): the column from the top, then the icon row from the left
+    private readonly ButtonFocus Focus;
 
     //the last state that SetButtonsEnabled gave the connection buttons; null before the first call
     private bool? ConnectionButtonsEnabled;
@@ -92,6 +97,9 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     //the FontEngine generation the status line was measured at; a resize or a face change measures it again
     private int StatusLayoutGeneration = -1;
+
+    //the ThemeArt generation the title was placed at; a theme.json that reads late places it again
+    private int TitleGeneration;
 
     //while above zero, the menu waits for the server greeting with its buttons and alerts hidden
     private double GreetingWaitMs;
@@ -155,21 +163,17 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         Height = ChaosGame.VIRTUAL_HEIGHT;
         UseTheme = true;
 
-        var titleBounds = TitleBoundsFor(AssetPackRegistry.GetUiThemePack()?.Theme.MenuTitle ?? UiThemeMenuTitle.Default);
+        Title = new DisplayTitle
+        {
+            Name = "title",
+            Text = TITLE_TEXT,
+            Size = TITLE_SIZE,
+            ArtRole = ThemeRoles.MainMenuTitle,
+            IsHitTestVisible = false
+        };
 
-        AddChild(
-            new DisplayTitle
-            {
-                Name = "title",
-                X = titleBounds.X,
-                Y = titleBounds.Y,
-                Width = titleBounds.Width,
-                Height = titleBounds.Height,
-                Text = TITLE_TEXT,
-                Size = TITLE_SIZE,
-                ArtRole = ThemeRoles.MainMenuTitle,
-                IsHitTestVisible = false
-            });
+        PlaceTitle();
+        AddChild(Title);
 
         Buttons = new UIPanel
         {
@@ -209,6 +213,11 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         AboutButton = AddIconButton(Icons, "about", ThemeRoles.IconMenuAbout, "About", 3);
 
         ConnectionButtons = [CreateButton, ContinueButton, PasswordButton];
+
+        Focus = new ButtonFocus(
+        [
+            CreateButton, ContinueButton, PasswordButton, StoryButton, ExitButton, ServersButton, ConfigButton, HomepageButton, AboutButton
+        ]);
 
         Story = StoryScript.Parse(ReadText("story.json"), warning => NoticeDebugLog.Write($"[menu] {warning}"));
         StoryButton.SetEnabled(Story.Pages.Count > 0);
@@ -357,6 +366,40 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         base.OnMouseDown(e);
     }
 
+    /// <summary>
+    ///     Takes a key of the menu (BRIG-223): the move keys of <see cref="ButtonFocus" />, and Enter or Space on the button
+    ///     with the focus. False when the menu does not use the key: a covered menu uses none, and Enter with no focus is the
+    ///     screen's. The screen calls it only while no panel is on the control stack, so the menu takes no key from a form.
+    /// </summary>
+    public bool TakeKey(KeyDownEvent e)
+    {
+        if (Covered)
+            return false;
+
+        if (Focus.TakeMoveKey(e))
+            return true;
+
+        if (e.Key is not (Keys.Enter or Keys.Space) || e.Ctrl || e.Alt || e.Meta || !Focus.Shows)
+            return false;
+
+        //a held key presses the button once, and a button that is disabled now takes the key with no action
+        if (!e.IsRepeat)
+            Focus.Press();
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Hides the keyboard focus when <paramref name="events" /> has a mouse press, also one outside the buttons (the
+    ///     Config panel, an alert), so that a later Enter does not press a button that the player left.
+    /// </summary>
+    public void HideFocusOnMousePress(ReadOnlySpan<BufferedInputEvent> events)
+    {
+        foreach (var e in events)
+            if (e is { Kind: BufferedInputKind.MouseButton, IsPress: true })
+                Focus.Hide();
+    }
+
     /// <summary>True while the menu waits for the server greeting.</summary>
     public bool IsWaitingForGreeting => GreetingWaitMs > 0;
 
@@ -422,6 +465,20 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
         if (StatusLayoutGeneration != FontEngine.Instance.Generation)
             LayoutStatusLine();
+
+        if (TitleGeneration != ThemeArt.Generation)
+            PlaceTitle();
+    }
+
+    private void PlaceTitle()
+    {
+        var bounds = TitleBoundsFor(AssetPackRegistry.GetUiThemePack()?.Theme.MenuTitle ?? UiThemeMenuTitle.Default);
+
+        Title.X = bounds.X;
+        Title.Y = bounds.Y;
+        Title.Width = bounds.Width;
+        Title.Height = bounds.Height;
+        TitleGeneration = ThemeArt.Generation;
     }
 
     public override void Draw(SpriteBatch spriteBatch)
@@ -496,7 +553,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     private static TextButton AddMenuButton(UIPanel column, string name, string text, int index)
     {
-        var button = new TextButton(text, BUTTON_WIDTH, BUTTON_HEIGHT)
+        var button = new TextButton(text, BUTTON_WIDTH, ButtonTier.Large)
         {
             Name = name,
             X = 0,

@@ -54,7 +54,7 @@ internal abstract class StatusBookFrame : FramePanel, ITooltipHost
         Strip = new TabStrip(
             [.. pages.Select(page => page.Title)],
             StatusBookLayout.TAB_WIDTH,
-            StatusBookLayout.TAB_HEIGHT,
+            ButtonTier.Large,
             StatusBookLayout.TAB_GAP,
             TabOrientation.Vertical)
         {
@@ -158,7 +158,7 @@ internal abstract class StatusBookFrame : FramePanel, ITooltipHost
 
     private TextButton TitleButton(string name, string text, Rectangle bounds)
     {
-        var button = new TextButton(text, bounds.Width, bounds.Height)
+        var button = new TextButton(text, bounds.Width, ButtonTier.Small)
         {
             Name = name,
             X = bounds.X,

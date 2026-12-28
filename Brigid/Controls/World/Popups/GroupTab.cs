@@ -24,7 +24,7 @@ public sealed class GroupTab : UIPanel
     private const int ROW_H = 17;
     private const int KICK_W = 44;
     private const int LEADER_W = 64;
-    private const int KICK_H = 16;
+    private const int KICK_H = ButtonTiers.SMALL;
 
     /// <summary>The height of the tab: one row for each member.</summary>
     public const int HEIGHT = MAX_MEMBERS * ROW_H;
@@ -170,7 +170,7 @@ public sealed class GroupTab : UIPanel
             LeaderLabel.SetForegroundRole(ThemeRoles.TextSelected);
             AddChild(LeaderLabel);
 
-            KickButton = new TextButton("Kick", KICK_W, KICK_H)
+            KickButton = new TextButton("Kick", KICK_W, ButtonTier.Small)
             {
                 Name = "kick",
                 X = width - KICK_W,

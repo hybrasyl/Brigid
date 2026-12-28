@@ -25,7 +25,6 @@ internal static class StatusBookLayout
     public static readonly Rectangle Group = InWindow(9, 8, TitleRowSizes.BUTTON, TitleRowSizes.BUTTON);
 
     public const int TAB_WIDTH = 54;
-    public const int TAB_HEIGHT = 24;
     public const int TAB_GAP = 1;
 
     /// <summary>The top left corner of the first tab, in the window.</summary>
@@ -116,8 +115,8 @@ internal static class StatusBookLayout
     /// <summary>The space between a row and the scroll bar.</summary>
     public const int ROW_BAR_GAP = 2;
 
-    public static readonly Rectangle PreviousCircles = OnPage(9, 23, 16, 16);
-    public static readonly Rectangle NextCircles = OnPage(539, 23, 16, 16);
+    public static readonly Rectangle PreviousCircles = OnPage(9, 24, 16, ButtonTiers.SMALL);
+    public static readonly Rectangle NextCircles = OnPage(539, 24, 16, ButtonTiers.SMALL);
 
     // ── Family ──
 

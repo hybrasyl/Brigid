@@ -129,6 +129,9 @@ public sealed class RetailWindowThemeTests : IDisposable
         Assert.False(help.Visible);
     }
 
+    /// <summary>Each retail window, in each of its states.</summary>
+    internal static IEnumerable<UIPanel> All() => ((IEnumerable<object[]>)Windows).Select(row => Create((string)row[0]));
+
     private static UIPanel Create(string window)
     {
         switch (window)

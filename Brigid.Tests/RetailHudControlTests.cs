@@ -345,7 +345,9 @@ public sealed class RetailHudControlTests : IDisposable
         //another tab takes no wheel and keeps the place
         Hud.Tabs.Show(HudTab.Skills);
         Assert.False(Hud.ScrollChat(1));
+        Assert.False(Hud.ShowsChat);
         Hud.Tabs.Show(HudTab.Chat);
+        Assert.True(Hud.ShowsChat);
         Update(Hud);
         Assert.Equal(last, Hud.Area.ChatView.ShownText.Last());
     }

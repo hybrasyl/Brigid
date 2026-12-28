@@ -183,7 +183,17 @@ public sealed class InputDispatcher : IDisposable
     /// </summary>
     public void ReleaseHiddenCapture()
     {
-        if ((CapturedElement is not { } captured) || IsEffectivelyVisible(captured))
+        if ((CapturedElement is { } captured) && !IsEffectivelyVisible(captured))
+            ReleaseCapture();
+    }
+
+    /// <summary>
+    ///     Ends the press or the drag of any element, with no drop and no click. The HUD calls it when its layout changes: an
+    ///     element that both layouts show moves to another place, and the place under the pointer can be the world now.
+    /// </summary>
+    public void ReleaseCapture()
+    {
+        if (CapturedElement is not { } captured)
             return;
 
         MouseUp.Reset();
@@ -893,24 +903,30 @@ public sealed class InputDispatcher : IDisposable
 
             //click synthesis — cursor must still be within captured element's bounds, no drag occurred, and the element still
             //shows: a list that Enter closed while the button was down must not pick a second time
-            if ((CapturedElement is not null)
+            var clicked = CapturedElement;
+
+            //the capture ends before the click: a click that changes the layout releases the capture, and it must not get a
+            //second mouse-up
+            CapturedElement = null;
+
+            if ((clicked is not null)
                 && !wasDragging
-                && CapturedElement.ContainsPoint(mouseX, mouseY)
-                && IsEffectivelyVisible(CapturedElement))
+                && clicked.ContainsPoint(mouseX, mouseY)
+                && IsEffectivelyVisible(clicked))
             {
                 Click.Reset();
                 Click.ScreenX = mouseX;
                 Click.ScreenY = mouseY;
                 Click.Button = button;
                 Click.Modifiers = modifiers;
-                DispatchBubble(CapturedElement, Click);
+                DispatchBubble(clicked, Click);
 
                 //doubleclick synthesis: two clicks of the same button on the same element, which shows the same entry.
                 //A first click keeps the binding of its press, so a click whose element bound again while the button was
                 //down is not the first click on the entry that it shows at the release
-                if ((CapturedElement == LastClickTarget)
+                if ((clicked == LastClickTarget)
                     && (button == LastClickButton)
-                    && (BindingOf(CapturedElement) == LastClickBinding)
+                    && (BindingOf(clicked) == LastClickBinding)
                     && ((totalMs - LastClickTime) < DOUBLE_CLICK_MS))
                 {
                     DoubleClick.Reset();
@@ -918,21 +934,17 @@ public sealed class InputDispatcher : IDisposable
                     DoubleClick.ScreenY = mouseY;
                     DoubleClick.Button = button;
                     DoubleClick.Modifiers = modifiers;
-                    DispatchBubble(CapturedElement, DoubleClick);
+                    DispatchBubble(clicked, DoubleClick);
                     LastClickTarget = null;
                     LastClickTime = 0;
                 } else
                 {
-                    LastClickTarget = CapturedElement;
+                    LastClickTarget = clicked;
                     LastClickButton = button;
                     LastClickBinding = CapturedBinding;
                     LastClickTime = totalMs;
                 }
             }
-
-            //release capture
-            CapturedElement = null;
-    
         }
     }
 

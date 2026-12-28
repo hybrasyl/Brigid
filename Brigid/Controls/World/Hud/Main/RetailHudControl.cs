@@ -149,7 +149,8 @@ internal sealed class RetailHudControl : UIPanel
         for (var i = 0; i < TabRow.Length; i++)
         {
             var (target, icon, name, command) = RetailTabState.Row[i];
-            var tab = new SelectableTab(string.Empty, 0, 0) { Name = $"tab_{name.ToLowerInvariant()}", IconRole = icon };
+            var tab = SelectableTab.WithFreeHeight($"tab_{name.ToLowerInvariant()}", string.Empty, 0, 0);
+            tab.IconRole = icon;
             var lines = HudTooltip.WithKey(() => name, command);
             tab.ClickedWith += click => Tabs.Activate(target, click.Shift);
             tab.Hovered += () => Tooltip.ShowAbove(tab, lines);
@@ -219,7 +220,10 @@ internal sealed class RetailHudControl : UIPanel
     }
 
     /// <summary>Scrolls the chat lines, or the message history, while one of them shows. Returns false when it did not move.</summary>
-    public bool ScrollChat(int delta) => Visible && Area.ChatView.Visible && Area.ChatView.Scroll(delta);
+    public bool ScrollChat(int delta) => ShowsChat && Area.ChatView.Scroll(delta);
+
+    /// <summary>True while the chat lines show: the Chat tab of the layout.</summary>
+    public bool ShowsChat => Visible && Area.ChatView.Visible;
 
     public void SetPlayerName(string name) => PlayerName.Text.Text = name;
 

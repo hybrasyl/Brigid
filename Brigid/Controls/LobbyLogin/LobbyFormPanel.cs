@@ -29,7 +29,7 @@ namespace Brigid.Controls.LobbyLogin;
 public abstract class LobbyFormPanel : CenteredModalPanel
 {
     protected const int LABEL_W = 72;
-    protected const int ROW_H = 18;
+    protected const int ROW_H = ButtonTiers.NORMAL;
     protected const int ROW_STRIDE = 24;
     protected const int STATUS_H = 36;
     protected const int ACTION_W = 64;
@@ -286,9 +286,12 @@ public abstract class LobbyFormPanel : CenteredModalPanel
     {
         switch (e.Key)
         {
-            //Alt+Enter changes the window size; it must not submit the form
+            //Alt+Enter changes the window size; it must not submit the form. An Enter that is held from the menu button
+            //that opened the form must not submit it either
             case Keys.Enter when !e.Alt:
-                HandleEnter();
+                if (!e.IsRepeat)
+                    HandleEnter();
+
                 e.Handled = true;
 
                 return;

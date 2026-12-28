@@ -225,7 +225,7 @@ public sealed class CommunityWindowTests : IDisposable
         {
             Button = MouseButton.Left,
             ScreenX = window.StatusPicker.ScreenX + 5,
-            ScreenY = window.StatusPicker.ScreenY + 3 * MainHudLayout.COMMUNITY_ROW + 2
+            ScreenY = window.StatusPicker.ScreenY + 3 * MainHudLayout.COMMUNITY_STATUS_ROW + 2
         });
 
         Assert.Equal([(SocialStatus)2], picked);

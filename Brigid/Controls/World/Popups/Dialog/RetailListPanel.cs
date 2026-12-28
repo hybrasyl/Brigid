@@ -40,7 +40,7 @@ internal sealed class RetailListPanel : FramePanel
         bar.SetBounds(RetailDialogueLayout.ListBar);
         AddChild(bar);
 
-        Ok = new TextButton("OK", RetailDialogueLayout.ListOk.Width, RetailDialogueLayout.ListOk.Height) { Name = "ok" };
+        Ok = new TextButton("OK", RetailDialogueLayout.ListOk.Width, ButtonTier.Normal) { Name = "ok" };
         Ok.SetBounds(RetailDialogueLayout.ListOk);
         Ok.Clicked += () => PickSelected();
         AddChild(Ok);

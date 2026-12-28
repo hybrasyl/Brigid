@@ -365,7 +365,7 @@ internal sealed class RetailDialogueControl : UIPanel, INpcDialogueView, INpcPor
 
     private TextButton FrameButton(string name, string text, Rectangle place, Action clicked)
     {
-        var button = new TextButton(text, place.Width, place.Height) { Name = name };
+        var button = new TextButton(text, place.Width, ButtonTier.Normal) { Name = name };
         button.Clicked += () => clicked();
         OnFrame(button, place);
 

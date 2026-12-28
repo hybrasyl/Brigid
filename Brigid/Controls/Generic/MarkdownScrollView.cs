@@ -81,30 +81,7 @@ public sealed class MarkdownScrollView : UIPanel
     }
 
     /// <summary>Page Up, Page Down, Home and End move the text. Returns true when the key is one of them.</summary>
-    public bool ScrollByKey(Keys key)
-    {
-        switch (key)
-        {
-            case Keys.PageDown:
-                Scroll.PageBy(1);
-
-                return true;
-            case Keys.PageUp:
-                Scroll.PageBy(-1);
-
-                return true;
-            case Keys.Home:
-                Scroll.ScrollToStart();
-
-                return true;
-            case Keys.End:
-                Scroll.ScrollToEnd();
-
-                return true;
-            default:
-                return false;
-        }
-    }
+    public bool ScrollByKey(Keys key) => Scroll.ScrollByKey(key);
 
     /// <summary>The pixel distance that the text is moved up.</summary>
     public int ScrollY => Math.Min(Scroll.Offset * SCROLL_STEP, MaxScroll);

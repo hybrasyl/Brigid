@@ -55,7 +55,7 @@ public sealed class HotkeyHelpControl : CenteredModalPanel
 
         foreach (var key in KeyBoardHelp.Board)
         {
-            var label = new BorderedLabel
+            var label = new BorderedLabel(ButtonTier.Normal)
             {
                 Name = $"key_{key.Key.ToString().ToLowerInvariant()}",
                 PaddingLeft = 0,

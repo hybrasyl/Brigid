@@ -389,8 +389,12 @@ public sealed partial class WorldScreen
     //an emote starts only while the player is at rest, as a step does: not mid-walk or while another animation runs
     private void PlayEmote(BodyAnimation emote)
     {
-        if (WorldState.GetPlayerEntity() is { IsAtRest: true })
-            Game.Connection.SendEmote(emote);
+        if (WorldState.GetPlayerEntity() is not { IsAtRest: true })
+            return;
+
+        //a queued step would wait for the end of the emote
+        QueuedWalkDirection = null;
+        Game.Connection.SendEmote(emote);
     }
 
     /// <summary>True for the first press of a slot key; false for a repeat of the OS while the player holds the key.</summary>
@@ -1228,7 +1232,8 @@ public sealed partial class WorldScreen
         //shift+up/down scrolls the active chat-style panel (F = chat, shift+F = message history)
         var scrollUp = Keybinds.Matches(e, CommandId.World_ChatScrollUp);
 
-        if (scrollUp || Keybinds.Matches(e, CommandId.World_ChatScrollDown))
+        //with no chat on the screen the key goes on: a player can have a step on the same key
+        if (MainHud.ShowsChat && (scrollUp || Keybinds.Matches(e, CommandId.World_ChatScrollDown)))
         {
             var scrollDelta = scrollUp ? 1 : -1;
 
@@ -1261,25 +1266,23 @@ public sealed partial class WorldScreen
 
             if (player is not null)
             {
-                if (player.IsAtRest)
+                //a turn or a walk invalidates any direction queued from a prior walk — the queue must not override what the
+                //user just pressed. a press that does nothing keeps the queued step.
+                switch (StepPace.KeyActionFor(player, direction.Value))
                 {
-                    //fresh input at idle invalidates any direction queued from a prior walk —
-                    //the queue must not override what the user just pressed.
-                    QueuedWalkDirection = null;
+                    case StepKeyAction.Turn:
+                        Face(player, direction.Value);
 
-                    if (player.Direction != direction.Value)
-                    {
-                        Game.Connection.Turn(direction.Value);
-                        player.Direction = direction.Value;
-                    } else
+                        break;
+                    case StepKeyAction.Walk:
+                        QueuedWalkDirection = null;
                         PredictAndWalk(player, direction.Value);
-                } else if (player.AnimState == EntityAnimState.Walking)
-                {
-                    var totalDuration = Math.Max(1f, player.AnimFrameCount * player.AnimFrameIntervalMs);
-                    var progress = player.AnimElapsedMs / totalDuration;
 
-                    if (progress >= WALK_QUEUE_THRESHOLD)
+                        break;
+                    case StepKeyAction.Queue:
                         QueuedWalkDirection = direction.Value;
+
+                        break;
                 }
             }
 
@@ -1591,7 +1594,10 @@ public sealed partial class WorldScreen
             }
 
             if (IsPursuitTarget(entity, Game.Connection.AislingId))
+            {
+                QueuedWalkDirection = null;
                 Pathfinding.SetEntityTarget(entity.Id);
+            }
 
             PendingDoubleClickEntityId = null;
             e.Handled = true;
@@ -1812,8 +1818,7 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     Routes a foreground-tile click to the appropriate send path. Door tiles send the layer
-    ///     of the door panel via <see cref="ConnectionManager.ClickDoor" />; non-door foreground (signposts,
-    ///     anything else) sends the floor-aligned flag via <see cref="ConnectionManager.ClickTile" />.
+    ///     of the door panel; non-door foreground (signposts, anything else) sends the floor-aligned flag (<see cref="ClickLayerOf" />).
     /// </summary>
     private void ClickForegroundTile(int tileX, int tileY)
     {
@@ -1822,11 +1827,14 @@ public sealed partial class WorldScreen
 
         var tile = MapFile.Tiles[tileX, tileY];
 
-        if (DoorTable.DoorLayerOf(tile.LeftForeground, tile.RightForeground) is { } layer)
-            Game.Connection.ClickDoor(tileX, tileY, layer);
-        else
-            Game.Connection.ClickTile(tileX, tileY);
+        Game.Connection.ClickDoor(tileX, tileY, ClickLayerOf(tile));
     }
+
+    /// <summary>
+    ///     The layer that a click on the foreground of a tile names: the layer of its door panel, else the floor-aligned 1. A
+    ///     retail server gives no answer to a door click on the wrong layer.
+    /// </summary>
+    internal static byte ClickLayerOf(DALib.Data.MapTile tile) => DoorTable.DoorLayerOf(tile.LeftForeground, tile.RightForeground) ?? 1;
 
     private void HandleCtrlClick(int mouseX, int mouseY)
     {
@@ -1891,6 +1899,7 @@ public sealed partial class WorldScreen
         //don't pathfind to current position
         if ((tileX == player.TileX) && (tileY == player.TileY))
         {
+            QueuedWalkDirection = null;
             Pathfinding.Clear();
 
             return;
@@ -1902,6 +1911,7 @@ public sealed partial class WorldScreen
             return;
 
         //single right-click — pathfind to ground tile
+        QueuedWalkDirection = null;
         Pathfinding.Clear();
         PathfindToTile(player, tileX, tileY);
     }
@@ -1918,7 +1928,7 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     Alt+right-click: scan a 5x5 tile region around the cursor for doors whose tile-diamond center is within
     ///     <see cref="DOOR_CONTEXT_RADIUS_PX" /> screen pixels, and if any are found show <see cref="DoorContext" />
-    ///     listing them. Each entry's callback issues a normal ClickTile packet — the server toggles the door and
+    ///     listing them. Each entry's callback issues a normal door click — the server toggles the door and
     ///     echoes a 0x32 Door update back, exactly as if the player had left-clicked the door tile directly.
     /// </summary>
     private void HandleAltRightClick(int mouseX, int mouseY)
@@ -2062,8 +2072,11 @@ public sealed partial class WorldScreen
         Face(player, direction);
     }
 
+    //a turn is newer than the queued step, so the queue must not turn the player back
     private void Face(WorldEntity player, Direction direction)
     {
+        QueuedWalkDirection = null;
+
         if (player.Direction == direction)
             return;
 
@@ -2095,6 +2108,8 @@ public sealed partial class WorldScreen
         private static WorldEntity Player => WorldState.GetPlayerEntity()!;
 
         public (int X, int Y) PlayerTile => (Player.TileX, Player.TileY);
+
+        public bool CanStep => screen.StepPace.CanStep(Player);
 
         public bool CannotLeaveTile => screen.CannotLeaveTile(Player);
 

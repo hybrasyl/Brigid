@@ -111,15 +111,15 @@ public sealed class RetailDialogueTests : IDisposable
         Assert.Equal(new Rectangle(26, 400, 580, 48), OnScreen(Panel("frame").FindChild<UILabel>("text")!));
         Assert.Equal(new Rectangle(606, 400, 11, 12), OnScreen(Panel("frame").FindChild<ArrowButton>("scroll_up")!));
         Assert.Equal(new Rectangle(606, 437, 11, 12), OnScreen(Panel("frame").FindChild<ArrowButton>("scroll_down")!));
-        Assert.Equal(new Rectangle(20, 450, 61, 22), OnScreen(Button("frame", "previous")));
-        Assert.Equal(new Rectangle(84, 450, 61, 22), OnScreen(Button("frame", "next")));
-        Assert.Equal(new Rectangle(495, 450, 61, 22), OnScreen(Button("frame", "top")));
-        Assert.Equal(new Rectangle(559, 450, 61, 22), OnScreen(Button("frame", "close")));
+        Assert.Equal(new Rectangle(20, 452, 61, 18), OnScreen(Button("frame", "previous")));
+        Assert.Equal(new Rectangle(84, 452, 61, 18), OnScreen(Button("frame", "next")));
+        Assert.Equal(new Rectangle(495, 452, 61, 18), OnScreen(Button("frame", "top")));
+        Assert.Equal(new Rectangle(559, 452, 61, 18), OnScreen(Button("frame", "close")));
         Assert.Equal(new Rectangle(0, 254, 132, 118), OnScreen(Panel("portrait_box")));
         Assert.Equal(new Rectangle(214, 178, 426, 194), OnScreen(Panel("list")));
-        Assert.Equal(new Rectangle(559, 347, 61, 22), OnScreen(Button("list", "ok")));
+        Assert.Equal(new Rectangle(559, 349, 61, 18), OnScreen(Button("list", "ok")));
         Assert.Equal(new Rectangle(214, 270, 426, 102), OnScreen(Panel("entry")));
-        Assert.Equal(new Rectangle(559, 347, 61, 22), OnScreen(Button("entry", "ok")));
+        Assert.Equal(new Rectangle(559, 349, 61, 18), OnScreen(Button("entry", "ok")));
     }
 
     [Fact]

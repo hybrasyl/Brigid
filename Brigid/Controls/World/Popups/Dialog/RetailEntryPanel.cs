@@ -38,7 +38,7 @@ internal sealed class RetailEntryPanel : FramePanel
         Protected.SetBounds(RetailDialogueLayout.ProtectedFields);
         AddChild(Protected);
 
-        Ok = new TextButton("OK", RetailDialogueLayout.EntryOk.Width, RetailDialogueLayout.EntryOk.Height) { Name = "ok" };
+        Ok = new TextButton("OK", RetailDialogueLayout.EntryOk.Width, ButtonTier.Normal) { Name = "ok" };
         Ok.SetBounds(RetailDialogueLayout.EntryOk);
         Ok.Clicked += () => Submitted?.Invoke();
         AddChild(Ok);

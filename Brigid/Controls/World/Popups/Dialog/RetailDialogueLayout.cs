@@ -1,4 +1,5 @@
 #region
+using Brigid.Controls.Generic;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 #endregion
@@ -26,12 +27,14 @@ internal static class RetailDialogueLayout
     public static readonly Rectangle ScrollDown = new(606, 437, 11, 12);
 
     private const int BUTTON_WIDTH = 61;
-    private const int BUTTON_HEIGHT = 22;
 
-    public static readonly Rectangle Previous = new(20, 450, BUTTON_WIDTH, BUTTON_HEIGHT);
-    public static readonly Rectangle Next = new(84, 450, BUTTON_WIDTH, BUTTON_HEIGHT);
-    public static readonly Rectangle Top = new(495, 450, BUTTON_WIDTH, BUTTON_HEIGHT);
-    public static readonly Rectangle Close = new(559, 450, BUTTON_WIDTH, BUTTON_HEIGHT);
+    //the middle of the retail buttons, which are 22 px high
+    private const int BUTTON_Y = 452;
+
+    public static readonly Rectangle Previous = new(20, BUTTON_Y, BUTTON_WIDTH, ButtonTiers.NORMAL);
+    public static readonly Rectangle Next = new(84, BUTTON_Y, BUTTON_WIDTH, ButtonTiers.NORMAL);
+    public static readonly Rectangle Top = new(495, BUTTON_Y, BUTTON_WIDTH, ButtonTiers.NORMAL);
+    public static readonly Rectangle Close = new(559, BUTTON_Y, BUTTON_WIDTH, ButtonTiers.NORMAL);
 
     /// <summary>The box of a sprite portrait.</summary>
     public static readonly Rectangle Portrait = new(0, 254, 132, 118);
@@ -121,7 +124,7 @@ internal static class RetailDialogueLayout
     public static readonly Rectangle EntryOk = InPanel(Entry);
 
     //the OK button is at one place of the screen in each panel
-    private static Rectangle InPanel(Rectangle panel) => new(559 - panel.X, 347 - panel.Y, BUTTON_WIDTH, BUTTON_HEIGHT);
+    private static Rectangle InPanel(Rectangle panel) => new(559 - panel.X, 349 - panel.Y, BUTTON_WIDTH, ButtonTiers.NORMAL);
 
     // ── The notice ──
 

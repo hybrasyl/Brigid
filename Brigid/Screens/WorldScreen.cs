@@ -34,9 +34,6 @@ namespace Brigid.Screens;
 
 public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 {
-    //walk queue: when walk animation is >= 75% complete, one walk can be queued
-    private const float WALK_QUEUE_THRESHOLD = 0.75f;
-
     //minimum interval between spacebar assail fires when held (os key-repeat rate varies)
     private const long SPACEBAR_INTERVAL_MS = 100;
 
@@ -197,6 +194,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private TileClickTracker LeftClickTracker;
     private readonly LightingSystem Lighting = new();
     private PauseMenuControl PauseMenu = null!;
+    private ReportWindowControl ReportWindow = null!;
     private MapFile? MapFile;
     private MapLoadingBar MapLoading = null!;
     private bool MapPreloaded;
@@ -255,6 +253,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private string? LocalFilesKey;
     private SelfProfileTextEditorControl SelfProfileTextEditor = null!;
     private Direction? QueuedWalkDirection;
+    private readonly StepPace StepPace = new();
     //set on the game thread when a redirect arrives; HandleStateChanged, which can run on the network thread, reads and
     //clears it
     private volatile bool RedirectInProgress;
@@ -397,6 +396,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
             ZIndex = -2
         };
         PauseMenu.SetViewportBounds(MainHud.ViewportBounds);
+        CreateReportWindow();
         WireOptionsDialog();
 
         //initialize client-local settings into useroptions from persisted config
@@ -746,6 +746,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(SystemMessagePane);
         Root.AddChild(RetailDialogue);
         Root.AddChild(DialogueWindow);
+        Root.AddChild(ReportWindow);
         Root.AddChild(PauseMenu);
         Root.AddChild(OptionsModal);
         Root.AddChild(KeybindCapture);

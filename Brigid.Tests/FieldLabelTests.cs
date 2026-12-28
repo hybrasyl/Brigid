@@ -2,10 +2,12 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Profile;
 using Brigid.Controls.World.Popups.Social;
 using Brigid.Rendering;
 using Brigid.ViewModel;
+using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
 
@@ -20,7 +22,7 @@ public class FieldLabelTests
 {
     public FieldLabelTests() => FontEngine.Initialize(0);
 
-    public static TheoryData<string> Windows => ["details", "inspect", "recruitment", "family", "ability", "event"];
+    public static TheoryData<string> Windows => ["details", "inspect", "recruitment", "family", "ability", "event", "castable"];
 
     private static UIPanel NewWindow(string window)
     {
@@ -31,6 +33,7 @@ public class FieldLabelTests
                 "recruitment" => new GroupRecruitmentWindowControl(new GroupState()),
                 "family"      => new FamilyModal(),
                 "ability"     => new AbilityMetadataDetailsControl(),
+                "castable"    => new CastableDetailsPane(new Rectangle(0, 0, 300, 200)),
                 _             => new EventMetadataDetailsControl()
             };
 

@@ -264,15 +264,12 @@ public sealed class ChatCustomTabTests : IDisposable
         Assert.False(Box.IsMarked("Party"));
     }
 
-    //the + button follows the tabs and clears the hide button, while the row has space and while the box is hidden
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ThePlusButtonFollowsTheTabs(bool collapsed)
+    //the + button follows the tabs and clears the max button, while the row has space
+    [Fact]
+    public void ThePlusButtonFollowsTheTabs()
     {
         Box.AddCustomTab(Tab("Party 12", ChatChannel.Group));
         Box.AddCustomTab(Tab("Guild 12", ChatChannel.Guild));
-        Box.SetCollapsed(collapsed);
 
         var last = Box.TabControls.Last();
         var plus = Box.AddTabButton;
@@ -281,13 +278,17 @@ public sealed class ChatCustomTabTests : IDisposable
         Assert.Equal(last.X + last.Width + MainHudLayout.CHAT_TAB_GAP, plus.X);
         Assert.Equal(last.Y, plus.Y);
         Assert.True(plus.X + plus.Width <= MainHudLayout.ChatMaxButton.Left);
+
+        Box.AddCustomTab(Tab("Trade 12", ChatChannel.Shout));
+        Assert.Equal(ChatBoxControl.MAX_CUSTOM_TABS, Box.CustomTabs.Count);
+        Assert.False(plus.Visible);
     }
 
     //a tab with no menu lets a right click go on to its parent, as before
     [Fact]
     public void ARightClickOnATabWithNoMenuIsNotTaken()
     {
-        var tab = new SelectableTab("Plain", 40, 13);
+        var tab = new SelectableTab("Plain", 40, ButtonTier.Small);
         var click = new ClickEvent { Button = MouseButton.Right };
 
         tab.OnClick(click);

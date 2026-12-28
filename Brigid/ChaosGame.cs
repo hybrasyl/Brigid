@@ -12,6 +12,7 @@ using Brigid.Networking;
 using Brigid.Networking.Definitions;
 using Brigid.Screens;
 using Brigid.Systems;
+using Brigid.Systems.Reports;
 using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
 using Chaos.DarkAges.Definitions;
@@ -190,6 +191,9 @@ public sealed class ChaosGame : Game
     /// </summary>
     public SoundSystem SoundSystem { get; } = new();
 
+    /// <summary>The one sender of reports (BRIG-229). It lives as long as the client, so a logout does not cancel a send.</summary>
+    internal ReportSender Reports { get; } = new();
+
     public static GraphicsDevice Device => TextureConverter.Device;
 
     public ChaosGame()
@@ -337,7 +341,11 @@ public sealed class ChaosGame : Game
         DebugOverlay.EndFrame();
         ThemeArt.EndFrame();
         BuiltInArt.EndFrame();
+        DrawnFrames++;
     }
+
+    /// <summary>The number of frames drawn. After a stutter, several updates run with no draw between them.</summary>
+    internal long DrawnFrames { get; private set; }
 
     protected override void EndDraw()
     {
@@ -899,6 +907,7 @@ public sealed class ChaosGame : Game
         EffectRenderer.Dispose();
         ItemRenderer.Dispose();
         SoundSystem.Dispose();
+        Reports.Dispose();
         UiRenderer.Instance?.Dispose();
         UiRenderer.Instance = null;
         base.UnloadContent();
