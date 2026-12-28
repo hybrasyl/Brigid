@@ -1449,13 +1449,15 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     /// <summary>
     ///     Sends a public (normal) chat message visible to nearby players.
     /// </summary>
-    public void SendPublicMessage(string message)
-        => SendIfWorld(
-            new Cli.TalkPacket
-            {
-                ChatType = Cli.ChatType.Say,
-                Message = WireText.ToWire(message, WireText.STRING8_MAX)
-            });
+    public void SendPublicMessage(string message) => SendIfWorld(SpokenPacket(Cli.ChatType.Say, AislingName, message));
+
+    //cut so that the server can repeat the line with the player's name before it
+    internal static Cli.TalkPacket SpokenPacket(Cli.ChatType type, string name, string message)
+        => new()
+        {
+            ChatType = type,
+            Message = WireText.ToWire(message, WireText.SpokenMax(name))
+        };
 
     /// <summary>
     ///     Removes a player from the ignore list.
@@ -1476,13 +1478,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     /// <summary>
     ///     Sends a shout message (! prefix) visible to all players on the map.
     /// </summary>
-    public void SendShout(string message)
-        => SendIfWorld(
-            new Cli.TalkPacket
-            {
-                ChatType = Cli.ChatType.Shout,
-                Message = WireText.ToWire(message, WireText.STRING8_MAX)
-            });
+    public void SendShout(string message) => SendIfWorld(SpokenPacket(Cli.ChatType.Shout, AislingName, message));
 
     /// <summary>
     ///     Sends a social status change to the server.

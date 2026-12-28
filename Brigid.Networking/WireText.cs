@@ -16,6 +16,13 @@ public static class WireText
     /// <summary>The most characters of a string8 field: a chat line, a whisper, a chant and a board subject.</summary>
     public const int STRING8_MAX = byte.MaxValue;
 
+    /// <summary>
+    ///     The most characters of a say or a shout by <paramref name="name" />. The server sends the line to each player as
+    ///     "Name: text" or "Name! text" in one string8, so the name and its two marks take a part of the field. A longer line
+    ///     wraps the length byte of an older Hybrasyl server, which then shows only the name, and the current server drops it.
+    /// </summary>
+    public static int SpokenMax(string name) => STRING8_MAX - name.Length - 2;
+
     //the typographic marks that a pasted text often has, and the plain marks that the wire sends in their place
     private static readonly Dictionary<char, string> PlainMarks = new()
     {

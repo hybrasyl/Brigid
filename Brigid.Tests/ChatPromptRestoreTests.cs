@@ -1,7 +1,9 @@
+using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Data.Models;
 using Brigid.Definitions;
+using Brigid.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
@@ -86,7 +88,7 @@ public class ChatPromptRestoreTests
 
         Assert.Equal(ChatMode.Normal, chat.Mode);
         Assert.Equal(string.Empty, box.Text);
-        Assert.Equal(CHAT_MAX_LENGTH, box.MaxLength);
+        Assert.Equal(WireText.SpokenMax(WorldState.PlayerName), box.MaxLength);
         Assert.Equal(ChatBackground, box.FocusedBackgroundColor);
     }
 
