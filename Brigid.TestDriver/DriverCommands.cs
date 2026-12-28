@@ -31,6 +31,9 @@ internal static class DriverCommands
     //a stall whose step does not come in this many updates fails
     private const int STALL_UPDATES = 600;
 
+    //the wait for a whole step of the player: a step is less than 30 updates
+    private const int WALK_TRACE_UPDATES = 600;
+
     internal static IEnumerator<JsonObject?> Start(JsonObject request, DriverContext context)
     {
         var command = request["cmd"]?.GetValue<string>() ?? throw new DriverException("the request has no \"cmd\"");
@@ -281,7 +284,7 @@ internal static class DriverCommands
     {
         for (var update = 0; context.WalkTrace.IsInStep || context.WalkTrace.LastStep is null; update++)
         {
-            if (update == STALL_UPDATES)
+            if (update == WALK_TRACE_UPDATES)
                 throw new DriverException("the player made no whole step");
 
             yield return null;

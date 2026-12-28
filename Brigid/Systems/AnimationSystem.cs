@@ -81,8 +81,9 @@ public static class AnimationSystem
                 ? DEFAULT_WALK_FRAME_MS
                 : REMOTE_AISLING_WALK_FRAME_MS;
 
-        entity.WalkStartOffset = GetWalkOffset(direction);
-        entity.VisualOffset = frameCount > 0 ? entity.WalkStartOffset : Vector2.Zero;
+        //an entity with no walk frames snaps: its walk has no offset
+        entity.WalkStartOffset = frameCount > 0 ? GetWalkOffset(direction) : Vector2.Zero;
+        entity.VisualOffset = entity.WalkStartOffset;
     }
 
     /// <summary>
@@ -229,7 +230,7 @@ public static class AnimationSystem
             : 0;
 
         //the position comes from the time of the walk, not from the frame of the legs (BRIG-246)
-        entity.VisualOffset = entity.AnimFrameCount > 0 ? GetGlideOffset(entity.WalkStartOffset, progress) : Vector2.Zero;
+        entity.VisualOffset = GetGlideOffset(entity.WalkStartOffset, progress);
 
         if (progress >= 1f)
             ResetToIdle(entity);
@@ -676,10 +677,6 @@ public static class AnimationSystem
             _               => Vector2.Zero
         };
 
-    /// <summary>
-    ///     Returns a pixel-snapped walk offset for the given frame. Uses integer division to distribute the total pixel delta
-    ///     evenly across frames, avoiding fractional positions that cause wobble on the isometric grid.
-    /// </summary>
     /// <summary>
     ///     The offset of a walk at <paramref name="progress" /> (0 to 1): from <paramref name="startOffset" /> to zero, one
     ///     position for each pixel of the short axis. Each position is a whole pixel on the line of the step (two pixels

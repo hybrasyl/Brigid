@@ -2,6 +2,7 @@
 using Brigid.Collections;
 using Brigid.Definitions;
 using Brigid.Models;
+using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 #endregion
 
@@ -50,6 +51,6 @@ internal sealed class WalkTrace
 
         Walker = player;
         LastMs = player!.AnimElapsedMs;
-        Current.Add(player.VisualOffset);
+        Current.Add(DrawnPosition.OffsetOf(player));
     }
 }

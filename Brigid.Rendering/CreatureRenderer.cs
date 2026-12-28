@@ -125,7 +125,6 @@ public sealed class CreatureRenderer : IDisposable
         bool flip,
         float tileCenterX,
         float tileCenterY,
-        Vector2 visualOffset,
         EntityTintType tint,
         int groundPaintHeight,
         Color groundTintColor,
@@ -138,8 +137,8 @@ public sealed class CreatureRenderer : IDisposable
         var texCenterY = frame.CenterY - Math.Min(0, (int)frame.Top);
         var anchorX = flip ? texture.Width - texCenterX : texCenterX;
 
-        var drawX = tileCenterX + visualOffset.X - anchorX;
-        var drawY = tileCenterY + visualOffset.Y - texCenterY;
+        var drawX = tileCenterX - anchorX;
+        var drawY = tileCenterY - texCenterY;
         var screenPos = camera.WorldToScreen(new Vector2(drawX, drawY));
 
         if (alpha > 0)

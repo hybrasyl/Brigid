@@ -108,7 +108,8 @@ public sealed class WorldEntity
     public int TileX { get; set; }
     public int TileY { get; set; }
     public ClientEntityType Type { get; set; }
-    public Vector2 VisualOffset { get; set; }
+    //read it through Rendering/DrawnPosition; only AnimationSystem sets it
+    public Vector2 VisualOffset { get; internal set; }
     public Vector2 WalkStartOffset { get; set; }
 
     public int SortDepth => TileX + TileY;

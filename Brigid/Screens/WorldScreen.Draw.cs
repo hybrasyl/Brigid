@@ -459,8 +459,7 @@ public sealed partial class WorldScreen
                 spriteBatch,
                 effect,
                 tileWorld.X + DaLibConstants.HALF_TILE_WIDTH,
-                tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT,
-                Vector2.Zero);
+                tileWorld.Y + DaLibConstants.HALF_TILE_HEIGHT);
         }
     }
 
@@ -510,8 +509,7 @@ public sealed partial class WorldScreen
         SpriteBatch spriteBatch,
         Animation effect,
         float tileCenterX,
-        float tileCenterY,
-        Vector2 visualOffset)
+        float tileCenterY)
         => Game.EffectRenderer.Draw(
             spriteBatch,
             Device,
@@ -520,8 +518,7 @@ public sealed partial class WorldScreen
             effect.CurrentFrame,
             effect.BlendMode,
             tileCenterX,
-            tileCenterY,
-            visualOffset);
+            tileCenterY);
     #endregion
 
     #region Entity Rendering
@@ -530,9 +527,9 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var tileWorldPos = Camera.TileToWorld(entity.TileX, entity.TileY, MapFile.Height);
-        var tileCenterX = tileWorldPos.X + DaLibConstants.HALF_TILE_WIDTH;
-        var tileCenterY = tileWorldPos.Y + DaLibConstants.HALF_TILE_HEIGHT;
+        var drawn = DrawnPosition.CentreOf(entity, MapFile.Height);
+        var centerX = drawn.X;
+        var centerY = drawn.Y;
 
         var entityTextureBottom = 0;
 
@@ -542,8 +539,8 @@ public sealed partial class WorldScreen
                 entityTextureBottom = DrawAisling(
                     spriteBatch,
                     entity,
-                    tileCenterX,
-                    tileCenterY);
+                    centerX,
+                    centerY);
 
                 break;
 
@@ -551,8 +548,8 @@ public sealed partial class WorldScreen
                 entityTextureBottom = DrawCreature(
                     spriteBatch,
                     entity,
-                    tileCenterX,
-                    tileCenterY);
+                    centerX,
+                    centerY);
 
                 break;
 
@@ -560,8 +557,8 @@ public sealed partial class WorldScreen
                 DrawGroundItem(
                     spriteBatch,
                     entity,
-                    tileCenterX,
-                    tileCenterY);
+                    centerX,
+                    centerY);
 
                 return; //ground items don't get hitboxes
         }
@@ -570,7 +567,7 @@ public sealed partial class WorldScreen
             return;
 
         //hitbox: 28px wide centered on tile screen x, 60px tall bottom-aligned to texture bottom
-        var tileScreenPos = Camera.WorldToScreen(DrawnPosition.CentreOf(entity, tileCenterX, tileCenterY));
+        var tileScreenPos = Camera.WorldToScreen(new Vector2(centerX, centerY));
         var hitboxX = (int)tileScreenPos.X - HITBOX_WIDTH / 2;
         var hitboxY = entityTextureBottom - HITBOX_HEIGHT;
 
@@ -590,8 +587,8 @@ public sealed partial class WorldScreen
     private int DrawCreature(
         SpriteBatch spriteBatch,
         WorldEntity entity,
-        float tileCenterX,
-        float tileCenterY)
+        float centerX,
+        float centerY)
     {
         var creatureRenderer = Game.CreatureRenderer;
         var animInfo = creatureRenderer.GetAnimInfo(entity.SpriteId);
@@ -622,9 +619,8 @@ public sealed partial class WorldScreen
             entity.SpriteId,
             frameIndex,
             flip,
-            tileCenterX,
-            tileCenterY,
-            entity.VisualOffset,
+            centerX,
+            centerY,
             tint,
             groundPaintHeight,
             entity.GroundTintColor,
@@ -634,14 +630,14 @@ public sealed partial class WorldScreen
     private int DrawAisling(
         SpriteBatch spriteBatch,
         WorldEntity entity,
-        float tileCenterX,
-        float tileCenterY)
+        float centerX,
+        float centerY)
     {
         //hidden aislings have no visual (body sprite 0, all equipment 0) but are still present for
         //hit-testing — skip the draw and anchor the hitbox bottom to the tile center (feet position).
         if (entity.IsHidden)
         {
-            var tileScreenPos = Camera.WorldToScreen(DrawnPosition.CentreOf(entity, tileCenterX, tileCenterY));
+            var tileScreenPos = Camera.WorldToScreen(new Vector2(centerX, centerY));
 
             return (int)tileScreenPos.Y;
         }
@@ -651,8 +647,8 @@ public sealed partial class WorldScreen
             return DrawCreature(
                 spriteBatch,
                 entity,
-                tileCenterX,
-                tileCenterY);
+                centerX,
+                centerY);
 
         if (entity.Appearance is null && !entity.IsOnSwimmingTile)
             return 0;
@@ -688,9 +684,8 @@ public sealed partial class WorldScreen
                 isFemale,
                 swimFrame,
                 flip,
-                tileCenterX,
-                tileCenterY,
-                entity.VisualOffset);
+                centerX,
+                centerY);
         }
 
         //rest position override — single spf sprite replaces all aisling layers
@@ -702,9 +697,8 @@ public sealed partial class WorldScreen
                 entity.RestPosition,
                 isFrontFacing,
                 flip,
-                tileCenterX,
-                tileCenterY,
-                entity.VisualOffset,
+                centerX,
+                centerY,
                 entity.ActiveEmoteFrame);
 
         var emotionFrame = entity.ActiveEmoteFrame;
@@ -729,9 +723,8 @@ public sealed partial class WorldScreen
             emotionFrame,
             groundPaintHeight,
             entity.GroundTintColor,
-            tileCenterX,
-            tileCenterY,
-            entity.VisualOffset,
+            centerX,
+            centerY,
             tint,
             entity.IsDead,
             alpha);
@@ -744,9 +737,7 @@ public sealed partial class WorldScreen
         if (MapFile is null)
             return;
 
-        var tileWorldPos = Camera.TileToWorld(entity.TileX, entity.TileY, MapFile.Height);
-        var tileCenterX = tileWorldPos.X + DaLibConstants.HALF_TILE_WIDTH;
-        var tileCenterY = tileWorldPos.Y + DaLibConstants.HALF_TILE_HEIGHT;
+        var drawn = DrawnPosition.CentreOf(entity, MapFile.Height);
 
         foreach (var effect in WorldState.ActiveEffects)
         {
@@ -756,9 +747,8 @@ public sealed partial class WorldScreen
             DrawSingleEffect(
                 spriteBatch,
                 effect,
-                tileCenterX,
-                tileCenterY,
-                entity.VisualOffset);
+                drawn.X,
+                drawn.Y);
         }
     }
 

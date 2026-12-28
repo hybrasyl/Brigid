@@ -64,7 +64,6 @@ public readonly record struct AislingDrawParams(
     Color GroundTintColor,
     float TileCenterX,
     float TileCenterY,
-    Vector2 VisualOffset,
     EntityTintType Tint,
     bool IsDead,
     float Alpha = 1f);
@@ -324,8 +323,8 @@ public sealed class AislingRenderer : IDisposable
 
         var drawTexture = cached.Texture;
 
-        var baseX = p.TileCenterX + p.VisualOffset.X - CANVAS_CENTER_X;
-        var baseY = p.TileCenterY + p.VisualOffset.Y - CANVAS_CENTER_Y;
+        var baseX = p.TileCenterX - CANVAS_CENTER_X;
+        var baseY = p.TileCenterY - CANVAS_CENTER_Y;
         var screenPos = camera.WorldToScreen(new Vector2(baseX, baseY));
 
         var finalTexture = p.Tint switch
@@ -1195,8 +1194,7 @@ public sealed class AislingRenderer : IDisposable
         int swimFrame,
         bool flip,
         float tileCenterX,
-        float tileCenterY,
-        Vector2 visualOffset)
+        float tileCenterY)
     {
         var texture = GetSwimFrame(isFemale, swimFrame);
 
@@ -1204,14 +1202,14 @@ public sealed class AislingRenderer : IDisposable
             return 0;
 
         var maxWidth = GetSwimMaxFrameWidth(isFemale);
-        var drawX = tileCenterX + visualOffset.X - maxWidth / 2;
+        var drawX = tileCenterX - maxWidth / 2;
 
         //when flipped, compensate for the difference between maxwidth and actual texture width
         //so the flip pivot stays at the center of maxwidth rather than the center of the texture
         if (flip)
             drawX += maxWidth - texture.Width;
 
-        var drawY = tileCenterY + visualOffset.Y - CANVAS_CENTER_Y;
+        var drawY = tileCenterY - CANVAS_CENTER_Y;
         var screenPos = camera.WorldToScreen(new Vector2(drawX, drawY));
         var effects = flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
 
@@ -1322,7 +1320,6 @@ public sealed class AislingRenderer : IDisposable
         bool flip,
         float tileCenterX,
         float tileCenterY,
-        Vector2 visualOffset,
         int emoteFrame = -1)
     {
         var texture = GetRestFrame(isFemale, restPos, isFrontFacing, emoteFrame);
@@ -1330,8 +1327,8 @@ public sealed class AislingRenderer : IDisposable
         if (texture is null)
             return 0;
 
-        var drawX = tileCenterX + visualOffset.X - BODY_CENTER_X;
-        var drawY = tileCenterY + visualOffset.Y - CANVAS_CENTER_Y;
+        var drawX = tileCenterX - BODY_CENTER_X;
+        var drawY = tileCenterY - CANVAS_CENTER_Y;
 
         //flip compensation: SpriteEffects.FlipHorizontally mirrors around texture.Width/2,
         //but the canonical SPF canvas is 2*BODY_CENTER_X wide. shift to keep the canvas

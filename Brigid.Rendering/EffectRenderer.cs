@@ -52,14 +52,13 @@ public sealed class EffectRenderer : IDisposable
         int currentFrame,
         EffectBlendMode blendMode,
         float tileCenterX,
-        float tileCenterY,
-        Vector2 visualOffset)
+        float tileCenterY)
     {
         if (GetFrame(effectId, currentFrame) is not { Texture: { } texture } frame)
             return;
 
-        var drawX = tileCenterX + visualOffset.X - frame.CenterX + Math.Min(0, (int)frame.Left);
-        var drawY = tileCenterY + visualOffset.Y - frame.CenterY + Math.Min(0, (int)frame.Top);
+        var drawX = tileCenterX - frame.CenterX + Math.Min(0, (int)frame.Left);
+        var drawY = tileCenterY - frame.CenterY + Math.Min(0, (int)frame.Top);
         var screenPos = camera.WorldToScreen(new Vector2(drawX, drawY));
 
         if (blendMode != EffectBlendMode.Normal)
