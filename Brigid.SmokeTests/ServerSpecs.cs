@@ -3,7 +3,7 @@ using Xunit;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     Specs 2 to 10 of BRIG-184, specs 11, 13 and 14 of BRIG-156 and spec 12 of BRIG-239, against the local server. Each spec makes
+///     Specs 2 to 10 of BRIG-184, specs 11 and 13 to 15 of BRIG-156 and spec 12 of BRIG-239, against the local server. Each spec makes
 ///     its own character, which starts at map 137 (Mileth Inn Room 1), tile 4, 3. On that map, tiles 4 to 6 of row 3 are
 ///     open, and 6, 4 is a warp to map 200 (Mileth Inn Corridor 1).
 /// </summary>
@@ -501,6 +501,48 @@ public sealed class ServerSpecs(SmokeServer server)
                 Task PageShowsAsync(string page)
                     => app.WaitForAsync(() => app.FindAsync(WINDOW + "/page"), label => label is { Shown: true } && (label.Text == page), $"the page {page}");
             });
+
+    /// <summary>
+    ///     Spec 15 (BRIG-156): the retail layouts, which the client shows here only with BRIGID_RETAIL_LAYOUTS. Shift+/
+    ///     and the layout button step through New, Regular and Mini, save each one, and close the popups of the retail layouts.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheRetailLayoutsStepAndAreSaved()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.WaitForShownAsync(NEW_LAYOUT);
+
+                await StepAsync("Regular", PressAsync);
+                await app.WaitForShownAsync(RETAIL_LAYOUT);
+                await app.WaitForHiddenAsync(NEW_LAYOUT);
+
+                await app.PressAsync("R");
+                await app.WaitForShownAsync("social_status");
+
+                //the open picker blocks the key, but not the button
+                await StepAsync("Mini", () => app.ClickAsync(RETAIL_LAYOUT + "/button_layoutstep"));
+                await app.WaitForHiddenAsync("social_status");
+                Assert.True(await app.FindAsync(RETAIL_LAYOUT) is { Shown: true }, "Mini does not show");
+
+                await StepAsync("New", PressAsync);
+                await app.WaitForShownAsync(NEW_LAYOUT);
+                await app.WaitForHiddenAsync(RETAIL_LAYOUT);
+
+                Task PressAsync() => app.PressAsync("OemQuestion", "shift");
+
+                async Task StepAsync(string layout, Func<Task> step)
+                {
+                    await step();
+                    await app.WaitForAsync(
+                        () => Task.FromResult(ReadOrEmpty(Path.Combine(app.Root, "brigid.cfg"))),
+                        text => text.Contains($"RetailHudLayout: {layout}"),
+                        $"brigid.cfg to hold {layout}");
+                }
+            },
+            environment: new Dictionary<string, string> { ["BRIGID_RETAIL_LAYOUTS"] = "1" });
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
 

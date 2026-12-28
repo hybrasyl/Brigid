@@ -1,6 +1,7 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Components;
+using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Models;
 using Brigid.Networking.Definitions;
 using Brigid.Systems;
@@ -58,6 +59,18 @@ public sealed partial class WorldScreen
     internal static bool ExitGraceWaits(bool redirectInProgress, ConnectionOutcome outcome)
         => redirectInProgress || (outcome == ConnectionOutcome.DecideNextFrame);
 
+    /// <summary>
+    ///     Shows the notice of an NPC pick with no answer where the dialogue shows now, which can be another layout than that
+    ///     of the pick: a toast on New, and over the options in the retail dialogue.
+    /// </summary>
+    internal static void ShowTimeoutNotice(string notice, DialogueWindowControl window, RetailDialogueControl retail, Action<Toast> showToast)
+    {
+        if (window.Visible)
+            showToast(new Toast(notice));
+        else if (retail.Visible)
+            retail.ShowNotice(notice);
+    }
+
     public void Update(GameTime gameTime)
     {
         var outcome = TakeConnectionOutcome(ref PendingConnectionEvent, RedirectInProgress, ExitFlow.IsAwaitingLogout, Game.Connection.Client.HasQueuedPackets);
@@ -86,12 +99,7 @@ public sealed partial class WorldScreen
         //close that waited for it goes; out of the world the closes that wait do not go. The timeout of a pick
         //that retail can answer with nothing gets a notice; a retail layout has no toasts, so its dialogue shows it
         if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.TimeoutNotice is { } notice)
-        {
-            if (DialogueWindow.Visible)
-                ShowToast(new Toast(notice));
-            else if (RetailDialogue.Visible)
-                RetailDialogue.ShowNotice(notice);
-        }
+            ShowTimeoutNotice(notice, DialogueWindow, RetailDialogue, ShowToast);
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
         //timer would confirm to no server), the state objects of LeaveServer, and an editable paper (its slot names an item

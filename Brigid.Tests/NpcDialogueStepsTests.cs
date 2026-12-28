@@ -431,6 +431,8 @@ public sealed class NpcDialogueStepsTests
     [InlineData("Withdraw Gold", null)]
     [InlineData("Buy", NpcDialogue.NO_STOCK_NOTICE)]
     [InlineData("Buy Item", NpcDialogue.NO_STOCK_NOTICE)]
+    [InlineData("Buy goods", NpcDialogue.NO_STOCK_NOTICE)]
+    [InlineData("Buy me a drink", null)]
     [InlineData("Sell", null)]
     public void APickGivesItsWaitTheNoticeOfTheOption(string option, string? notice)
     {
@@ -439,6 +441,18 @@ public sealed class NpcDialogueStepsTests
         Steps.PickOption(0);
 
         Assert.Equal(notice, Dialogue.TimeoutNotice);
+    }
+
+    //a pick that does not go, because another one waits, must not give the wait its notice
+    [Fact]
+    public void ADroppedPickKeepsTheNoticeOfThePickThatWaits()
+    {
+        Dialogue.Show(Menu(MenuType.Menu, new OptionsMenu { Options = [new NpcMenuOption("Talk", 3), new NpcMenuOption("Buy", 4)] }));
+
+        Steps.PickOption(0);
+        Assert.Null(Steps.PickOption(1));
+
+        Assert.Null(Dialogue.TimeoutNotice);
     }
 
     //the pick names only the slot, so it goes only while the slot still holds the item that the list showed

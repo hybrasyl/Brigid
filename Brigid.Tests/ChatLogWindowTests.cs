@@ -165,7 +165,7 @@ public sealed class ChatLogWindowTests
         window.ScrollBack(10);
         Assert.Equal(["m0", "m1"], Text(window));
 
-        for (var i = 5; i < 1003; i++)
+        for (var i = 5; i < Chat.MAX_ENTRIES + 3; i++)
             Say($"m{i}");
 
         //m3 is the oldest entry now, at the top, and the window does not follow the new entries
@@ -208,7 +208,7 @@ public sealed class ChatLogWindowTests
     [Fact]
     public void TheWindowWrapsOnlyTheEntriesThatItReads()
     {
-        for (var i = 0; i < 1000; i++)
+        for (var i = 0; i < Chat.MAX_ENTRIES; i++)
             Say($"m{i}");
 
         var window = NewWindow(6);
@@ -243,7 +243,7 @@ public sealed class ChatLogWindowTests
         window.ScrollBack(1);
         Assert.False(window.IsAtNewest);
 
-        for (var i = 0; i < 1000; i++)
+        for (var i = 0; i < Chat.MAX_ENTRIES; i++)
             Log.Add(ChatChannel.System, $"n{i}", Color.Orange);
 
         Say("d", "e");
@@ -264,7 +264,7 @@ public sealed class ChatLogWindowTests
         window.ScrollBack(10);
         Assert.Equal(["o", "p"], Text(window));
 
-        for (var i = 0; i < 998; i++)
+        for (var i = 0; i < Chat.MAX_ENTRIES - 2; i++)
             Log.Add(ChatChannel.System, $"n{i}", Color.Orange);
 
         Assert.Equal("a1|a2|a3", Log.Entries[0].Text);

@@ -30,16 +30,16 @@ public sealed class ChatLogTests
     }
 
     [Fact]
-    public void TheLogKeepsTheNewest1000Entries()
+    public void TheLogKeepsTheNewestEntries()
     {
         var chat = new Chat();
 
-        for (var i = 0; i < 1003; i++)
+        for (var i = 0; i < Chat.MAX_ENTRIES + 3; i++)
             chat.Add(ChatChannel.Say, $"m{i}", Color.White);
 
-        Assert.Equal(1000, chat.Entries.Count);
+        Assert.Equal(Chat.MAX_ENTRIES, chat.Entries.Count);
         Assert.Equal("m3", chat.Entries[0].Text);
-        Assert.Equal("m1002", chat.Entries[^1].Text);
+        Assert.Equal($"m{Chat.MAX_ENTRIES + 2}", chat.Entries[^1].Text);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class ChatLogTests
     {
         var chat = new Chat();
 
-        for (var i = 0; i < 1003; i++)
+        for (var i = 0; i < Chat.MAX_ENTRIES + 3; i++)
             chat.Add(ChatChannel.Say, $"m{i}", Color.White);
 
         Assert.Equal(3, chat.FirstSequence);
@@ -56,7 +56,7 @@ public sealed class ChatLogTests
         chat.Clear();
         chat.Add(ChatChannel.Say, "after", Color.White);
 
-        Assert.Equal(1003, chat.FirstSequence);
+        Assert.Equal(Chat.MAX_ENTRIES + 3, chat.FirstSequence);
     }
 
     [Theory]

@@ -7,6 +7,7 @@ using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data.Models;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Screens;
 using Brigid.Systems;
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
@@ -64,6 +65,29 @@ public sealed class RetailDialogueTests : IDisposable
 
     private void ShowText(string text = "Hello.", bool next = true, bool previous = false)
         => Show(DialogueWindowTests.Dialog(DialogType.Normal, next: next, previous: previous, text: text));
+
+    //the pick can go on one layout and time out on the other
+    [Fact]
+    public void ATimeoutNoticeShowsWhereTheDialogueShows()
+    {
+        using var window = new DialogueWindowControl(Dialogue);
+        var toasts = new List<Toast>();
+        var notice = Control.FindChild<UIPanel>("notice")!;
+
+        WorldScreen.ShowTimeoutNotice("No answer.", window, Control, toasts.Add);
+        Assert.False(notice.Visible);
+
+        ShowOptions("Buy");
+        WorldScreen.ShowTimeoutNotice("No answer.", window, Control, toasts.Add);
+        Assert.True(notice.Visible);
+        Assert.Empty(toasts);
+
+        Control.Hide();
+        window.ShowDialogue();
+        WorldScreen.ShowTimeoutNotice("No answer.", window, Control, toasts.Add);
+        Assert.False(notice.Visible);
+        Assert.Equal("No answer.", Assert.Single(toasts).Text);
+    }
 
     private void ShowPrompt()
         => Show(DialogueWindowTests.Dialog(DialogType.TextEntry, new TextInputDialog { TopCaption = "Name:", InputLength = 20, BottomCaption = "Think." }));

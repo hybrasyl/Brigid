@@ -56,6 +56,13 @@ public static class GlobalSettings
     public static bool IsCursed => ServerProfileKey.IsRetail(LobbyHost);
 
     /// <summary>
+    ///     True when the player can use the retail layouts of the HUD: on a retail server. The smoke tests, which have no
+    ///     retail server, set BRIGID_RETAIL_LAYOUTS; the client reads it only with an app root of its own (BRIGID_APP_ROOT).
+    /// </summary>
+    public static bool HasRetailLayouts
+        => IsCursed || (AppPaths.IsAppRootOverridden && (Environment.GetEnvironmentVariable("BRIGID_RETAIL_LAYOUTS") == "1"));
+
+    /// <summary>
     ///     True when the launcher screen shows at the start: the client is not set up, or the player asked for it. False when
     ///     the client goes to the lobby at once. See <see cref="DecideStart" />.
     /// </summary>

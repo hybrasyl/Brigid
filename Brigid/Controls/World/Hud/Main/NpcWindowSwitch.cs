@@ -85,6 +85,9 @@ internal sealed class NpcWindowSwitch
     private bool Kept;
     private uint? LastSource;
 
+    //the list that a tab asked for, until the NPC answers
+    private MerchantListKind? TabAsked;
+
     //the entity that the player clicked last, until the next menu
     private uint? Clicked;
 
@@ -141,6 +144,15 @@ internal sealed class NpcWindowSwitch
     /// </summary>
     public MerchantStep? Tick()
     {
+        //a retail vendor with no stock sends nothing for its buy list
+        if (TabAsked is { } asked && !Flow.IsWaiting)
+        {
+            TabAsked = null;
+
+            if (asked == MerchantListKind.Buy)
+                Notice(NpcDialogue.NO_STOCK_NOTICE);
+        }
+
         //the refresh waits in the menu state, for REFRESH_WAIT_MS at most
         if ((Wait == VaultWait.Refresh) && !Flow.IsWaiting)
         {
@@ -162,6 +174,20 @@ internal sealed class NpcWindowSwitch
 
     /// <summary>The number of withdraws and deposits that wait for the Vault. Internal for the tests.</summary>
     internal int VaultQueued => VaultQueue.Count;
+
+    /// <summary>
+    ///     A tab of an NPC window asks for its list. A buy list that does not come gives a chat line (<see cref="Tick" />).
+    ///     Returns the step to send, or null.
+    /// </summary>
+    public MerchantStep? RequestList(MerchantListKind kind)
+    {
+        var step = Flow.Request(MerchantRequest.Show(kind));
+
+        if (step is not null)
+            TabAsked = kind;
+
+        return step;
+    }
 
     /// <summary>True when the last menu came from another NPC than the menu before it.</summary>
     public bool SourceChanged { get; private set; }
@@ -187,6 +213,7 @@ internal sealed class NpcWindowSwitch
         string? args = null,
         IEnumerable<byte>? slots = null)
     {
+        TabAsked = null;
         SourceChanged = LastSource != source;
         LastSource = source;
 
@@ -279,6 +306,7 @@ internal sealed class NpcWindowSwitch
     /// <summary>A dialogue (0x30) from the NPC: returns the request for the withdraw list again, or null.</summary>
     public MerchantStep? OnDialogue(bool closed)
     {
+        TabAsked = null;
         Flow.OnDialog();
         Clicked = null;
         var listAsked = EndWaitForAnswer(true);
@@ -618,6 +646,7 @@ internal sealed class NpcWindowSwitch
             return;
 
         Flow.Reset();
+        TabAsked = null;
         Dismissed = true;
     }
 

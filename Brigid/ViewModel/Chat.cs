@@ -13,12 +13,13 @@ namespace Brigid.ViewModel;
 /// </summary>
 public sealed class Chat
 {
-    private const int MAX_ENTRIES = 1000;
+    //the history of a retail layout and each chat tab are filters on the one log, so talk must not push out their lines soon
+    internal const int MAX_ENTRIES = 4000;
 
     private readonly CircularBuffer<ChatEntry> Log = new(MAX_ENTRIES);
     private long AddedCount;
 
-    /// <summary>The chat log, oldest first. It holds the last 1000 entries.</summary>
+    /// <summary>The chat log, oldest first. It holds the last <see cref="MAX_ENTRIES" /> entries.</summary>
     public IReadOnlyList<ChatEntry> Entries => Log;
 
     /// <summary>

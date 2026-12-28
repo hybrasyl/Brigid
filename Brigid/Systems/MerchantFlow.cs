@@ -513,6 +513,13 @@ internal sealed class MerchantFlow
     }
 
     /// <summary>
+    ///     True when each word of <paramref name="text" /> is of a vendor's own buy option, such as "Buy" or "Buy Item". A
+    ///     script's option ("Buy me a drink") has other words.
+    /// </summary>
+    public static bool IsVendorsBuyOption(string text)
+        => Regex.Split(text.ToLowerInvariant(), "[^a-z]+").All(word => word is "" or "buy" or "purchase" or "good" or "goods" || BankOptionWords.Contains(word));
+
+    /// <summary>
     ///     The gold that a text entry asks for: the Hybrasyl pursuit (<c>WithdrawGoldQuantity</c>,
     ///     <c>DepositGoldQuantity</c>), else the text of the option that opened it. For a Hybrasyl NPC
     ///     (<paramref name="byPursuit" />) only the pursuit decides, so a script's text entry is not a gold entry. Null for

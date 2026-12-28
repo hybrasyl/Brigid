@@ -700,7 +700,7 @@ public sealed partial class WorldScreen
 
         //the Merchant window: its tabs, buys and sells
         MerchantWindow = new MerchantWindowControl(NpcMenus.CanShow);
-        MerchantWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
+        MerchantWindow.TabRequested += kind => SendNpcMenuStep(NpcWindows.RequestList(kind));
         MerchantWindow.BuyRequested += name => SendNpcMenuStep(NpcWindows.Pick(MerchantRequest.PickName(MerchantListKind.Buy, name)));
         MerchantWindow.SellRequested += slot => OfferInventorySlot(MerchantListKind.Sell, slot);
         MerchantWindow.HoverChanged += entry => ShowStockTooltip(MerchantWindow, entry);
@@ -731,7 +731,7 @@ public sealed partial class WorldScreen
         //the NPC list window: learn, forget and the other item lists; a tab asks for its list, and a pick goes on the list
         //that shows
         NpcListWindow = new NpcListWindowControl(NpcMenus.CanShow, WorldState.SkillBook, WorldState.SpellBook, WorldState.Inventory);
-        NpcListWindow.TabRequested += kind => SendNpcMenuStep(NpcMenus.Request(MerchantRequest.Show(kind)));
+        NpcListWindow.TabRequested += kind => SendNpcMenuStep(NpcWindows.RequestList(kind));
         NpcListWindow.Picked += PickNpcListEntry;
         NpcListWindow.ItemDropped += slot => OfferInventorySlot(NpcListWindow.ShownKind, slot);
         windows.BindPanel(HudWindows.NpcList, NpcListWindow, closed: () => CloseNpcWindow(HudWindows.NpcList));
@@ -1050,7 +1050,7 @@ public sealed partial class WorldScreen
     //shift+/: the next layout on retail, which the next world on retail opens on; nothing on any other server
     private void StepHudLayout()
     {
-        var next = HudLayoutSwitch.Next(GlobalSettings.IsCursed, MainHud.Layout);
+        var next = HudLayoutSwitch.Next(GlobalSettings.HasRetailLayouts, MainHud.Layout);
 
         if (next == MainHud.Layout)
             return;

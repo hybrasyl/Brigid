@@ -74,6 +74,59 @@ public class NpcWindowSwitchTests
         Switch.Open(HudWindows.Vault);
     }
 
+    // a tab that asks for its list
+
+    [Theory]
+    [InlineData(MerchantListKind.Buy, true)]
+    [InlineData(MerchantListKind.Sell, false)]
+    public void ABuyTabWithNoAnswerGivesOneNotice(MerchantListKind kind, bool hasNotice)
+    {
+        MainMenu();
+        Assert.NotNull(Switch.RequestList(kind));
+        Switch.Tick();
+        Assert.Empty(Notices);
+
+        Now += MerchantFlow.WAIT_MS;
+        Switch.Tick();
+        Switch.Tick();
+        Assert.Equal(hasNotice ? [NpcDialogue.NO_STOCK_NOTICE] : [], Notices);
+    }
+
+    [Theory]
+    [InlineData("list")]
+    [InlineData("dialogue")]
+    [InlineData("other npc")]
+    public void AnAnswerToABuyTabGivesNoNotice(string answer)
+    {
+        MainMenu();
+        Switch.RequestList(MerchantListKind.Buy);
+
+        if (answer == "list")
+            Switch.OnMenu(NPC, MenuType.ShowItems, 0xFF20, []);
+        else if (answer == "dialogue")
+            Switch.OnDialogue(closed: false);
+        else
+            MainMenu(OTHER_NPC);
+
+        Now += MerchantFlow.WAIT_MS;
+        Switch.Tick();
+        Assert.Empty(Notices);
+    }
+
+    [Fact]
+    public void AClosedWindowGivesNoNoticeForItsTab()
+    {
+        MainMenu();
+        Switch.OnMenu(NPC, MenuType.ShowPlayerItems, 0xFF22, []);
+        Switch.Open(HudWindows.Merchant);
+        Assert.NotNull(Switch.RequestList(MerchantListKind.Buy));
+        Windows.Close(HudWindows.Merchant);
+
+        Now += MerchantFlow.WAIT_MS;
+        Switch.Tick();
+        Assert.Empty(Notices);
+    }
+
     // the refresh after a withdraw or a deposit
 
     [Fact]

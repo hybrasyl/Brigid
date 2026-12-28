@@ -213,11 +213,13 @@ internal sealed class NpcDialogue
 
         var option = new MerchantMenuOption(Choices[index].Text, Choices[index].Pursuit);
 
-        return MerchantFlow.OptionKindOf(option, MerchantFlow.IsByPursuit(Choices.Select(choice => choice.Pursuit))) switch
+        var byPursuit = MerchantFlow.IsByPursuit(Choices.Select(choice => choice.Pursuit));
+
+        return MerchantFlow.OptionKindOf(option, byPursuit) switch
         {
             MerchantOption.Withdraw => EMPTY_BANK_NOTICE,
-            MerchantOption.Buy      => NO_STOCK_NOTICE,
-            _                       => null
+            MerchantOption.Buy when byPursuit || MerchantFlow.IsVendorsBuyOption(option.Text) => NO_STOCK_NOTICE,
+            _ => null
         };
     }
 

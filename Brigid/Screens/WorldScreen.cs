@@ -353,7 +353,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
 
         //the retail layouts show on a retail server only (BRIG-156 D-E9); the lobby host does not change in a world
-        MainHud.SetLayout(HudLayoutSwitch.Start(GlobalSettings.IsCursed, ClientSettings.RetailHudLayout));
+        MainHud.SetLayout(HudLayoutSwitch.Start(GlobalSettings.HasRetailLayouts, ClientSettings.RetailHudLayout));
 
         var viewport = MainHud.ViewportBounds;
 
