@@ -29,7 +29,8 @@ public sealed class MarkdownView : FramePanel
     private const string DEFAULT_TITLE = "Notice";
 
     //the title bar buttons: square text buttons, so that a theme gives them its button art
-    private const int TITLE_BUTTON_SIZE = 16;
+    private const int TITLE_BUTTON_SIZE = TitleRowSizes.BUTTON;
+    private const int TITLE_BAR_HEIGHT = 18;
     private const string MAXIMIZE_TEXT = TitleRowSizes.MAXIMIZE_TEXT;
     private const string RESTORE_TEXT = TitleRowSizes.RESTORE_TEXT;
 
@@ -39,7 +40,6 @@ public sealed class MarkdownView : FramePanel
     private readonly UILabel TitleLabel;
 
     private bool IsMaximized;
-    private readonly int TitleBarHeight = Math.Max(TextRenderer.CHAR_HEIGHT, TITLE_BUTTON_SIZE) + 2;
     private Rectangle ViewportBounds;
 
     public MarkdownView(Rectangle viewportBounds)
@@ -62,11 +62,11 @@ public sealed class MarkdownView : FramePanel
         TitleLabel.SetForegroundRole(ThemeRoles.TextTitle);
         AddChild(TitleLabel);
 
-        CloseButton = new TextButton("×", TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "close" };
+        CloseButton = new TextButton("×", TITLE_BUTTON_SIZE, ButtonTier.Small) { Name = "close" };
         CloseButton.Clicked += Hide;
         AddChild(CloseButton);
 
-        MaximizeButton = new TextButton(MAXIMIZE_TEXT, TITLE_BUTTON_SIZE, TITLE_BUTTON_SIZE) { Name = "maximize" };
+        MaximizeButton = new TextButton(MAXIMIZE_TEXT, TITLE_BUTTON_SIZE, ButtonTier.Small) { Name = "maximize" };
         MaximizeButton.Clicked += ToggleMaximize;
         AddChild(MaximizeButton);
 
@@ -132,18 +132,18 @@ public sealed class MarkdownView : FramePanel
         //title bar row, inset past the frame border
         var inset = TakeInset(PADDING);
         TitleLabel.X = inset;
-        TitleLabel.Y = inset + (TitleBarHeight - TitleLabel.Height) / 2;
+        TitleLabel.Y = inset + (TITLE_BAR_HEIGHT - TitleLabel.Height) / 2;
 
         CloseButton.X = Width - inset - CloseButton.Width;
-        CloseButton.Y = inset + (TitleBarHeight - CloseButton.Height) / 2;
+        CloseButton.Y = inset + (TITLE_BAR_HEIGHT - CloseButton.Height) / 2;
 
         MaximizeButton.X = CloseButton.X - MaximizeButton.Width - 4;
-        MaximizeButton.Y = inset + (TitleBarHeight - MaximizeButton.Height) / 2;
+        MaximizeButton.Y = inset + (TITLE_BAR_HEIGHT - MaximizeButton.Height) / 2;
 
         TitleLabel.Width = MaximizeButton.X - TitleLabel.X - 4;
 
         //content region below the title bar; the scroll bar is at its right, against the frame
-        var contentY = inset + TitleBarHeight + CONTENT_PAD;
+        var contentY = inset + TITLE_BAR_HEIGHT + CONTENT_PAD;
 
         Content.SetBounds(
             new Rectangle(

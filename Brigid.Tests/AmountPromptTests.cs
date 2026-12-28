@@ -34,8 +34,8 @@ public class AmountPromptTests
         UiAssert.NamedTree(new GoldAmountControl());
     }
 
-    //BRIG-203: the wireframe is 210 by 84, with X at the left of the title row and OK and Cancel of 44 by 16 at the bottom
-    //right
+    //BRIG-203: the wireframe is 210 by 84, with X at the left of the title row and OK and Cancel of 44 by 18 (the Normal
+    //tier) at the bottom right
     [Fact]
     public void ThePromptHasTheWireframeLayout()
     {
@@ -46,8 +46,8 @@ public class AmountPromptTests
 
         Assert.Equal(new Point(210, 84), new Point(prompt.Width, prompt.Height));
         Assert.Equal(new Point(6, 7), new Point(close.X, close.Y));
-        Assert.Equal(new Rectangle(210 - 6 - 44, 84 - 6 - 16, 44, 16), new Rectangle(cancel.X, cancel.Y, cancel.Width, cancel.Height));
-        Assert.Equal(new Rectangle(cancel.X - 6 - 44, cancel.Y, 44, 16), new Rectangle(ok.X, ok.Y, ok.Width, ok.Height));
+        Assert.Equal(new Rectangle(210 - 6 - 44, 84 - 6 - ButtonTiers.NORMAL, 44, ButtonTiers.NORMAL), new Rectangle(cancel.X, cancel.Y, cancel.Width, cancel.Height));
+        Assert.Equal(new Rectangle(cancel.X - 6 - 44, cancel.Y, 44, ButtonTiers.NORMAL), new Rectangle(ok.X, ok.Y, ok.Width, ok.Height));
         Assert.True(prompt.AmountTextBox.Parent!.Y + prompt.AmountTextBox.Parent.Height <= ok.Y);
     }
 
@@ -329,7 +329,7 @@ public class AmountPromptTests
         Assert.Equal(prompt.ContentBounds.Y + 1, question.Y);
         Assert.Equal(TextRenderer.CHAR_HEIGHT, question.Height);
         Assert.False(question.Bar.Visible);
-        Assert.Equal(prompt.ContentBounds.Y + 14 + 6, prompt.AmountTextBox.Parent!.Y);
+        Assert.Equal(prompt.ContentBounds.Y + 14 + 4, prompt.AmountTextBox.Parent!.Y);
     }
 
     //the NPC's text wraps and the prompt grows to fit it; the field and the buttons stay under it
@@ -349,7 +349,7 @@ public class AmountPromptTests
         Assert.Equal(prompt.ContentBounds.Y, question.Y);
         Assert.Equal(84 - 14 + lines * TextRenderer.CHAR_HEIGHT, prompt.Height);
         Assert.Equal(210, prompt.Width);
-        Assert.Equal(question.Y + question.Height + 6, field.Y);
+        Assert.Equal(question.Y + question.Height + 4, field.Y);
         Assert.True(field.Y + field.Height <= prompt.OkButton.Y);
 
         //the next use of one line has the 84 px height again

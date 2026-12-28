@@ -51,7 +51,7 @@ internal sealed class ReputationWindowControl : HudWindowContent
     {
         Name = "reputation_window";
 
-        Tabs = new TabStrip(["Factions", "Cultures", "Religion"], MainHudLayout.COMMUNITY_TAB_WIDTH, MainHudLayout.COMMUNITY_TAB_HEIGHT, MainHudLayout.COMMUNITY_GAP)
+        Tabs = new TabStrip(["Factions", "Cultures", "Religion"], MainHudLayout.COMMUNITY_TAB_WIDTH, ButtonTier.Normal, MainHudLayout.COMMUNITY_GAP)
         {
             Name = "tabs"
         };

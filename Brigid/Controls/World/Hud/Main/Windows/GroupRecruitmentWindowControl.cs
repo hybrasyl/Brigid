@@ -92,7 +92,7 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
         NoteBox.IsMultiLine = true;
         NoteBox.ClampToVisibleArea = true;
 
-        Tabs = new TabStrip(["Recruit", "List"], MainHudLayout.RECRUIT_TAB_WIDTH, MainHudLayout.RECRUIT_TAB_HEIGHT, MainHudLayout.RECRUIT_GAP)
+        Tabs = new TabStrip(["Recruit", "List"], MainHudLayout.RECRUIT_TAB_WIDTH, ButtonTier.Normal, MainHudLayout.RECRUIT_GAP)
         {
             Name = "tabs"
         };
@@ -498,7 +498,7 @@ internal sealed class GroupRecruitmentWindowControl : HudWindowContent
 
     private TextButton Button(string name, string text, int width, Action onClick)
     {
-        var button = new TextButton(text, width, MainHudLayout.RECRUIT_BUTTON_HEIGHT) { Name = name };
+        var button = new TextButton(text, width, ButtonTier.Normal) { Name = name };
         button.Clicked += () => onClick();
         AddChild(button);
 
@@ -537,10 +537,11 @@ internal sealed class GroupMemberRow : UIPanel
         NameText.SetBounds(new Rectangle(2, 0, LeaderText.X - GAP - 2, HEIGHT));
         AddChild(NameText);
 
-        KickButton = new TextButton("K", KICK_WIDTH, HEIGHT)
+        KickButton = new TextButton("K", KICK_WIDTH, ButtonTier.Small)
         {
             Name = "kick",
             X = width - KICK_WIDTH,
+            Y = (HEIGHT - ButtonTiers.SMALL) / 2,
             TooltipLines = ButtonTooltip.Text("Kick from the group")
         };
         KickButton.Clicked += () => KickRequested?.Invoke(NameText.Text);

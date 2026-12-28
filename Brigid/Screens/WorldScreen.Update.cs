@@ -80,6 +80,8 @@ public sealed partial class WorldScreen
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
         var inWorld = Game.Connection.State == ConnectionState.World;
 
+        ReportWindow.TakeResult();
+
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
         //close that waited for it goes; out of the world the closes that wait do not go. A retail bank answers a withdraw
         //from an empty bank with nothing, so that timeout gets the notice of the classic session, which shows its own
@@ -87,15 +89,14 @@ public sealed partial class WorldScreen
             ShowToast(new Toast(NpcDialogue.EMPTY_BANK_NOTICE));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server), an open exchange (a cancel that waits would wait forever) and an editable
-        //paper (its slot names an item of the old server, so its save would write to another item)
+        //timer would confirm to no server), the state objects of LeaveServer, and an editable paper (its slot names an item
+        //of the old server, so its save would write to another item)
         if (!inWorld)
         {
             if (ExitFlow.IsConfirming)
                 CancelExit();
 
-            if (WorldState.Exchange.IsActive)
-                WorldState.Exchange.Close();
+            WorldState.LeaveServer();
 
             if (Notepad.IsEditable)
                 Notepad.Discard();
@@ -169,7 +170,7 @@ public sealed partial class WorldScreen
 
             //all entities step discretely by default. player gets smooth lerp only if setting enabled.
             var isSmooth = (entity == player) && smoothScroll;
-            AnimationSystem.Advance(entity, elapsedMs, isSmooth);
+            AnimationSystem.Advance(entity, entity == player ? StepPace.AdvanceTimeOf(entity, elapsedMs) : elapsedMs, isSmooth);
 
             //update the optional standing animation cycle of a creature sprite, including an aisling in monster form.
             //a swimmer draws the swim sprite, whose idle keeps the default interval.
@@ -222,27 +223,28 @@ public sealed partial class WorldScreen
             }
         }
 
-        //execute queued walk when player becomes idle after walk animation.
+        //execute the queued walk after the walk animation: a turn at once, a step when the player can step again.
         var movementHandled = false;
 
-        if (player is not null && player.IsAtRest && QueuedWalkDirection.HasValue)
-        {
-            var queuedDir = QueuedWalkDirection.Value;
-            QueuedWalkDirection = null;
-
-            if (player.Direction != queuedDir)
+        if (player is not null && QueuedWalkDirection is { } queuedDir)
+            switch (StepPace.KeyActionFor(player, queuedDir))
             {
-                Game.Connection.Turn(queuedDir);
-                player.Direction = queuedDir;
-            } else
-                PredictAndWalk(player, queuedDir);
+                case StepKeyAction.Turn:
+                    Face(player, queuedDir);
+                    movementHandled = true;
 
-            movementHandled = true;
-        }
+                    break;
+                case StepKeyAction.Walk:
+                    QueuedWalkDirection = null;
+                    PredictAndWalk(player, queuedDir);
+                    movementHandled = true;
+
+                    break;
+            }
 
         Pathfinding.Tick(elapsedMs);
 
-        if (!movementHandled && player is not null && player.IsAtRest)
+        if (!movementHandled && player is { IsAtRest: true })
         {
             var target = Pathfinding.TargetEntityId is { } targetId ? WorldState.GetEntity(targetId) : null;
             PathWalker.AtRest(Pathfinding, PathWorld, target is null ? null : (target.TileX, target.TileY));

@@ -329,7 +329,7 @@ public static class TextRenderer
     /// <summary>
     ///     <paramref name="text" /> when it fits <paramref name="width" />, else its longest start that fits with the
     ///     ellipsis ("…") after it. <paramref name="measure" /> gives a width at the size and spacing of the draw. A start
-    ///     never ends in half of a surrogate pair.
+    ///     never ends in half of a surrogate pair or in a part of a {=x} color code.
     /// </summary>
     public static string FitWithEllipsis(string text, int width, Func<string, int> measure)
     {
@@ -337,7 +337,7 @@ public static class TextRenderer
             return text;
 
         //the width grows with the length, so a binary search finds the longest cut that fits; a cut does not split a
-        //surrogate pair
+        //surrogate pair or a color code
         var best = "…";
         var low = 0;
         var high = text.Length - 1;
@@ -345,8 +345,7 @@ public static class TextRenderer
         while (low <= high)
         {
             var length = (low + high) / 2;
-            var cut = (length > 0) && char.IsLowSurrogate(text[length]) ? length - 1 : length;
-            var candidate = text[..cut].TrimEnd() + "…";
+            var candidate = text[..CutAtOrBefore(text, length)].TrimEnd() + "…";
 
             if (measure(candidate) <= width)
             {
@@ -357,6 +356,18 @@ public static class TextRenderer
         }
 
         return best;
+    }
+
+    //the place of a cut at or before length that does not split a surrogate pair or a color code
+    private static int CutAtOrBefore(string text, int length)
+    {
+        if (length == 0)
+            return 0;
+
+        if (char.IsLowSurrogate(text[length]) || IsColorCode(text, length - 1))
+            return length - 1;
+
+        return (length > 1) && IsColorCode(text, length - 2) ? length - 2 : length;
     }
 
     /// <summary>

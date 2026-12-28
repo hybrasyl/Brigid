@@ -17,6 +17,8 @@ using Brigid.Extensions;
 using Brigid.Models;
 using Brigid.Networking;
 using Brigid.Systems;
+using Brigid.Systems.Reports;
+using Brigid.Utilities;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
@@ -1013,6 +1015,7 @@ public sealed partial class WorldScreen
 
         //the Help window (BRIG-153) shows its topic again at each open, so the keys topic shows the keys now
         HelpWindow = new HelpWindowControl(HelpTopics.All());
+        HelpWindow.ReportRequested += OpenReport;
         windows.BindPanel(HudWindows.Help, HelpWindow, HelpWindow.ShowAgain, HelpWindow.EndTyping);
     }
 
@@ -1532,6 +1535,7 @@ public sealed partial class WorldScreen
         MapLoading.CenterIn(viewport);
 
         PauseMenu.SetViewportBounds(viewport);
+        ReportWindow.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
 
         foreach (var modal in SocialModals)
@@ -1659,10 +1663,43 @@ public sealed partial class WorldScreen
     }
     #endregion
 
+    #region Report Window
+    //the pause menu and the Help window open it (BRIG-229)
+    private void CreateReportWindow()
+    {
+        ReportWindow = new ReportWindowControl(
+            new ReportDesk(ReportEffects.For(Game.Reports)),
+            ReportFactsNow,
+            () => ScrubFacts.OfThisComputer(WorldState.PlayerName, GlobalSettings.LobbyHost));
+        ReportWindow.SetViewportBounds(WorldHud.ViewportBounds);
+        ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
+        ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));
+    }
+
+    //in the world a click still reaches the HUD and an NPC, so a popup that opens later draws over the window. A dialogue
+    //that shows already is under it
+    private void OpenReport()
+    {
+        ReportWindow.ZIndex = DialogueWindow.Visible || NpcSession.Visible ? 1 : PauseMenu.ZIndex;
+        ReportWindow.Open();
+    }
+
+    private ReportFacts ReportFactsNow()
+        => new(
+            VersionInfo.Display,
+            GlobalSettings.LobbyHost,
+            GlobalSettings.LobbyPort,
+            MapFile is not null && WorldState.GetPlayerEntity() is { } player
+                ? new ReportPlace(CurrentMapId, CurrentMapName, player.TileX, player.TileY)
+                : null);
+    #endregion
+
     #region Options Dialog Wiring
     private void WireOptionsDialog()
     {
         PauseMenu.OnSettings += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+
+        PauseMenu.OnReport += OpenReport;
 
         PauseMenu.OnExitToMenu += () => BeginExit(false);
         PauseMenu.OnExitGame += () => BeginExit(true);

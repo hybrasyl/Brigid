@@ -19,6 +19,12 @@ public sealed class WorldEntity
     //emote overlay — animated frame range in emot01.epf, -1 = no active emote
     public int ActiveEmoteFrame { get; set; } = -1;
     public float AnimElapsedMs { get; set; }
+
+    /// <summary>
+    ///     The clock time at which the client sent the step that this walk shows; null for a walk that the server started.
+    ///     Only <see cref="Brigid.Systems.StepPace" /> sets and reads it.
+    /// </summary>
+    internal long? StepStartedAt { get; set; }
     public int AnimFrameCount { get; set; }
     public int AnimFrameIndex { get; set; }
     public float AnimFrameIntervalMs { get; set; }

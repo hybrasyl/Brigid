@@ -16,7 +16,7 @@ public class ButtonFocusTests
 {
     public ButtonFocusTests() => FontEngine.Initialize(0);
 
-    private static TextButton[] Three() => [new("A", 40, 18), new("B", 40, 18), new("C", 40, 18)];
+    private static TextButton[] Three() => [new("A", 40, ButtonTier.Normal), new("B", 40, ButtonTier.Normal), new("C", 40, ButtonTier.Normal)];
 
     private static KeyDownEvent Key(Keys key, KeyModifiers modifiers = KeyModifiers.None, bool repeat = false)
         => new() { Key = key, Modifiers = modifiers, IsRepeat = repeat };

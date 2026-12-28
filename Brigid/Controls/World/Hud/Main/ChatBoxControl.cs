@@ -13,12 +13,15 @@ namespace Brigid.Controls.World.Hud.Main;
 /// <summary>
 ///     The chat box of the new HUD (BRIG-145), over the bottom left of the world (BRIG-127 D7): a row of tabs, the
 ///     scrollback of the selected tab and the chat input. Each tab is a filtered view of the one chat log (D13, D24), so
-///     the separate message history and the orange bar go into its tabs (D10). A tab shows a mark when an entry for it
-///     arrives while the player cannot see it: another tab is selected, or the box is hidden.
+///     the separate message history and the orange bar go into its tabs (D10). Each tab counts the entries
+///     that the player did not see (another tab was selected, or the box was hidden), and shows a mark for them.
 ///     <para>
 ///         The lines go down to the bottom of the box, the newest at the bottom; while the chat input has the focus, it
 ///         shows under them. Clicks do not focus the input; only the chat keys do, as on the classic HUD. The hide button
-///         collapses the box to its tab row, at the bottom of the box; the chat input then opens over the row.
+///         puts a bar in place of the box, over the bottom of the world (<see cref="MainHudLayout.ChatBar" />, BRIG-230): the
+///         newest message of the selected tab and the show button, which has the mark and the counts of the tabs. The chat
+///         input then opens over the message. The player does not move the bar, which stays clear of one open compact panel
+    ///         (<see cref="PlaceBar" />), and the box shows again at its own place.
 ///     </para>
 ///     <para>
 ///         The player adds up to <see cref="MAX_CUSTOM_TABS" /> custom tabs with the <c>+</c> button after the tabs, and
@@ -27,11 +30,10 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     </para>
 ///     <para>
 ///         The box is translucent: the <see cref="ThemeRoles.HudChatBox" /> part, else the flat frame fill with alpha.
-///         While it shows, it takes the mouse, so a click on the chat does not walk; collapsed, only its tab row takes
-///         it.
+///         While it shows, it takes the mouse, so a click on the chat does not walk; its bar does the same.
 ///     </para>
 ///     <para>
-///         The player moves the box by a drag on its tab row, also while it is hidden; the box stays in the world and the bottom area
+///         The player moves the box by a drag on its tab row; the box stays in the world and the bottom area
 ///         (<see cref="Moved" />, kept in <c>brigid.cfg</c>, BRIG-216). A right click on the hide button or the max button puts
 ///         the box back at its default place. The max button beside the hide button asks for focused
 ///         chat (<see cref="FocusRequested" />): <see cref="SetFocused" /> then puts the box in the bottom area of the HUD, with
@@ -58,8 +60,12 @@ public sealed class ChatBoxControl : UIPanel
     private ChatBoxLayout Shown = null!;
     private readonly Chat Log;
     private readonly FontGenerationStamp TabLayout = new();
-    private readonly List<(ChatTab Tab, SelectableTab Control)> Tabs = [];
+    private readonly List<TabEntry> Tabs = [];
+    private readonly ChatNewestLine Newest;
     private int NextCustomId;
+
+    //the place of the bar of the hidden box
+    private Rectangle Bar = MainHudLayout.ChatBar;
 
     /// <param name="log">The chat log.</param>
     /// <param name="place">The place of the windowed box that the player left it at, or null for its default place.</param>
@@ -72,8 +78,8 @@ public sealed class ChatBoxControl : UIPanel
         BackgroundColor = DialogPalette.FrameFill * (FLAT_ALPHA / 255f);
         BorderColor = DialogPalette.FrameBorder;
 
-        //the tab row takes the mouse between its tabs, also while the box passes the mouse through, and a drag on it moves
-        //the box
+        //the tab row takes the mouse between its tabs, also in focused chat, where the box passes the mouse through,
+        //and a drag on it moves the box
         Backdrop = new DragRow(this) { Name = "tab_row" };
         AddChild(Backdrop);
 
@@ -92,7 +98,7 @@ public sealed class ChatBoxControl : UIPanel
         HideButton = new IconButton(ThemeRoles.IconChatHide, MainHudLayout.ChatHideButton)
         {
             Name = "hide_button",
-            TooltipLines = WithResetLine(HudTooltip.WithKey(() => IsCollapsed ? "Show chat" : "Hide chat", CommandId.World_TabChat))
+            TooltipLines = HideButtonLines
         };
         HideButton.Clicked += () => SetCollapsed(!IsCollapsed);
         HideButton.RightClicked += ResetPlace;
@@ -122,6 +128,9 @@ public sealed class ChatBoxControl : UIPanel
         View = new ChatLogView(log, MainHudLayout.ChatLog, MainHudLayout.FocusedChatLog.Height);
         AddChild(View);
 
+        Newest = new ChatNewestLine(log);
+        AddChild(Newest);
+
         //a click does not focus the input; the chat keys do, and then it takes the mouse
         Input = new ChatInputControl(MainHudLayout.ChatInput)
         {
@@ -138,6 +147,7 @@ public sealed class ChatBoxControl : UIPanel
         AddChild(Input);
 
         Log.EntryAdded += OnEntryAdded;
+        Log.Cleared += OnCleared;
         Select(ChatTab.Chat.Name);
         LayOut();
     }
@@ -151,7 +161,7 @@ public sealed class ChatBoxControl : UIPanel
     /// <summary>The tab that shows.</summary>
     internal ChatTab SelectedTab { get; private set; } = ChatTab.Chat;
 
-    /// <summary>True while the windowed box shows only its tab row; focused chat always shows the lines.</summary>
+    /// <summary>True while the windowed box is hidden to its bar; focused chat always shows the lines.</summary>
     public bool IsCollapsed { get; private set; }
 
     /// <summary>True while the box is the chat of focused chat (BRIG-216).</summary>
@@ -174,6 +184,12 @@ public sealed class ChatBoxControl : UIPanel
 
     //the lines show while the box is focused, or windowed and not hidden
     private bool ShowsLines => IsFocused || !IsCollapsed;
+
+    /// <summary>The newest message in the bar of the hidden box.</summary>
+    internal ChatNewestLine NewestLine => Newest;
+
+    /// <summary>The number of entries of the tab named <paramref name="name" /> that the player did not see.</summary>
+    internal int UnseenOf(string name) => Tabs.FirstOrDefault(tab => tab.Tab.Name == name)?.Unseen ?? 0;
 
     /// <summary>The name of the selected tab, which the world screen saves.</summary>
     public string SelectedTabName => SelectedTab.Name;
@@ -280,16 +296,15 @@ public sealed class ChatBoxControl : UIPanel
         if ((index < 0) || !updated.IsValidCustom || !IsNameFree(updated.Name, tab))
             return;
 
-        //the mark was for the old channels
-        var control = Tabs[index].Control;
-        Tabs[index] = (updated, control);
-        control.SetText(updated.Name);
-        control.IsMarked = false;
+        //the count was for the old channels
+        Tabs[index].Tab = updated;
+        Tabs[index].Control.SetText(updated.Name);
+        Tabs[index].Unseen = 0;
 
         if (SelectedTab == tab)
         {
             SelectedTab = updated;
-            View.ShowTab(updated);
+            ShowSelectedTab();
         }
 
         LayOut();
@@ -324,11 +339,27 @@ public sealed class ChatBoxControl : UIPanel
         for (var i = 0; i < Tabs.Count; i++)
             Tabs[i].Control.IsSelected = i == index;
 
-        if (ShowsLines)
-            Tabs[index].Control.IsMarked = false;
-
-        View.ShowTab(SelectedTab);
+        SeeSelectedTab();
+        ShowSelectedTab();
     }
+
+    private void ShowSelectedTab()
+    {
+        View.ShowTab(SelectedTab);
+        Newest.ShowTab(SelectedTab);
+    }
+
+    //the player sees the selected tab while the lines show
+    private void SeeSelectedTab()
+    {
+        if (ShowsLines)
+            Tabs.Single(tab => tab.Tab == SelectedTab).Unseen = 0;
+
+        MarkShowButton();
+    }
+
+    //the bar of the hidden box shows no tab, so its show button has the mark for all of them
+    private void MarkShowButton() => HideButton.IsMarked = !ShowsLines && Tabs.Any(tab => tab.Unseen > 0);
 
     /// <summary>
     ///     Puts the box in focused chat, in the bottom area of the HUD, or back at its place over the world. The tab, the
@@ -349,7 +380,7 @@ public sealed class ChatBoxControl : UIPanel
     {
         Place = PlaceInArea(place);
 
-        if (!IsFocused)
+        if (!IsFocused && !IsCollapsed)
             SetBounds(new Rectangle(Place, MainHudLayout.ChatBox.Size));
     }
 
@@ -358,6 +389,16 @@ public sealed class ChatBoxControl : UIPanel
     ///     <see cref="MainHudLayout.ChatBoxArea" />: the world and the bottom area under it.
     /// </summary>
     internal static Point PlaceInArea(Point place) => PlaceDrag.Clamp(place, MainHudLayout.ChatBox.Size, MainHudLayout.ChatBoxArea);
+
+    //the hide button of the shown box, or the show button of the bar, which also names each tab with news
+    private IReadOnlyList<TooltipLine> HideButtonLines()
+    {
+        var lines = WithResetLine(HudTooltip.WithKey(() => IsCollapsed ? "Show chat" : "Hide chat", CommandId.World_TabChat))();
+
+        return IsCollapsed
+            ? [.. lines, .. Tabs.Where(tab => tab.Unseen > 0).Select(tab => TooltipLine.Themed($"{tab.Tab.Name}: {tab.Unseen} new", ThemeRoles.TextTitle))]
+            : lines;
+    }
 
     //the tooltip of the hide and max buttons: their text and key, then the line of the right click
     private static Func<IReadOnlyList<TooltipLine>> WithResetLine(Func<IReadOnlyList<TooltipLine>> lines)
@@ -378,9 +419,13 @@ public sealed class ChatBoxControl : UIPanel
         Moved?.Invoke(Place);
     }
 
-    /// <summary>Hides the box to its tab row, or shows it.</summary>
+    /// <summary>Hides the box to its bar at the bottom of the world, or shows it at its place.</summary>
     public void SetCollapsed(bool collapsed)
     {
+        //the bar does not move, so a drag ends at the place that it reached
+        if (IsCollapsed != collapsed)
+            EndDrag();
+
         IsCollapsed = collapsed;
         HideButton.Role = collapsed ? ThemeRoles.IconChatShow : ThemeRoles.IconChatHide;
         LayOut();
@@ -429,6 +474,7 @@ public sealed class ChatBoxControl : UIPanel
     public override void Dispose()
     {
         Log.EntryAdded -= OnEntryAdded;
+        Log.Cleared -= OnCleared;
 
         base.Dispose();
     }
@@ -436,7 +482,7 @@ public sealed class ChatBoxControl : UIPanel
     //the flat border is part of the look
     protected internal override Color? DrawnBorderColor => BorderColor is null ? null : ThemeColor(ThemeRoles.Border);
 
-    //the frame of the state: the full box while it shows, the tab row alone while it is hidden, the frame of focused chat
+    //the frame of the state: the full box, the bar of a hidden box, or the frame of focused chat
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
         var area = Shown.Frame;
@@ -448,22 +494,36 @@ public sealed class ChatBoxControl : UIPanel
         base.DrawChrome(spriteBatch, shown);
     }
 
+    /// <summary>Puts the bar of the hidden box at <paramref name="bar" />, clear of the open panels.</summary>
+    internal void PlaceBar(Rectangle bar)
+    {
+        if (bar == Bar)
+            return;
+
+        Bar = bar;
+
+        if (!ShowsLines)
+            LayOut();
+    }
+
     //the places of the state. The focused box covers the bottom area and passes the mouse through, so the window buttons in
-    //its bottom row and the bar under it take their clicks; its lines, its tab row and its buttons take the mouse. The
-    //player sees the selected tab while the lines show, so its mark goes
+    //its bottom row and the bar under it take their clicks; its lines, its tab row and its buttons take the mouse
     private void LayOut()
     {
-        var layout = MainHudLayout.ChatBoxIn(IsFocused, IsCollapsed, Input.IsFocused, Place);
+        var layout = MainHudLayout.ChatBoxIn(IsFocused, IsCollapsed, Input.IsFocused, Place, Bar);
         Shown = layout;
         SetBounds(layout.Bounds);
-        IsPassThrough = IsFocused || IsCollapsed;
-        View.Visible = ShowsLines;
+        IsPassThrough = IsFocused;
+        View.Visible = Backdrop.Visible = ShowsLines;
         Backdrop.SetBounds(layout.Row);
+        Newest.SetBounds(layout.Input);
+        Newest.Visible = !ShowsLines && !Input.IsFocused;
 
-        //the windowed box has the hide and max buttons, focused chat the buttons of its bottom row
+        //the windowed box has the hide and max buttons, its bar the hide button, focused chat the buttons of its bottom row
         HideButton.SetBounds(layout.Hide);
         MaxButton.SetBounds(layout.Max);
-        HideButton.Visible = MaxButton.Visible = !IsFocused;
+        HideButton.Visible = !IsFocused;
+        MaxButton.Visible = !IsFocused && !IsCollapsed;
 
         for (var i = 0; i < FocusedButtons.Length; i++)
         {
@@ -474,9 +534,7 @@ public sealed class ChatBoxControl : UIPanel
         Input.Place(layout.Input);
         View.Place(layout.Log, layout.LineArea);
 
-        if (ShowsLines)
-            Tabs.Single(tab => tab.Tab == SelectedTab).Control.IsMarked = false;
-
+        SeeSelectedTab();
         LayOutTabs(layout);
     }
 
@@ -494,7 +552,7 @@ public sealed class ChatBoxControl : UIPanel
     {
         var isCustom = Tabs.Count >= ChatTab.Fixed.Count;
 
-        var control = new SelectableTab(tab.Name, 1, MainHudLayout.CHAT_TAB_HEIGHT)
+        var control = new SelectableTab(tab.Name, 1, ButtonTier.Small)
         {
             Name = isCustom ? $"custom_tab_{NextCustomId++}" : $"tab_{tab.Name.ToLowerInvariant()}"
         };
@@ -508,7 +566,7 @@ public sealed class ChatBoxControl : UIPanel
         if (isCustom)
             control.RightClicked += (x, y) => TabMenuRequested?.Invoke(TabOf(control), x, y);
 
-        Tabs.Add((tab, control));
+        Tabs.Add(new TabEntry(tab, control));
         AddChild(control);
     }
 
@@ -537,7 +595,7 @@ public sealed class ChatBoxControl : UIPanel
         TabLayout.Mark();
 
         //the + button takes its place after the tabs while the row has space for a custom tab
-        AddButton.Visible = CanAddTab;
+        AddButton.Visible = CanAddTab && ShowsLines;
         var available = layout.TabRowWidth - (CanAddTab ? AddButton.Width + MainHudLayout.CHAT_TAB_GAP : 0);
 
         var preferred = Tabs.Select(tab => tab.Control.MeasureLabel(tab.Tab.Name) + MainHudLayout.CHAT_TAB_PAD).ToList();
@@ -548,6 +606,7 @@ public sealed class ChatBoxControl : UIPanel
         for (var i = 0; i < Tabs.Count; i++)
         {
             Tabs[i].Control.SetBounds(new Rectangle(x, y, widths[i], MainHudLayout.CHAT_TAB_HEIGHT));
+            Tabs[i].Control.Visible = ShowsLines;
             x += widths[i] + MainHudLayout.CHAT_TAB_GAP;
         }
 
@@ -556,9 +615,19 @@ public sealed class ChatBoxControl : UIPanel
 
     private void OnEntryAdded(ChatEntry entry)
     {
-        foreach (var (tab, control) in Tabs)
-            if (((tab != SelectedTab) || !ShowsLines) && tab.Shows(entry))
-                control.IsMarked = true;
+        foreach (var tab in Tabs)
+            if (((tab.Tab != SelectedTab) || !ShowsLines) && tab.Tab.Shows(entry))
+                tab.Unseen++;
+
+        MarkShowButton();
+    }
+
+    private void OnCleared()
+    {
+        foreach (var tab in Tabs)
+            tab.Unseen = 0;
+
+        MarkShowButton();
     }
 
     //a press on the windowed box's tab row, not on a tab or a button, starts a drag of the box; the box stays in the world
@@ -579,6 +648,24 @@ public sealed class ChatBoxControl : UIPanel
     {
         if (Drag.End(this) is not null)
             Moved?.Invoke(Place);
+    }
+
+    //a tab of the row, its control, and the number of its entries that the player did not see, which marks the control
+    private sealed class TabEntry(ChatTab tab, SelectableTab control)
+    {
+        public ChatTab Tab { get; set; } = tab;
+
+        public SelectableTab Control { get; } = control;
+
+        public int Unseen
+        {
+            get;
+            set
+            {
+                field = value;
+                Control.IsMarked = value > 0;
+            }
+        }
     }
 
     //the tab row: it takes the mouse between the tabs, and a left press on it drags the box

@@ -321,7 +321,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
     private TextButton AddButton(string name, string text)
     {
-        var button = new TextButton(text, MainHudLayout.INVENTORY_BUTTON_WIDTH, MainHudLayout.INVENTORY_BUTTON_HEIGHT) { Name = name };
+        var button = new TextButton(text, MainHudLayout.INVENTORY_BUTTON_WIDTH, ButtonTier.Small) { Name = name };
         AddChild(button);
 
         return button;

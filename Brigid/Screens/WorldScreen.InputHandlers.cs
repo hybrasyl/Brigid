@@ -424,8 +424,12 @@ public sealed partial class WorldScreen
     //an emote starts only while the player is at rest, as a step does: not mid-walk or while another animation runs
     private void PlayEmote(BodyAnimation emote)
     {
-        if (WorldState.GetPlayerEntity() is { IsAtRest: true })
-            Game.Connection.SendEmote(emote);
+        if (WorldState.GetPlayerEntity() is not { IsAtRest: true })
+            return;
+
+        //a queued step would wait for the end of the emote
+        QueuedWalkDirection = null;
+        Game.Connection.SendEmote(emote);
     }
 
     /// <summary>True for the first press of a slot key; false for a repeat of the OS while the player holds the key.</summary>
@@ -1345,25 +1349,23 @@ public sealed partial class WorldScreen
 
             if (player is not null)
             {
-                if (player.IsAtRest)
+                //a turn or a walk invalidates any direction queued from a prior walk — the queue must not override what the
+                //user just pressed. a press that does nothing keeps the queued step.
+                switch (StepPace.KeyActionFor(player, direction.Value))
                 {
-                    //fresh input at idle invalidates any direction queued from a prior walk —
-                    //the queue must not override what the user just pressed.
-                    QueuedWalkDirection = null;
+                    case StepKeyAction.Turn:
+                        Face(player, direction.Value);
 
-                    if (player.Direction != direction.Value)
-                    {
-                        Game.Connection.Turn(direction.Value);
-                        player.Direction = direction.Value;
-                    } else
+                        break;
+                    case StepKeyAction.Walk:
+                        QueuedWalkDirection = null;
                         PredictAndWalk(player, direction.Value);
-                } else if (player.AnimState == EntityAnimState.Walking)
-                {
-                    var totalDuration = Math.Max(1f, player.AnimFrameCount * player.AnimFrameIntervalMs);
-                    var progress = player.AnimElapsedMs / totalDuration;
 
-                    if (progress >= WALK_QUEUE_THRESHOLD)
+                        break;
+                    case StepKeyAction.Queue:
                         QueuedWalkDirection = direction.Value;
+
+                        break;
                 }
             }
 
@@ -1675,7 +1677,10 @@ public sealed partial class WorldScreen
             }
 
             if (IsPursuitTarget(entity, Game.Connection.AislingId))
+            {
+                QueuedWalkDirection = null;
                 Pathfinding.SetEntityTarget(entity.Id);
+            }
 
             PendingDoubleClickEntityId = null;
             e.Handled = true;
@@ -1998,6 +2003,7 @@ public sealed partial class WorldScreen
         //don't pathfind to current position
         if ((tileX == player.TileX) && (tileY == player.TileY))
         {
+            QueuedWalkDirection = null;
             Pathfinding.Clear();
 
             return;
@@ -2009,6 +2015,7 @@ public sealed partial class WorldScreen
             return;
 
         //single right-click — pathfind to ground tile
+        QueuedWalkDirection = null;
         Pathfinding.Clear();
         PathfindToTile(player, tileX, tileY);
     }
@@ -2174,8 +2181,11 @@ public sealed partial class WorldScreen
         Face(player, direction);
     }
 
+    //a turn is newer than the queued step, so the queue must not turn the player back
     private void Face(WorldEntity player, Direction direction)
     {
+        QueuedWalkDirection = null;
+
         if (player.Direction == direction)
             return;
 
@@ -2207,6 +2217,8 @@ public sealed partial class WorldScreen
         private static WorldEntity Player => WorldState.GetPlayerEntity()!;
 
         public (int X, int Y) PlayerTile => (Player.TileX, Player.TileY);
+
+        public bool CanStep => screen.StepPace.CanStep(Player);
 
         public bool CannotLeaveTile => screen.CannotLeaveTile(Player);
 
