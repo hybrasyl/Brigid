@@ -318,7 +318,7 @@ public sealed partial class WorldScreen
             Game.CreatureRenderer.ClearTintCaches();
         }
 
-        //GetSortedEntities is self-caching via dirty flag, so this call is free when the sort is still valid.
+        //GetSortedEntities keeps its list while no tile and no draw stripe changed, so this call is cheap then.
         WorldState.CurrentFrame.SortedEntities = WorldState.GetSortedEntities();
         WorldState.CurrentFrame.HoveredEntityId = newHoveredId;
         WorldState.CurrentFrame.ShowTintHighlight = CastingSystem.IsTargeting || Game.Dispatcher.IsDragging;

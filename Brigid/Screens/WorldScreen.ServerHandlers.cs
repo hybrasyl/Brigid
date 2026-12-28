@@ -224,29 +224,20 @@ public sealed partial class WorldScreen
         //admin teleport). snap to the server's source position and animate the walk to the destination.
         StepPace.DropQueued();
 
-        (var dx, var dy) = direction.ToTileOffset();
-        var serverX = oldX + dx;
-        var serverY = oldY + dy;
-
-        if ((player.TileX != oldX) || (player.TileY != oldY))
-            AnimationSystem.SnapToTile(player);
-
-        player.TileX = serverX;
-        player.TileY = serverY;
-        WorldState.MarkSortDirty();
-
         var walkFrames = player.IsRenderedAsCreatureSprite
             ? Game.CreatureRenderer.GetWalkFrameCount(player.SpriteId)
             : null;
 
-        AnimationSystem.StartWalk(
+        AnimationSystem.WalkFrom(
             player,
+            oldX,
+            oldY,
             direction,
-            player.IsRenderedAsCreatureSprite,
             true,
             walkFrames);
 
-        MainHud.SetCoords(serverX, serverY);
+        WorldState.MarkSortDirty();
+        MainHud.SetCoords(player.TileX, player.TileY);
         Pathfinding.Clear();
     }
 

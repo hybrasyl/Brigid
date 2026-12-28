@@ -1,5 +1,6 @@
 #region
 using Brigid.Data.Utilities;
+using Brigid.Extensions;
 using Brigid.Models;
 using Chaos.DarkAges.Definitions;
 using Chaos.Geometry.Abstractions.Definitions;
@@ -20,9 +21,6 @@ public static class AnimationSystem
 
     //a visible creature with no walk frames glides for this time on its standing frame
     private const float NO_FRAME_WALK_MS = 400f;
-
-    //a walk goes on from the drawn position of the entity when that is at most this many steps from the new tile
-    private const int MAX_STEPS_BEHIND = 1;
     private const float CREATURE_WALK_FRAME_MS = 100f;
     private const float MORPHED_AISLING_WALK_FRAME_MS = 75f;
     private const float MIN_WALK_DURATION_MS = 75f;
@@ -54,8 +52,8 @@ public static class AnimationSystem
     /// </param>
     /// <remarks>
     ///     The walk goes on from the place where the entity draws (BRIG-246): a step or a turn that the server sends before
-    ///     the last walk ended does not make the entity jump to its tile first. The caller must call
-    ///     <see cref="SnapToTile" /> before it, when the entity did not come from the tile beside the new one.
+    ///     the last walk ended does not make the entity jump to its tile first. A walk that the server sends goes through
+    ///     <see cref="WalkFrom" />, which knows the tile that the entity comes from.
     /// </remarks>
     public static void StartWalk(
         WorldEntity entity,
@@ -64,18 +62,16 @@ public static class AnimationSystem
         bool isLocalPlayer = false,
         int? walkFrameOverride = null)
     {
-        //facing direction always matches walk direction. setting it here keeps entity.Direction
-        //and WalkStartOffset locked in lockstep, preventing the sprite from facing one way while
-        //the screen scrolls another (e.g. when the server rubberbands the player into a walk
-        //direction the client did not predict).
-        //what is left of the last walk. An entity that a burst of steps left far behind its tile jumps to the tile
-        //that it comes from, so it is never more than two steps from the new tile: an entity that draws far from its
-        //tile is in the wrong stripe of the draw order
-        var leftOfLastWalk = (Math.Abs(entity.VisualOffset.X) <= (MAX_STEPS_BEHIND * DaLibConstants.HALF_TILE_WIDTH))
-                             && (Math.Abs(entity.VisualOffset.Y) <= (MAX_STEPS_BEHIND * DaLibConstants.HALF_TILE_HEIGHT))
+        //what is left of the last walk, when that is one step at most. An entity that a burst of steps left farther
+        //behind jumps to the tile that it comes from, so a walk starts two steps from its tile at most: an entity that
+        //draws far from its tile is in the wrong stripe of the draw order
+        var leftOfLastWalk = (Math.Abs(entity.VisualOffset.X) <= DaLibConstants.HALF_TILE_WIDTH)
+                             && (Math.Abs(entity.VisualOffset.Y) <= DaLibConstants.HALF_TILE_HEIGHT)
             ? entity.VisualOffset
             : Vector2.Zero;
 
+        //the entity faces the way that it walks, also when the server walks the player in a direction that the client
+        //did not predict
         entity.Direction = direction;
 
         //swimming is not a form — use swim animation frame count and normal walk speed on water tiles
@@ -88,7 +84,7 @@ public static class AnimationSystem
 
         var frameCount = swimming
             ? entity.SwimWalkFrames
-            : walkFrameOverride ?? (isCreature && !isLocalPlayer ? 0 : DEFAULT_WALK_FRAMES);
+            : walkFrameOverride ?? (snaps ? 0 : DEFAULT_WALK_FRAMES);
 
         entity.AnimState = EntityAnimState.Walking;
         entity.AnimFrameIndex = 0;
@@ -220,7 +216,8 @@ public static class AnimationSystem
         if ((entity.IdleAnimFrameCount > 0) || entity.IsRenderedAsCreatureSprite || entity.IsOnSwimmingTile)
             AdvanceIdleAnim(entity, elapsedMs);
 
-        //the walk animation and the glide take the same time, so they stay in step while both run
+        //the glide takes the time of the walk animation, so the two stay in step while both run (an entity with no walk
+        //frames has a short walk state and a longer glide)
         AdvanceGlide(entity, elapsedMs);
 
         switch (entity.AnimState)
@@ -353,9 +350,34 @@ public static class AnimationSystem
     }
 
     /// <summary>
-    ///     Draws the entity on its tile now. Call it before <see cref="StartWalk" /> when the entity did not come from the
-    ///     tile beside its new one, so the walk does not go on from a place that is not on its way.
+    ///     A walk that the server sends: the entity goes from the tile <paramref name="fromX" />, <paramref name="fromY" />
+    ///     one tile in <paramref name="direction" />. When the client has the entity on another tile, the entity jumps
+    ///     to the tile that it comes from first, so the walk does not go on from a place that is not on its way.
     /// </summary>
+    public static void WalkFrom(
+        WorldEntity entity,
+        int fromX,
+        int fromY,
+        Direction direction,
+        bool isLocalPlayer = false,
+        int? walkFrameOverride = null)
+    {
+        if ((entity.TileX != fromX) || (entity.TileY != fromY))
+            SnapToTile(entity);
+
+        (var dx, var dy) = direction.ToTileOffset();
+        entity.TileX = fromX + dx;
+        entity.TileY = fromY + dy;
+
+        StartWalk(
+            entity,
+            direction,
+            entity.IsRenderedAsCreatureSprite,
+            isLocalPlayer,
+            walkFrameOverride);
+    }
+
+    /// <summary>Draws the entity on its tile now, and ends its glide. Call it where a packet puts the entity on a tile.</summary>
     public static void SnapToTile(WorldEntity entity)
     {
         entity.VisualOffset = Vector2.Zero;
@@ -388,16 +410,12 @@ public static class AnimationSystem
 
     /// <summary>
     ///     Immediately terminates any walk, body animation, and emote overlay on the entity. Leaves the idle cycle
-    ///     running. Callers must update position/direction/appearance first — zeroing <see cref="WorldEntity.VisualOffset"/>
-    ///     snaps the entity to whatever tile <see cref="WorldEntity.TileX"/>/<see cref="WorldEntity.TileY"/> currently holds.
+    ///     running. It does not move the entity: a glide goes on to the tile. A caller that put the entity on a tile also
+    ///     calls <see cref="SnapToTile" />.
     /// </summary>
-    /// <param name="keepsGlide">True for a caller that did not move the entity: the entity goes on to its tile.</param>
-    public static void CancelAllAnimations(WorldEntity entity, bool keepsGlide = false)
+    public static void CancelAllAnimations(WorldEntity entity)
     {
         ResetToIdle(entity);
-
-        if (!keepsGlide)
-            SnapToTile(entity);
 
         entity.BodyAnimRepeatsLeft = 0;
 

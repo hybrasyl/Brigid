@@ -295,6 +295,7 @@ public static class WorldState
         }
 
         AnimationSystem.CancelAllAnimations(entity);
+        AnimationSystem.SnapToTile(entity);
 
         //entering or leaving monster form changes the idle frames and interval, so the cycle starts again
         if (wasCreatureSprite != entity.IsRenderedAsCreatureSprite)
@@ -345,6 +346,7 @@ public static class WorldState
             }
 
             AnimationSystem.CancelAllAnimations(entity);
+            AnimationSystem.SnapToTile(entity);
         }
 
         SortVersion++;
@@ -566,7 +568,7 @@ public static class WorldState
             return;
 
         // Only cancel animations when the direction actually changes. A turn to the same direction
-        // the entity is already walking/facing is a no-op and must not snap the walk to its destination.
+        // the entity is already walking/facing is a no-op and must not end the walk animation.
         if (entity.Direction == direction)
             return;
 
@@ -574,7 +576,7 @@ public static class WorldState
 
         //a turn in a walk ends the walk animation, so an attack after it shows, but the entity goes on to its tile
         //(BRIG-246)
-        AnimationSystem.CancelAllAnimations(entity, keepsGlide: true);
+        AnimationSystem.CancelAllAnimations(entity);
     }
 
     /// <summary>
@@ -590,23 +592,14 @@ public static class WorldState
         if (!Entities.TryGetValue(id, out var entity))
             return;
 
-        //the walk goes on from the drawn position only when the entity comes from the tile where the client has it
-        if ((entity.TileX != oldX) || (entity.TileY != oldY))
-            AnimationSystem.SnapToTile(entity);
-
-        //compute new position from oldpoint + direction
-        (var dx, var dy) = direction.ToTileOffset();
-        entity.TileX = oldX + dx;
-        entity.TileY = oldY + dy;
-        entity.Direction = direction;
+        AnimationSystem.WalkFrom(
+            entity,
+            oldX,
+            oldY,
+            direction,
+            walkFrameOverride: walkFrameCount);
 
         SortVersion++;
-
-        AnimationSystem.StartWalk(
-            entity,
-            direction,
-            entity.IsRenderedAsCreatureSprite,
-            walkFrameOverride: walkFrameCount);
     }
 
     /// <summary>
