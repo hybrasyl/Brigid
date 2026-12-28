@@ -426,6 +426,7 @@ public sealed class TradeWindowTests : IDisposable
         public readonly List<int> Cancels = [];
         public bool MainHud = true;
         public bool ClassicShown;
+        public int InventoryTabOpens;
         private readonly UIPanel Screen = new() { Name = "screen" };
 
         public TradeRig()
@@ -438,7 +439,7 @@ public sealed class TradeWindowTests : IDisposable
             Screen.AddChild(Window);
             Screen.AddChild(Inventory);
             InventorySwitch = new MovableInventorySwitch(Windows, Inventory, false, null);
-            Switch = new TradeWindowSwitch(State, Window, Content, InventorySwitch, () => ClassicShown = true, () => ClassicShown = false, () => MainHud, HeldSlots.Contains);
+            Switch = new TradeWindowSwitch(State, Window, Content, InventorySwitch, () => ClassicShown = true, () => ClassicShown = false, () => InventoryTabOpens++, () => MainHud, HeldSlots.Contains);
 
             //the classic window hides itself when the exchange closes
             State.Closed += _ => ClassicShown = false;
@@ -449,6 +450,34 @@ public sealed class TradeWindowTests : IDisposable
             Switch.Dispose();
             Screen.Dispose();
         }
+    }
+
+    //the player drags the items from the Inventory tab of a retail layout; a tab that the player picks later stays
+    [Fact]
+    public void ATradeOpensTheInventoryTabOfARetailLayoutOneTime()
+    {
+        using var rig = new TradeRig { MainHud = false };
+        rig.State.Start(7, "Kedian");
+        Assert.Equal(1, rig.InventoryTabOpens);
+
+        rig.Switch.HudChanged();
+        Assert.Equal(1, rig.InventoryTabOpens);
+
+        rig.State.Close();
+        rig.State.Start(8, "Kedian");
+        Assert.Equal(2, rig.InventoryTabOpens);
+    }
+
+    [Fact]
+    public void ATradeOfTheNewHudOpensTheInventoryTabAtTheChangeToARetailLayout()
+    {
+        using var rig = new TradeRig();
+        rig.State.Start(7, "Kedian");
+        Assert.Equal(0, rig.InventoryTabOpens);
+
+        rig.MainHud = false;
+        rig.Switch.HudChanged();
+        Assert.Equal(1, rig.InventoryTabOpens);
     }
 
     //a hidden HUD shows when the other player accepts and waits; when the player accepted before, the trade just ends

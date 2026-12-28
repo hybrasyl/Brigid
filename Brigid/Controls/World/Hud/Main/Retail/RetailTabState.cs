@@ -133,6 +133,13 @@ internal sealed class RetailTabState
         Changed?.Invoke();
     }
 
+    /// <summary>Shows the Inventory at its normal size.</summary>
+    public void ShowNormalInventory()
+    {
+        Expanded = false;
+        Show(HudTab.Inventory);
+    }
+
     /// <summary>Expands the area, or makes it normal again; a tab that Regular does not expand does not change.</summary>
     public void ToggleExpand()
     {

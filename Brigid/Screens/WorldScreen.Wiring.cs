@@ -684,6 +684,7 @@ public sealed partial class WorldScreen
                     Exchange.ShowCurrent();
             },
             () => Exchange.Hide(),
+            MainHud.Retail.Tabs.ShowNormalInventory,
             () => ShowsNewLayout,
             Game.Connection.HoldsInventorySlot);
         TradeWindows.AnswerNeeded += () => MainHud.SetWorldOnly(false);

@@ -117,4 +117,20 @@ public sealed class RetailTabStateTests : IDisposable
         Tabs.SetLayout(HudLayout.Regular);
         Assert.Equal((HudTab.Spells, false), (Tabs.ActiveTab, Tabs.IsExpanded));
     }
+
+    [Theory]
+    [InlineData(HudLayout.Regular, HudTab.Inventory)]
+    [InlineData(HudLayout.Mini, HudTab.Inventory)]
+    [InlineData(HudLayout.Mini, HudTab.Spells)]
+    [InlineData(HudLayout.Regular, HudTab.Chat)]
+    public void ATradeShowsTheInventoryAtItsNormalSize(HudLayout layout, HudTab tab)
+    {
+        var tabs = new RetailTabState();
+        tabs.SetLayout(layout);
+        tabs.Show(tab);
+        tabs.ToggleExpand();
+        tabs.ShowNormalInventory();
+
+        Assert.Equal((HudTab.Inventory, false), (tabs.ActiveTab, tabs.IsExpanded));
+    }
 }
