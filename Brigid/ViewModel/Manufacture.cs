@@ -193,9 +193,14 @@ public sealed class Manufacture
 
         var item = Items.GetSlot(slot);
 
-        if ((slot == SourceSlot) && !IsSameItem(item, SourceItem))
-            Close();
-        else if ((slot == AddItemSlot) && !IsSameItem(item, AddedItem))
+        if (slot == SourceSlot)
+        {
+            //a tool that wears is the same item
+            if (IsSameItem(item with { CurrentDurability = SourceItem.CurrentDurability }, SourceItem) && (item.CurrentDurability <= SourceItem.CurrentDurability))
+                SourceItem = item;
+            else
+                Close();
+        } else if ((slot == AddItemSlot) && !IsSameItem(item, AddedItem))
             RemoveAddItem();
     }
 

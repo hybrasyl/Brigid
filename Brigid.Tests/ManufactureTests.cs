@@ -309,6 +309,22 @@ public sealed class ManufactureTests
         Assert.False(List.IsOpen);
     }
 
+    [Fact]
+    public void ASourceItemThatWearsKeepsTheListAndTheAddedItem()
+    {
+        Put(SOURCE, "Manual", durability: 50);
+        OpenOn(1, addItem: true);
+        List.AddItem(7);
+        Put(SOURCE, "Manual", durability: 49);
+
+        Assert.True(List.IsOpen);
+        Assert.Equal(7, List.AddItemSlot);
+
+        //the item with more durability is another one, also when it has no more than the item had at the start
+        Put(SOURCE, "Manual", durability: 50);
+        Assert.False(List.IsOpen);
+    }
+
     //the server gives the page again after a make
     [Fact]
     public void ANewPageForgetsTheAddedItem()
