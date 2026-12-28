@@ -80,4 +80,7 @@ public static class LegendPalette
     public static Palette GetPalette() => Palette;
 
     public static void Initialize() => Palette = Palette.FromEntry(DatArchives.Legend["legend.pal"]);
+
+    /// <summary>Gives the palette with no data files, for the tests; null takes it away.</summary>
+    internal static void SetForTests(Palette? palette) => Palette = palette!;
 }

@@ -259,6 +259,13 @@ public class UITextBox : UIElement
             size: FontSize,
             characterSpacing: CharacterSpacing);
 
+    //the color of the text that starts at index: a line and the text after a selection are drawn on their own, so each
+    //starts with the last {=x} code before it. A masked box draws stars, with no code.
+    internal Color ColorAt(int index)
+        => ColorCodesEnabled && !IsMasked ? TextRenderer.ColorAt(Text, index, DrawnForegroundColor) : DrawnForegroundColor;
+
+    internal Color LineColor(int line) => ColorAt(LineStarts[line]);
+
     //force ComputeLineLayout to re-run: it early-outs on unchanged width+text, and neither changes when only the
     //glyph metrics do
     private void InvalidateLayout() => CachedLayoutWidth = -1;
@@ -558,7 +565,7 @@ public class UITextBox : UIElement
 
                 //pre-selection segment
                 if (hlStart > 0)
-                    DrawRun(spriteBatch, new Vector2(textX, lineY), lineText[..hlStart], DrawnForegroundColor);
+                    DrawRun(spriteBatch, new Vector2(textX, lineY), lineText[..hlStart], LineColor(i));
 
                 //selection segment: white rect + black text
                 var hlX = textX + (hlStart > 0 ? TextElement.Measure(lineText[..hlStart]) : 0);
@@ -572,10 +579,10 @@ public class UITextBox : UIElement
                 if (hlEnd < lineText.Length)
                 {
                     var postX = hlX + hlWidth;
-                    DrawRun(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], DrawnForegroundColor);
+                    DrawRun(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], ColorAt(lineStartIdx + hlEnd));
                 }
             } else if (lineText.Length > 0)
-                DrawRun(spriteBatch, new Vector2(textX, lineY), lineText, DrawnForegroundColor);
+                DrawRun(spriteBatch, new Vector2(textX, lineY), lineText, LineColor(i));
         }
 
         if (!IsFocused || !CursorVisible || IsReadOnly)
@@ -654,7 +661,7 @@ public class UITextBox : UIElement
             if (selEnd < displayText.Length)
             {
                 var postX = selStartX + selWidth;
-                DrawRun(spriteBatch, new Vector2(postX, textY), displayText[selEnd..], DrawnForegroundColor);
+                DrawRun(spriteBatch, new Vector2(postX, textY), displayText[selEnd..], ColorAt(selEnd));
             }
         } else
         {
