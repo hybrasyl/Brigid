@@ -197,6 +197,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private TileClickTracker LeftClickTracker;
     private readonly LightingSystem Lighting = new();
     private PauseMenuControl PauseMenu = null!;
+    private ReportWindowControl ReportWindow = null!;
     private MapFile? MapFile;
     private MapLoadingBar MapLoading = null!;
     private bool MapPreloaded;
@@ -412,6 +413,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
             ZIndex = -2
         };
         PauseMenu.SetViewportBounds(WorldHud.ViewportBounds);
+        CreateReportWindow();
         WireOptionsDialog();
 
         //initialize client-local settings into useroptions from persisted config
@@ -775,6 +777,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(NpcSession);
         Root.AddChild(DialogueWindow);
         Root.AddChild(ItemTooltip);
+        Root.AddChild(ReportWindow);
         Root.AddChild(PauseMenu);
         Root.AddChild(OptionsModal);
         Root.AddChild(KeybindCapture);

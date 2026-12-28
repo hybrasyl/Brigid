@@ -80,6 +80,8 @@ public sealed partial class WorldScreen
         var elapsedMs = (float)gameTime.ElapsedGameTime.TotalMilliseconds;
         var inWorld = Game.Connection.State == ConnectionState.World;
 
+        ReportWindow.TakeResult();
+
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
         //close that waited for it goes; out of the world the closes that wait do not go. A retail bank answers a withdraw
         //from an empty bank with nothing, so that timeout gets the notice of the classic session, which shows its own

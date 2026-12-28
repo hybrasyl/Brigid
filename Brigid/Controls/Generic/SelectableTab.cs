@@ -62,7 +62,17 @@ public sealed class SelectableTab : UIPanel
         }
     }
 
-    public SelectableTab(string text, int width, int height)
+    /// <param name="text">The label.</param>
+    /// <param name="width">The width of the box.</param>
+    /// <param name="tier">The height of the box and the size of the label.</param>
+    public SelectableTab(string text, int width, ButtonTier tier)
+        : this(text, width, tier.Height, tier.TextSize) { }
+
+    /// <summary>A tab with a height that is not a tier, for <see cref="TabStrip.WithFreeHeight" /> only.</summary>
+    internal static SelectableTab WithFreeHeight(string name, string text, int width, int height)
+        => new(text, width, height, TextSize.Normal) { Name = name };
+
+    private SelectableTab(string text, int width, int height, TextSize textSize)
     {
         Width = width;
         Height = height;
@@ -78,7 +88,9 @@ public sealed class SelectableTab : UIPanel
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            CentersCapitals = true,
             ShrinkToFit = false,
+            TextSize = textSize,
             IsHitTestVisible = false
         };
 
@@ -145,11 +157,10 @@ public sealed class SelectableTab : UIPanel
     {
         BackgroundColor = IsSelected ? DialogPalette.TabSelectedFill : DialogPalette.TabIdleFill;
         //the label takes the theme colour at draw time, because the tab takes the theme from its parent. A disabled tab
-        //is grey before all; a mark goes before the selection: a selected tab has a mark only while its content is hidden
-        //(a collapsed chat box)
+        //is grey before all, and a selected tab shows no mark
         LabelRole = !Enabled ? ThemeRoles.TextDisabled
-            : IsMarked ? ThemeRoles.TextTitle
             : IsSelected ? ThemeRoles.TextSelected
+            : IsMarked ? ThemeRoles.TextTitle
             : ThemeRoles.Text;
         Label.SetForegroundRole(LabelRole);
     }

@@ -74,7 +74,7 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
         StateOf = stateOf ?? AbilityRequirements.UnlearnedIconState;
         iconSource ??= IconOf;
 
-        Tabs = new TabStrip(["Abilities", "Traits"], MainHudLayout.ABILITY_TAB_WIDTH, MainHudLayout.ABILITY_TAB_HEIGHT) { Name = "tabs" };
+        Tabs = new TabStrip(["Abilities", "Traits"], MainHudLayout.ABILITY_TAB_WIDTH, ButtonTier.Normal) { Name = "tabs" };
         Tabs.SetSelected(0);
         Tabs.TabClicked += SelectTab;
         AddChild(Tabs);
@@ -269,7 +269,7 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
 
     private TextButton AddPageButton(string name, string text, int delta, string tooltip)
     {
-        var button = new TextButton(text, MainHudLayout.ABILITY_ARROW, MainHudLayout.ABILITY_ARROW) { Name = name, TooltipLines = ButtonTooltip.Text(tooltip) };
+        var button = new TextButton(text, MainHudLayout.ABILITY_ARROW, ButtonTier.Small) { Name = name, TooltipLines = ButtonTooltip.Text(tooltip) };
         button.Clicked += () => TurnPage(delta);
         AddChild(button);
 

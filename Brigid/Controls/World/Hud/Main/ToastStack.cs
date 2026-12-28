@@ -11,8 +11,8 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     <see cref="ToastQueue" />: the bottom toast at the place of <see cref="MainHudLayout.Toast" />, the others above it.
 ///     <list type="bullet">
 ///         <item>
-///             The stack ends at the bottom of the world, so a toast that rises from the top edge of the bottom area, or
-///             falls to it, is clipped there and covers no part of the bottom area.
+///             The stack ends at the bottom of the world, or at the top of what covers that bottom (focused chat, the bar of a
+///             hidden chat box), so a toast that rises from there, or falls to it, is clipped and covers no part of it.
 ///         </item>
 ///         <item>
 ///             A toast takes no keyboard focus and is not on the control stack. Only a toast takes the mouse: the rest of

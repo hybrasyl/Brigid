@@ -27,7 +27,7 @@ public sealed class StoryView : UIPanel
     private const int TITLE_SIZE = 40;
     private const int MARGIN = 40;
     private const int NAV_BUTTON_WIDTH = 90;
-    private const int NAV_BUTTON_HEIGHT = 22;
+    private const int NAV_BUTTON_HEIGHT = ButtonTiers.LARGE;
     private const int NAV_BOTTOM = 8;
     private const int FRAME_PADDING = 10;
     private const int CAPTION_MIN_HEIGHT = 40;
@@ -127,10 +127,10 @@ public sealed class StoryView : UIPanel
             IsPassThrough = true
         };
 
-        BackButton = new TextButton("Back", NAV_BUTTON_WIDTH, NAV_BUTTON_HEIGHT) { Name = "back" };
+        BackButton = new TextButton("Back", NAV_BUTTON_WIDTH, ButtonTier.Large) { Name = "back" };
         BackButton.Clicked += Back;
 
-        NextButton = new TextButton("Next", NAV_BUTTON_WIDTH, NAV_BUTTON_HEIGHT)
+        NextButton = new TextButton("Next", NAV_BUTTON_WIDTH, ButtonTier.Large)
         {
             Name = "next",
             X = nav.Width - NAV_BUTTON_WIDTH

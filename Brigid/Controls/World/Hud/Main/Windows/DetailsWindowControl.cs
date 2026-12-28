@@ -100,7 +100,7 @@ internal sealed class DetailsWindowControl : HudWindowContent
         RemainingText = HudText.Label("remaining", ThemeRoles.Text);
         AddChild(RemainingText);
 
-        ConfirmButton = new TextButton("Confirm", MainHudLayout.DETAILS_CONFIRM_WIDTH, MainHudLayout.DETAILS_CONFIRM_HEIGHT) { Name = "confirm" };
+        ConfirmButton = new TextButton("Confirm", MainHudLayout.DETAILS_CONFIRM_WIDTH, ButtonTier.Normal) { Name = "confirm" };
         ConfirmButton.Clicked += Confirm;
         AddChild(ConfirmButton);
 

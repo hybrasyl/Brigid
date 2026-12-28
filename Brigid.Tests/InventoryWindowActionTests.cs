@@ -366,7 +366,7 @@ public class InventoryWindowActionTests : IDisposable
     [Fact]
     public void ATextButtonTakesARightClickOnlyWithAHandler()
     {
-        var button = new TextButton("C", 18, 14);
+        var button = new TextButton("C", 18, ButtonTier.Small);
         Owned.Add(button);
 
         var unhandled = new ClickEvent { Button = MouseButton.Right };

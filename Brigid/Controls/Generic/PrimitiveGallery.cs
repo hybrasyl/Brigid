@@ -25,15 +25,16 @@ public sealed class PrimitiveGallery : CenteredModalPanel
 {
     private const string PANEL_NAME = "primitivegallery";
     private const int PANEL_W = 620;
-    private const int PANEL_H = 450;
+    private const int PANEL_H = 464;
     private const int COLUMN_B = 316;
     private const int COLUMN_W = 292;
-    private const int SECTION_H = 52;
+    private const int SECTION_H = 48;
     private const int HEADER_H = 14;
     private const int CAPTION_H = 12;
     private const int SAMPLE_W = 70;
-    private const int SAMPLE_H = 20;
+    private const int SAMPLE_H = ButtonTiers.NORMAL;
     private const int CELL_W = 76;
+    private const int TIER_W = 46;
     private const int FIELD_W = 140;
     private const int BOX_W = 140;
     private const int BOX_H = 70;
@@ -68,14 +69,14 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         var y = content.Y + 4;
 
         //buttons: normal, hover, pressed, disabled
-        AddHeader(new UILabel { Name = "buttons_header", Text = "TextButton (70 by 20)" }, ax, y);
-        var hover = new TextButton("Hover", SAMPLE_W, SAMPLE_H) { Name = "button_hover" };
-        var pressed = new TextButton("Pressed", SAMPLE_W, SAMPLE_H) { Name = "button_pressed" };
-        var disabled = new TextButton("Disabled", SAMPLE_W, SAMPLE_H) { Name = "button_disabled" };
+        AddHeader(new UILabel { Name = "buttons_header", Text = $"TextButton ({SAMPLE_W} by {SAMPLE_H})" }, ax, y);
+        var hover = new TextButton("Hover", SAMPLE_W, ButtonTier.Normal) { Name = "button_hover" };
+        var pressed = new TextButton("Pressed", SAMPLE_W, ButtonTier.Normal) { Name = "button_pressed" };
+        var disabled = new TextButton("Disabled", SAMPLE_W, ButtonTier.Normal) { Name = "button_disabled" };
         hover.ShowState(true, false);
         pressed.ShowState(true, true);
         disabled.SetEnabled(false);
-        AddRow(y, ax, new TextButton("Normal", SAMPLE_W, SAMPLE_H) { Name = "button_normal" }, hover, pressed, disabled);
+        AddRow(y, ax, new TextButton("Normal", SAMPLE_W, ButtonTier.Normal) { Name = "button_normal" }, hover, pressed, disabled);
         AddCaption(new UILabel { Name = "button_normal_role", Text = ThemeRoles.ButtonNormal }, ax, y);
         AddCaption(new UILabel { Name = "button_hover_role", Text = ThemeRoles.ButtonHover }, ax + CELL_W, y);
         AddCaption(new UILabel { Name = "button_pressed_role", Text = ThemeRoles.ButtonPressed }, ax + 2 * CELL_W, y);
@@ -83,12 +84,12 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         y += SECTION_H;
 
         //tabs: idle and selected; beside them, progress bars: empty, half and full
-        AddHeader(new UILabel { Name = "tabs_header", Text = "SelectableTab (70 by 20)" }, ax, y, 2 * CELL_W);
+        AddHeader(new UILabel { Name = "tabs_header", Text = $"SelectableTab ({SAMPLE_W} by {SAMPLE_H})" }, ax, y, 2 * CELL_W);
         AddRow(
             y,
             ax,
-            new SelectableTab("Idle", SAMPLE_W, SAMPLE_H) { Name = "tab_idle" },
-            new SelectableTab("Selected", SAMPLE_W, SAMPLE_H) { Name = "tab_selected", IsSelected = true });
+            new SelectableTab("Idle", SAMPLE_W, ButtonTier.Normal) { Name = "tab_idle" },
+            new SelectableTab("Selected", SAMPLE_W, ButtonTier.Normal) { Name = "tab_selected", IsSelected = true });
         AddCaption(new UILabel { Name = "tab_idle_role", Text = ThemeRoles.TabNormal }, ax, y);
         AddCaption(new UILabel { Name = "tab_selected_role", Text = ThemeRoles.TabSelected }, ax + CELL_W, y);
 
@@ -109,6 +110,16 @@ public sealed class PrimitiveGallery : CenteredModalPanel
             y,
             COLUMN_W - 2 * CELL_W);
         y += SECTION_H + CAPTION_H;
+
+        //the three tiers of a button and a tab; the states are above
+        AddHeader(new UILabel { Name = "tiers_header", Text = $"ButtonTier ({ButtonTiers.SMALL}, {ButtonTiers.NORMAL}, {ButtonTiers.LARGE})" }, ax, y);
+        AddTier(new TextButton("Small", TIER_W, ButtonTier.Small) { Name = "tier_button_small" }, 0, ax, y);
+        AddTier(new TextButton("Normal", TIER_W, ButtonTier.Normal) { Name = "tier_button_normal" }, 1, ax, y);
+        AddTier(new TextButton("Large", TIER_W, ButtonTier.Large) { Name = "tier_button_large" }, 2, ax, y);
+        AddTier(new SelectableTab("Small", TIER_W, ButtonTier.Small) { Name = "tier_tab_small" }, 3, ax, y);
+        AddTier(new SelectableTab("Normal", TIER_W, ButtonTier.Normal) { Name = "tier_tab_normal" }, 4, ax, y);
+        AddTier(new SelectableTab("Large", TIER_W, ButtonTier.Large) { Name = "tier_tab_large" }, 5, ax, y);
+        y += HEADER_H + ButtonTiers.LARGE + 2;
 
         //check boxes: normal, hover, checked
         AddHeader(new UILabel { Name = "checkboxes_header", Text = "CheckBox (14 by 14)" }, ax, y);
@@ -176,7 +187,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         DropDownSample = new DropDown(["Entry", "Disabled entry"], 110, 18) { Name = "dropdown", X = ax, Y = y + HEADER_H, ZIndex = 1 };
         DropDownSample.SetEntryEnabled(1, false);
         AddChild(DropDownSample);
-        var stepper = new Stepper(100, 18) { Name = "stepper", X = ax + 116, Y = y + HEADER_H, IsHitTestVisible = false };
+        var stepper = new Stepper(100, ButtonTier.Normal) { Name = "stepper", X = ax + 116, Y = y + HEADER_H, IsHitTestVisible = false };
         stepper.SetValue("Hair 3/18");
         AddChild(stepper);
         AddChild(new ColorSwatch(DialogPalette.Text) { Name = "swatch", X = ax + 224, Y = y + HEADER_H + 1, Width = 16, Height = 16, IsHitTestVisible = false });
@@ -301,7 +312,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         //a live popup menu: the button opens it below the button, and the button or a pick closes it
         AddHeader(new UILabel { Name = "popup_header", Text = "PopupMenu (fits its text, rows 14)" }, bx, by);
         var popupMenu = new PopupMenu(3) { Name = "popup_menu", X = bx, Y = by + HEADER_H + SAMPLE_H, ZIndex = 2 };
-        var openMenu = new TextButton("Open", SAMPLE_W, SAMPLE_H) { Name = "popup_open", X = bx, Y = by + HEADER_H };
+        var openMenu = new TextButton("Open", SAMPLE_W, ButtonTier.Normal) { Name = "popup_open", X = bx, Y = by + HEADER_H };
         openMenu.Clicked += () =>
         {
             if (popupMenu.Visible)
@@ -395,6 +406,15 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         label.IsHitTestVisible = false;
         label.SetForegroundRole(ThemeRoles.TextTitle);
         AddChild(label);
+    }
+
+    //a sample of a tier, centred on the row of the tiers; the samples take no mouse input
+    private void AddTier(UIPanel sample, int index, int x, int y)
+    {
+        sample.X = x + index * (TIER_W + 2);
+        sample.Y = y + HEADER_H + (ButtonTiers.LARGE - sample.Height) / 2;
+        sample.IsHitTestVisible = false;
+        AddChild(sample);
     }
 
     //places sample controls in a row below a header, one cell each; the samples take no mouse input

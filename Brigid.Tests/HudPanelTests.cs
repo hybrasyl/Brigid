@@ -165,7 +165,7 @@ public class HudPanelTests : IDisposable
     [Fact]
     public void ADimmedButtonShowsTheDisabledTextAndStaysEnabled()
     {
-        var button = new TextButton("G", 16, 16);
+        var button = new TextButton("G", 14, ButtonTier.Small);
         Owned.Add(button);
         var label = button.Children.OfType<UILabel>().Single();
 

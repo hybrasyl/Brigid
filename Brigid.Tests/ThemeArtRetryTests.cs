@@ -2,9 +2,11 @@
 using System.Text;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.LobbyLogin;
 using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Microsoft.Xna.Framework;
 using SkiaSharp;
 using Xunit;
 #endregion
@@ -70,6 +72,31 @@ public sealed class ThemeArtRetryTests : IDisposable
         Now += MissedKeys<string>.RETRY_MS;
         Assert.True(ThemeArt.HasPart(ThemeRoles.FramePanel));
         Assert.NotEqual(generation, ThemeArt.Generation);
+    }
+
+    //the menu is made before theme.json reads, so its title moves to the place that the theme gives
+    [Fact]
+    public void AThemeJsonThatReadsLate_MovesTheMenuTitle()
+    {
+        FontEngine.Initialize(0);
+        (var archive, Stream) = TestPacks.Archive(new()
+        {
+            [UiThemePack.THEME_ENTRY_NAME] = Encoding.UTF8.GetBytes("""{ "menu_title": { "place": "center", "size": [300, 200] } }""")
+        });
+        Fail();
+        Pack = new UiThemePack(archive, TestPacks.Manifest("ui_theme", "flaky-theme"), () => Now);
+        AssetPackRegistry.SetUiThemeForTests(Pack);
+
+        using var menu = new MainMenuControl();
+        var title = menu.FindChild<DisplayTitle>("title")!;
+        var place = () => new Rectangle(title.X, title.Y, title.Width, title.Height);
+        menu.Update(new GameTime());
+        Assert.Equal(new Rectangle(100, 40, 440, 90), place());
+
+        Recover();
+        ThemeArt.HasPart(ThemeRoles.MainMenuTitle);
+        menu.Update(new GameTime());
+        Assert.Equal(new Rectangle(170, 140, 300, 200), place());
     }
 
     //an entry that does not decode is Missing: the stream reads it once, and not again after the retry time
