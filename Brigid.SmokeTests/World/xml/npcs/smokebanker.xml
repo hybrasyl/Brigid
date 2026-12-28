@@ -1,9 +1,0 @@
-<?xml version="1.0"?>
-<Npc xmlns="http://www.hybrasyl.com/XML/Hybrasyl/2020-02">
-  <Name>Smokebanker</Name>
-  <DisplayName>Smokebanker</DisplayName>
-  <Appearance Sprite="56" Portrait="inn.spf"/>
-  <Roles>
-    <Bank/>
-  </Roles>
-</Npc>

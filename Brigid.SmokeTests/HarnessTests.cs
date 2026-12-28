@@ -102,12 +102,12 @@ public sealed class HarnessTests
         Assert.NotNull(SmokeEnvironment.ServerErrorFor(wrong));
     }
 
-    //an error of the server that names a file, a map or an object of the test world stops the run; others do not
+    //an error of the server that names the start room, or a file or an object of the test realm, stops the run; others do not
     [Fact]
     public void OnlyTheErrorsOfTheTestWorldCount()
     {
         const string LOG = """
-            server-1  | [09:41:16 ERR] [General]   /world/xml/castables/smoke-bolt.xml: not valid
+            server-1  | [09:41:16 ERR] [General]   /world/xml/castables/1test_ssp_smoke-bolt.xml: not valid
             server-1  | [09:41:16 INF] [General] CompileScripts: Loading /reactor/SmokeItems.lua
             server-1  | [09:41:17 ERR] [General] bytesRead: 0, errorCode: Success
             server-1  | [09:41:18 ERR] [General] map Mileth Inn Room 1: a warp is not valid
@@ -117,7 +117,7 @@ public sealed class HarnessTests
             """;
 
         Assert.Collection(
-            SmokeServer.WorldErrors(LOG, TestWorld.Names()),
+            SmokeServer.WorldErrors(LOG),
             line => Assert.Contains("smoke-bolt.xml", line),
             line => Assert.Contains("Mileth Inn Room 1:", line),
             line => Assert.Contains("reactor script SmokeItems", line),

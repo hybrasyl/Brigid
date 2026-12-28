@@ -4,8 +4,8 @@ using static Brigid.SmokeTests.TestWorld;
 namespace Brigid.SmokeTests;
 
 /// <summary>
-///     The specs of the test realm (BRIG-248): items, abilities, NPCs and stats, against the local server and the world
-///     files in <c>World/</c>. Each spec makes its own character and takes what it needs from the setup tiles.
+///     The specs of the test realm (BRIG-248): items, abilities, NPCs and stats, against the local server and the
+///     pinned ceridwen commit. Each spec makes its own character and takes what it needs from the setup tiles.
 /// </summary>
 [Collection("Smoke")]
 public sealed class RealmSpecs(SmokeServer server)

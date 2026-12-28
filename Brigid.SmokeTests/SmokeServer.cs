@@ -26,7 +26,7 @@ public sealed class SmokeServer : IAsyncLifetime
     public const int PORT = 2610;
 
     /// <summary>The <c>ceridwen</c> commit that every smoke run uses, so that a change upstream cannot break a run.</summary>
-    public const string CERIDWEN_COMMIT = "da4ee212a54dca55da34fe85af41a8ea0d8773a5";
+    public const string CERIDWEN_COMMIT = "1b6e5ebba6fce3f6f4ee52d9f5a155f390c0e61b";
 
     /// <summary>
     ///     The one start room of the run, so that every new character starts at the same place: ceridwen's first start
@@ -42,13 +42,17 @@ public sealed class SmokeServer : IAsyncLifetime
     public const int START_Y = 3;
 
     /// <summary>
-    ///     The test realm (BRIG-248): an open map with a setup tile at each side of the arrival tile, the NPCs and a dummy.
-    ///     The files are in <c>World/</c>, which the run copies over the pinned <c>ceridwen</c> commit. The tile above the
-    ///     start tile goes there.
+    ///     The test realm (BRIG-248), ceridwen's "Smoke Test Realm": an open map with a setup tile at each side of the
+    ///     arrival tile, the NPCs and a dummy. The start room in <c>World/</c>, which the run copies over the pinned
+    ///     <c>ceridwen</c> commit, has a warp to it on the tile above the start tile.
     /// </summary>
-    public const int REALM_MAP_ID = 40000;
+    public const int REALM_MAP_ID = 40002;
 
     private const string SERVICE = "hybrasyl-server";
+
+    //each file and object of the test realm has "Smoke" in its name; "Room 1" is not in "Room 10"
+    private static readonly Regex WorldNames = new($@"smoke|(?<!\w){Regex.Escape(START_MAP)}(?!\w)", RegexOptions.IgnoreCase);
+
     private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(5);
 
@@ -172,22 +176,18 @@ public sealed class SmokeServer : IAsyncLifetime
     private async Task CheckWorldAsync()
     {
         var log = await RunComposeAsync(["logs", "--no-color", SERVICE], CommandTimeout);
-        var errors = WorldErrors(log, TestWorld.Names());
+        var errors = WorldErrors(log);
 
         if (errors.Count > 0)
             throw new InvalidOperationException($"the server could not load the test world:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}");
     }
 
-    /// <summary>The error lines of the server's log that hold one of <paramref name="names" /> as whole words ("Room 1" is not in "Room 10").</summary>
-    internal static IReadOnlyList<string> WorldErrors(string log, IReadOnlySet<string> names)
-    {
-        var named = new Regex($@"(?<!\w)({string.Join('|', names.Select(Regex.Escape))})(?!\w)", RegexOptions.IgnoreCase);
-
-        return log.Split('\n', StringSplitOptions.TrimEntries)
-                  .Where(line => line.Contains(" ERR]") || line.Contains(" FTL]"))
-                  .Where(line => named.IsMatch(line))
-                  .ToList();
-    }
+    /// <summary>The error lines of the server's log that name the start room, or a file or an object of the test realm.</summary>
+    internal static IReadOnlyList<string> WorldErrors(string log)
+        => log.Split('\n', StringSplitOptions.TrimEntries)
+              .Where(line => line.Contains(" ERR]") || line.Contains(" FTL]"))
+              .Where(line => WorldNames.IsMatch(line))
+              .ToList();
 
     /// <summary>Stops the server container and keeps its data, for a test of a server that goes away (spec 8).</summary>
     public async Task StopServiceAsync()
@@ -244,8 +244,8 @@ public sealed class SmokeServer : IAsyncLifetime
     //  the name "valkey" and down removes the network
     //- no fixed container name and no build, so a developer's own stack and checkout are not touched; only the game
     //  ports, because the admin gRPC endpoint is off
-    //- a one-shot service that checks out the pinned ceridwen commit after the base clone and puts the test world
-    //  (World/) over it; the server waits for it
+    //- a one-shot service that checks out the pinned ceridwen commit after the base clone and puts the start room
+    //  with the warp (World/) over it; the server waits for it
     //- the run's own config.xml in place of the checkout's sample
     private static string OverrideYaml(string configFile)
         => $$"""

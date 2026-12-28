@@ -6,7 +6,7 @@
   <Warps>
     <!-- Smoke tests: the way from the start tile to the test realm -->
     <Warp X="4" Y="2">
-      <MapTarget X="20" Y="20">XUnit Test Realm - With Casting</MapTarget>
+      <MapTarget X="20" Y="20">Smoke Test Realm</MapTarget>
     </Warp>
     <Warp X="6" Y="4">
       <MapTarget X="1" Y="14">Mileth Inn Corridor 1</MapTarget>

@@ -1,6 +1,0 @@
-<?xml version="1.0"?>
-<Creature xmlns="http://www.hybrasyl.com/XML/Hybrasyl/2020-02" Name="Smoke Dummy" Sprite="7" BehaviorSet="CritterMouse">
-  <Hostility>
-    <Players/>
-  </Hostility>
-</Creature>
