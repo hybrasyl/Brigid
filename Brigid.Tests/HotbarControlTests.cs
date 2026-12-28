@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
@@ -108,7 +107,7 @@ public class HotbarControlTests : IDisposable
                 Assert.False(parts[i].Intersects(parts[j]), $"{parts[i]} {parts[j]}");
 
         Assert.All(Enumerable.Range(0, Hotbar.SLOTS), i => Assert.Equal(new Point(MainHudLayout.HOTBAR_SLOT, MainHudLayout.HOTBAR_SLOT), MainHudLayout.HotbarSlot(i).Size));
-        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS).Select(HotbarControl.KeyLabelOf), Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
+        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS).Select(KeybindCatalog.NumberKeyLabelOf), Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
         UiAssert.NamedTree(hotbar);
     }
 
@@ -293,8 +292,7 @@ public class HotbarControlTests : IDisposable
         Assert.False(WorldScreen.IsWorldDrop(hotbar, root, world, x, y));
         Assert.False(WorldScreen.IsWorldDrop(hotbar.SlotAt(0), root, world, x, y));
 
-        //a classic HUD draws its bar art itself and passes the mouse through: a drop on the art hits nothing, and the
-        //viewport keeps it off the world
+        //a drop that hits no element, below the world: the viewport keeps it off the world
         Assert.False(WorldScreen.IsWorldDrop(null, root, world, world.X, world.Bottom));
         Assert.True(WorldScreen.IsWorldDrop(null, root, world, world.X, world.Bottom - 1));
     }
@@ -461,7 +459,7 @@ public class HotbarControlTests : IDisposable
     {
         Assert.Null(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.D2, Modifiers = modifiers }, true));
 
-        //the classic HUDs keep their behaviour: a number key with any modifier uses the slot of the panel that shows
+        //the retail layouts keep their behaviour: a number key with any modifier uses the slot of the active tab
         Assert.Equal(1, WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.D2, Modifiers = modifiers }, false));
     }
 
@@ -495,12 +493,12 @@ public class HotbarControlTests : IDisposable
         }
     }
 
-    //one table of the number keys: the hotbar, its labels, the classic panels (slot = index + 1) and the emotes
+    //one table of the number keys: the hotbar, its labels, the slots of a retail tab (slot = index + 1) and the emotes
     [Fact]
     public void TheNumberRowIsTheOneKeyTable()
     {
         Assert.Equal(Hotbar.SLOTS, Keybinds.NumberRowKeys.Length);
-        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="], Enumerable.Range(0, Hotbar.SLOTS).Select(HotbarControl.KeyLabelOf));
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="], Enumerable.Range(0, Hotbar.SLOTS).Select(KeybindCatalog.NumberKeyLabelOf));
         Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, true)!.Value));
         Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, false)!.Value));
         Assert.Equal(9, Keybinds.NumberRowIndexOf(Keys.D0));
@@ -580,7 +578,7 @@ public class HotbarControlTests : IDisposable
     [Fact]
     public void TheHudHasTheHotbar()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat(), hotbar: Model);
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat(), hotbar: Model);
         Owned.Add(hud);
 
         Assert.Same(hud.HotbarStrip, hud.FindChild<HotbarControl>("hotbar"));

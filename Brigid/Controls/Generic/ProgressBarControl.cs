@@ -71,20 +71,19 @@ public class ProgressBarControl : UIPanel
     /// <summary>Sets the fill to <paramref name="fraction" />, clamped to 0 to 1; NaN gives an empty bar.</summary>
     public void SetFill(float fraction) => Fraction = float.IsNaN(fraction) ? 0 : Math.Clamp(fraction, 0f, 1f);
 
+    /// <summary>The filled part of <paramref name="area" /> at <paramref name="fraction" />, from the left.</summary>
+    internal static Rectangle FillIn(Rectangle area, float fraction) => area with { Width = FillLength(area.Width, fraction) };
+
     /// <summary>
-    ///     The filled part of <paramref name="area" /> at <paramref name="fraction" />, from the left. A fraction between 0 and
-    ///     1 fills 1 px at least and leaves 1 px at least, so a low value does not look empty and a high value does not look
-    ///     full.
+    ///     The filled part of <paramref name="length" /> px at <paramref name="fraction" />. A fraction between 0 and 1 fills
+    ///     1 px at least and leaves 1 px at least, so a low value does not look empty and a high value does not look full.
     /// </summary>
-    internal static Rectangle FillIn(Rectangle area, float fraction)
+    internal static int FillLength(int length, float fraction)
     {
         fraction = Math.Clamp(fraction, 0f, 1f);
-        var width = (int)MathF.Round(area.Width * fraction);
+        var filled = (int)MathF.Round(length * fraction);
 
-        if ((fraction > 0) && (fraction < 1) && (area.Width > 1))
-            width = Math.Clamp(width, 1, area.Width - 1);
-
-        return area with { Width = width };
+        return (fraction > 0) && (fraction < 1) && (length > 1) ? Math.Clamp(filled, 1, length - 1) : filled;
     }
 
     /// <summary>The area of the flat fill: the bar inside its 1 px border.</summary>

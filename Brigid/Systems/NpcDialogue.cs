@@ -194,13 +194,35 @@ internal sealed class NpcDialogue
     public bool Waiting { get; private set; }
 
     /// <summary>
-    ///     True when the reply that waits, or that waited last, picked a bank's withdraw option. A retail server answers a
-    ///     withdraw from an empty bank with nothing, so the timeout of this wait gets a notice.
+    ///     The notice for the timeout of the reply that waits, or that waited last (<see cref="NoticeOf" />); null for none.
     /// </summary>
-    public bool WaitIsWithdraw { get; private set; }
+    public string? TimeoutNotice { get; private set; }
 
-    /// <summary>The notice for the timeout of a withdraw (<see cref="WaitIsWithdraw" />).</summary>
+    /// <summary>The notice for a withdraw with no answer.</summary>
     public const string EMPTY_BANK_NOTICE = "If you see this: server lag, or no items in the bank. Try again.";
+
+    /// <summary>The notice for a buy with no answer.</summary>
+    public const string NO_STOCK_NOTICE = "No answer. The vendor has no stock, or the server is slow.";
+
+    /// <summary>
+    ///     The notice for a pick of the option <paramref name="index" /> that gets no answer. A retail server sends nothing
+    ///     for a withdraw from an empty bank and for a buy from a vendor with no stock. Only an option of a menu
+    ///     (<c>0x2F</c>) opens a list, so an option of a dialogue has no notice.
+    /// </summary>
+    public string? NoticeOf(int index)
+    {
+        if (Menu is null || (index < 0) || (index >= Choices.Count))
+            return null;
+
+        var option = new MerchantMenuOption(Choices[index].Text, Choices[index].Pursuit);
+
+        return MerchantFlow.OptionKindOf(option, MerchantFlow.IsByPursuit(Choices.Select(choice => choice.Pursuit))) switch
+        {
+            MerchantOption.Withdraw => EMPTY_BANK_NOTICE,
+            MerchantOption.Buy      => NO_STOCK_NOTICE,
+            _                       => null
+        };
+    }
 
     /// <summary>Takes the state of a dialogue (<c>0x30</c>). A Close dialogue ends the dialogue.</summary>
     public void Show(NpcDialogPacket packet)
@@ -507,16 +529,16 @@ internal sealed class NpcDialogue
     /// <summary>
     ///     Starts a reply: true when no reply waits, and then the next reply waits until <see cref="Show(NpcDialogPacket)" />,
     ///     <see cref="Show(NpcMenuPacket)" />, <see cref="End" /> or the timeout. False drops the step.
-    ///     <paramref name="withdraw" /> marks a pick of a bank's withdraw option (<see cref="WaitIsWithdraw" />).
+    ///     <paramref name="timeoutNotice" /> is the notice for the timeout (<see cref="TimeoutNotice" />).
     /// </summary>
-    public bool TryBeginReply(bool withdraw = false)
+    public bool TryBeginReply(string? timeoutNotice = null)
     {
         if (Waiting)
             return false;
 
         Waiting = true;
         WaitedMs = 0;
-        WaitIsWithdraw = withdraw;
+        TimeoutNotice = timeoutNotice;
 
         return true;
     }
@@ -581,6 +603,6 @@ internal sealed class NpcDialogue
         IllustrationIndex = 0;
         Waiting = false;
         WaitedMs = 0;
-        WaitIsWithdraw = false;
+        TimeoutNotice = null;
     }
 }

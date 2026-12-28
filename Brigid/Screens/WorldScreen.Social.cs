@@ -76,7 +76,7 @@ public sealed partial class WorldScreen
 
         foreach (var modal in SocialModals)
         {
-            modal.SetViewportBounds(WorldHud.ViewportBounds);
+            modal.SetViewportBounds(MainHud.ViewportBounds);
             Root!.AddChild(modal);
         }
 
@@ -336,7 +336,7 @@ public sealed partial class WorldScreen
 
         public void GroupRequest(string name) => screen.AskToGroup(name);
 
-        public void Whisper(string name) => screen.WorldHud.ChatInput.FocusWhisperTo(name);
+        public void Whisper(string name) => screen.MainHud.ChatInput.FocusWhisperTo(name);
 
         public void AddFriend(string name) => WorldState.Social.AddFriend(name);
 

@@ -1,6 +1,5 @@
 #region
 using Brigid.Controls.Components;
-using Brigid.Controls.World.Hud.Panel.Slots;
 using Brigid.Data.Models;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
@@ -42,11 +41,6 @@ public delegate void EquipmentSlotChangedHandler(EquipmentSlot equipmentSlot);
 ///     An equipment slot was unequipped.
 /// </summary>
 public delegate void EquipmentSlotClearedHandler(EquipmentSlot equipmentSlot);
-
-/// <summary>
-///     The player's gold amount changed.
-/// </summary>
-public delegate void GoldChangedHandler();
 
 /// <summary>
 ///     An entry was added to the chat log.
@@ -143,11 +137,6 @@ public delegate void UserOptionChangedHandler(int setting, bool enabled);
 ///     A UI button was clicked.
 /// </summary>
 public delegate void ClickedHandler();
-
-/// <summary>
-///     A UI button was clicked, with the keyboard modifiers active at click time.
-/// </summary>
-public delegate void ClickedWithModifiersHandler(KeyModifiers modifiers);
 
 /// <summary>
 ///     A UI button was hovered (mouse enter).
@@ -251,55 +240,6 @@ public delegate void IgnoreRemovedHandler(string name);
 public delegate void IgnoreListRequestedHandler();
 #endregion
 
-#region Controls/World/Hud/Panel Delegates
-/// <summary>
-///     A panel slot was clicked.
-/// </summary>
-public delegate void PanelSlotClickedHandler(byte slot);
-
-/// <summary>
-///     A panel slot was dragged outside the panel.
-/// </summary>
-public delegate void PanelSlotDroppedOutsideHandler(byte slot, int screenX, int screenY);
-
-/// <summary>
-///     A panel slot hover started.
-/// </summary>
-public delegate void PanelSlotHoverEnterHandler(PanelSlot panelSlot);
-
-/// <summary>
-///     A panel slot hover ended.
-/// </summary>
-public delegate void PanelSlotHoverExitHandler();
-
-/// <summary>
-///     Two panel slots were swapped.
-/// </summary>
-public delegate void PanelSlotSwappedHandler(byte fromSlot, byte toSlot);
-
-/// <summary>
-///     A stat raise button was clicked.
-/// </summary>
-public delegate void RaiseStatHandler(Stat stat);
-#endregion
-
-#region Controls/World/Hud/Panel/Slots Delegates
-/// <summary>
-///     An ability slot was right-clicked.
-/// </summary>
-public delegate void AbilitySlotRightClickHandler(byte slot);
-
-/// <summary>
-///     A panel slot was double-clicked.
-/// </summary>
-public delegate void PanelSlotDoubleClickedHandler(byte slot);
-
-/// <summary>
-///     A panel slot drag was started.
-/// </summary>
-public delegate void PanelSlotDragStartedHandler(PanelSlot panelSlot);
-#endregion
-
 #region Controls/World/Popups Delegates
 /// <summary>
 ///     A chant was set. Parameters: the ability name (with no level), the chant lines, isSpell.
@@ -358,11 +298,6 @@ public delegate void GroupKickHandler(string name);
 /// <summary>
 ///     A group leave was requested.
 /// </summary>
-
-/// <summary>
-///     A closed event was fired (for overlapping OnClose semantics).
-/// </summary>
-public delegate void ClosedHandler();
 #endregion
 
 #region Controls/World/Popups/Boards Delegates
@@ -436,16 +371,6 @@ public delegate void TextSubmitHandler(string text);
 ///     A menu/merchant item was selected.
 /// </summary>
 public delegate void ItemSelectedHandler(int itemIndex);
-
-/// <summary>
-///     A menu item hover started.
-/// </summary>
-public delegate void ItemHoverEnterHandler(string itemName);
-
-/// <summary>
-///     A menu item hover ended.
-/// </summary>
-public delegate void ItemHoverExitHandler();
 
 /// <summary>
 ///     Navigate to the top of a dialog sequence.

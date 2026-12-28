@@ -539,7 +539,7 @@ public sealed class LocalPlayerSettingsRepository
 
     /// <summary>
     ///     Loads the notes of the friends from FriendNotes.cfg (BRIG-154): <c>name|date|note</c> lines. Friendlist.cfg keeps the
-    ///     names, which the Options tab of the classic HUDs also reads. A missing file has no notes; null is a read that
+    ///     names, which the Options tab of the retail layouts also reads. A missing file has no notes; null is a read that
     ///     failed, so the caller does not write over the file.
     /// </summary>
     public List<SocialEntry>? LoadFriendNotes() => ReadLines(CharacterFile.FriendNotes) is { } lines ? ParseEntries(lines) : null;

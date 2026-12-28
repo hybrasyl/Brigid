@@ -33,8 +33,6 @@ public static class UIElementExtensions
 
         public void AlignTopIn(Rectangle rect, int padding = 0) => element.Y = rect.AlignTop(padding);
 
-        public void CenterHorizontallyIn(Rectangle rect) => element.X = rect.CenterX(element.Width);
-
         public void CenterHorizontallyOnScreen() => element.X = ScreenRect.CenterX(element.Width);
 
         public void CenterIn(Rectangle rect)

@@ -92,7 +92,7 @@ public static class MenuAlerts
             $"**Brigid did not save your {file.Description}:** `{file.UnreadableFileName}` {ProblemOf(result)}.\n\n{NextStepFor(file, result)}",
             [new MenuAlertAction("Dismiss")]);
 
-    /// <summary>The one-line text of a save that did not go through, for the toast in the world (a System chat line on the classic HUDs).</summary>
+    /// <summary>The one-line text of a save that did not go through, for the toast in the world (a System chat line on the retail layouts).</summary>
     public static string NotSavedLine(GuardedFile file, SaveResult result)
         => $"Brigid did not save your {file.Description}: {file.UnreadableFileName} {ProblemOf(result)}. {NextStepFor(file, result)}";
 

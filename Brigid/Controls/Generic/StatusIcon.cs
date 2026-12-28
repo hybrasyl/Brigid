@@ -64,34 +64,6 @@ public sealed class StatusIcon : UIElement
         return LegacyTexture is not null;
     }
 
-    /// <summary>
-    ///     Shows <paramref name="status" /> on a prefab <paramref name="button" /> that this icon lies over. With new art,
-    ///     the icon draws it and the button draws none of its legacy frames, also not the hover and pressed frames. Else the
-    ///     icon hides, and the button shows <paramref name="legacyFrame" />; a null frame leaves the button as it is.
-    /// </summary>
-    public void ShowOn(UIButton button, SocialStatus status, Func<Texture2D?> legacyFrame)
-    {
-        Status = status;
-        LegacyTexture = null;
-        Visible = HasArt(status);
-
-        if (Visible)
-        {
-            button.NormalTexture = null;
-            button.SelectedTexture = null;
-            button.HoverTexture = null;
-            button.PressedTexture = null;
-
-            return;
-        }
-
-        if (legacyFrame() is not { } frame)
-            return;
-
-        button.NormalTexture = frame;
-        button.SelectedTexture = frame;
-    }
-
     public override void Draw(SpriteBatch spriteBatch)
     {
         if (!Visible)

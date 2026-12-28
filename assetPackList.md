@@ -572,7 +572,7 @@ return ReadImage($"town_{mapId:D5}.png", out image);           // TownMapPack.cs
 not `MissingTexture` — precisely so `TownMapControl` can fall through and assemble the legacy
 composite itself.
 
-**The classic town map (`TownMapControl`, the classic HUDs): full-panel image, no player marker.** The PNG is blitted as-is; the runtime does not add the `_t_back` frame, a name label, or the animated player-position marker. Frame chrome + map art + title must all be baked into the one image.
+**The classic town map (`TownMapControl`, the retail layouts): full-panel image, no player marker.** The PNG is blitted as-is; the runtime does not add the `_t_back` frame, a name label, or the animated player-position marker. Frame chrome + map art + title must all be baked into the one image.
 
 **Author at 568×406** (the town-map panel size), or an integer multiple. The classic town map draws centered at native size — a correctly-sized image fills the panel exactly; an off-size image degrades gracefully (centered, clipped if larger, gapped if smaller) rather than stretching, and a taller POI-panel variant (568×515) clips. The Map window of the new HUD fits any size.
 

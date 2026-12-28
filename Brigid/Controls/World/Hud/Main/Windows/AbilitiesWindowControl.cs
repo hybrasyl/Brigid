@@ -287,12 +287,12 @@ internal sealed class AbilitiesWindowControl : HudWindowContent
     //a learned ability shows its book icon; one that the player can learn shows the blue or grey icon of the status book
     private static IconTexture? IconOf(AbilityRow row)
     {
-        if (UiRenderer.Instance is not { } renderer)
+        if (UiRenderer.Instance is null)
             return null;
 
         if (!row.IsLearned && row.Entry is { } entry)
             return AbilityRequirements.ResolveIcon(entry, row.State);
 
-        return row.IsSpell ? renderer.GetSpellIcon(row.IconSprite) : renderer.GetSkillIcon(row.IconSprite);
+        return HudItemSlotControl.AbilityIcon(row.IsSpell, row.IconSprite);
     }
 }

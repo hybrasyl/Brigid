@@ -153,6 +153,19 @@ public class AmountPromptTests
     }
 
     [Fact]
+    public void TheItemAmountNamesTheItem()
+    {
+        var prompt = new ItemAmountControl();
+
+        prompt.ShowForSlot(5, "Apple[ 3 ]");
+        Assert.Contains("Apple[ 3 ]", prompt.FindChild<ScrollView>("question")!.Children.OfType<UILabel>().Single().Text);
+
+        prompt.Hide();
+        prompt.ShowForSlot(6);
+        Assert.DoesNotContain("Apple", prompt.FindChild<ScrollView>("question")!.Children.OfType<UILabel>().Single().Text);
+    }
+
+    [Fact]
     public void OkIsDisabledWhileTheFieldIsEmpty()
     {
         var prompt = new ItemAmountControl();

@@ -296,7 +296,7 @@ public sealed class ExchangeControlTests : IDisposable
         Assert.Equal(1, clicks);
     }
 
-    //BRIG-199: on the new HUD the Trade window shows the exchange, and this window shows it after a switch to a classic HUD
+    //BRIG-199: on the new HUD the Trade window shows the exchange, and this window shows it after a change to a retail layout
     [Fact]
     public void AWindowThatDoesNotShowOnStartShowsTheOpenExchangeLater()
     {

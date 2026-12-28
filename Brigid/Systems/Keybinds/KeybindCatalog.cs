@@ -68,8 +68,8 @@ public static class KeybindCatalog
         new(CommandId.World_MacroMenu, "Macros (retail)", KeybindSection.Panels),
         new(CommandId.World_Settings, "Settings", KeybindSection.Panels),
         new(CommandId.World_KeybindMenu, "Keybinds", KeybindSection.Panels),
-        new(CommandId.World_SwapHudLayout, "Hide HUD / Swap HUD", KeybindSection.Panels),
-        new(CommandId.World_ToggleMainHud, "New HUD (retail)", KeybindSection.Panels),
+        new(CommandId.World_SwapHudLayout, "Hide HUD", KeybindSection.Panels),
+        new(CommandId.World_ToggleMainHud, "HUD Layout (retail)", KeybindSection.Panels),
         new(CommandId.World_FocusedChat, "Focused Chat", KeybindSection.Panels),
         new(CommandId.World_ToggleHelp, "Help Window", KeybindSection.Panels),
 
@@ -147,6 +147,12 @@ public static class KeybindCatalog
 
         return binding.Primary.IsBound ? $"{Format(binding.Primary, match)} / {Format(secondary, match)}" : Format(secondary, match);
     }
+
+    /// <summary>
+    ///     The label of the number key of slot <paramref name="index" />, from the left: the name of its key of
+    ///     <see cref="Keybinds.NumberRowKeys" /> on the layout that is active now (BRIG-83).
+    /// </summary>
+    public static string NumberKeyLabelOf(int index) => Format(new KeyChord(Keybinds.NumberRowKeys[index]), KeyMatch.Position);
 
     /// <summary>
     ///     Formats one chord, e.g. <c>Ctrl+Shift+Z</c>, <c>Shift+1</c>, <c>Alt+Enter</c>, <c>Up</c>. A chord that matches the

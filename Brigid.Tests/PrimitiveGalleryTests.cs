@@ -177,6 +177,8 @@ public sealed class PrimitiveGalleryTests : IDisposable
                     .Except(ThemeRoles.HotbarIcons)
                     .Except(ThemeRoles.ReputationIcons)
                     .Except(ThemeRoles.EventIcons)
+                    //the tab row of the retail layouts (RetailHudControlTests)
+                    .Except(ThemeRoles.TabIcons)
                     .Except(ThemeRoles.Cursors)
                     //the main menu shows its icon row (MainMenuControlTests)
                     .Except(ThemeRoles.MenuIcons);

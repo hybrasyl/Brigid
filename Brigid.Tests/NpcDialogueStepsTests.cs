@@ -427,16 +427,31 @@ public sealed class NpcDialogueStepsTests
     }
 
     [Theory]
-    [InlineData("Withdraw Item", true)]
-    [InlineData("Withdraw Gold", false)]
-    [InlineData("Buy", false)]
-    public void APickOfABanksWithdrawOptionMarksItsWait(string option, bool withdraw)
+    [InlineData("Withdraw Item", NpcDialogue.EMPTY_BANK_NOTICE)]
+    [InlineData("Withdraw Gold", null)]
+    [InlineData("Buy", NpcDialogue.NO_STOCK_NOTICE)]
+    [InlineData("Buy Item", NpcDialogue.NO_STOCK_NOTICE)]
+    [InlineData("Sell", null)]
+    public void APickGivesItsWaitTheNoticeOfTheOption(string option, string? notice)
     {
         Dialogue.Show(Menu(MenuType.Menu, new OptionsMenu { Options = [new NpcMenuOption(option, 3)] }));
 
         Steps.PickOption(0);
 
-        Assert.Equal(withdraw, Dialogue.WaitIsWithdraw);
+        Assert.Equal(notice, Dialogue.TimeoutNotice);
+    }
+
+    //a word of a script's option is not a vendor's option: a dialogue opens no list, and a Hybrasyl menu goes by pursuit
+    [Fact]
+    public void AnOptionThatOpensNoListHasNoNotice()
+    {
+        Dialogue.Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Buy me a drink"] }));
+        Steps.PickOption(0);
+        Assert.Null(Dialogue.TimeoutNotice);
+
+        Dialogue.Show(Menu(MenuType.Menu, new OptionsMenu { Options = [new NpcMenuOption("Buy me a drink", 3), new NpcMenuOption("Browse", 0xFF01)] }));
+        Assert.Null(Dialogue.NoticeOf(0));
+        Assert.Equal(NpcDialogue.NO_STOCK_NOTICE, Dialogue.NoticeOf(1));
     }
 
     private sealed class RecordingConnection : INpcConnection

@@ -28,7 +28,7 @@ _Brigid was originally derived from [Chaos.Client](https://github.com/sichii/Cha
 
 Brigid has the full lobby, login and world flow. In the world it has the HUD, inventory, skills, spells, chat, exchange, boards and mail, groups, profiles, NPC dialogs, and most popups.
 
-A new HUD is in progress. It has a top bar, a hotbar, a chat box with tabs, and windows for the inventory, abilities, equipment, character details, mail, the Diary, the map, the community, merchants, the vault and trade. Press Shift+/ to change to the new HUD and back. In 1.0 the new HUD replaces the classic and the large HUD.
+The new HUD has a top bar, a hotbar, a chat box with tabs, and windows for the inventory, abilities, equipment, character details, mail, the Diary, the map, the community, merchants, the vault and trade. On a retail server, press Shift+/ to step between the new HUD and two retail layouts, Regular and Mini. The client opens the next world on a retail server with the layout that you used last.
 
 Brigid also adds these features:
 
@@ -133,13 +133,13 @@ You can change each of these keys in Options → Keybinds.
 | Shift+Up, Shift+Down | Scroll the chat |
 | F1, F3, F4, F5, F7, F8, F9, F10 | Help, macros, settings, refresh, board list, keybinds, ignore list, friends |
 | B, J, \` | Pick up an item, highlight the group, take off the weapon and shield |
-| / | Change between the classic and the large HUD |
-| Shift+/ | Change to the new HUD, and back |
+| / | Hide the HUD, and show it again |
+| Shift+/ | Change to the next HUD layout (on a retail server only) |
 | Alt+J | Start or stop a chat recording |
 | Alt+Enter | Change the window size |
 | Ctrl, Ctrl+Alt or Alt with 1 to 0, - | Emotes |
 
-On the new HUD, the letter keys open its windows. For example, A opens the inventory, S and D the abilities, G the character details, Shift+G the equipment, W the mail, E the community and T the map. F hides and shows the chat box. The number keys use the hotbar.
+On the new HUD, the letter keys open its windows. For example, A opens the inventory, S the abilities, G the character details, Shift+G the equipment, W the mail, E the community and T the map. F hides and shows the chat box. The number keys use the hotbar.
 
 ## Differences from the retail client
 
