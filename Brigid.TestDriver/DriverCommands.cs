@@ -51,6 +51,7 @@ internal static class DriverCommands
             "text"       => Text(RequiredString(request, "text"), context),
             "screenshot" => Screenshot(context),
             "stall"      => Stall(RequiredInt(request, "walkMs"), RequiredInt(request, "ms")),
+            "walktrace"  => WalkTrace(context),
             "quit"       => Quit(context),
             _            => throw new DriverException($"unknown command \"{command}\"")
         };
@@ -275,6 +276,25 @@ internal static class DriverCommands
         yield return new JsonObject();
     }
 
+    //the walk offset of the player at each update of its last whole step; waits while a step runs
+    private static IEnumerator<JsonObject?> WalkTrace(DriverContext context)
+    {
+        for (var update = 0; context.WalkTrace.IsInStep || context.WalkTrace.LastStep is null; update++)
+        {
+            if (update == STALL_UPDATES)
+                throw new DriverException("the player made no whole step");
+
+            yield return null;
+        }
+
+        var offsets = new JsonArray();
+
+        foreach (var offset in context.WalkTrace.LastStep)
+            offsets.Add(new JsonObject { ["x"] = offset.X, ["y"] = offset.Y });
+
+        yield return new JsonObject { ["offsets"] = offsets };
+    }
+
     //the whole window, UI included, through the client's frame capture; the F12 screenshot has no UI
     private static IEnumerator<JsonObject?> Screenshot(DriverContext context)
     {
@@ -366,4 +386,6 @@ internal sealed class DriverContext(IDevHost host, uint windowId)
     internal uint WindowId { get; } = windowId;
 
     internal bool ExitRequested { get; set; }
+
+    internal WalkTrace WalkTrace { get; } = new();
 }

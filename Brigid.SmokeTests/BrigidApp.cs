@@ -334,6 +334,12 @@ public sealed partial class BrigidApp : IAsyncDisposable
     public Task StallAsync(int walkMs, int ms)
         => SendAsync("stall", new JsonObject { ["walkMs"] = walkMs, ["ms"] = ms });
 
+    /// <summary>The walk offset of the player at each update of its last whole step, in order. Waits while a step runs.</summary>
+    public async Task<IReadOnlyList<(float X, float Y)>> WalkTraceAsync()
+        => (await SendAsync("walktrace"))["offsets"]!.AsArray()
+                                                    .Select(offset => (offset!["x"]!.GetValue<float>(), offset["y"]!.GetValue<float>()))
+                                                    .ToList();
+
     /// <summary>The times of the packets with <paramref name="opcode" /> that the client sent, from its log, oldest first.</summary>
     public IReadOnlyList<TimeSpan> SentTimes(byte opcode)
     {

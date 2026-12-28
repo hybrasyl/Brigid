@@ -81,6 +81,8 @@ public sealed class TestDriverModule : IDevModule
                 return;
             }
 
+        Context.WalkTrace.Record();
+
         //the test asked to quit, or it is gone (it ended, was cancelled, or its process stopped): a client must not stay
         //open with no test
         if (Context.ExitRequested || Server.ClientLeft)

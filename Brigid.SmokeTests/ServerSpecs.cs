@@ -21,6 +21,9 @@ public sealed class ServerSpecs(SmokeServer server)
     //the stutter spec: the stall, and the time of the step at which it starts
     private const int STALL_MS = 600;
     private const int STALL_AT_MS = 300;
+
+    //a step shows 14 positions; a slow machine can skip some, and the stepped walk showed 9 at most
+    private const int MIN_GLIDE_POSITIONS = 11;
     private const string MAIN_HUD = "main_hud";
     private const string NEW_LAYOUT = "main_hud/new_layout";
     private const string RETAIL_LAYOUT = "main_hud/retail_layout";
@@ -428,6 +431,34 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 //a stall in the last step has no step after it, and would test nothing
                 Assert.Contains(gaps, gap => gap >= STALL_AT_MS + STALL_MS);
+            });
+
+    /// <summary>
+    ///     Spec 13 (BRIG-246): the body glides. In a step the walk offset takes many positions, each a whole pixel on the
+    ///     2:1 line of the step, and never goes back. The stepped walk had 4 or 8 positions.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AStepGlides()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.StepAsync("Right", 1, 0);
+
+                var offsets = await app.WalkTraceAsync();
+
+                Assert.All(
+                    offsets,
+                    offset =>
+                    {
+                        Assert.Equal(MathF.Truncate(offset.Y), offset.Y);
+                        Assert.Equal(2 * Math.Abs(offset.Y), Math.Abs(offset.X));
+                    });
+
+                var distances = offsets.Select(offset => Math.Abs(offset.Y)).ToArray();
+                Assert.Equal(distances.OrderDescending(), distances);
+                Assert.InRange(distances.Distinct().Count(), MIN_GLIDE_POSITIONS, 15);
             });
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
