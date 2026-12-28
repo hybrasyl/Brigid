@@ -27,7 +27,7 @@ internal sealed class KeybindsTabControl : UIPanel
     private const int ROW_RIGHT_INSET = 4;
     private const int FOOTER_H = 26;
     private const int RESET_ALL_W = 150;
-    private const int RESET_ALL_BUTTON_H = 18;
+    private const int RESET_ALL_BUTTON_H = ButtonTiers.NORMAL;
 
     //one display row: either a section header or a rebindable command.
     private readonly record struct Row(bool IsHeader, string Header, CommandId Command);
@@ -68,7 +68,7 @@ internal sealed class KeybindsTabControl : UIPanel
         AddChild(List);
         List.SetItems(BuildItems());
 
-        var resetAll = new TextButton("Reset All Keybinds", RESET_ALL_W, RESET_ALL_BUTTON_H)
+        var resetAll = new TextButton("Reset All Keybinds", RESET_ALL_W, ButtonTier.Normal)
         {
             X = 0,
             Y = Height - FOOTER_H + (FOOTER_H - RESET_ALL_BUTTON_H) / 2
@@ -222,15 +222,21 @@ internal sealed class KeybindsTabControl : UIPanel
             NameLabel.SetForegroundRole(ThemeRoles.Text);
             AddChild(NameLabel);
 
-            PrimaryButton = new TextButton(string.Empty, CHORD_W, BUTTON_H) { X = primaryX, Y = buttonY };
+            PrimaryButton = TextButton.WithFreeHeight(string.Empty, CHORD_W, BUTTON_H);
+            PrimaryButton.X = primaryX;
+            PrimaryButton.Y = buttonY;
             PrimaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Primary);
             AddChild(PrimaryButton);
 
-            SecondaryButton = new TextButton(string.Empty, CHORD_W, BUTTON_H) { X = secondaryX, Y = buttonY };
+            SecondaryButton = TextButton.WithFreeHeight(string.Empty, CHORD_W, BUTTON_H);
+            SecondaryButton.X = secondaryX;
+            SecondaryButton.Y = buttonY;
             SecondaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Secondary);
             AddChild(SecondaryButton);
 
-            ResetButton = new TextButton("↺", RESET_W, BUTTON_H) { X = resetX, Y = buttonY };
+            ResetButton = TextButton.WithFreeHeight("↺", RESET_W, BUTTON_H);
+            ResetButton.X = resetX;
+            ResetButton.Y = buttonY;
             ResetButton.Clicked += () => ResetClicked?.Invoke(Bound);
             AddChild(ResetButton);
         }

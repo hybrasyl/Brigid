@@ -1,0 +1,282 @@
+#region
+using Brigid.ViewModel;
+using Chaos.DarkAges.Definitions;
+using DALib.Networking.Packets.Client;
+using DALib.Networking.Packets.Server;
+using Xunit;
+#endregion
+
+namespace Brigid.Tests;
+
+/// <summary>BRIG-237: the Manufacture list and its requests, by the rules of the retail client.</summary>
+public sealed class ManufactureTests
+{
+    private const byte KIND = 9;
+    private const byte SOURCE = 4;
+    private const byte HYBRASYL_NO_SOURCE = 60;
+
+    private readonly Inventory Items = new();
+    private readonly Manufacture List;
+    private int Changes;
+
+    public ManufactureTests()
+    {
+        Put(SOURCE, "Manual");
+        Put(7, "Ruby");
+        List = new Manufacture(Items);
+        List.Changed += () => Changes++;
+    }
+
+    private void Put(byte slot, string name, uint count = 1, int durability = 0)
+        => Items.SetSlot(slot, 1, DisplayColor.Default, name, true, count, 100, durability);
+
+    internal static OpenManufacturePacket Opening(byte count, byte slot = SOURCE, byte kind = KIND)
+        => new() { ManufactureType = kind, Slot = slot, RecipeCount = count };
+
+    internal static ManufacturePagePacket Page(byte index, bool addItem = false, byte slot = SOURCE, byte kind = KIND)
+        => new()
+        {
+            ManufactureType = kind,
+            Slot = slot,
+            PageIndex = index,
+            Sprite = 0x8123,
+            RecipeName = $"Recipe {index}",
+            Description = "A blade.",
+            Ingredients = "Iron (2)",
+            HasAddItem = addItem
+        };
+
+    private void OpenOn(byte index, byte count = 3, bool addItem = false)
+    {
+        List.Open(Opening(count));
+        List.ShowPage(Page(index, addItem));
+    }
+
+    private MakeManufacturePacket? Make(params byte[] held) => (MakeManufacturePacket?)List.Make(held.Contains);
+
+    private RequestManufacturePagePacket? Step(int delta, params byte[] held) => (RequestManufacturePagePacket?)List.Step(delta, held.Contains);
+
+    [Fact]
+    public void AnOpenAsksForTheFirstRecipeWithTheBytesOfTheList()
+    {
+        var request = List.Open(Opening(3));
+
+        Assert.Equal(new RequestManufacturePagePacket { ManufactureType = KIND, Slot = SOURCE, PageIndex = 0 }, request);
+        Assert.True(List.IsOpen);
+        Assert.Equal(3, List.RecipeCount);
+        Assert.Null(List.Recipe);
+        Assert.Equal(1, Changes);
+    }
+
+    [Fact]
+    public void AnEmptyListOpensWithNoRequest()
+    {
+        Assert.Null(List.Open(Opening(0)));
+        Assert.True(List.IsOpen);
+        Assert.Null(Step(1));
+        Assert.Null(Make());
+    }
+
+    [Fact]
+    public void AListWithNoSourceItemInItsSlotDoesNotOpen()
+    {
+        Assert.Null(List.Open(Opening(3, slot: 5)));
+        Assert.False(List.IsOpen);
+    }
+
+    //Hybrasyl names slot 60, which no inventory has, for a list that no item opened
+    [Fact]
+    public void AListWithASlotOutsideTheInventoryOpens()
+    {
+        Assert.NotNull(List.Open(Opening(3, slot: HYBRASYL_NO_SOURCE)));
+        Assert.True(List.IsOpen);
+    }
+
+    [Fact]
+    public void APageShowsItsRecipe()
+    {
+        OpenOn(1, addItem: true);
+
+        Assert.Equal(new ManufactureRecipe(1, 0x8123, "Recipe 1", "A blade.", "Iron (2)", true), List.Recipe);
+        Assert.Equal(2, Changes);
+    }
+
+    [Theory]
+    [InlineData(KIND + 1, SOURCE)]
+    [InlineData(KIND, SOURCE + 1)]
+    public void APageOfAnotherListIsDropped(byte kind, byte slot)
+    {
+        OpenOn(0);
+        List.ShowPage(Page(1, kind: kind, slot: slot));
+
+        Assert.Equal(0, List.Recipe!.Index);
+    }
+
+    [Fact]
+    public void APageWithNoOpenListIsDropped()
+    {
+        List.ShowPage(Page(0));
+
+        Assert.False(List.IsOpen);
+        Assert.Null(List.Recipe);
+    }
+
+    [Fact]
+    public void ANewOpenReplacesTheList()
+    {
+        OpenOn(2);
+        var request = (RequestManufacturePagePacket?)List.Open(Opening(5, kind: 1));
+
+        Assert.Equal(1, request!.ManufactureType);
+        Assert.Equal(5, List.RecipeCount);
+        Assert.Null(List.Recipe);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(1, -1, 0)]
+    [InlineData(1, 10, 2)]
+    [InlineData(2, -10, 0)]
+    [InlineData(0, -1, null)]
+    [InlineData(2, 1, null)]
+    public void AStepAsksForTheRecipeInsideTheList(byte from, int delta, int? expected)
+    {
+        OpenOn(from);
+
+        Assert.Equal(expected, Step(delta)?.PageIndex);
+        Assert.Equal((from > 0, from < 2), (List.HasPrevious, List.HasNext));
+    }
+
+    [Fact]
+    public void AMakeNamesTheRecipeThatShows()
+    {
+        OpenOn(1);
+
+        Assert.Equal(new MakeManufacturePacket { ManufactureType = KIND, Slot = SOURCE, RecipeName = "Recipe 1", AddSlotIndex = 0 }, Make());
+        Assert.True(List.IsOpen);
+    }
+
+    [Fact]
+    public void AMakeNamesTheSlotOfTheAddedItem()
+    {
+        OpenOn(1, addItem: true);
+
+        Assert.True(List.AddItem(7));
+        Assert.Equal(7, Make()!.AddSlotIndex);
+
+        List.RemoveAddItem();
+        Assert.Equal(0, Make()!.AddSlotIndex);
+    }
+
+    [Fact]
+    public void OnlyARecipeThatTakesAnItemAndASlotWithOneAddIt()
+    {
+        OpenOn(0);
+        Assert.False(List.AddItem(7));
+
+        OpenOn(0, addItem: true);
+        Assert.False(List.AddItem(8));
+        Assert.Equal(0, List.AddItemSlot);
+    }
+
+    [Fact]
+    public void AMakeSendsNothingWhileAMoveOfTheAddedItemWaits()
+    {
+        OpenOn(1, addItem: true);
+        List.AddItem(7);
+
+        Assert.Null(Make(held: 7));
+        Assert.NotNull(Make(held: 8));
+    }
+
+    [Fact]
+    public void NoRequestGoesWhileAMoveOfTheSourceItemWaits()
+    {
+        OpenOn(1);
+
+        Assert.Null(Make(held: SOURCE));
+        Assert.Null(Step(1, held: SOURCE));
+    }
+
+    //a compact holds each slot number, also one that no inventory has
+    [Fact]
+    public void AListWithNoSourceItemWaitsForNoMove()
+    {
+        List.Open(Opening(3, slot: HYBRASYL_NO_SOURCE));
+        List.ShowPage(Page(0, slot: HYBRASYL_NO_SOURCE));
+
+        Assert.NotNull(List.Make(static _ => true));
+        Assert.NotNull(List.Step(1, static _ => true));
+    }
+
+    [Fact]
+    public void AnAddedItemThatMovedComesOff()
+    {
+        OpenOn(1, addItem: true);
+        List.AddItem(7);
+        Put(7, "Ruby", 2);
+        Assert.Equal(7, List.AddItemSlot);
+
+        Put(7, "Emerald");
+        Assert.Equal(0, List.AddItemSlot);
+
+        List.AddItem(7);
+        Items.ClearSlot(7);
+        Assert.Equal(0, List.AddItemSlot);
+    }
+
+    [Fact]
+    public void ASecondItemOfTheSameNameIsNotTheAddedItem()
+    {
+        OpenOn(1, addItem: true);
+        List.AddItem(7);
+        Put(7, "Ruby", durability: 50);
+
+        Assert.Equal(0, List.AddItemSlot);
+    }
+
+    [Fact]
+    public void AnotherItemInTheSourceSlotClosesTheList()
+    {
+        OpenOn(1);
+        Put(SOURCE, "Ruby");
+
+        Assert.False(List.IsOpen);
+    }
+
+    //the server gives the page again after a make
+    [Fact]
+    public void ANewPageForgetsTheAddedItem()
+    {
+        OpenOn(1, addItem: true);
+        List.AddItem(7);
+        List.ShowPage(Page(1, addItem: true));
+
+        Assert.Equal(0, List.AddItemSlot);
+    }
+
+    [Fact]
+    public void TheListClosesWhenItsSourceItemGoes()
+    {
+        OpenOn(1);
+        Put(SOURCE, "Manual", 2);
+        Assert.True(List.IsOpen);
+
+        Items.ClearSlot(SOURCE);
+        Assert.False(List.IsOpen);
+        Assert.Null(List.Recipe);
+    }
+
+    [Fact]
+    public void AClosedListSendsNothingAndClosesOnce()
+    {
+        OpenOn(1);
+        List.Close();
+        var changes = Changes;
+        List.Close();
+
+        Assert.Equal(changes, Changes);
+        Assert.Null(Step(1));
+        Assert.Null(Make());
+    }
+}

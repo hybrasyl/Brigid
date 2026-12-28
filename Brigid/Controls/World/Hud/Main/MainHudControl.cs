@@ -142,6 +142,8 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         ChatBox = new ChatBoxControl(chat ?? WorldState.Chat);
         ChatBox.FocusRequested += () => SetChatFocused(true);
         ChatBox.WindowedRequested += () => SetChatFocused(false);
+        ChatBox.StateChanged += PlaceToasts;
+        Windows.PanelsPlaced += () => ChatBox.PlaceBar(MainHudLayout.ChatBarBeside(Windows.IsLeftOpen, Windows.IsRightOpen));
         NewParts.AddChild(ChatBox);
 
         //the unit frames (BRIG-200) are over the world and under the panels
@@ -211,7 +213,7 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         LeftEdge.SetBounds(focused ? MainHudLayout.FocusedLeftEdge : MainHudLayout.LeftEdge);
         RightEdge.SetBounds(focused ? MainHudLayout.FocusedRightEdge : MainHudLayout.RightEdge);
         Windows.SetFocusedRow(focused);
-        Toasts.SetBounds(focused ? MainHudLayout.FocusedToastStack : MainHudLayout.ToastStack);
+        PlaceToasts();
         Tooltip.Hide();
 
         if (changed)
@@ -242,6 +244,13 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         Retail.Visible = retail is not null;
         Tooltip.Hide();
     }
+
+    //the toasts rise from the top of what covers the bottom of the world: the focused chat, or the bar of a hidden box
+    private void PlaceToasts()
+        => Toasts.SetBounds(
+            IsChatFocused ? MainHudLayout.FocusedToastStack
+            : ChatBox.IsCollapsed ? MainHudLayout.ChatBarToastStack
+            : MainHudLayout.ToastStack);
 
     /// <summary>
     ///     True while / shows the world only (BRIG-156 Q1): every part of the HUD hides, the open windows too, and the world
@@ -288,10 +297,10 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
 
     /// <summary>Shows the head of the aisling of <paramref name="appearance" /> on the player plate.</summary>
     public void SetPlayerAppearance(AislingRenderer renderer, in AislingAppearance appearance)
-        => Plate.SetIcon(renderer.RenderHead(in appearance, MainHudLayout.PlateIcon.Width));
+        => Plate.ShowHead(in appearance, head => renderer.RenderHead(in head, MainHudLayout.PlateIcon.Width));
 
     /// <summary>Shows no head on the player plate, for a form that is not an aisling.</summary>
-    public void ClearPlayerAppearance() => Plate.SetIcon(null);
+    public void ClearPlayerAppearance() => Plate.ClearHead();
 
     /// <summary>The windows of the HUD: its button row, its panels and the windows that the world screen binds.</summary>
     internal HudWindowHost Windows { get; }

@@ -43,9 +43,9 @@ internal sealed class TradeWindowControl : HudWindowContent
     private readonly Func<string> PlayerName;
     private readonly TradeColumn Mine;
     private readonly TradeColumn Theirs;
-    private readonly TextButton GoldButton = new("Gold", MainHudLayout.TRADE_GOLD_BUTTON_WIDTH, MainHudLayout.TRADE_GOLD_BUTTON_HEIGHT) { Name = "gold_button" };
-    private readonly TextButton AcceptButton = new(ACCEPT, MainHudLayout.TRADE_BUTTON_WIDTH, MainHudLayout.TRADE_BUTTON_HEIGHT) { Name = "accept" };
-    private readonly TextButton CancelButton = new("Cancel", MainHudLayout.TRADE_BUTTON_WIDTH, MainHudLayout.TRADE_BUTTON_HEIGHT) { Name = "cancel" };
+    private readonly TextButton GoldButton = new("Gold", MainHudLayout.TRADE_GOLD_BUTTON_WIDTH, ButtonTier.Small) { Name = "gold_button" };
+    private readonly TextButton AcceptButton = new(ACCEPT, MainHudLayout.TRADE_BUTTON_WIDTH, ButtonTier.Normal) { Name = "accept" };
+    private readonly TextButton CancelButton = new("Cancel", MainHudLayout.TRADE_BUTTON_WIDTH, ButtonTier.Normal) { Name = "cancel" };
     private readonly RoleIcon TheirMark = new() { Name = "their_mark" };
     private readonly UILabel TheirText = HudText.Label("their_state", ThemeRoles.TextDisabled, HorizontalAlignment.Right);
 

@@ -149,7 +149,8 @@ internal sealed class RetailHudControl : UIPanel
         for (var i = 0; i < TabRow.Length; i++)
         {
             var (target, icon, name, command) = RetailTabState.Row[i];
-            var tab = new SelectableTab(string.Empty, 0, 0) { Name = $"tab_{name.ToLowerInvariant()}", IconRole = icon };
+            var tab = SelectableTab.WithFreeHeight($"tab_{name.ToLowerInvariant()}", string.Empty, 0, 0);
+            tab.IconRole = icon;
             var lines = HudTooltip.WithKey(() => name, command);
             tab.ClickedWith += click => Tabs.Activate(target, click.Shift);
             tab.Hovered += () => Tooltip.ShowAbove(tab, lines);

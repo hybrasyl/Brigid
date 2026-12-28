@@ -35,7 +35,7 @@ public abstract class AmountPromptPanel : CenteredModalPanel
 {
     public const int PANEL_W = 210;
     private const int ACTION_W = 44;
-    private const int GAP = 6;
+    private const int GAP = 4;
     private const int PROMPT_H = 14;
     private const int FIELD_H = 18;
 
