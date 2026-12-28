@@ -112,6 +112,11 @@ public sealed class WorldEntity
     public Vector2 VisualOffset { get; internal set; }
     public Vector2 WalkStartOffset { get; set; }
 
+    //the glide of a walk: the time that it ran and its length, which is zero when the entity does not glide. It has its
+    //own time, so the entity goes on to its tile when the walk animation ends early (a turn, then an attack)
+    internal float GlideElapsedMs { get; set; }
+    internal float GlideDurationMs { get; set; }
+
     /// <summary>
     ///     The stripe in which the entity draws. A walk to a tile that is farther up the screen changes the tile at its
     ///     start, but the body still draws in front of that tile, on the tile that it comes from. So while the walk draws

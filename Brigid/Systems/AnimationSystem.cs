@@ -22,7 +22,7 @@ public static class AnimationSystem
     private const float NO_FRAME_WALK_MS = 400f;
 
     //a walk goes on from the drawn position of the entity when that is at most this many steps from the new tile
-    private const int MAX_STEPS_BEHIND = 2;
+    private const int MAX_STEPS_BEHIND = 1;
     private const float CREATURE_WALK_FRAME_MS = 100f;
     private const float MORPHED_AISLING_WALK_FRAME_MS = 75f;
     private const float MIN_WALK_DURATION_MS = 75f;
@@ -69,7 +69,8 @@ public static class AnimationSystem
         //the screen scrolls another (e.g. when the server rubberbands the player into a walk
         //direction the client did not predict).
         //what is left of the last walk. An entity that a burst of steps left far behind its tile jumps to the tile
-        //that it comes from, so it is never more than a step and that limit from the new tile
+        //that it comes from, so it is never more than two steps from the new tile: an entity that draws far from its
+        //tile is in the wrong stripe of the draw order
         var leftOfLastWalk = (Math.Abs(entity.VisualOffset.X) <= (MAX_STEPS_BEHIND * DaLibConstants.HALF_TILE_WIDTH))
                              && (Math.Abs(entity.VisualOffset.Y) <= (MAX_STEPS_BEHIND * DaLibConstants.HALF_TILE_HEIGHT))
             ? entity.VisualOffset
@@ -101,6 +102,8 @@ public static class AnimationSystem
 
         entity.WalkStartOffset = snaps ? Vector2.Zero : GetWalkOffset(direction) + leftOfLastWalk;
         entity.VisualOffset = entity.WalkStartOffset;
+        entity.GlideElapsedMs = 0;
+        entity.GlideDurationMs = snaps ? 0 : frameCount > 0 ? WalkDurationOf(entity) : NO_FRAME_WALK_MS;
     }
 
     /// <summary>
@@ -217,6 +220,9 @@ public static class AnimationSystem
         if ((entity.IdleAnimFrameCount > 0) || entity.IsRenderedAsCreatureSprite || entity.IsOnSwimmingTile)
             AdvanceIdleAnim(entity, elapsedMs);
 
+        //the walk animation and the glide take the same time, so they stay in step while both run
+        AdvanceGlide(entity, elapsedMs);
+
         switch (entity.AnimState)
         {
             case EntityAnimState.Walking:
@@ -232,12 +238,20 @@ public static class AnimationSystem
     }
 
     /// <summary>The length of the walk of an entity that walks: a full interval for each frame, the last one included.</summary>
-    internal static float WalkDurationOf(WorldEntity entity)
-    {
-        //a walk with no frames still lasts the time of its glide, or MIN_WALK_DURATION_MS when it snaps
-        var glideMs = (entity.AnimFrameCount == 0) && (entity.WalkStartOffset != Vector2.Zero) ? NO_FRAME_WALK_MS : 0f;
+    internal static float WalkDurationOf(WorldEntity entity) => Math.Max(MIN_WALK_DURATION_MS, entity.AnimFrameCount * entity.AnimFrameIntervalMs);
 
-        return Math.Max(MIN_WALK_DURATION_MS, Math.Max(glideMs, entity.AnimFrameCount * entity.AnimFrameIntervalMs));
+    //the position comes from the time of the glide, not from the frame of the legs or the animation state (BRIG-246)
+    private static void AdvanceGlide(WorldEntity entity, float elapsedMs)
+    {
+        if (entity.GlideDurationMs <= 0)
+            return;
+
+        entity.GlideElapsedMs += elapsedMs;
+
+        if (entity.GlideElapsedMs >= entity.GlideDurationMs)
+            SnapToTile(entity);
+        else
+            entity.VisualOffset = GetGlideOffset(entity.WalkStartOffset, entity.GlideElapsedMs / entity.GlideDurationMs);
     }
 
     private static void AdvanceWalk(WorldEntity entity, float elapsedMs)
@@ -250,9 +264,6 @@ public static class AnimationSystem
         entity.AnimFrameIndex = entity.AnimFrameCount > 0
             ? Math.Clamp((int)(progress * entity.AnimFrameCount), 0, entity.AnimFrameCount - 1)
             : 0;
-
-        //the position comes from the time of the walk, not from the frame of the legs (BRIG-246)
-        entity.VisualOffset = GetGlideOffset(entity.WalkStartOffset, progress);
 
         if (progress >= 1f)
             ResetToIdle(entity);
@@ -345,7 +356,11 @@ public static class AnimationSystem
     ///     Draws the entity on its tile now. Call it before <see cref="StartWalk" /> when the entity did not come from the
     ///     tile beside its new one, so the walk does not go on from a place that is not on its way.
     /// </summary>
-    public static void SnapToTile(WorldEntity entity) => entity.VisualOffset = Vector2.Zero;
+    public static void SnapToTile(WorldEntity entity)
+    {
+        entity.VisualOffset = Vector2.Zero;
+        entity.GlideDurationMs = 0;
+    }
 
     public static void ResetToIdle(WorldEntity entity)
     {
@@ -353,7 +368,6 @@ public static class AnimationSystem
         entity.ActiveBodyAnimation = null;
         entity.AnimFrameIndex = 0;
         entity.AnimElapsedMs = 0;
-        entity.VisualOffset = Vector2.Zero;
     }
 
     /// <summary>
@@ -377,9 +391,13 @@ public static class AnimationSystem
     ///     running. Callers must update position/direction/appearance first — zeroing <see cref="WorldEntity.VisualOffset"/>
     ///     snaps the entity to whatever tile <see cref="WorldEntity.TileX"/>/<see cref="WorldEntity.TileY"/> currently holds.
     /// </summary>
-    public static void CancelAllAnimations(WorldEntity entity)
+    /// <param name="keepsGlide">True for a caller that did not move the entity: the entity goes on to its tile.</param>
+    public static void CancelAllAnimations(WorldEntity entity, bool keepsGlide = false)
     {
         ResetToIdle(entity);
+
+        if (!keepsGlide)
+            SnapToTile(entity);
 
         entity.BodyAnimRepeatsLeft = 0;
 

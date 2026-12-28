@@ -16,7 +16,7 @@ public sealed class EntitySortDepthTests
     private const uint OTHER = 0x7E57_0011;
 
     [Fact]
-    public void HandleCreatureTurn_ATurnInAWalkDoesNotEndTheWalk()
+    public void HandleCreatureTurn_ATurnInAWalkKeepsTheGlideAndLetsAnAttackShow()
     {
         try
         {
@@ -33,6 +33,17 @@ public sealed class EntitySortDepthTests
 
             Assert.Equal(Direction.Down, walker.Direction);
             Assert.Equal(offset, walker.VisualOffset);
+
+            //the walk animation ended, so a body animation that the server sends after the turn starts
+            AnimationSystem.StartBodyAnimation(walker, Chaos.DarkAges.Definitions.BodyAnimation.Assail, 25);
+            Assert.Equal(Brigid.Definitions.EntityAnimState.BodyAnim, walker.AnimState);
+
+            //and the aisling still goes on to its tile
+            AnimationSystem.Advance(walker, 100);
+            Assert.True(Math.Abs(walker.VisualOffset.Y) < Math.Abs(offset.Y));
+
+            AnimationSystem.Advance(walker, 400);
+            Assert.Equal(Microsoft.Xna.Framework.Vector2.Zero, walker.VisualOffset);
         } finally
         {
             WorldState.RemoveEntity(WALKER);

@@ -121,7 +121,7 @@ public class WalkAnimationTests
 
         var last = start;
 
-        while (entity.AnimState == EntityAnimState.Walking)
+        for (var ms = 0; ms < 600; ms += 4)
         {
             AnimationSystem.Advance(entity, 4);
 
@@ -147,9 +147,9 @@ public class WalkAnimationTests
         for (var i = 0; i < 8; i++)
             AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 4);
 
-        //two steps from the tile that it comes from, at most
-        Assert.True(Math.Abs(entity.VisualOffset.Y) <= 42);
-        Assert.True(Math.Abs(entity.VisualOffset.X) <= 84);
+        //two steps from its tile, at most
+        Assert.True(Math.Abs(entity.VisualOffset.Y) <= 28);
+        Assert.True(Math.Abs(entity.VisualOffset.X) <= 56);
     }
 
     [Fact]
@@ -176,13 +176,12 @@ public class WalkAnimationTests
 
         Assert.NotEqual(Vector2.Zero, entity.VisualOffset);
 
+        //the walk state of an entity with no frames is short; the glide goes on
         AnimationSystem.Advance(entity, 200);
-        Assert.Equal(EntityAnimState.Walking, entity.AnimState);
-        Assert.Equal(0, entity.AnimFrameIndex);
+        Assert.Equal(EntityAnimState.Idle, entity.AnimState);
         Assert.NotEqual(Vector2.Zero, entity.VisualOffset);
 
         AnimationSystem.Advance(entity, 200);
-        Assert.Equal(EntityAnimState.Idle, entity.AnimState);
         Assert.Equal(Vector2.Zero, entity.VisualOffset);
     }
 

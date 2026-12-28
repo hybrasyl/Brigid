@@ -391,6 +391,7 @@ public sealed partial class WorldScreen
         player.TileY = y;
         WorldState.MarkSortDirty();
         AnimationSystem.ResetToIdle(player);
+        AnimationSystem.SnapToTile(player);
         Pathfinding.Clear();
         FollowPlayerCamera();
     }

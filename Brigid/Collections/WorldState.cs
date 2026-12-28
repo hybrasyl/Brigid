@@ -572,9 +572,9 @@ public static class WorldState
 
         entity.Direction = direction;
 
-        //a turn in a walk does not end the walk: the entity goes on to its tile and faces the new direction (BRIG-246)
-        if (entity.AnimState != EntityAnimState.Walking)
-            AnimationSystem.CancelAllAnimations(entity);
+        //a turn in a walk ends the walk animation, so an attack after it shows, but the entity goes on to its tile
+        //(BRIG-246)
+        AnimationSystem.CancelAllAnimations(entity, keepsGlide: true);
     }
 
     /// <summary>
