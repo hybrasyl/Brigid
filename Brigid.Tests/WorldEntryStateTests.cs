@@ -43,6 +43,26 @@ public sealed class WorldEntryStateTests : IDisposable
         Assert.Equal("Other", WorldState.PlayerName);
     }
 
+    //a report takes the names of the characters out of the log, which can still have the last one after a login (BRIG-245)
+    [Fact]
+    public void TheNamesOfTheSession_StayAfterALogin()
+    {
+        using var manager = new ConnectionManager();
+        WorldState.SubscribeTo(manager);
+
+        foreach (var name in (string[]) ["Aoife", "Brannoc"])
+        {
+            manager.SetStateForTests(ConnectionState.Login);
+            manager.Login(name, "password");
+        }
+
+        WorldState.ResetAll();
+
+        Assert.Contains("Aoife", WorldState.CharacterNames);
+        Assert.Contains("Brannoc", WorldState.CharacterNames);
+        Assert.DoesNotContain(string.Empty, WorldState.CharacterNames);
+    }
+
     //BRIG-224: a board list that came after the board window closed has no session to close, so its boards stayed over
     //the reset, and a board of the same id on the next server showed the first server's name
     [Fact]

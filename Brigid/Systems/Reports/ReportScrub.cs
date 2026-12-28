@@ -6,22 +6,22 @@ using System.Text.RegularExpressions;
 namespace Brigid.Systems.Reports;
 
 /// <summary>
-///     What the scrub takes out by its value: the home folder and the account name of the computer, and the character's
-///     name. <paramref name="ServerHost" /> stays as it is, also when a name is a part of it.
+///     What the scrub takes out by its value: the home folder and the account name of the computer, and the names of the
+///     player's characters. <paramref name="ServerHost" /> stays as it is, also when a name is a part of it.
 /// </summary>
-internal sealed record ScrubFacts(string? HomeFolder, string? AccountName, string? CharacterName, string? ServerHost)
+internal sealed record ScrubFacts(string? HomeFolder, string? AccountName, IReadOnlyCollection<string> CharacterNames, string? ServerHost)
 {
-    public static ScrubFacts OfThisComputer(string? characterName, string? serverHost)
+    public static ScrubFacts OfThisComputer(IReadOnlyCollection<string> characterNames, string? serverHost)
         => new(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             Environment.UserName,
-            characterName,
+            characterNames,
             serverHost);
 }
 
 /// <summary>
-///     Takes the names, the addresses and the folders of the player out of a report block, and the character's
-///     name. The order counts: the exact home folder goes before the path rules, because they keep the last part of a path,
+///     Takes the names, the addresses and the folders of the player out of a report block, and the names of the
+///     characters. The order counts: the exact home folder goes before the path rules, because they keep the last part of a path,
 ///     and that part can be the player's name.
 /// </summary>
 internal static partial class ReportScrub
@@ -42,10 +42,16 @@ internal static partial class ReportScrub
         text = DeepWindowsPath().Replace(text, "…/");
         text = DeepPosixPath().Replace(text, "…/");
         text = ScrubAccountFolder(text, facts.AccountName);
-        text = ScrubName(text, facts.AccountName, "<user>", @"(?![\p{L}\p{N}_])", facts.ServerHost);
+
+        //the home folder can have another name than the account, and that name can be in other paths
+        foreach (var name in (string?[]) [facts.HomeFolder?.TrimEnd('/', '\\').Split('/', '\\')[^1], facts.AccountName])
+            text = ScrubName(text, name, "<user>", @"(?![\p{L}\p{N}_])", facts.ServerHost);
 
         //a journal is named by the character and the time, with nothing between them
-        return ScrubName(text, facts.CharacterName, "<character>", @"(?![\p{L}_])", facts.ServerHost);
+        foreach (var name in facts.CharacterNames)
+            text = ScrubName(text, name, "<character>", @"(?![\p{L}_])", facts.ServerHost);
+
+        return text;
     }
 
     private static string ScrubHomeFolder(string text, string? homeFolder)
@@ -85,7 +91,7 @@ internal static partial class ReportScrub
 
         return Regex.Replace(
             text,
-            $@"(?<keep>https?://[^\s]+|<(?:email|ip|home|user)>{host})|(?<![\p{{L}}\p{{N}}_]){Regex.Escape(name)}{nameEnd}",
+            $@"(?<keep>https?://[^\s]+|<(?:email|ip|home|user|character)>{host})|(?<![\p{{L}}\p{{N}}_]){Regex.Escape(name)}{nameEnd}",
             match => match.Groups["keep"].Success ? match.Value : mark,
             RegexOptions.IgnoreCase);
     }
@@ -97,8 +103,9 @@ internal static partial class ReportScrub
     [GeneratedRegex(@"(?<![\w.])(?<!Version=)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w]|\.\d)")]
     private static partial Regex Ipv4();
 
-    //a time of day has this form too, so the caller parses each match
-    [GeneratedRegex(@"(?<![\w:.])(?=[A-Fa-f:]*\d)[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?<=[0-9A-Fa-f]|::)(?:%\w+)?(?!\w|:[0-9A-Fa-f:])")]
+    //a time of day has this form too, so the caller parses each match. A::B in code is an address by its form: an address
+    //with no digit counts only when it starts as a local or a multicast one (fc00 to ffff); a public one starts with 2 or 3
+    [GeneratedRegex(@"(?<![\w:.])(?=[A-Fa-f:]*\d|[Ff][C-Fc-f][A-Fa-f]{2}:)[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,8}(?<=[0-9A-Fa-f]|::)(?:%\w+)?(?!\w|:[0-9A-Fa-f:])")]
     private static partial Regex MaybeIpv6();
 
     [GeneratedRegex(@"<home>(?:[\\/]+[^\\/:*?""<>|\r\n]+)*[\\/]+")]

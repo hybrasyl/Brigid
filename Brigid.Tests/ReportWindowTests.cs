@@ -3,8 +3,10 @@ using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Popups;
+using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Screens;
 using Brigid.Systems;
 using Brigid.Systems.Reports;
 using Microsoft.Xna.Framework;
@@ -18,7 +20,7 @@ namespace Brigid.Tests;
 [Collection("FontEngine")]
 public sealed class ReportWindowTests : IDisposable
 {
-    private static readonly ScrubFacts NoNames = new(null, null, null, null);
+    private static readonly ScrubFacts NoNames = new(null, null, [], null);
 
     private readonly DirectoryInfo Folder = Directory.CreateTempSubdirectory("brigid-report-window-");
     private readonly List<Report> Sent = [];
@@ -74,7 +76,7 @@ public sealed class ReportWindowTests : IDisposable
             () => Facts(1),
             () => NoNames);
 
-    private static ReportFacts Facts(int mapId) => new("1.0", "qa.hybrasyl.com", 2610, new ReportPlace(mapId, "Mileth", 4, 3));
+    private static ReportFacts Facts(int mapId) => new("1.0", "qa.hybrasyl.com", 2610, "Hybrasyl", new ReportPlace(mapId, "Mileth", 4, 3));
 
     private UITextBox Title => Window.FindChild<UITextBox>("report_title")!;
 
@@ -496,6 +498,54 @@ public sealed class ReportWindowTests : IDisposable
         Assert.Contains("What happened", Copied[^1]);
     }
 
+    //the send cut the end of the block, and the player got no word
+    [Fact]
+    public void ABlockThatIsTooLong_DoesNotGo_AndTheWindowSaysSo()
+    {
+        Fill();
+        Block.Text = new string('한', 12000) + " the end";
+        Click(Button("send"));
+
+        Assert.Empty(Sent);
+        Assert.EndsWith("the end", Block.Text);
+        Assert.Equal(ReportWindowControl.TOO_LONG, Window.NoteText);
+
+        Block.Text = "short";
+        Click(Button("send"));
+        Assert.Single(Sent);
+        Assert.Equal(ReportWindowControl.SENDING, Window.NoteText);
+    }
+
+    //the block that the client made is no text of the player; a stored report leaves nothing
+    [Fact]
+    public void AnExitAsks_WhileAReportIsNotSent()
+    {
+        using var mail = new MailWindowControl(() => "Aoife", () => false, () => string.Empty);
+        Window.Open();
+        Assert.False(ExitWaits());
+
+        Fill();
+        Window.Hide();
+        Assert.True(ExitWaits());
+
+        Click(Button("send"));
+        Assert.True(ExitWaits());
+        Answer.SetResult(new ReportResult(ReportOutcome.Unreachable));
+        Window.TakeResult();
+        Assert.True(ExitWaits());
+
+        SendAndAnswer(new ReportResult(ReportOutcome.Stored, "R-1"));
+        Assert.False(ExitWaits());
+
+        bool ExitWaits()
+        {
+            var flow = new ExitFlow();
+            Assert.True(WorldScreen.BeginsExit(flow, closeClient: true, mail, Window));
+
+            return flow.WaitsForOk;
+        }
+    }
+
     [Fact]
     public void Enter_GoesFromTheTitleToTheDescription()
     {
@@ -548,7 +598,7 @@ public sealed class ReportWindowTests : IDisposable
         string[] notes =
         [
             "Thank you for your feedback! Only the Hybrasyl team reads it.", ReportWindowControl.SENDING, ReportWindowControl.NO_ANSWER,
-            ReportWindowControl.TOO_MANY, ReportWindowControl.REFUSED, ReportWindowControl.NO_LOG, ReportWindowControl.LOG_NOT_READ,
+            ReportWindowControl.TOO_MANY, ReportWindowControl.REFUSED, ReportWindowControl.TOO_LONG, ReportWindowControl.NO_LOG, ReportWindowControl.LOG_NOT_READ,
             ReportWindowControl.FOLDER_NOT_OPENED, ReportWindowControl.NOT_COPIED, ReportWindowControl.LOG_NOT_FOUND,
             "Not sent: there are too many reports now. Try again in 1440 min."
         ];

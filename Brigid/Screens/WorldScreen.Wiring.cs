@@ -1670,7 +1670,7 @@ public sealed partial class WorldScreen
         ReportWindow = new ReportWindowControl(
             new ReportDesk(ReportEffects.For(Game.Reports)),
             ReportFactsNow,
-            () => ScrubFacts.OfThisComputer(WorldState.PlayerName, GlobalSettings.LobbyHost));
+            () => ScrubFacts.OfThisComputer(WorldState.CharacterNames, GlobalSettings.LobbyHost));
         ReportWindow.SetViewportBounds(WorldHud.ViewportBounds);
         ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
         ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));
@@ -1689,8 +1689,9 @@ public sealed partial class WorldScreen
             VersionInfo.Display,
             GlobalSettings.LobbyHost,
             GlobalSettings.LobbyPort,
+            Game.Connection.ServerName,
             MapFile is not null && WorldState.GetPlayerEntity() is { } player
-                ? new ReportPlace(CurrentMapId, CurrentMapName, player.TileX, player.TileY)
+                ? new ReportPlace((ushort)CurrentMapId, CurrentMapName, player.TileX, player.TileY)
                 : null);
     #endregion
 

@@ -1466,8 +1466,9 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         var flow = new ExitFlow();
+        using var report = ReportWindowTests.NewWindow();
 
-        Assert.True(WorldScreen.BeginsExit(flow, closeClient: false, window));
+        Assert.True(WorldScreen.BeginsExit(flow, closeClient: false, window, report));
         Assert.False(flow.WaitsForOk);
         flow.Cancel();
 
@@ -1475,7 +1476,7 @@ public sealed class MailWindowTests : IDisposable
         window.Form.FindChild<UITextBox>("Body")!.Text = "Go north.";
         hud.Windows.Close(HudWindows.Mail);
 
-        Assert.True(WorldScreen.BeginsExit(flow, closeClient: false, window));
+        Assert.True(WorldScreen.BeginsExit(flow, closeClient: false, window, report));
         Assert.True(flow.WaitsForOk);
     }
 

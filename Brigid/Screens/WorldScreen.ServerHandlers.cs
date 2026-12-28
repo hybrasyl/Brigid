@@ -3,6 +3,7 @@ using Brigid.Collections;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Controls.World.Popups;
 using Brigid.Controls.World.Popups.Boards;
 using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Data;
@@ -1433,8 +1434,8 @@ public sealed partial class WorldScreen
 
         //the exit query. The server answers with 0x4C, which changes nothing here: OK, or the end of the confirmation
         //time, sends the confirm (0x0B 00). Retail sends the confirm when the 0x4C comes. A second exit while one is in
-        //progress sends nothing. A form of the Mail window that is not sent would be lost, so only OK confirms that exit
-        if (BeginsExit(ExitFlow, closeClient, MailWindow))
+        //progress sends nothing. A mail or a report that is not sent would be lost, so only OK confirms that exit
+        if (BeginsExit(ExitFlow, closeClient, MailWindow, ReportWindow))
             Game.Connection.RequestExit(true);
 
         //Exit Game while the Log Out confirmation is open changes the confirmation to Exit Game
@@ -1442,8 +1443,12 @@ public sealed partial class WorldScreen
             ShowExitConfirmation();
     }
 
-    /// <summary>Starts an exit; a form of <paramref name="mail" /> that is not sent makes the exit wait for OK.</summary>
-    internal static bool BeginsExit(ExitFlow flow, bool closeClient, MailWindowControl mail) => flow.Begin(closeClient, mail.HasUnsentForm);
+    /// <summary>
+    ///     Starts an exit; a form of <paramref name="mail" /> or the text of <paramref name="report" /> that is not sent
+    ///     makes the exit wait for OK.
+    /// </summary>
+    internal static bool BeginsExit(ExitFlow flow, bool closeClient, MailWindowControl mail, ReportWindowControl report)
+        => flow.Begin(closeClient, mail.HasUnsentForm || report.HasDraft);
 
     /// <summary>Confirms an exit; a changed note of <paramref name="diary" /> saves first, and a failed save stops the exit.</summary>
     internal static bool ConfirmsExit(ExitFlow flow, DiaryWindowControl diary) => flow.Confirm(diary.SaveEdit);
@@ -1453,20 +1458,25 @@ public sealed partial class WorldScreen
     {
         ShownExitSeconds = ExitFlow.ConfirmSecondsLeft;
 
-        var (title, text) = ExitConfirmationText(ExitFlow.ClosesClient, ShownExitSeconds, ExitFlow.WaitsForOk);
+        var (title, text) = ExitConfirmationText(ExitFlow.ClosesClient, ShownExitSeconds, ExitFlow.WaitsForOk, MailWindow.HasUnsentForm, ReportWindow.HasDraft);
         ExitConfirmPopup.Show(title, text);
     }
 
     /// <summary>
     ///     The title and the text of the exit confirmation, in two fixed lines, so that the text does not move when the count
-    ///     changes. A confirmation that waits for OK shows no count: it says that the form of the Mail window is lost.
+    ///     changes. A confirmation that waits for OK shows no count: it says what is lost.
     /// </summary>
-    internal static (string Title, string Text) ExitConfirmationText(bool closesClient, int secondsLeft, bool waitsForOk)
+    internal static (string Title, string Text) ExitConfirmationText(bool closesClient, int secondsLeft, bool waitsForOk, bool losesMail, bool losesReport)
     {
         var (title, action) = closesClient ? ("Exit Game", "exit") : ("Log Out", "log out");
 
         if (waitsForOk)
-            return (title, $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.");
+            return (title, (losesMail, losesReport) switch
+            {
+                (true, true)  => $"A mail and a report are not sent.\nPress OK to {action}, and both are lost.",
+                (false, true) => $"The Report window has a report that is not sent.\nPress OK to {action}, and the report is lost.",
+                _             => $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost."
+            });
 
         var counting = closesClient ? "Exiting the game" : "Logging out";
 

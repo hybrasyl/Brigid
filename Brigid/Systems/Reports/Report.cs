@@ -27,14 +27,6 @@ internal sealed record ReportDraft(
 
     //false for a text that Report.Clean makes empty
     private static bool HasText(string text) => text.Any(c => !char.IsControl(c) && !char.IsWhiteSpace(c));
-
-    /// <summary>
-    ///     True when all but the log is the same. The player can change the block, so the rest of the details count; a new
-    ///     read of the log does not make another report.
-    /// </summary>
-    public bool SaysTheSameAs(ReportDraft other) => WithNoLog() == other.WithNoLog();
-
-    private ReportDraft WithNoLog() => this with { Details = ReportBlock.WithoutLog(Details) };
 }
 
 /// <summary>
@@ -72,6 +64,18 @@ internal sealed record Report
         Text = TextCut.To(Clean(draft.Text), TEXT_MAX);
         Details = NullIfEmpty(ReportBlock.Fit(Clean(draft.Details), ReportBlock.MAX_BYTES));
         Contact = NullIfEmpty(TextCut.To(OneLine(draft.Contact), CONTACT_MAX));
+    }
+
+    /// <summary>
+    ///     True when all of the details of <paramref name="draft" /> go to the server. The field counts characters, so a
+    ///     block of another script or with many quotes can be too long.
+    /// </summary>
+    public static bool Fits(ReportDraft draft)
+    {
+        var details = Clean(draft.Details);
+
+        return (Encoding.UTF8.GetByteCount(details) <= ReportBlock.MAX_BYTES)
+               && (JsonSerializer.SerializeToUtf8Bytes(new Report(Guid.Empty, draft), Options).Length <= BODY_MAX_BYTES);
     }
 
     /// <summary>
