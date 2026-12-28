@@ -19,7 +19,7 @@ public enum SocialList
 /// </summary>
 public sealed class SocialLists
 {
-    /// <summary>The most friends, the 20 fields of the Options tab of the classic HUDs that read the same file.</summary>
+    /// <summary>The most friends, the 20 fields of the Options tab of the retail layouts that read the same file.</summary>
     public const int MAX_FRIENDS = 20;
 
     /// <summary>The parents of the Family modal: two rows, which the player edits and does not remove.</summary>

@@ -171,7 +171,7 @@ internal sealed class NpcWindowSwitch
 
     public bool Shows(HudWindow window) => Windows.PanelFor(window).Visible;
 
-    /// <summary>Closes every NPC window (a map change, a switch to a classic HUD); each close runs its close rules.</summary>
+    /// <summary>Closes every NPC window (a map change, a change to a retail layout); each close runs its close rules.</summary>
     public void CloseAll()
     {
         foreach (var window in HudWindows.NpcWindows)

@@ -375,21 +375,6 @@ public static class ImageUtil
     }
 
     /// <summary>
-    ///     Returns a new <see cref="CachedTexture2D" /> that is a 50/50 blend of <paramref name="source" /> with
-    ///     <paramref name="tint" />. Used for cooldown overlays on skill/spell icons.
-    /// </summary>
-    public static CachedTexture2D BuildCooldownTintedCached(GraphicsDevice device, Texture2D source, Color tint)
-    {
-        using var scope = new PixelBufferScope(source);
-        Blend50(scope.Pixels, scope.Count, tint);
-
-        var result = new CachedTexture2D(device, scope.Width, scope.Height);
-        scope.CommitTo(result);
-
-        return result;
-    }
-
-    /// <summary>
     ///     Returns a new <see cref="CachedTexture2D" /> copy of <paramref name="source" /> in two tones of
     ///     <paramref name="tint" />, by the luminance of each pixel (<see cref="TextureConverter.LuminanceTintPixels" />).
     /// </summary>

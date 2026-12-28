@@ -1,5 +1,4 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
@@ -34,7 +33,7 @@ public class HudWindowButtonsTests : IDisposable
 
     private MainHudControl NewHud()
     {
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>(), attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Huds.Add(hud);
 
         return hud;

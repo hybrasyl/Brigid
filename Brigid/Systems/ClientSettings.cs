@@ -1,5 +1,6 @@
 using System.Globalization;
 using Brigid.Data;
+using Brigid.Definitions;
 using Brigid.ViewModel;
 
 namespace Brigid.Systems;
@@ -57,6 +58,10 @@ public static class ClientSettings
     //null for its default place. Not legacy keys.
     public static bool ChatFocused { get; set; }
     public static (int X, int Y)? ChatBoxPlace { get; set; }
+
+    //the layout of the HUD that the player used last on a retail server (BRIG-156 D-E13); any other server shows New. Not
+    //a legacy key.
+    public static HudLayout RetailHudLayout { get; set; }
     public static bool GroupOpen { get; set; }
     public static int MusicVolume { get; set; } = 5;
     public static int AmbienceVolume { get; set; } = 5;
@@ -343,6 +348,14 @@ public static class ClientSettings
 
                     break;
 
+                case "RetailHudLayout":
+                    if (Enum.GetNames<HudLayout>().Contains(value))
+                        RetailHudLayout = Enum.Parse<HudLayout>(value);
+                    else
+                        DataDiagnostics.Log?.Invoke($"ClientSettings: skipped the HUD layout \"{value}\"");
+
+                    break;
+
                 case "ChatBoxPlace":
                     if (TryParsePlace(value, out var chatPlace))
                         ChatBoxPlace = chatPlace;
@@ -398,6 +411,7 @@ public static class ClientSettings
             writer.WriteLine($"VaultIconView: {(VaultIconView ? 1 : 0)}");
             writer.WriteLine($"GroupFramesFolded: {(GroupFramesFolded ? 1 : 0)}");
             writer.WriteLine($"ChatFocused: {(ChatFocused ? 1 : 0)}");
+            writer.WriteLine($"RetailHudLayout: {RetailHudLayout}");
 
             if (ChatBoxPlace is { } chatPlace)
                 writer.WriteLine($"ChatBoxPlace: {chatPlace.X},{chatPlace.Y}");

@@ -499,7 +499,7 @@ public sealed class TradeWindowTests : IDisposable
     }
 
     [Fact]
-    public void OnAClassicHudTheClassicWindowShowsAndTheInventoryWaitsForTheNewHud()
+    public void OnARetailLayoutTheClassicWindowShowsAndTheInventoryWaitsForTheNewHud()
     {
         var rig = NewRig();
         rig.MainHud = false;

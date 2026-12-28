@@ -155,7 +155,7 @@ public sealed class ButtonTierWindowTests : IDisposable
     //only the Options modal has a height that is not a tier: its tab column and font button, and the three buttons of a key
     //row. TabStrip makes the tabs of its own free-height strip
     [Fact]
-    public void OnlyTheOptionsModal_HasAFreeHeight()
+    public void OnlyTheOptionsModalAndTheRetailTabs_HaveAFreeHeight()
     {
         var root = SourceFolder();
         var callers = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
@@ -165,7 +165,7 @@ public sealed class ButtonTierWindowTests : IDisposable
             .OrderBy(file => file.Name)
             .ToList();
 
-        Assert.Equal([("KeybindsTabControl.cs", 3), ("OptionsModalControl.cs", 2), ("TabStrip.cs", 1)], callers);
+        Assert.Equal([("KeybindsTabControl.cs", 3), ("OptionsModalControl.cs", 2), ("RetailHudControl.cs", 1), ("TabStrip.cs", 1)], callers);
     }
 
     //the font buttons name the active face, and the mode button of the Diary has two texts
@@ -176,9 +176,12 @@ public sealed class ButtonTierWindowTests : IDisposable
                 ? ["Note", "Journal"]
                 : [label.Text];
 
-    //the tab column and the font button of the Options modal, and the buttons of a key row
+    //the tab column and the font button of the Options modal, the buttons of a key row, and the icon tabs of the retail layouts
     private static bool HasFreeHeight(UIElement box)
     {
+        if (box is SelectableTab { IconRole: not null, Parent: RetailHudControl })
+            return true;
+
         var inOptions = false;
 
         for (var parent = box.Parent; parent is not null; parent = parent.Parent)
@@ -287,7 +290,7 @@ public sealed class ButtonTierWindowTests : IDisposable
         var attributes = new PlayerAttributes();
         var tooltip = new HudTooltip();
         var profile = new SelfProfile();
-        var hud = new MainHudControl(DispatchProxy.Create<IWorldHud, ButtonTooltipTests.NoHud>(), attributes: attributes, chat: new Chat());
+        var hud = new MainHudControl(attributes: attributes, chat: new Chat());
 
         hud.Windows.LinkPanels(HudWindows.Quests, HudWindows.Events);
         hud.Windows.LinkPanels(HudWindows.Mail, HudWindows.Diary);

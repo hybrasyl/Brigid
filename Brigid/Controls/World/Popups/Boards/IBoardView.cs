@@ -6,7 +6,7 @@ namespace Brigid.Controls.World.Popups.Boards;
 
 /// <summary>
 ///     A view of the boards and the mail that the world screen fills from the <c>Board</c> model and whose actions it sends
-///     (BRIG-155): the boards modal of the classic HUDs, and the Mail window of the new HUD. The world screen uses the view of
+///     (BRIG-155): the boards modal of the retail layouts, and the Mail window of the new HUD. The world screen uses the view of
 ///     the HUD that shows, so the packets and the replies have one path.
 /// </summary>
 internal interface IBoardView

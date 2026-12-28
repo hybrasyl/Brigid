@@ -133,39 +133,6 @@ public sealed class StatusIconTests : IDisposable
         Assert.False(hasArt);
     }
 
-    [Fact]
-    public void OnTheEmoteButtonArtShowsInTheIconAndTheButtonDrawsNoFrame()
-    {
-        InstallTheme();
-        var button = new UIButton();
-        var icon = new StatusIcon();
-        var reads = 0;
-
-        icon.ShowOn(button, SocialStatus.Awake, () => { reads++; return null; });
-
-        Assert.True(icon.Visible);
-        Assert.Null(button.NormalTexture);
-        Assert.Null(button.SelectedTexture);
-        Assert.Null(button.HoverTexture);
-        Assert.Null(button.PressedTexture);
-        Assert.Equal(0, reads);
-    }
-
-    [Fact]
-    public void OnTheEmoteButtonWithNoArtTheIconHidesAndTheLegacyFrameIsRead()
-    {
-        InstallTheme();
-        BuiltInArt.SetEnabledForTests(false);
-        var button = new UIButton();
-        var icon = new StatusIcon();
-        var reads = 0;
-
-        icon.ShowOn(button, SocialStatus.NeedHelp, () => { reads++; return (Texture2D?)null; });
-
-        Assert.False(icon.Visible);
-        Assert.Equal(1, reads);
-    }
-
     //a theme with a part for awake only
     private void InstallTheme()
     {

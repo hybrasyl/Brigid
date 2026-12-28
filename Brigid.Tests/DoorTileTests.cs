@@ -1,3 +1,5 @@
+using Brigid.Definitions;
+using Brigid.Screens;
 using Brigid.Systems;
 using DALib.Data;
 using Xunit;
@@ -38,6 +40,26 @@ public sealed class DoorTileTests
 
         Assert.False(DoorStates.SetTile(tile, closed: false));
         Assert.Equal(OPEN, tile.LeftForeground);
+    }
+
+    // A retail server gives no answer to a door click that names the wrong layer, so an N/S door, whose panel is in the
+    // right foreground, did not open.
+    [Theory]
+    [InlineData(CLOSED, 0, 0)]
+    [InlineData(OPEN, 5, 0)]
+    [InlineData(0, 2776, 1)]
+    [InlineData(5, 2783, 1)]
+    public void ADoorClickNamesTheLayerOfThePanel(int left, int right, int layer)
+    {
+        Assert.Equal((byte)layer, DoorTable.DoorLayerOf((ushort)left, (ushort)right));
+        Assert.Equal((byte)layer, WorldScreen.ClickLayerOf(TileWith((ushort)left, (ushort)right)));
+    }
+
+    [Fact]
+    public void ATileThatIsNoDoor_HasNoDoorLayer()
+    {
+        Assert.Null(DoorTable.DoorLayerOf(5, 6));
+        Assert.Equal(1, WorldScreen.ClickLayerOf(TileWith(5, 6)));
     }
 
     [Fact]

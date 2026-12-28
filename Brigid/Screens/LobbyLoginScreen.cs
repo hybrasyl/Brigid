@@ -331,6 +331,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     public void Update(GameTime gameTime)
     {
         RefreshWindowSizeLimit(gameTime);
+        Menu.HideFocusOnMousePress(InputBuffer.Events);
 
         //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
         //for the theme when they are made. The change waits while the lobby waits for its greeting or a panel is on the
@@ -1353,7 +1354,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     #endregion
 
     /// <summary>
-    ///     Root panel for LobbyLoginScreen. Handles Alt+Enter and Enter-to-repeat at the root level when no focused
+    ///     Root panel for LobbyLoginScreen. Handles Alt+Enter, the menu keys and Enter-to-repeat at the root level when no focused
     ///     sub-panel claims keyboard input. A key that a panel on the control stack
     ///     does not handle bubbles up to here, so Enter repeats only while the stack is empty: no form, greeting,
     ///     prompt, About or Story is open.
@@ -1399,6 +1400,14 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
             if (DebugOverlay.IsActive && e is { Key: Keys.T, Ctrl: true })
             {
                 Screen.ChangeToNextTheme();
+                e.Handled = true;
+
+                return;
+            }
+
+            //the keys of the menu, while no panel is open over it (BRIG-223)
+            if ((Screen.Game.Dispatcher.ControlStackCount == 0) && Screen.Menu.TakeKey(e))
+            {
                 e.Handled = true;
 
                 return;

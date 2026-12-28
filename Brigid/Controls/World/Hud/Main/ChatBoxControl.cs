@@ -17,11 +17,11 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     that the player did not see (another tab was selected, or the box was hidden), and shows a mark for them.
 ///     <para>
 ///         The lines go down to the bottom of the box, the newest at the bottom; while the chat input has the focus, it
-///         shows under them. Clicks do not focus the input; only the chat keys do, as on the classic HUD. The hide button
+///         shows under them. Clicks do not focus the input; only the chat keys do. The hide button
 ///         puts a bar in place of the box, over the bottom of the world (<see cref="MainHudLayout.ChatBar" />, BRIG-230): the
 ///         newest message of the selected tab and the show button, which has the mark and the counts of the tabs. The chat
 ///         input then opens over the message. The player does not move the bar, which stays clear of one open compact panel
-    ///         (<see cref="PlaceBar" />), and the box shows again at its own place.
+///         (<see cref="PlaceBar" />), and the box shows again at its own place.
 ///     </para>
 ///     <para>
 ///         The player adds up to <see cref="MAX_CUSTOM_TABS" /> custom tabs with the <c>+</c> button after the tabs, and
@@ -134,7 +134,6 @@ public sealed class ChatBoxControl : UIPanel
         //a click does not focus the input; the chat keys do, and then it takes the mouse
         Input = new ChatInputControl(MainHudLayout.ChatInput)
         {
-            TextStyle = View,
             IsHitTestVisible = false
         };
 

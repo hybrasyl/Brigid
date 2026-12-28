@@ -2,6 +2,7 @@
 using System.Text.RegularExpressions;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
 
@@ -28,5 +29,18 @@ internal static partial class UiAssert
         //a TextButton or a tab is a panel too; its label is its own detail, not a separate target
         foreach (var child in panel.Children.OfType<UIPanel>().Where(child => child is not (TextButton or SelectableTab)))
             NamedTree(child);
+    }
+
+    /// <summary>No rectangle of <paramref name="parts" /> lies over another.</summary>
+    public static void NoOverlap(IEnumerable<Rectangle> parts) => NoOverlap(parts.Select((bounds, index) => ($"{index}", bounds)));
+
+    /// <inheritdoc cref="NoOverlap(IEnumerable{Rectangle})" />
+    public static void NoOverlap(IEnumerable<(string Name, Rectangle Bounds)> parts)
+    {
+        var all = parts.ToArray();
+
+        for (var i = 0; i < all.Length; i++)
+            for (var j = i + 1; j < all.Length; j++)
+                Assert.False(all[i].Bounds.Intersects(all[j].Bounds), $"{all[i].Name} {all[i].Bounds} and {all[j].Name} {all[j].Bounds}");
     }
 }

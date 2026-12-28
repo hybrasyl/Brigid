@@ -111,8 +111,8 @@ _npw.txt
 # ── Main Game HUD ──────────────────────────────────────────────────────────────
 
 _nbk_s.txt
-  Class:    WorldHudControl : PrefabPanel
-  File:     Controls/World/Hud/WorldHudControl.cs
+  Class:    (not loaded) — RetailHudRects holds the rectangles of the file as constants (BRIG-156)
+  File:     Controls/World/Hud/Main/RetailHudRects.cs (the Regular layout)
   Purpose:  Main game HUD frame (640x480) — viewport, chat, inventory tabs, HP/MP orbs,
             player info labels, action buttons, effect bar overlay
   Images referenced by controls:
@@ -127,12 +127,10 @@ _nbk_s.txt
     _ninv3.spf, _ninv5.spf, _ninvs3.spf — Inventory and tools panel backgrounds
     _nping.spf           — Latency indicator
     _nsmbk.spf           — System message pane background
-  Also manually loads:
-    _nstatus.txt         — Stats panel overlay (via DataContext.UserControls.Get("_nstatus"))
 
 _nbk_l.txt
-  Class:    LargeWorldHudControl : PrefabPanel
-  File:     Controls/World/Hud/LargeWorldHudControl.cs
+  Class:    (not loaded) — RetailHudRects holds the rectangles of the file as constants (BRIG-156)
+  File:     Controls/World/Hud/Main/RetailHudRects.cs (the Mini layout)
   Purpose:  Large/expanded game HUD frame (640x480) — the same functions as _nbk_s, with a larger
             viewport and a one-row bottom strip
   Images referenced by controls:
@@ -146,22 +144,18 @@ _nbk_l.txt
     _ni_sett.spf, _ni_scrs.spf, _ni_expb.spf, _ni_chlo.spf — Setting, Screenshot, Expand and Change-layout buttons
     _ninv1.spf, _ninv3.spf, _ninv5.spf, _ninvs1.spf, _ninvs3.spf, _nchatbk.spf — Panel backgrounds
     _nping.spf           — Latency indicator
-  Also manually loads:
-    _nstatur.txt         — Compact stats panel (via DataContext.UserControls.Get("_nstatur"))
-    _nstatus.txt         — Full stats panel, the expanded state (via DataContext.UserControls.Get("_nstatus"))
-    _nbk_s.txt           — Rects of the normal HUD (via DataContext.UserControls.Get("_nbk_s"))
 
 _nstatus.txt
-  Class:    StatsPanel and ExtendedStatsPanel (loaded by WorldHudControl and LargeWorldHudControl)
-  File:     Controls/World/Hud/Panel/StatsPanel.cs, Controls/World/Hud/Panel/ExtendedStatsPanel.cs
+  Class:    (not loaded) — RetailStatsTab has the places of the file as constants (BRIG-156)
+  File:     Controls/World/Hud/Main/Retail/RetailStatsTab.cs
   Purpose:  Character stats overlay (640x480 transparent anchor) — two modes:
             Normal (STR/INT/WIS/CON/DEX/HP/MP/EXP/Gold/Level) and Extended (AC/DMG/HIT/elements)
   Images referenced by controls:
     _nstatus.epf/.spf   — Status background images (Normal + ExtraStatus variants)
 
 _nstatur.txt
-  Class:    StatsPanel and ExtendedStatsPanel (loaded by LargeWorldHudControl)
-  File:     Controls/World/Hud/LargeWorldHudControl.cs
+  Class:    (not loaded) — RetailStatsTab has the places of the file as constants (BRIG-156)
+  File:     Controls/World/Hud/Main/Retail/RetailStatsTab.cs
   Purpose:  Compact stats overlay of the large HUD (640x480 transparent anchor) — Status (EXP/Gold/HP/MP/Level)
             and ExtraStatus (attack/defense/magic, AC/DMG/HIT); expands to _nstatus
   Images referenced by controls:
@@ -582,14 +576,13 @@ woodbk.epf
   Purpose:    The wooden sign background of the WoodenBoard text popup
 
 spelled.epf
-  Loaded by:  EffectBarControl.cs  (GetEpfTexture)
+  Loaded by:  (none — the effect bar is HudEffectBar, BRIG-156)
   Purpose:    Active effect/buff bar background strip (22x212)
   Palette:    gui 0  (the default of the prefix table)
 
 emot000.epf
-  Loaded by:  SocialStatusControl.cs  (GetEpfTexture); WorldScreen HudOps.SetEmoteStatus (the HUD emote button)
+  Loaded by:  SocialStatusControl.cs  (GetEpfTexture)
   Purpose:    Emoticon/social status icons (8 frames for 8 status types)
-  Fallback:   The HUD emote button reads it only when there is no icon.status.* theme part or built-in image (BRIG-122)
   Palette:    gui 0
 
 legends.epf
@@ -603,7 +596,7 @@ leicon.epf
   Palette:    gui 10
 
 levelup.epf
-  Loaded by:  StatsPanel.cs  (GetEpfTexture)
+  Loaded by:  (none — the stat arrows are the icon.details.* roles, BRIG-156)
   Purpose:    Level-up button — blink frames 0 and 1, hover frame 2
   Palette:    gui 0
 
@@ -632,32 +625,32 @@ DlgBack2.spf
   Palette:    Embedded (SPF self-contained)
 
 _nchatbk.spf
-  Loaded by:  ChatPanel.cs, SystemMessagePanel.cs  (GetSpfTexture)
+  Loaded by:  (none — the retail layouts draw no dat art, BRIG-156)
   Purpose:    Chat panel background (shared by chat tab and Shift+F message history)
   Palette:    Embedded
 
 _ninvs3.spf
-  Loaded by:  (control files only — the LivingInventoryBackground image of _nbk_s and _nbk_l, given to ToolsPanel)
+  Loaded by:  (none — the retail layouts draw no dat art, BRIG-156)
   Purpose:    Tools panel background (3-line variant for 36-slot grid)
   Palette:    Embedded
 
 _ninv5.spf
-  Loaded by:  InventoryPanel.cs  (GetSpfTexture, when the HUD gives no expanded background)
+  Loaded by:  (none — the retail layouts draw no dat art, BRIG-156)
   Purpose:    Expanded inventory background
   Palette:    Embedded
 
 _ninvn.spf
-  Loaded by:  PanelBase.cs  (GetSpfTexture)
+  Loaded by:  (none — the retail layouts draw no dat art, BRIG-156)
   Purpose:    Slot number overlay of the HUD grid panels
   Palette:    Embedded
 
 _ni_gr0.spf, _ni_gr0b.spf
-  Loaded by:  WorldHudControl.cs (_ni_gr0), LargeWorldHudControl.cs (_ni_gr0b)  (GetSpfTexture, frames 0 and 1)
+  Loaded by:  (none — the retail layouts draw no dat art, BRIG-156)
   Purpose:    Group indicator button, normal and pressed
   Palette:    Embedded
 
 _nping.spf
-  Loaded by:  WorldHudControl.cs, LargeWorldHudControl.cs  (GetSpfTexture, per frame)
+  Loaded by:  (none — the latency icon is the icon.hud.* roles, BRIG-156)
   Purpose:    Latency indicator frames
   Palette:    Embedded
 
@@ -806,20 +799,20 @@ msg.tbl
 # SECTION 5: SUMMARY — QUICK REFERENCE
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Control .txt files:        50 catalogued: 19 loaded, 30 retired, lback not loaded
-#   Main HUD:                _nbk_s, _nbk_l, _nstatus, _nstatur
+# Control .txt files:        50 catalogued: 15 loaded, 35 not loaded
 #   Self-profile tabs:       _nui, _nui_eq, _nui_eqa, _nui_sk, _nui_ski, _nui_dr, _nui_ev, _nui_al, _nui_fm
 #   Popups/dialogs:          lnpcd, lnpcd2, lnpcd4, _nhotkem, _nhotkey, lemot
 #   Retired (primitive now): _nmoney, litemex, _nui_ske, _nui_eve, _nbdlist, _narlist, _narti, _nartin, _nmaill, _nmailr, _nmails, lssbook,
 #                            _noptdlg, _nmacro, _nsett, _nfriend, _nstart, _nlogin, _ncreate, _nagree, _npw, _nexch,
 #                            _ngcmain, _ngcdlg0, _ngcdlg1, lgcpane, _nusers, _nload, _nloadm, _nsvr
+#   Places kept as constants: _nbk_s, _nbk_l, _nstatus, _nstatur (the retail layouts of the HUD)
 #   Not loaded:              lback
 #
-# Standalone EPF files:      7 loaded (spelled, emot000, legends, leicon, levelup, skill001, spell001) and tmuser from national.dat;
-#                            butt001, popupbox, woodbk, skill003, mouse, scroll and dlgframe are catalogued but no longer loaded
-# Standalone SPF files:      Setoa: _nchatbk, _ninv5, _ninvn, _ni_gr0, _ni_gr0b, _nping, _nui_tb1, _nui_nat, _nemots, DlgBack2,
+# Standalone EPF files:      5 loaded (emot000, legends, leicon, skill001, spell001) and tmuser from national.dat;
+#                            butt001, popupbox, woodbk, spelled, levelup, skill003, mouse, scroll and dlgframe are catalogued but no longer loaded
+# Standalone SPF files:      Setoa: _nui_tb1, _nui_nat, _nemots, DlgBack2,
 #                            nd_f01-08 + nd_f08_1, nd_n00-02 (+on), nd_arw; national.dat: _nhke00-13, _t_back, _t_icon, _t{mapId}, _t{mapId}n;
-#                            retired: _nsettb, _nusersb, _nloadb0/1/2; control files only: _ninvs3, _nhk_bk, _nhk_m
+#                            retired: _nsettb, _nusersb, _nloadb0/1/2, _nchatbk, _ninv5, _ninvn, _ninvs3, _ni_gr0, _ni_gr0b, _nping; control files only: _nhk_bk, _nhk_m
 # Palette files:             2  (gui multi-palette, gui06)
 # Data files:                1  (msg.tbl, national.dat)
 # Field image pairs:         Dynamic (field###.epf + field###.pal, server-driven)

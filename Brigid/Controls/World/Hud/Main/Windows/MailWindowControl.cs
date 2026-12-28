@@ -50,7 +50,7 @@ internal sealed record UnsentForm(
 
 /// <summary>
 ///     The Mail window of the new HUD (BRIG-155), in Communicate mode: a large panel in place of the boards modal of the
-///     classic HUDs. At the left, the boxes: Inbox, Outbox and the boards of the board list. At the right, the toolbar over
+///     retail layouts. At the left, the boxes: Inbox, Outbox and the boards of the board list. At the right, the toolbar over
 ///     the post list, a post, or the form of a new post or a reply. The window is a <see cref="IBoardView" />: the world
 ///     screen fills it from the <c>Board</c> model and sends its actions, as for the modal, and it shares the panes and the
 ///     paging of the modal.

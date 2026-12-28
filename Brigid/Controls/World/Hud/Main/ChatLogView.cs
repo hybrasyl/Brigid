@@ -19,12 +19,9 @@ namespace Brigid.Controls.World.Hud.Main;
 ///         number of entries that the lines show.
 ///     </para>
 /// </summary>
-internal sealed class ChatLogView : UIPanel, IChatTextStyle
+internal sealed class ChatLogView : UIPanel
 {
     private const int LINE_HEIGHT = TextRenderer.CHAR_HEIGHT;
-
-    //the normal tracking of UI text; the one spacing that the lines, the wrap and the chat input use
-    private const float SPACING = 0f;
 
     //the most wrapped entries that the view keeps; the log holds 1000
     private const int MAX_CACHED = 1200;
@@ -149,6 +146,13 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
         Dirty = true;
     }
 
+    /// <summary>Goes back to the newest entry.</summary>
+    public void ScrollToNewest()
+    {
+        Window.ScrollToNewest();
+        Dirty = true;
+    }
+
     /// <summary>Shows the entry with <paramref name="sequence" /> at the bottom (<see cref="ChatLogWindow.ScrollToSequence" />).</summary>
     public void ScrollToSequence(long sequence)
     {
@@ -172,8 +176,6 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
         if (Scroll(e.Delta))
             e.Handled = true;
     }
-
-    public (int Size, float Spacing) EnsureTextStyle() => (TextSize, SPACING);
 
     public override void Update(GameTime gameTime)
     {
@@ -212,7 +214,6 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
 
             //size and spacing first: assigning Text re-measures
             line.FontSize = TextSize;
-            line.CharacterSpacing = SPACING;
 
             if (i < empty)
                 line.Text = string.Empty;
@@ -269,7 +270,7 @@ internal sealed class ChatLogView : UIPanel, IChatTextStyle
     {
         if (!Wrapped.TryGetValue(sequence, out var lines))
         {
-            lines = TextRenderer.WrapLines(entry.Text, TextWidth, TextSize, SPACING);
+            lines = TextRenderer.WrapLines(entry.Text, TextWidth, TextSize);
             Wrapped[sequence] = lines;
         }
 

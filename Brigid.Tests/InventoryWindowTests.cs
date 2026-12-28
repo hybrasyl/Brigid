@@ -1,10 +1,8 @@
 #region
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
-using Brigid.Controls.World.Hud.Panel.Slots;
 using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering;
@@ -23,7 +21,7 @@ namespace Brigid.Tests;
 ///     and the gold; the grid of 8 by 8 fills the rest of the content at the widest pitch that fits; the slots past the
 ///     inventory size of today are dimmed; a slot shows its item and the count of a stack; a
 ///     double click uses an item, a drag carries its slot, and a drop on another slot swaps; the hover follows the item
-///     under the pointer; A opens and closes the window, Shift+A does nothing, and neither selects a hidden classic panel.
+///     under the pointer; A opens and closes the window, Shift+A does nothing.
 /// </summary>
 [Collection("FontEngine")]
 public class InventoryWindowTests : IDisposable
@@ -355,10 +353,6 @@ public class InventoryWindowTests : IDisposable
         => Assert.Equal(WorldScreen.RootDrop.Item, WorldScreen.RootDropOf(new ItemDragPayload(4, null)));
 
     [Fact]
-    public void ARootDropOfAClassicSlotGoesToItsPanel()
-        => Assert.Equal(WorldScreen.RootDrop.ClassicSlot, WorldScreen.RootDropOf(new SlotDragPayload { Source = new PanelSlot(), SlotIndex = 1, SourcePanel = HudTab.Inventory }));
-
-    [Fact]
     public void ARootDropOfAnythingElsePassesOn()
     {
         Assert.Equal(WorldScreen.RootDrop.None, WorldScreen.RootDropOf(null));
@@ -425,24 +419,22 @@ public class InventoryWindowTests : IDisposable
         Assert.Equal("1,234,567", window.GoldShown);
     }
 
-    private MainHudControl NewHud(out MainHudControlTests.RecordingHud classic)
+    private MainHudControl NewHud()
     {
-        var proxy = DispatchProxy.Create<IWorldHud, MainHudControlTests.RecordingHud>();
-        var hud = new MainHudControl(proxy, attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
-        classic = (MainHudControlTests.RecordingHud)(object)proxy;
 
         return hud;
     }
 
     private static bool InventoryOpen(MainHudControl hud) => hud.Windows.Panels.Single(panel => panel.Window == HudWindows.Inventory).Visible;
 
-    //BRIG-156 D-E5: A opens and closes the window and selects no classic panel; Shift+A, the expand of the retail
+    //BRIG-156 D-E5: A opens and closes the window; Shift+A, the expand of the retail
     //inventory, does nothing on the new HUD
     [Fact]
     public void AOpensAndClosesTheWindowAndShiftADoesNothing()
     {
-        var hud = NewHud(out var classic);
+        var hud = NewHud();
 
         hud.HandleTabActivation(HudTab.Inventory, false);
         Assert.True(InventoryOpen(hud));
@@ -455,7 +447,5 @@ public class InventoryWindowTests : IDisposable
 
         hud.HandleTabActivation(HudTab.Inventory, true);
         Assert.False(InventoryOpen(hud));
-
-        Assert.Empty(classic.Calls);
     }
 }

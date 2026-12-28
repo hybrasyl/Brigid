@@ -1,4 +1,3 @@
-using System.Reflection;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud;
@@ -28,16 +27,10 @@ public sealed class ButtonTooltipTests : IDisposable
 
     private MainHudControl NewHud()
     {
-        var classic = DispatchProxy.Create<IWorldHud, NoHud>();
-        var hud = new MainHudControl(classic, attributes: new PlayerAttributes(), chat: new Chat());
+        var hud = new MainHudControl(attributes: new PlayerAttributes(), chat: new Chat());
         Owned.Add(hud);
 
         return hud;
-    }
-
-    public class NoHud : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => null;
     }
 
     private static IEnumerable<ButtonBase> ButtonsIn(UIPanel panel)

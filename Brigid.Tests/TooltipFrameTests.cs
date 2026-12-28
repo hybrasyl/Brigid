@@ -106,29 +106,10 @@ public sealed class TooltipFrameTests : IDisposable
     }
 
     [Fact]
-    public void TheItemTooltipShowsTheDurability_OnlyWhenTheItemHasOne()
+    public void AnItemTooltipShowsTheDurability_OnlyWhenTheItemHasOne()
     {
-        var tooltip = new ItemTooltipControl();
-
-        tooltip.Show("Dirk", 5, 10, 100, 100);
-        Assert.Equal(["Dirk", "5/10"], tooltip.WrappedText);
-        Assert.True(tooltip.Visible);
-
-        tooltip.Show("Apple", 0, 0, 100, 100);
-        Assert.Equal(["Apple"], tooltip.WrappedText);
-
-        tooltip.Hide();
-        Assert.False(tooltip.Visible);
-    }
-
-    [Fact]
-    public void TheItemTooltipWrapsAt25Characters()
-    {
-        var tooltip = new ItemTooltipControl();
-
-        tooltip.Show("Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww Wwwwwwwww", 0, 0, 100, 100);
-
-        Assert.True(tooltip.Width <= 25 * TextRenderer.CHAR_WIDTH + 2 * tooltip.InsetFor(TooltipFrame.PADDING) + 1);
+        Assert.Equal(["Dirk", "5/10"], ItemTooltip.LinesOf("Dirk", 5, 10).Select(line => line.Text));
+        Assert.Equal(["Apple"], ItemTooltip.LinesOf("Apple", 0, 0).Select(line => line.Text));
     }
 
     private static TooltipFrame Fitted()

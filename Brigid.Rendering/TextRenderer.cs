@@ -169,8 +169,7 @@ public static class TextRenderer
         float extraSpacing = 0f)
     {
         //whole-string fast path: one MeasureString instead of one per character, and it is the measurement the draw
-        //actually uses. Autofit exists to make a full-width line fit without wrapping, so this is the dominant case by
-        //construction — and re-wrapping the chat backlog on a resize drag pays this per message, per frame.
+        //actually uses. Most lines fit, and a resize drag wraps the chat lines that show again at each frame.
         //MeasureWidth takes the same code rule, so the fast path is valid with codes on and off.
         if (MeasureWidth(text, size, extraSpacing, colorCodesEnabled) <= maxWidth)
             return text.Length;

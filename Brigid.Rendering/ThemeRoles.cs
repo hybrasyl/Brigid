@@ -67,6 +67,11 @@ public static class ThemeRoles
     public const string HudHealthFill = "hud.health.fill";
     public const string HudManaTrack = "hud.mana.track";
     public const string HudManaFill = "hud.mana.fill";
+    //the health and mana columns of the retail layout Regular (BRIG-156): one track, and a fill of the full column for
+    //each, which the value clips from the top
+    public const string HudOrbColumnTrack = "hud.orb_column.track";
+    public const string HudOrbColumnHealthFill = "hud.orb_column.health.fill";
+    public const string HudOrbColumnManaFill = "hud.orb_column.mana.fill";
     public const string HudExperienceTrack = "hud.experience.track";
     public const string HudExperienceFill = "hud.experience.fill";
     public const string HudExperienceCapFill = "hud.experience.cap_fill";
@@ -241,7 +246,8 @@ public static class ThemeRoles
 
     /// <summary>The parts of the meters of the new HUD (BRIG-148), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudMeters =
-        [HudHealthTrack, HudHealthFill, HudManaTrack, HudManaFill, HudExperienceTrack, HudExperienceFill, HudExperienceCapFill];
+        [HudHealthTrack, HudHealthFill, HudManaTrack, HudManaFill, HudExperienceTrack, HudExperienceFill, HudExperienceCapFill,
+         HudOrbColumnTrack, HudOrbColumnHealthFill, HudOrbColumnManaFill];
 
     /// <summary>The parts of the effect bar of the new HUD (BRIG-147), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudEffects = [HudEffectBar, HudEffectSlot];
@@ -273,6 +279,17 @@ public static class ThemeRoles
 
     /// <summary>The marks of the Reputation window's rows, which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] ReputationIcons = [IconReputationChampion, IconReputationLocked];
+
+    //the tabs of the retail layouts (BRIG-156)
+    public const string IconTabInventory = "icon.tab.inventory";
+    public const string IconTabSkills = "icon.tab.skills";
+    public const string IconTabSpells = "icon.tab.spells";
+    public const string IconTabChat = "icon.tab.chat";
+    public const string IconTabStats = "icon.tab.stats";
+    public const string IconTabTools = "icon.tab.tools";
+
+    /// <summary>The icons of the tab row of the retail layouts, in the order of the row, which the HUD shows, not the primitive gallery.</summary>
+    public static readonly string[] TabIcons = [IconTabInventory, IconTabSkills, IconTabSpells, IconTabChat, IconTabStats, IconTabTools];
 
     //the state of a row of the Events window of the new HUD (BRIG-211), in place of the frames of leicon.epf
     public const string IconEventCompleted = "icon.event.completed";

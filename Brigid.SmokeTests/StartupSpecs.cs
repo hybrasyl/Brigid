@@ -25,4 +25,29 @@ public sealed class StartupSpecs
                 //a test client does not call GitHub for the release check
                 Assert.Contains(app.OutputLines, line => line.Contains("[update] BRIGID_APP_ROOT is set, so the release check does not run"));
             });
+
+    /// <summary>BRIG-223: the keyboard alone answers a greeting, opens About from the main menu, and leaves it.</summary>
+    [SmokeFact]
+    public Task TheKeyboardWorksTheMainMenu()
+        => BrigidApp.RunAsync(
+            async app =>
+            {
+                //the server of another spec can still run, and its greeting then covers the menu
+                var greeted = await app.WaitForAsync(
+                    async () => (Greeting: await app.FindAsync("servergreeting"), About: await app.FindAsync("mainmenu/icons/about")),
+                    found => found.Greeting is { Shown: true } || found.About is { Shown: true },
+                    "the server greeting or the main menu");
+
+                if (greeted.Greeting is { Shown: true })
+                    await app.PressAsync("Enter");
+
+                //About is the last button with or without a connection, so the first key back takes it
+                await app.WaitForShownAsync("mainmenu/icons/about");
+                await app.PressAsync("Up");
+                await app.PressAsync("Enter");
+                await app.WaitForShownAsync("mainmenu/aboutview");
+
+                await app.PressAsync("Escape");
+                await app.WaitForHiddenAsync("mainmenu/aboutview");
+            });
 }

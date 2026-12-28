@@ -1,7 +1,6 @@
 #region
 using Brigid.Collections;
 using Brigid.Controls.Generic;
-using Brigid.Controls.World.Hud.Panel;
 using Brigid.Data;
 using Brigid.Models;
 using Brigid.Rendering.Models;
@@ -64,7 +63,7 @@ public sealed partial class WorldScreen
         //pass 1: world rendering — clipped to the hud viewport area, camera transform
         if (MapFile is not null && MapPreloaded)
         {
-            var viewportRect = WorldHud.ViewportBounds;
+            var viewportRect = MainHud.ViewportBounds;
             Device.ScissorRectangle = viewportRect;
 
             var transform = Matrix.CreateTranslation(viewportRect.X, viewportRect.Y, 0);
@@ -100,7 +99,7 @@ public sealed partial class WorldScreen
                     blendState: BlendState.NonPremultiplied,
                     samplerState: GlobalSettings.Sampler,
                     rasterizerState: ScissorRasterizerState);
-                var viewport = WorldHud.ViewportBounds;
+                var viewport = MainHud.ViewportBounds;
                 DarknessRenderer.Draw(spriteBatch, viewport);
                 spriteBatch.End();
             }
@@ -112,7 +111,7 @@ public sealed partial class WorldScreen
                     blendState: BlendState.AlphaBlend,
                     samplerState: GlobalSettings.Sampler,
                     rasterizerState: ScissorRasterizerState);
-                var weatherViewport = WorldHud.ViewportBounds;
+                var weatherViewport = MainHud.ViewportBounds;
                 WeatherRenderer.Draw(spriteBatch, weatherViewport);
                 spriteBatch.End();
             }
@@ -127,7 +126,7 @@ public sealed partial class WorldScreen
                     blendState: BlendState.AlphaBlend,
                     samplerState: GlobalSettings.Sampler,
                     rasterizerState: ScissorRasterizerState);
-                RenderHelper.DrawRect(spriteBatch, WorldHud.ViewportBounds, Color.Black);
+                RenderHelper.DrawRect(spriteBatch, MainHud.ViewportBounds, Color.Black);
                 spriteBatch.End();
 
                 var player = WorldState.GetPlayerEntity();
@@ -188,7 +187,7 @@ public sealed partial class WorldScreen
             //no player → no tab map this frame (avoids stamping baseline at (0,0) during transitions)
             if (player is not null)
             {
-                var viewport = WorldHud.ViewportBounds;
+                var viewport = MainHud.ViewportBounds;
                 var px = player.TileX;
                 var py = player.TileY;
 
@@ -243,7 +242,7 @@ public sealed partial class WorldScreen
 
         if (MapFile is not null && MapPreloaded)
         {
-            var vr = WorldHud.ViewportBounds;
+            var vr = MainHud.ViewportBounds;
             Device.ScissorRectangle = new Rectangle(
                 (int)(vr.X * scaleX),
                 (int)(vr.Y * scaleY),
@@ -832,32 +831,6 @@ public sealed partial class WorldScreen
         return texture;
     }
 
-    private PanelBase? GetDraggingPanel()
-    {
-        if (WorldHud.Inventory.IsDragging)
-            return WorldHud.Inventory;
-
-        if (WorldHud.SkillBook.IsDragging)
-            return WorldHud.SkillBook;
-
-        if (WorldHud.SkillBookAlt.IsDragging)
-            return WorldHud.SkillBookAlt;
-
-        if (WorldHud.SpellBook.IsDragging)
-            return WorldHud.SpellBook;
-
-        if (WorldHud.SpellBookAlt.IsDragging)
-            return WorldHud.SpellBookAlt;
-
-        if (WorldHud.Tools.WorldSkills.IsDragging)
-            return WorldHud.Tools.WorldSkills;
-
-        if (WorldHud.Tools.WorldSpells.IsDragging)
-            return WorldHud.Tools.WorldSpells;
-
-        return null;
-    }
-
     //the size of an icon role at the pointer during a drag (the gold bag of the Inventory window)
     private const int DRAG_ROLE_ICON = 32;
 
@@ -865,27 +838,18 @@ public sealed partial class WorldScreen
     {
         //a drag with its own icon (a window of the new hud), at the pointer; the drag ends with its payload, so the icon goes
         //with it
-        if (InputDispatcher.Instance?.ActiveDragPayload is IDragIconPayload payload)
+        if (InputDispatcher.Instance?.ActiveDragPayload is not IDragIconPayload payload)
+            return;
+
+        var at = new Point(InputBuffer.MouseX, InputBuffer.MouseY);
+
+        if (payload.Icon is { } icon)
+            spriteBatch.Draw(icon, new Vector2(at.X - icon.Width / 2, at.Y - icon.Height / 2), Color.White * 0.7f);
+        else if (payload.IconRole is { } role)
         {
-            var at = new Point(InputBuffer.MouseX, InputBuffer.MouseY);
-
-            if (payload.Icon is { } payloadIcon)
-                spriteBatch.Draw(payloadIcon, new Vector2(at.X - payloadIcon.Width / 2, at.Y - payloadIcon.Height / 2), Color.White * 0.7f);
-            else if (payload.IconRole is { } role)
-            {
-                var bounds = new Rectangle(at.X - DRAG_ROLE_ICON / 2, at.Y - DRAG_ROLE_ICON / 2, DRAG_ROLE_ICON, DRAG_ROLE_ICON);
-                IconArt.TryDraw(spriteBatch, role, bounds, bounds, Color.White * 0.7f);
-            }
-
-            return;
+            var bounds = new Rectangle(at.X - DRAG_ROLE_ICON / 2, at.Y - DRAG_ROLE_ICON / 2, DRAG_ROLE_ICON, DRAG_ROLE_ICON);
+            IconArt.TryDraw(spriteBatch, role, bounds, bounds, Color.White * 0.7f);
         }
-
-        var dragging = GetDraggingPanel();
-
-        if (dragging?.DragTexture is not { } icon)
-            return;
-
-        spriteBatch.Draw(icon, new Vector2(dragging.DragX - icon.Width / 2, dragging.DragY - icon.Height / 2), Color.White * 0.7f);
     }
 
     private void DrawTileCursor(SpriteBatch spriteBatch)

@@ -1,5 +1,8 @@
 using Brigid.Controls.Components;
+using Brigid.Controls.World.Hud;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Definitions;
+using Brigid.Rendering;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -12,7 +15,9 @@ public class CancelDragTests
     //ContainsPoint uses the clip rect from the last Draw; a test sets it from the bounds without a Draw
     private sealed class Panel : UIPanel
     {
+        public Action? Clicked;
         public int Clicks;
+        public int MouseUps;
         public int DragCancels;
         public int Drops;
         public bool StartsDrag;
@@ -40,7 +45,10 @@ public class CancelDragTests
         {
             Clicks++;
             e.Handled = true;
+            Clicked?.Invoke();
         }
+
+        public override void OnMouseUp(MouseUpEvent e) => MouseUps++;
 
         public override void OnDragStart(DragStartEvent e)
         {
@@ -251,6 +259,53 @@ public class CancelDragTests
         Release(dispatcher, root, 110, 110);
         Assert.Equal(0, root.Drops);
         Assert.Equal(0, root.Clicks);
+    }
+
+    //Shift+/ during a drag: Regular and Mini use the same slots, so the slot still showed and the item dropped on the world
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALayoutChangeEndsThePressOrDragOfASlotThatStillShows(bool moved)
+    {
+        using var dispatcher = new InputDispatcher();
+        FontEngine.Initialize(0);
+        using var hud = new MainHudControl();
+        var root = new Panel(0, 0, 640, 480);
+        var slot = new Panel(10, 10, 40, 20) { StartsDrag = true };
+        root.AddChild(slot);
+        root.Laid();
+        hud.SetLayout(HudLayout.Regular);
+        Press(dispatcher, root, 20, 15);
+        Assert.Equal(moved, dispatcher.TryStartDrag(moved ? 40 : 21, 15));
+
+        hud.SetLayout(HudLayout.Regular);
+        Assert.True(dispatcher.HasCapture, "the same layout is no change");
+        hud.SetLayout(HudLayout.Mini);
+
+        Assert.False(dispatcher.HasCapture);
+        Assert.False(dispatcher.TryStartDrag(110, 110));
+        Release(dispatcher, root, 110, 110);
+        Assert.Equal(moved ? 1 : 0, slot.DragCancels);
+        Assert.Equal(0, root.Drops);
+        Assert.Equal(0, root.Clicks);
+    }
+
+    //the layout button changes the layout in its click
+    [Fact]
+    public void AReleaseInAClickGivesNoSecondMouseUp()
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        var root = new Panel(0, 0, 640, 480);
+        var button = new Panel(10, 10, 40, 20);
+        button.Clicked = dispatcher.ReleaseCapture;
+        root.AddChild(button);
+        root.Laid();
+
+        Press(dispatcher, root, 20, 15);
+        Release(dispatcher, root, 20, 15);
+
+        Assert.Equal(1, button.Clicks);
+        Assert.Equal(1, button.MouseUps);
     }
 
     //a drag from a popup that still shows goes on when the HUD hides
