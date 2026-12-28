@@ -1069,7 +1069,9 @@ public sealed class InputDispatcher : IDisposable
 
         if (focused is not null && IsEffectivelyVisible(focused))
         {
-            DispatchSingle(focused, e);
+            //a panel can have the explicit focus too: the one that comes to the top when a popup over it closes
+            if (!isDropped || focused is not UIPanel)
+                DispatchSingle(focused, e);
 
             if (e.Handled)
                 return;

@@ -124,8 +124,8 @@ public sealed partial class WorldScreen
                 return;
         }
 
-        //the confirmation shows the whole seconds left; its text changes when they change
-        if (ExitFlow.IsConfirming && (ExitFlow.ConfirmSecondsLeft != ShownExitSeconds))
+        //the text changes with the whole seconds left, and when a send of a mail or a report ends
+        if (ExitFlow.IsConfirming && (ExitConfirmation != ShownExit))
             ShowExitConfirmation();
 
         //the time limits of the Vault: a refresh that a silent bank does not answer lets the next send go, here and not at

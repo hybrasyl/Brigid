@@ -1450,11 +1450,12 @@ public sealed partial class WorldScreen
     //the confirmation with its countdown. A show while it is open changes the title and the text only
     private void ShowExitConfirmation()
     {
-        ShownExitSeconds = ExitFlow.ConfirmSecondsLeft;
-
-        var (title, text) = ExitConfirmationText(ExitFlow.ClosesClient, ShownExitSeconds, ExitFlow.WaitsForOk, MailWindow.HasUnsentForm, ReportWindow.HasDraft);
-        ExitConfirmPopup.Show(title, text);
+        ShownExit = ExitConfirmation;
+        ExitConfirmPopup.Show(ShownExit.Title, ShownExit.Text);
     }
+
+    private (string Title, string Text) ExitConfirmation
+        => ExitConfirmationText(ExitFlow.ClosesClient, ExitFlow.ConfirmSecondsLeft, ExitFlow.WaitsForOk, MailWindow.HasUnsentForm, ReportWindow.HasDraft);
 
     /// <summary>
     ///     The title and the text of the exit confirmation, in two fixed lines, so that the text does not move when the count

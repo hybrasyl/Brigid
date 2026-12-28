@@ -157,8 +157,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private OkPopupMessageControl DisconnectPopup = null!;
     private OkPopupMessageControl ExitConfirmPopup = null!;
     private readonly ExitFlow ExitFlow = new();
-    //the countdown that the exit confirmation shows; its text changes only when the whole seconds change
-    private int ShownExitSeconds;
+    //the title and the text that the exit confirmation shows
+    private (string Title, string Text) ShownExit;
 
     //event detail popup (from events tab)
     private EventMetadataDetailsControl EventMetadataDetails = null!;

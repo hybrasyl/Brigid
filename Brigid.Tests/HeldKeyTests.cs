@@ -107,6 +107,34 @@ public sealed class HeldKeyTests : IDisposable
         Assert.Equal(1, answers);
     }
 
+    //in the world, the panel under a popup that closes gets the explicit focus
+    [Fact]
+    public void AHeldEscape_ClosesOnlyThePopupOnTop()
+    {
+        var lower = new OkPopupMessageControl("Lower", showCancel: true);
+        var upper = new OkPopupMessageControl("Upper", showCancel: true);
+        lower.OnCancel += lower.Hide;
+
+        upper.OnCancel += () =>
+        {
+            upper.Hide();
+            Dispatcher.SetExplicitFocus(lower);
+        };
+
+        Root.AddChild(lower);
+        Root.AddChild(upper);
+        lower.Show("a");
+        upper.Show("b");
+
+        Frame(Down(Keys.Escape));
+        Frame(Down(Keys.Escape, repeat: true));
+        Assert.False(upper.Visible);
+        Assert.True(lower.Visible);
+
+        Frame(Up(Keys.Escape), Down(Keys.Escape));
+        Assert.False(lower.Visible);
+    }
+
     [Fact]
     public void AHeldTab_DoesNotMoveTheFieldOfAFormThatOpens()
     {
