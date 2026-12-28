@@ -66,7 +66,6 @@ public static class ClientSettings
     public static int MusicVolume { get; set; } = 5;
     public static int AmbienceVolume { get; set; } = 5;
     public static bool RecordNpcChat { get; set; } = true;
-    public static int ScrollLevel { get; set; }
 
     //defaults match the original client
     public static int SoundVolume { get; set; } = 5;
@@ -248,12 +247,6 @@ public static class ClientSettings
 
                     break;
 
-                case "ScrollLevel":
-                    if (int.TryParse(value, out var sl))
-                        ScrollLevel = sl;
-
-                    break;
-
                 case "UserClickMode":
                     EnableProfileClick = value != "1";
 
@@ -430,7 +423,6 @@ public static class ClientSettings
             writer.WriteLine($"Ambience Volume : {AmbienceVolume}");
             writer.WriteLine($"SkillSpellSelectByToggle : {(UseShiftKeyForAltPanels ? 0 : 1)}");
             writer.WriteLine($"GroupAnswer : {(GroupOpen ? 1 : 0)}");
-            writer.WriteLine($"ScrollLevel : {ScrollLevel}");
             writer.WriteLine($"UserClickMode : {(EnableProfileClick ? 0 : 1)}");
             writer.WriteLine($"MonsterSayRecordMode : {(RecordNpcChat ? 1 : 0)}");
             writer.WriteLine($"GroupObjectOption : {(UseGroupWindow ? 1 : 0)}");

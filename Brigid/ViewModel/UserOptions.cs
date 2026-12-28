@@ -9,6 +9,15 @@ public sealed class UserOptions
 {
     public const int SETTING_COUNT = 13;
 
+    /// <summary>
+    ///     Retail's "Scroll Screen" option. Brigid has one walk, the glide (BRIG-246), so the option has no row and no
+    ///     value; its index stays, because the other options keep retail's numbers.
+    /// </summary>
+    public const int SCROLL_SCREEN = 8;
+
+    /// <summary>True for an option that the Options list shows.</summary>
+    public static bool IsShown(int index) => index != SCROLL_SCREEN;
+
     private static readonly bool[] ServerSettings =
     [
         true,

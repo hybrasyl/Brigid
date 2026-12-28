@@ -57,6 +57,15 @@ public static class AnimationSystem
         //and WalkStartOffset locked in lockstep, preventing the sprite from facing one way while
         //the screen scrolls another (e.g. when the server rubberbands the player into a walk
         //direction the client did not predict).
+        //a step that the server sends before the last walk ended goes on from where the entity draws, so the entity does
+        //not jump to its tile first. Only a step in the same direction, so the offset stays on the line of the step, and
+        //only the rest of one step, so a burst of steps does not leave the entity far behind its tile
+        var leftOfLastWalk = (entity.AnimState == EntityAnimState.Walking)
+                             && (entity.Direction == direction)
+                             && (Math.Abs(entity.VisualOffset.Y) <= DaLibConstants.HALF_TILE_HEIGHT)
+            ? entity.VisualOffset
+            : Vector2.Zero;
+
         entity.Direction = direction;
 
         //swimming is not a form — use swim animation frame count and normal walk speed on water tiles
@@ -82,7 +91,7 @@ public static class AnimationSystem
                 : REMOTE_AISLING_WALK_FRAME_MS;
 
         //an entity with no walk frames snaps: its walk has no offset
-        entity.WalkStartOffset = frameCount > 0 ? GetWalkOffset(direction) : Vector2.Zero;
+        entity.WalkStartOffset = frameCount > 0 ? GetWalkOffset(direction) + leftOfLastWalk : Vector2.Zero;
         entity.VisualOffset = entity.WalkStartOffset;
     }
 

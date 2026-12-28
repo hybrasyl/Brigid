@@ -96,6 +96,55 @@ public class WalkAnimationTests
     }
 
     [Fact]
+    public void StartWalk_AStepInTheSameDirectionGoesOnFromTheDrawnPosition()
+    {
+        //the server can send the next step of a creature before its walk ended: the creature must not jump to its tile
+        var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 5);
+        var step = entity.VisualOffset;
+
+        AnimationSystem.Advance(entity, 400);
+        var left = entity.VisualOffset;
+        Assert.NotEqual(Vector2.Zero, left);
+
+        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 5);
+        Assert.Equal(step + left, entity.VisualOffset);
+
+        while (entity.AnimState == EntityAnimState.Walking)
+        {
+            AnimationSystem.Advance(entity, 4);
+            Assert.Equal(Math.Abs(entity.VisualOffset.X), 2 * Math.Abs(entity.VisualOffset.Y));
+        }
+
+        Assert.Equal(Vector2.Zero, entity.VisualOffset);
+    }
+
+    [Fact]
+    public void StartWalk_AStepInAnotherDirectionStartsAtItsOwnOffset()
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 5);
+        AnimationSystem.Advance(entity, 400);
+
+        var other = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(other, Direction.Down, isCreature: true, walkFrameOverride: 5);
+
+        AnimationSystem.StartWalk(entity, Direction.Down, isCreature: true, walkFrameOverride: 5);
+        Assert.Equal(other.VisualOffset, entity.VisualOffset);
+    }
+
+    [Fact]
+    public void StartWalk_ABurstOfStepsDoesNotLeaveTheEntityFarBehind()
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+
+        for (var i = 0; i < 5; i++)
+            AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 4);
+
+        Assert.True(Math.Abs(entity.VisualOffset.Y) <= 28);
+    }
+
+    [Fact]
     public void Advance_TheLegFramesStillStepFourTimes()
     {
         var entity = new WorldEntity { Type = ClientEntityType.Aisling };

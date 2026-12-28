@@ -170,17 +170,23 @@ public sealed class OptionsModalControl : CenteredModalPanel
         ThemeChoice.ThemeChosen += UiThemeChoices.Save;
         content.AddChild(ThemeChoice);
 
+        var rows = 1;
+
         for (var i = 0; i < UserOptions.SETTING_COUNT; i++)
         {
             var index = i;
-            var rowY = (i + 1) * SETTING_ROW_H;
+            var isShown = UserOptions.IsShown(i);
 
             var check = new LabeledCheckBox(string.Empty, pane.Width, CheckBox.DEFAULT_SIZE, SETTING_LABEL_GAP)
             {
                 Name = $"setting_{i}",
                 X = 0,
-                Y = rowY
+                Y = rows * SETTING_ROW_H,
+                Visible = isShown
             };
+
+            if (isShown)
+                rows++;
 
             check.CheckedChanged += _ => ToggleSetting(index);
             SettingChecks[i] = check;
@@ -188,7 +194,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         }
 
         FontButton = TextButton.WithFreeHeight(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), 220, 16);
-        FontButton.Y = (UserOptions.SETTING_COUNT + 1) * SETTING_ROW_H + 2;
+        FontButton.Y = rows * SETTING_ROW_H + 2;
         FontButton.Clicked += CycleFont;
         content.AddChild(FontButton);
 
@@ -441,7 +447,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
             text = index switch
             {
                 6 => msg.Get(65),                                                 // Use Group Window
-                8 => $"{msg.Get(66)} : {(value ? msg.Get(68) : msg.Get(67))}",    // Scroll Screen : Smooth/Rough
                 9 => value ? msg.Get(52) : msg.Get(53),                           // Use the Shift key. / Do not use the Shift key.
                 10 => $"{msg.Get(92)} : {(value ? msg.Get(93) : msg.Get(94))}",   // click character profile : ON/OFF
                 11 => $"{msg.Get(106)} : {(value ? msg.Get(108) : msg.Get(107))}", // NPC Record Mundane Chat : ON/OFF

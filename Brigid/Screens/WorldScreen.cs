@@ -402,7 +402,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //initialize client-local settings into useroptions from persisted config
         var userOptions = WorldState.UserOptions;
         userOptions.SetValue(6, ClientSettings.UseGroupWindow);
-        userOptions.SetValue(8, ClientSettings.ScrollLevel > 0);
         userOptions.SetValue(9, ClientSettings.UseShiftKeyForAltPanels);
         userOptions.SetValue(10, ClientSettings.EnableProfileClick);
         userOptions.SetValue(11, ClientSettings.RecordNpcChat);
@@ -838,10 +837,6 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         {
             case 6:
                 ClientSettings.UseGroupWindow = value;
-
-                break;
-            case 8:
-                ClientSettings.ScrollLevel = value ? 1 : 0;
 
                 break;
             case 9:
