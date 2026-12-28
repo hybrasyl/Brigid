@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<Castable xmlns="http://www.hybrasyl.com/XML/Hybrasyl/2020-02" Lines="0" Icon="40" Book="PrimarySpell" Elements="None" Class="Peasant">
+  <Name>Smoke Bolt</Name>
+  <Descriptions>
+    <Description Class="Peasant">For the smoke tests.</Description>
+  </Descriptions>
+  <Categories>
+    <Category>Utility</Category>
+  </Categories>
+  <Intents>
+    <Intent UseType="Target" MaxTargets="1" Flags="Self Friendly Hostile Pvp">
+    </Intent>
+  </Intents>
+  <Requirements>
+    <Requirement Class="Peasant">
+      <Level Min="1" Max="99"/>
+    </Requirement>
+  </Requirements>
+  <Effects>
+    <Animations>
+      <OnCast>
+        <Player>
+          <Motion Class="Peasant" Id="1" Speed="20"/>
+        </Player>
+      </OnCast>
+    </Animations>
+    <Damage Type="Magical">
+      <Formula>1</Formula>
+    </Damage>
+  </Effects>
+</Castable>

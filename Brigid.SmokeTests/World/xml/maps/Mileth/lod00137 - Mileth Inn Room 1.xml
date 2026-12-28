@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Map xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" Id="137" X="8" Y="8" AllowCasting="false" xmlns="http://www.hybrasyl.com/XML/Hybrasyl/2020-02">
+  <!-- Generic Name: Mileth Inn Room 1 -->
+  <Name>Mileth Inn Room 1</Name>
+  <Flags />
+  <Warps>
+    <!-- Smoke tests: the way from the start tile to the test realm -->
+    <Warp X="4" Y="2">
+      <MapTarget X="20" Y="20">XUnit Test Realm - With Casting</MapTarget>
+    </Warp>
+    <Warp X="6" Y="4">
+      <MapTarget X="1" Y="14">Mileth Inn Corridor 1</MapTarget>
+    </Warp>
+    <Warp X="6" Y="5">
+      <MapTarget X="1" Y="14">Mileth Inn Corridor 1</MapTarget>
+    </Warp>
+    <Warp X="7" Y="4">
+      <MapTarget X="1" Y="14">Mileth Inn Corridor 1</MapTarget>
+    </Warp>
+    <Warp X="7" Y="5">
+      <MapTarget X="1" Y="14">Mileth Inn Corridor 1</MapTarget>
+    </Warp>
+  </Warps>
+  <Reactors>
+    <Reactor X="2" Y="5">
+      <Description>New player reactor</Description>
+      <Script>startup</Script>
+    </Reactor>
+    <Reactor X="3" Y="5">
+      <Description>New player reactor</Description>
+      <Script>startup</Script>
+    </Reactor>
+    <Reactor X="3" Y="4">
+      <Description>New player reactor</Description>
+      <Script>startup</Script>
+    </Reactor>
+  </Reactors>
+  <Npcs />
+  <Signs />
+</Map>

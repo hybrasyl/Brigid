@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 #endregion
@@ -9,13 +10,43 @@ using System.Text.RegularExpressions;
 namespace Brigid.SmokeTests;
 
 /// <summary>What a control looks like to the driver: its place in virtual 640×480 pixels, and its state.</summary>
-public sealed record ControlInfo(string Path, string Type, bool Shown, bool Enabled, int X, int Y, int Width, int Height, string? Text);
+public sealed record ControlInfo(string Path, string Type, bool Shown, bool Enabled, int X, int Y, int Width, int Height, string? Text)
+{
+    /// <summary>The virtual point at the centre of the control.</summary>
+    public (int X, int Y) Center => (X + Width / 2, Y + Height / 2);
+}
 
 /// <summary>
 ///     The state of the client: the type name of the active screen and the connection state. In the world, also the map
-///     id, whether its tiles are loaded, and the player's tile; outside the world those are null.
+///     id, whether its tiles are loaded, and the player's tile and direction; outside the world those are null.
 /// </summary>
-public sealed record ClientState(string? Screen, string Connection, int? MapId, bool? MapLoaded, int? PlayerX, int? PlayerY, string? PlayerName);
+public sealed record ClientState(string? Screen, string Connection, int? MapId, bool? MapLoaded, int? PlayerX, int? PlayerY, string? PlayerDirection, string? PlayerName);
+
+/// <summary>An item of the inventory. <see cref="Count" /> is the count of a stack.</summary>
+public sealed record PlayerItem(int Slot, string Name, uint Count);
+
+/// <summary>A skill or a spell of a book, with no level in its name.</summary>
+public sealed record PlayerAbility(int Slot, string Name, float CooldownMs);
+
+/// <summary>What the server gave the player. <see cref="Equipment" /> has the item name of each slot in use.</summary>
+public sealed record PlayerInfo(
+    int Level,
+    int Points,
+    int Str,
+    uint Hp,
+    uint Mp,
+    uint Gold,
+    IReadOnlyList<PlayerItem> Inventory,
+    IReadOnlyDictionary<string, string> Equipment,
+    IReadOnlyList<PlayerAbility> Skills,
+    IReadOnlyList<PlayerAbility> Spells)
+{
+    /// <summary>The count of all stacks of <paramref name="name" />; an item with no stack counts as 1.</summary>
+    public int CountOf(string name) => Inventory.Where(item => item.Name == name).Sum(item => Math.Max(1, (int)item.Count));
+
+    public override string ToString()
+        => $"level {Level}, {Points} points, Str {Str}, {Hp} HP, {Mp} MP, {Gold} gold; inventory: {string.Join(", ", Inventory)}; equipment: {string.Join(", ", Equipment)}; skills: {string.Join(", ", Skills)}; spells: {string.Join(", ", Spells)}";
+}
 
 /// <summary>The virtual point at the centre of a world tile, and whether that point is in the map viewport.</summary>
 public sealed record TilePoint(int X, int Y, bool InViewport);
@@ -236,8 +267,13 @@ public sealed partial class BrigidApp : IAsyncDisposable
             state["mapLoaded"]?.GetValue<bool>(),
             state["playerX"]?.GetValue<int>(),
             state["playerY"]?.GetValue<int>(),
+            state["playerDirection"]?.GetValue<string>(),
             state["playerName"]?.GetValue<string>());
     }
+
+    /// <summary>The player's stats, gold, items and books, as the client holds them.</summary>
+    public async Task<PlayerInfo> PlayerAsync()
+        => (await SendAsync("player")).Deserialize<PlayerInfo>(JsonSerializerOptions.Web)!;
 
     /// <summary>The client's own app folder, as the client resolves it.</summary>
     public async Task<string> AppRootAsync() => (await SendAsync("paths"))["appRoot"]!.GetValue<string>();
@@ -256,14 +292,17 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>Clicks the centre of the world tile (<paramref name="x" />, <paramref name="y" />), which must be in the map viewport.</summary>
     public async Task<TilePoint> ClickTileAsync(int x, int y, string button = "left")
     {
-        var tile = await TileAsync(x, y);
-
-        if (!tile.InViewport)
-            throw new InvalidOperationException($"the tile {x}, {y} is at {tile.X}, {tile.Y}, outside the map viewport");
-
+        var tile = await VisibleTileAsync(x, y);
         await ClickAtAsync(tile.X, tile.Y, button);
 
         return tile;
+    }
+
+    private async Task<TilePoint> VisibleTileAsync(int x, int y)
+    {
+        var tile = await TileAsync(x, y);
+
+        return tile.InViewport ? tile : throw new InvalidOperationException($"the tile {x}, {y} is at {tile.X}, {tile.Y}, outside the map viewport");
     }
 
     /// <summary>The text of the orange bar messages in this session, oldest first.</summary>
@@ -306,10 +345,12 @@ public sealed partial class BrigidApp : IAsyncDisposable
     ///     Waits until the control at <paramref name="path" /> is shown and enabled, then clicks its centre as a player
     ///     does.
     /// </summary>
-    public async Task ClickAsync(string path, string button = "left", params string[] mods)
+    public Task ClickAsync(string path, string button = "left", params string[] mods) => ClickAsync(path, 1, button, mods);
+
+    private async Task ClickAsync(string path, int count, string button, string[] mods)
     {
         await WaitForAsync(() => FindAsync(path), control => control is { Shown: true, Enabled: true }, $"the control {path} to show and enable");
-        await SendAsync("click", new JsonObject { ["path"] = path, ["button"] = button, ["mods"] = Array(mods) });
+        await SendAsync("click", new JsonObject { ["path"] = path, ["count"] = count, ["button"] = button, ["mods"] = Array(mods) });
     }
 
     /// <summary>Clicks the virtual point (<paramref name="x" />, <paramref name="y" />).</summary>
@@ -319,6 +360,24 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>Drags with the left button from the virtual point <paramref name="from" /> to <paramref name="to" />.</summary>
     public Task DragAsync((int X, int Y) from, (int X, int Y) to)
         => SendAsync("click", new JsonObject { ["x"] = from.X, ["y"] = from.Y, ["toX"] = to.X, ["toY"] = to.Y });
+
+    /// <summary>Drags from the centre of one control to the centre of another.</summary>
+    public async Task DragAsync(string from, string to)
+    {
+        var (source, target) = (await WaitForShownAsync(from), await WaitForShownAsync(to));
+        await DragAsync(source.Center, target.Center);
+    }
+
+    /// <summary>Drags from the centre of a control to a world tile that shows in the map viewport.</summary>
+    public async Task DragToTileAsync(string from, int x, int y)
+    {
+        var source = await WaitForShownAsync(from);
+        var tile = await VisibleTileAsync(x, y);
+        await DragAsync(source.Center, (tile.X, tile.Y));
+    }
+
+    /// <summary>Double-clicks the centre of a control that shows and is enabled.</summary>
+    public Task DoubleClickAsync(string path) => ClickAsync(path, 2, "left", []);
 
     /// <summary>Puts the pointer over the control at <paramref name="path" />, which must be shown.</summary>
     public Task HoverAsync(string path) => SendAsync("hover", new JsonObject { ["path"] = path });

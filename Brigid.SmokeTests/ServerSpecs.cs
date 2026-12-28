@@ -193,7 +193,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.SaveProfileTextAsync();
 
                 var profileFile = await app.ProfileFileAsync() ?? throw new InvalidOperationException("the client has no character folder in the world");
-                await app.WaitForAsync(() => Task.FromResult(ReadOrEmpty(profileFile)), text => text.Contains("kept"), $"{profileFile} to hold the profile text");
+                await app.WaitForAsync(() => Task.FromResult(SmokeFlows.ReadOrEmpty(profileFile)), text => text.Contains("kept"), $"{profileFile} to hold the profile text");
                 await app.ExitToMenuAsync();
 
                 using (File.Open(profileFile, FileMode.Open, FileAccess.Read, FileShare.None))
@@ -365,7 +365,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.EnterWorldAsNewCharacterAsync();
                 await app.WaitForShownAsync(MAIN_HUD);
 
-                await app.PressAsync("OemQuestion", "shift");
+                await app.NextLayoutAsync();
                 Assert.False(await app.ShowsWithinAsync(NEW_LAYOUT, shown: false, Moment), "Shift+/ hid the new HUD");
                 Assert.False(await app.FindAsync(RETAIL_LAYOUT) is { Shown: true }, "Shift+/ shows a retail layout");
 
@@ -515,7 +515,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.EnterWorldAsNewCharacterAsync();
                 await app.WaitForShownAsync(NEW_LAYOUT);
 
-                await StepAsync("Regular", PressAsync);
+                await StepAsync("Regular", app.NextLayoutAsync);
                 await app.WaitForShownAsync(RETAIL_LAYOUT);
                 await app.WaitForHiddenAsync(NEW_LAYOUT);
 
@@ -527,34 +527,17 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.WaitForHiddenAsync("social_status");
                 Assert.True(await app.FindAsync(RETAIL_LAYOUT) is { Shown: true }, "Mini does not show");
 
-                await StepAsync("New", PressAsync);
+                await StepAsync("New", app.NextLayoutAsync);
                 await app.WaitForShownAsync(NEW_LAYOUT);
                 await app.WaitForHiddenAsync(RETAIL_LAYOUT);
-
-                Task PressAsync() => app.PressAsync("OemQuestion", "shift");
 
                 async Task StepAsync(string layout, Func<Task> step)
                 {
                     await step();
-                    await app.WaitForAsync(
-                        () => Task.FromResult(ReadOrEmpty(Path.Combine(app.Root, "brigid.cfg"))),
-                        text => text.Contains($"RetailHudLayout: {layout}"),
-                        $"brigid.cfg to hold {layout}");
+                    await app.WaitForSavedLayoutAsync(layout);
                 }
             },
-            environment: new Dictionary<string, string> { ["BRIGID_RETAIL_LAYOUTS"] = "1" });
+            environment: SmokeFlows.RetailLayouts);
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
-
-    //the client can hold the file for a moment while it writes it
-    private static string ReadOrEmpty(string path)
-    {
-        try
-        {
-            return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
-        } catch (IOException)
-        {
-            return string.Empty;
-        }
-    }
 }

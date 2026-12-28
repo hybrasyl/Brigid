@@ -93,6 +93,16 @@ public sealed class ServerSmokeFactAttribute : FactAttribute
     }
 }
 
+/// <summary><see cref="ServerSmokeFactAttribute" /> for a spec with cases.</summary>
+public sealed class ServerSmokeTheoryAttribute : TheoryAttribute
+{
+    public ServerSmokeTheoryAttribute()
+    {
+        if (SmokeEnvironment.ServerSkipReason is { } reason)
+            Skip = reason;
+    }
+}
+
 // The smoke tests start one client at a time, against one server. The server starts when the first test that needs it
 // asks, and stops after the last test of the run.
 [CollectionDefinition("Smoke", DisableParallelization = true)]

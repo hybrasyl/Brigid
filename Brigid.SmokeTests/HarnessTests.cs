@@ -101,4 +101,26 @@ public sealed class HarnessTests
         Assert.Null(SmokeEnvironment.ServerSkipReasonFor(wrong));
         Assert.NotNull(SmokeEnvironment.ServerErrorFor(wrong));
     }
+
+    //an error of the server that names a file, a map or an object of the test world stops the run; others do not
+    [Fact]
+    public void OnlyTheErrorsOfTheTestWorldCount()
+    {
+        const string LOG = """
+            server-1  | [09:41:16 ERR] [General]   /world/xml/castables/smoke-bolt.xml: not valid
+            server-1  | [09:41:16 INF] [General] CompileScripts: Loading /reactor/SmokeItems.lua
+            server-1  | [09:41:17 ERR] [General] bytesRead: 0, errorCode: Success
+            server-1  | [09:41:18 ERR] [General] map Mileth Inn Room 1: a warp is not valid
+            server-1  | [09:41:18 ERR] [General] map Mileth Inn Room 10: a warp is not valid
+            server-1  | [09:41:18 ERR] [General] Hybrasyl.Objects.MapObject: reactor at 20,19: reactor script SmokeItems not found!
+            server-1  | [09:41:18 ERR] [General] spawn group SmokeRealm, creature Smoke Dummy: not found
+            """;
+
+        Assert.Collection(
+            SmokeServer.WorldErrors(LOG, TestWorld.Names()),
+            line => Assert.Contains("smoke-bolt.xml", line),
+            line => Assert.Contains("Mileth Inn Room 1:", line),
+            line => Assert.Contains("reactor script SmokeItems", line),
+            line => Assert.Contains("SmokeRealm", line));
+    }
 }

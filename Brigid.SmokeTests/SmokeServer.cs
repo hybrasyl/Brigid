@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using Xunit;
 #endregion
 
@@ -39,6 +40,13 @@ public sealed class SmokeServer : IAsyncLifetime
     public const int START_X = 4;
 
     public const int START_Y = 3;
+
+    /// <summary>
+    ///     The test realm (BRIG-248): an open map with a setup tile at each side of the arrival tile, the NPCs and a dummy.
+    ///     The files are in <c>World/</c>, which the run copies over the pinned <c>ceridwen</c> commit. The tile above the
+    ///     start tile goes there.
+    /// </summary>
+    public const int REALM_MAP_ID = 40000;
 
     private const string SERVICE = "hybrasyl-server";
     private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(10);
@@ -157,6 +165,28 @@ public sealed class SmokeServer : IAsyncLifetime
 
         await RunComposeAsync(["up", "--detach", "--no-build", "--pull", "always", "--quiet-pull"], StartTimeout);
         await WaitForGreetingAsync();
+        await CheckWorldAsync();
+    }
+
+    //the server starts without a world file that it cannot read, and a spec then fails far from the cause
+    private async Task CheckWorldAsync()
+    {
+        var log = await RunComposeAsync(["logs", "--no-color", SERVICE], CommandTimeout);
+        var errors = WorldErrors(log, TestWorld.Names());
+
+        if (errors.Count > 0)
+            throw new InvalidOperationException($"the server could not load the test world:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}");
+    }
+
+    /// <summary>The error lines of the server's log that hold one of <paramref name="names" /> as whole words ("Room 1" is not in "Room 10").</summary>
+    internal static IReadOnlyList<string> WorldErrors(string log, IReadOnlySet<string> names)
+    {
+        var named = new Regex($@"(?<!\w)({string.Join('|', names.Select(Regex.Escape))})(?!\w)", RegexOptions.IgnoreCase);
+
+        return log.Split('\n', StringSplitOptions.TrimEntries)
+                  .Where(line => line.Contains(" ERR]") || line.Contains(" FTL]"))
+                  .Where(line => named.IsMatch(line))
+                  .ToList();
     }
 
     /// <summary>Stops the server container and keeps its data, for a test of a server that goes away (spec 8).</summary>
@@ -214,16 +244,21 @@ public sealed class SmokeServer : IAsyncLifetime
     //  the name "valkey" and down removes the network
     //- no fixed container name and no build, so a developer's own stack and checkout are not touched; only the game
     //  ports, because the admin gRPC endpoint is off
-    //- a one-shot service that checks out the pinned ceridwen commit after the base clone; the server waits for it
+    //- a one-shot service that checks out the pinned ceridwen commit after the base clone and puts the test world
+    //  (World/) over it; the server waits for it
     //- the run's own config.xml in place of the checkout's sample
     private static string OverrideYaml(string configFile)
         => $$"""
              services:
                world-pin:
                  image: alpine:latest
-                 command: sh -c "apk add --no-cache git >/dev/null && cd /world && git -c advice.detachedHead=false checkout -q {{CERIDWEN_COMMIT}}"
+                 command: sh -c "apk add --no-cache git >/dev/null && cd /world && git -c advice.detachedHead=false checkout -q {{CERIDWEN_COMMIT}} && cp -r /overlay/. /world/"
                  volumes:
                    - world:/world
+                   - type: bind
+                     source: "{{TestWorld.Folder.Replace('\\', '/')}}"
+                     target: /overlay
+                     read_only: true
                  depends_on:
                    world-data:
                      condition: service_completed_successfully

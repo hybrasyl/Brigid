@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<Castable xmlns="http://www.hybrasyl.com/XML/Hybrasyl/2020-02" Lines="1" Icon="8" Book="PrimarySkill" Elements="None" Class="Peasant" Cooldown="30">
+  <Name>Smoke Strike</Name>
+  <Descriptions>
+    <Description Class="Peasant">For the smoke tests.</Description>
+  </Descriptions>
+  <Categories>
+    <Category>Utility</Category>
+  </Categories>
+  <Intents>
+    <Intent UseType="NoTarget" MaxTargets="1" Flags="Self">
+    </Intent>
+  </Intents>
+  <Requirements>
+    <Requirement Class="Peasant">
+      <Level Min="1" Max="99"/>
+    </Requirement>
+  </Requirements>
+  <Effects>
+    <Animations>
+      <OnCast>
+        <Player>
+          <Motion Class="Peasant" Id="1" Speed="20"/>
+        </Player>
+      </OnCast>
+    </Animations>
+  </Effects>
+</Castable>

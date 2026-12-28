@@ -15,6 +15,9 @@ public static class SmokeFlows
     /// <summary>The text box of the profile text editor.</summary>
     public const string PROFILE_TEXT = "profiletext/editor/text";
 
+    /// <summary>The environment of a client that shows the retail layouts on the smoke server.</summary>
+    public static readonly IReadOnlyDictionary<string, string> RetailLayouts = new Dictionary<string, string> { ["BRIGID_RETAIL_LAYOUTS"] = "1" };
+
     /// <summary>
     ///     A new character for this run: a name of 4 to 12 letters and a password of 8 letters and digits, the server's
     ///     rules. A smoke server starts with no characters, so a random name does not collide.
@@ -99,6 +102,54 @@ public static class SmokeFlows
     }
 
     /// <summary>
+    ///     Makes a new character and walks it into the test realm (<see cref="SmokeServer.REALM_MAP_ID" />), through the
+    ///     tile above the start tile.
+    /// </summary>
+    public static async Task<SmokeCharacter> EnterRealmAsNewCharacterAsync(this BrigidApp app)
+    {
+        var character = await app.EnterWorldAsNewCharacterAsync();
+        await app.PressUntilAsync("Up", state => state.MapId == SmokeServer.REALM_MAP_ID, "the test realm");
+        await app.WaitForMapAsync(SmokeServer.REALM_MAP_ID);
+
+        return character;
+    }
+
+    /// <summary>Waits until the player has what <paramref name="condition" /> asks for.</summary>
+    public static Task<PlayerInfo> WaitForPlayerAsync(this BrigidApp app, Func<PlayerInfo, bool> condition, string what)
+        => app.WaitForAsync(app.PlayerAsync, condition, what);
+
+    /// <summary>Steps from the arrival tile to the tile that gives boots, five sausages and 10,000 gold, and back.</summary>
+    public static Task<PlayerInfo> TakeItemsAsync(this BrigidApp app)
+        => app.TakeAsync(
+            ("Up", 0, -1),
+            "Down",
+            player => (player.CountOf(TestWorld.SAUSAGES) == 5) && (player.CountOf(TestWorld.BOOTS) == 1) && (player.Gold >= 10_000),
+            "the items and the gold");
+
+    /// <summary>Steps from the arrival tile to the tile that gives the skill and the two spells, and back.</summary>
+    public static Task<PlayerInfo> TakeAbilitiesAsync(this BrigidApp app)
+        => app.TakeAsync(
+            ("Left", -1, 0),
+            "Right",
+            player => player.Skills.Any(skill => skill.Name == TestWorld.STRIKE)
+                      && player.Spells.Any(spell => spell.Name == TestWorld.BOLT)
+                      && player.Spells.Any(spell => spell.Name == TestWorld.CHANT),
+            "the skill and the spells");
+
+    /// <summary>Steps from the arrival tile to the tile that gives a level or more, and back.</summary>
+    public static Task<PlayerInfo> TakeExperienceAsync(this BrigidApp app)
+        => app.TakeAsync(("Down", 0, 1), "Up", player => (player.Level > 1) && (player.Points > 0), "a level and its points");
+
+    private static async Task<PlayerInfo> TakeAsync(this BrigidApp app, (string Key, int X, int Y) step, string back, Func<PlayerInfo, bool> condition, string what)
+    {
+        await app.StepAsync(step.Key, step.X, step.Y);
+        var player = await app.WaitForPlayerAsync(condition, what);
+        await app.StepAsync(back, -step.X, -step.Y);
+
+        return player;
+    }
+
+    /// <summary>
     ///     Waits until the world screen shows map <paramref name="mapId" /> with its tiles: the map id, a player, and the
     ///     map loading bar hidden. A map that is not cached streams in after its id arrives, and the loading bar hides when
     ///     the last row is in.
@@ -131,19 +182,46 @@ public static class SmokeFlows
 
     /// <summary>
     ///     Presses <paramref name="key" /> until <paramref name="condition" /> is true, at most three times, and returns the
-    ///     state. A first arrow key can only turn the character, so a walk can take a second press.
+    ///     state. A first arrow key can only turn the character, so a walk can take a second press, which goes at once
+    ///     after a turn.
     /// </summary>
     public static async Task<ClientState> PressUntilAsync(this BrigidApp app, string key, Func<ClientState, bool> condition, string what)
     {
         for (var press = 0; press < 3; press++)
         {
+            var before = await app.StateAsync();
             await app.PressAsync(key);
 
-            if (await app.TryWaitForAsync(app.StateAsync, condition, TimeSpan.FromSeconds(2)) is { } state)
+            if ((await app.TryWaitForAsync(app.StateAsync, now => condition(now) || OnlyTurned(before, now), TimeSpan.FromSeconds(2)) is { } state) && condition(state))
                 return state;
         }
 
         throw new TimeoutException($"three presses of {key} did not give {what}; the last value was {await app.StateAsync()}");
+
+        static bool OnlyTurned(ClientState before, ClientState now)
+            => (now.PlayerDirection != before.PlayerDirection) && (now with { PlayerDirection = before.PlayerDirection } == before);
+    }
+
+    /// <summary>Presses Shift+/, which shows the next layout of the HUD: New, Regular, Mini, and New again.</summary>
+    public static Task NextLayoutAsync(this BrigidApp app) => app.PressAsync("OemQuestion", "shift");
+
+    /// <summary>Waits until the client saved <paramref name="layout" /> as the layout of a retail server.</summary>
+    public static Task WaitForSavedLayoutAsync(this BrigidApp app, string layout)
+        => app.WaitForAsync(
+            () => Task.FromResult(ReadOrEmpty(Path.Combine(app.Root, "brigid.cfg"))),
+            text => text.Contains($"RetailHudLayout: {layout}"),
+            $"brigid.cfg to hold {layout}");
+
+    /// <summary>The text of a file of the client, which can hold it for a moment while it writes; then the text is empty.</summary>
+    public static string ReadOrEmpty(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+        } catch (IOException)
+        {
+            return string.Empty;
+        }
     }
 
     /// <summary>

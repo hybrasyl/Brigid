@@ -36,6 +36,7 @@ internal static class DriverCommands
             "ping"       => Result(new JsonObject()),
             "state"      => Result(State(context)),
             "paths"      => Result(Paths()),
+            "player"     => Result(Player()),
             "tile"       => Result(Tile(context, RequiredInt(request, "x"), RequiredInt(request, "y"))),
             "orangebar"  => Result(OrangeBar()),
             "chat"       => Result(ChatLog()),
@@ -78,11 +79,54 @@ internal static class DriverCommands
             {
                 state["playerX"] = player.TileX;
                 state["playerY"] = player.TileY;
+                state["playerDirection"] = player.Direction.ToString();
             }
         }
 
         return state;
     }
+
+    //what the server gave the player: the stats, the gold, the inventory, the equipment and the books (BRIG-248)
+    private static JsonObject Player()
+    {
+        var attributes = WorldState.Attributes;
+        var inventory = new JsonArray();
+        var skills = new JsonArray();
+        var spells = new JsonArray();
+        var equipment = new JsonObject();
+
+        for (byte slot = 1; slot <= Inventory.MAX_SLOTS; slot++)
+            if (WorldState.Inventory.GetSlot(slot) is { IsOccupied: true } item)
+                inventory.Add(new JsonObject { ["slot"] = slot, ["name"] = item.Name, ["count"] = item.Count });
+
+        for (byte slot = 1; slot <= SkillBook.MAX_SLOTS; slot++)
+            if (WorldState.SkillBook.GetSlot(slot) is { IsOccupied: true } skill)
+                skills.Add(Ability(slot, skill.AbilityName, WorldState.SkillBook.GetCooldownRemainingMs(slot)));
+
+        for (byte slot = 1; slot <= SpellBook.MAX_SLOTS; slot++)
+            if (WorldState.SpellBook.GetSlot(slot) is { IsOccupied: true } spell)
+                spells.Add(Ability(slot, spell.AbilityName, WorldState.SpellBook.GetCooldownRemainingMs(slot)));
+
+        foreach (var (slot, item) in WorldState.Equipment.GetAll())
+            equipment[slot.ToString()] = item.Name;
+
+        return new JsonObject
+        {
+            ["level"] = attributes.Level,
+            ["points"] = attributes.UnspentPoints,
+            ["str"] = attributes.Str,
+            ["hp"] = attributes.CurrentHp,
+            ["mp"] = attributes.CurrentMp,
+            ["gold"] = attributes.Gold,
+            ["inventory"] = inventory,
+            ["equipment"] = equipment,
+            ["skills"] = skills,
+            ["spells"] = spells
+        };
+    }
+
+    private static JsonObject Ability(byte slot, string? name, float cooldownMs)
+        => new() { ["slot"] = slot, ["name"] = name, ["cooldownMs"] = cooldownMs };
 
     //the folders and files of this client, so that a test does not copy the client's path rules. The character's
     //profile text file is known from world entry
@@ -165,7 +209,8 @@ internal static class DriverCommands
         yield return new JsonObject { ["x"] = x, ["y"] = y, ["path"] = path };
     }
 
-    //with "toX" and "toY", the pointer moves there before the release: a drag
+    //with "toX" and "toY", the pointer moves there before the release: a drag. A "count" of 2 is a double click, in one
+    //command, so that a slow test host does not put the clicks too far apart
     private static IEnumerator<JsonObject?> Click(JsonObject request, DriverContext context)
     {
         var (x, y, path) = Target(request, context);
@@ -176,6 +221,7 @@ internal static class DriverCommands
             var other => throw new DriverException($"unknown button \"{other}\"")
         };
         var (mods, _) = Modifiers(request);
+        var count = request["count"]?.GetValue<int>() ?? 1;
 
         //hover first, as a player's mouse arrives before it presses; InputBuffer reads the pointer at the next update
         InputBuffer.SetPointerOverride(x, y);
@@ -187,6 +233,18 @@ internal static class DriverCommands
         try
         {
             var (windowX, windowY) = InputBuffer.ToWindowPoint(x, y);
+
+            for (var click = 1; click < count; click++)
+            {
+                SdlInput.PushButton(context.WindowId, button, true, windowX, windowY);
+
+                yield return null;
+
+                SdlInput.PushButton(context.WindowId, button, false, windowX, windowY);
+
+                yield return null;
+            }
+
             SdlInput.PushButton(context.WindowId, button, true, windowX, windowY);
 
             yield return null;

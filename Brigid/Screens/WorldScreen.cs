@@ -518,6 +518,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //OK sends the amount as the text of the NPC's entry; a cancel closes the entry, as the dialogue's Close does
         NpcGold = new GoldAmountControl
         {
+            Name = "npcgoldamount",
             ZIndex = 2
         };
         NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));

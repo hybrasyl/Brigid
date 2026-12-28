@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Map Id="40000" Music="6" X="50" Y="50" AllowCasting="true" xmlns="http://www.hybrasyl.com/XML/Hybrasyl/2020-02">
+  <!-- The test realm of the smoke tests (BRIG-248). A character arrives at 20, 20 with a setup tile at each side. -->
+  <Name>XUnit Test Realm - With Casting</Name>
+  <Flags />
+  <Reactors>
+    <Reactor X="20" Y="19">
+      <Description>Items and gold</Description>
+      <Script>SmokeItems</Script>
+    </Reactor>
+    <Reactor X="19" Y="20">
+      <Description>Skills and spells</Description>
+      <Script>SmokeAbilities</Script>
+    </Reactor>
+    <Reactor X="20" Y="21">
+      <Description>Experience</Description>
+      <Script>SmokeExperience</Script>
+    </Reactor>
+  </Reactors>
+  <SpawnGroup Name="SmokeRealm" BaseLevel="1">
+    <Spawns>
+      <Spawn Name="Smoke Dummy" Flags="MovementDisabled AiDisabled DeathDisabled">
+        <Coordinates>
+          <Coordinate X="17" Y="20" />
+        </Coordinates>
+        <Spec MaxCount="1" MaxPerInterval="1" Interval="1" />
+        <Base Level="1" />
+      </Spawn>
+    </Spawns>
+  </SpawnGroup>
+  <Npcs>
+    <Npc Name="Smokevendor" X="18" Y="17" Direction="South" />
+    <Npc Name="Smokebanker" X="20" Y="16" Direction="South" />
+    <Npc Name="Smoketrainer" X="16" Y="18" Direction="South" />
+    <Npc Name="Smoketalker" X="22" Y="17" Direction="South" />
+  </Npcs>
+  <Signs />
+</Map>

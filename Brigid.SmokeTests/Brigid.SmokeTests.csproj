@@ -22,6 +22,11 @@
         <ProjectReference Include="..\Brigid.TestDriver\Brigid.TestDriver.csproj" ReferenceOutputAssembly="false" OutputItemType="SmokeDriverAssembly" />
     </ItemGroup>
 
+    <!-- BRIG-248: the test world, which the server gets over the pinned ceridwen commit -->
+    <ItemGroup>
+        <None Include="World\**" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <Target Name="WriteSmokePaths" AfterTargets="Build">
         <WriteLinesToFile File="$(OutDir)smoke-paths.txt"
                           Lines="@(SmokeClientAssembly->'client=%(FullPath)');@(SmokeDriverAssembly->'driver=%(FullPath)')"
