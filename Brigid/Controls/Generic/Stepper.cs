@@ -63,6 +63,13 @@ public sealed class Stepper : UIPanel
 
     public void SetValue(string text) => Value.Text = text;
 
+    /// <summary>Gives the two buttons a tooltip of one line each.</summary>
+    public void SetTooltips(string previous, string next)
+    {
+        Back.TooltipLines = ButtonTooltip.Text(previous);
+        Forward.TooltipLines = ButtonTooltip.Text(next);
+    }
+
     /// <summary>
     ///     Enables or disables the two buttons. A host whose value stops at an end, not wraps, disables the button that points
     ///     past it.

@@ -752,6 +752,9 @@ public sealed partial class WorldScreen
         RedirectInProgress = true;
         EndBoardsAtTransfer(BoardRequests, WorldState.Board, HideAllBoardControls);
 
+        //the transfer can go by between two updates
+        EndServerState();
+
         //server-initiated world transfer (dachaidh, express ship, Temuair↔Medenia): cover the reconnect gap
         //with the map loading screen and stop drawing the now-stale map, matching retail's black screen +
         //progress bar. a logout redirect (TargetState=Login) is bound for the login screen, so skip it there.
@@ -760,6 +763,22 @@ public sealed partial class WorldScreen
             MapPreloaded = false;
             MapLoading.Show();
         }
+    }
+
+    /// <summary>
+    ///     Ends what only the old world server can finish, at a lost connection or a transfer: an open exit confirmation (its
+    ///     timer would confirm to no server), the state objects of <see cref="WorldState.LeaveServer" />, and an editable
+    ///     paper (its slot names an item of the old server, so its save would write to another item).
+    /// </summary>
+    private void EndServerState()
+    {
+        if (ExitFlow.IsConfirming)
+            CancelExit();
+
+        WorldState.LeaveServer();
+
+        if (Notepad.IsEditable)
+            Notepad.Discard();
     }
 
     /// <summary>

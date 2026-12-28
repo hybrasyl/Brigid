@@ -911,7 +911,7 @@ public sealed partial class WorldScreen
         //f1 — help merchant (server-side). Above the stack guard so that it also works while an NPC or vendor window is
         //the top popup; any other popup on top still blocks it
         if (Keybinds.Matches(e, CommandId.World_HelpMerchant)
-            && IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, RetailDialogue, DialogueWindow))
+            && PassesPopupGuard(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, RetailDialogue, DialogueWindow))
         {
             NpcSteps.ClickEntity(uint.MaxValue);
             e.Handled = true;
@@ -922,7 +922,7 @@ public sealed partial class WorldScreen
         //the hud keys work while an NPC window is the top popup, so a dialogue that is open moves to the window of
         //the next layout (MoveNpcDialogue). A focused text field types the key ('/' and '?' can be in an answer); the Gold prompt
         //takes only digits, so it passes the two keys on (NpcGold.PassesKey)
-        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, RetailDialogue, DialogueWindow, NpcGold))
+        if (PassesPopupGuard(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, RetailDialogue, DialogueWindow, NpcGold))
         {
             if (Keybinds.Matches(e, CommandId.World_SwapHudLayout))
             {
@@ -942,14 +942,8 @@ public sealed partial class WorldScreen
         }
 
         //the inventory keys work while the Manufacture window is the top popup, because the player drags an item from there
-        if (IsHelpAllowed(Game.Dispatcher.ControlStackCount, Game.Dispatcher.TopControl, ManufactureWindow)
-            && (Keybinds.Matches(e, CommandId.World_TabInventory) || Keybinds.Matches(e, CommandId.World_TabInventoryExpand)))
-        {
-            MainHud.HandleTabActivation(HudTab.Inventory, Keybinds.Matches(e, CommandId.World_TabInventoryExpand));
-            e.Handled = true;
-
+        if (ReferenceEquals(Game.Dispatcher.TopControl, ManufactureWindow) && TryTabKey(e, HudTab.Inventory))
             return;
-        }
 
         //stack guard: suppress all game hotkeys when a popup is active
         if (Game.Dispatcher.ControlStackCount > 0)
@@ -997,24 +991,8 @@ public sealed partial class WorldScreen
         //command switches to the tab, the alt-variant command selects its alternate panel; both go through
         //HandleTabActivation, which keeps the stateful UseShiftKeyForAltPanels / re-press-to-alt logic on
         //the retail layouts. A key with no action on New is still consumed there.
-        foreach (var (baseCmd, altCmd, tab) in TabCommands)
-        {
-            if (Keybinds.Matches(e, baseCmd))
-            {
-                MainHud.HandleTabActivation(tab, shift: false);
-                e.Handled = true;
-
-                return;
-            }
-
-            if (altCmd is { } alt && Keybinds.Matches(e, alt))
-            {
-                MainHud.HandleTabActivation(tab, shift: true);
-                e.Handled = true;
-
-                return;
-            }
-        }
+        if (TryTabKey(e))
+            return;
 
         //tab — toggle tab map overlay (suppressed by NoTabMap map flag)
         if (Keybinds.Matches(e, CommandId.World_ToggleTabMap))
@@ -1440,12 +1418,33 @@ public sealed partial class WorldScreen
            || (layout == HudLayout.New ? NewLayoutCommands : RetailLayoutCommands).Any(command => Keybinds.Matches(e, command));
 
     /// <summary>
-    ///     True when F1 (help) passes the popup guard: no popup is open, or one of the NPC windows (the retail dialogue or
-    ///     the Dialogue window) is the top popup. Any other
-    ///     popup on top blocks it.
+    ///     True when a key passes the popup guard: no popup is open, or one of <paramref name="windows" /> is the top popup.
+    ///     Any other popup on top blocks it.
     /// </summary>
-    internal static bool IsHelpAllowed(int stackCount, UIPanel? top, params UIPanel?[] npcWindows)
-        => (stackCount == 0) || ((top is not null) && npcWindows.Contains(top));
+    internal static bool PassesPopupGuard(int stackCount, UIPanel? top, params UIPanel?[] windows)
+        => (stackCount == 0) || ((top is not null) && windows.Contains(top));
+
+    //a tab key: the base command switches to the tab, and the alt command to its alternate panel. With only, one tab
+    private bool TryTabKey(KeyDownEvent e, HudTab? only = null)
+    {
+        foreach (var (baseCmd, altCmd, tab) in TabCommands)
+        {
+            if (only is { } wanted && (tab != wanted))
+                continue;
+
+            var isAlt = altCmd is { } alt && Keybinds.Matches(e, alt);
+
+            if (!isAlt && !Keybinds.Matches(e, baseCmd))
+                continue;
+
+            MainHud.HandleTabActivation(tab, isAlt);
+            e.Handled = true;
+
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     ///     Handles mouse clicks that bubble up to the root panel (no child element consumed them).

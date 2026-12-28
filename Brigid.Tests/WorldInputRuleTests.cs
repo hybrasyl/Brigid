@@ -43,10 +43,10 @@ public sealed class WorldInputRuleTests
         var npcDialogue = new UIPanel { Name = "npc" };
         var other = new UIPanel { Name = "other" };
 
-        Assert.True(WorldScreen.IsHelpAllowed(0, null, npcDialogue));
-        Assert.True(WorldScreen.IsHelpAllowed(1, npcDialogue, npcDialogue));
-        Assert.True(WorldScreen.IsHelpAllowed(2, npcDialogue, npcDialogue));
-        Assert.False(WorldScreen.IsHelpAllowed(1, other, npcDialogue));
-        Assert.False(WorldScreen.IsHelpAllowed(2, other, npcDialogue));
+        Assert.True(WorldScreen.PassesPopupGuard(0, null, npcDialogue));
+        Assert.True(WorldScreen.PassesPopupGuard(1, npcDialogue, npcDialogue));
+        Assert.True(WorldScreen.PassesPopupGuard(2, npcDialogue, npcDialogue));
+        Assert.False(WorldScreen.PassesPopupGuard(1, other, npcDialogue));
+        Assert.False(WorldScreen.PassesPopupGuard(2, other, npcDialogue));
     }
 }

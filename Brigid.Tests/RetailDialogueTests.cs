@@ -97,17 +97,13 @@ public sealed class RetailDialogueTests : IDisposable
             MenuType.ShowSkills,
             new SkillListMenu { PursuitId = 0xFF30, Skills = Enumerable.Range(0, count).Select(i => new NpcMenuCastable(3, 1, 1, $"Skill {i:D2}")).ToList() });
 
-    //a click through the dispatcher, so it reaches the element that a player hits
     private void Click(UIElement target) => ClickAt(target.ScreenX + 4, target.ScreenY + 4);
 
-    private void ClickAt(int x, int y)
-    {
-        LayClips();
-        Dispatcher.DispatchMouseButton(Control, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
-        Dispatcher.DispatchMouseButton(Control, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
-    }
+    private void ClickAt(int x, int y) => Dispatcher.ClickAt(Control, x, y, LaysOwnClip);
 
-    private void LayClips() => UiClips.Lay(Control, element => element is NpcPortraitView);
+    private void LayClips() => UiClips.Lay(Control, LaysOwnClip);
+
+    private static bool LaysOwnClip(UIElement element) => element is NpcPortraitView;
 
     private void Wheel(UIElement target, int delta)
     {

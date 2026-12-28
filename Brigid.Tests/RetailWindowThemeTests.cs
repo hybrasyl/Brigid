@@ -235,12 +235,6 @@ public sealed class RetailWindowThemeTests : IDisposable
         }
     }
 
-    //a click through the dispatcher, so it reaches the element that a player hits
     private void Click(UIPanel window, UIElement target)
-    {
-        UiClips.Lay(window);
-        var (x, y) = (target.ScreenX + target.Width / 2, target.ScreenY + target.Height / 2);
-        Dispatcher.DispatchMouseButton(window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
-        Dispatcher.DispatchMouseButton(window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
-    }
+        => Dispatcher.ClickAt(window, target.ScreenX + target.Width / 2, target.ScreenY + target.Height / 2);
 }

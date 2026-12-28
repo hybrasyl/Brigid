@@ -31,7 +31,7 @@ public sealed class ManufactureControl : TooltipModal
     private const int SLOT = 32;
     private const int SLOT_X = 21;
     private const int PAGE_Y = 100;
-    private const int PAGE_BUTTON = 14;
+    private const int PAGE_WIDTH = 62;
     private const int ACTION_WIDTH = 82;
 
     private readonly Manufacture List;
@@ -39,11 +39,9 @@ public sealed class ManufactureControl : TooltipModal
     private readonly ManufactureSlot RecipeSlot;
     private readonly ManufactureSlot AddSlot;
     private readonly UILabel RecipeName;
-    private readonly UILabel PageNumber;
+    private readonly Stepper Page;
     private readonly TextView Description = new();
     private readonly TextView Ingredients = new();
-    private readonly TextButton Previous;
-    private readonly TextButton Next;
     private readonly TextButton Make;
     private ManufactureRecipe? ShownRecipe;
 
@@ -67,19 +65,26 @@ public sealed class ManufactureControl : TooltipModal
         AddSlot.ItemDropped += slot => List.AddItem(slot);
         AddSlot.RemoveRequested += List.RemoveAddItem;
 
-        Previous = AddButton("previous", "<", new Point(LEFT, PAGE_Y), PAGE_BUTTON, ButtonTier.Small, () => StepRequested?.Invoke(-1));
-        Previous.TooltipLines = ButtonTooltip.Text("Previous recipe");
-        Next = AddButton("next", ">", new Point(54, PAGE_Y), PAGE_BUTTON, ButtonTier.Small, () => StepRequested?.Invoke(1));
-        Next.TooltipLines = ButtonTooltip.Text("Next recipe");
+        Page = new Stepper(PAGE_WIDTH, ButtonTier.Small)
+        {
+            Name = "page",
+            X = LEFT,
+            Y = PAGE_Y
+        };
+        Page.SetTooltips("Previous recipe", "Next recipe");
+        Page.Previous += () => StepRequested?.Invoke(-1);
+        Page.Next += () => StepRequested?.Invoke(1);
+        AddChild(Page);
 
-        PageNumber = ThemedText.Label("page", ThemeRoles.Text, HorizontalAlignment.Center);
-        PageNumber.TextSize = TextSize.Small;
-        PageNumber.SetBounds(new Rectangle(LEFT + PAGE_BUTTON, PAGE_Y, 54 - LEFT - PAGE_BUTTON, PAGE_BUTTON));
-        AddChild(PageNumber);
-
-        var actionY = Height - PADDING - BAR_BUTTON_H;
-        AddButton("cancel", "Cancel", new Point(LEFT, actionY), ACTION_WIDTH, ButtonTier.Normal, CloseByPlayer);
-        Make = AddButton("ok", "OK", new Point(Width - PADDING - ACTION_WIDTH, actionY), ACTION_WIDTH, ButtonTier.Normal, () => MakeRequested?.Invoke());
+        var cancel = new TextButton("Cancel", ACTION_WIDTH, ButtonTier.Normal)
+        {
+            Name = "cancel",
+            X = LEFT,
+            Y = BarButtonY
+        };
+        cancel.Clicked += CloseByPlayer;
+        AddChild(cancel);
+        Make = AddBottomBarButton("OK", ACTION_WIDTH, () => MakeRequested?.Invoke(), "ok");
 
         List.Changed += OnListChanged;
     }
@@ -146,11 +151,10 @@ public sealed class ManufactureControl : TooltipModal
             RecipeSlot.Show(recipe is null ? null : ItemIcon(recipe.Sprite, DisplayColor.Default));
         }
 
-        PageNumber.Text = $"{(recipe is null ? 0 : recipe.Index + 1)}/{List.RecipeCount}";
+        Page.SetValue($"{(recipe is null ? 0 : recipe.Index + 1)}/{List.RecipeCount}");
+        Page.SetEnds(List.HasPrevious, List.HasNext);
         AddSlot.Visible = recipe is { TakesAddItem: true };
         AddSlot.Show(List.AddItemSlot == 0 ? null : ItemIcon(List.AddedItem.Sprite, List.AddedItem.Color));
-        Previous.SetEnabled(List.HasPrevious);
-        Next.SetEnabled(List.HasNext);
         Make.SetEnabled(List.CanMake);
     }
 
@@ -180,7 +184,7 @@ public sealed class ManufactureControl : TooltipModal
     private void AddText(TextView text, string name, int y)
     {
         AddBox($"{name}_box", y, TEXT_HEIGHT).AddChild(text.Scroll);
-        
+
         //whole lines, so the last one is not cut
         const int HEIGHT = TEXT_LINES * TextRenderer.CHAR_HEIGHT;
         text.Layout(new Rectangle(TEXT_PADDING, (TEXT_HEIGHT - HEIGHT) / 2 + 1, TEXT_WIDTH - 2 * TEXT_PADDING, HEIGHT));
@@ -193,19 +197,5 @@ public sealed class ManufactureControl : TooltipModal
         AddChild(slot);
 
         return slot;
-    }
-
-    private TextButton AddButton(string name, string text, Point place, int width, ButtonTier tier, Action clicked)
-    {
-        var button = new TextButton(text, width, tier)
-        {
-            Name = name,
-            X = place.X,
-            Y = place.Y
-        };
-        button.Clicked += () => clicked();
-        AddChild(button);
-
-        return button;
     }
 }

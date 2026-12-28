@@ -113,6 +113,23 @@ public class NpcWindowSwitchTests
         Assert.Empty(Notices);
     }
 
+    //the late list answers the refresh that ended, not the tab
+    [Fact]
+    public void ALateWithdrawListKeepsTheNoticeOfABuyTab()
+    {
+        ShowVault();
+        Switch.Withdraw("Pear");
+        Switch.OnDialogue(closed: true);
+        Now += NpcWindowSwitch.REFRESH_WAIT_MS;
+        Switch.Tick();
+        Assert.NotNull(Switch.RequestList(MerchantListKind.Buy));
+
+        WithdrawList();
+        Now += MerchantFlow.WAIT_MS;
+        Switch.Tick();
+        Assert.Equal([NpcDialogue.NO_STOCK_NOTICE], Notices);
+    }
+
     [Fact]
     public void AClosedWindowGivesNoNoticeForItsTab()
     {

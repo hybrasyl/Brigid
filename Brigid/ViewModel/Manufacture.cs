@@ -101,7 +101,7 @@ public sealed class Manufacture
     /// </summary>
     public ManufacturePacket? Step(int delta, Func<byte, bool> isHeld)
     {
-        if (Recipe is not { } recipe || (RecipeCount == 0) || SourceMoves(isHeld))
+        if (Recipe is not { } recipe || SourceMoves(isHeld))
             return null;
 
         var index = Math.Clamp(recipe.Index + delta, 0, RecipeCount - 1);
@@ -145,7 +145,7 @@ public sealed class Manufacture
     /// </summary>
     public ManufacturePacket? Make(Func<byte, bool> isHeld)
     {
-        if (!CanMake || Recipe is not { } recipe || SourceMoves(isHeld) || ((AddItemSlot != 0) && isHeld(AddItemSlot)))
+        if (AwaitsStep || Recipe is not { } recipe || SourceMoves(isHeld) || ((AddItemSlot != 0) && isHeld(AddItemSlot)))
             return null;
 
         return new MakeManufacturePacket

@@ -488,7 +488,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.PressAsync("F11");
                 await PageShowsAsync("1/3");
 
-                await app.ClickAsync(WINDOW + "/next");
+                await app.ClickAsync(WINDOW + "/page/next");
                 await PageShowsAsync("2/3");
                 await app.PressAsync("A");
                 await app.WaitForShownAsync("inventory_window");
@@ -499,7 +499,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 Assert.True(await app.FindAsync("inventory_window") is { Shown: true }, "Escape closed the inventory too");
 
                 Task PageShowsAsync(string page)
-                    => app.WaitForAsync(() => app.FindAsync(WINDOW + "/page"), label => label is { Shown: true } && (label.Text == page), $"the page {page}");
+                    => app.WaitForAsync(() => app.FindAsync(WINDOW + "/page/value"), label => label is { Shown: true } && (label.Text == page), $"the page {page}");
             });
 
     /// <summary>

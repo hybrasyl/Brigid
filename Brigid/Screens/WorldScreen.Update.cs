@@ -101,19 +101,8 @@ public sealed partial class WorldScreen
         if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.TimeoutNotice is { } notice)
             ShowTimeoutNotice(notice, DialogueWindow, RetailDialogue, ShowToast);
 
-        //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server), the state objects of LeaveServer, and an editable paper (its slot names an item
-        //of the old server, so its save would write to another item)
         if (!inWorld)
-        {
-            if (ExitFlow.IsConfirming)
-                CancelExit();
-
-            WorldState.LeaveServer();
-
-            if (Notepad.IsEditable)
-                Notepad.Discard();
-        }
+            EndServerState();
 
         //the confirmation confirms by itself when its time ends. After the confirm, a logout goes through
         //HandleStateChanged; when the grace time ends with no logout, Exit to Menu leaves the player in the world, and

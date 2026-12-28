@@ -23,7 +23,7 @@ internal sealed class ChatLogView : UIPanel
 {
     private const int LINE_HEIGHT = TextRenderer.CHAR_HEIGHT;
 
-    //the most wrapped entries that the view keeps; the log holds 1000
+    //the most wrapped entries that the view keeps
     private const int MAX_CACHED = 1200;
 
     private readonly HudScrollBar Bar;
@@ -253,10 +253,9 @@ internal sealed class ChatLogView : UIPanel
     {
         Dirty = true;
 
-        //the cap removes old entries one at a time, so the cache drops the removed ones in batches
+        //the few entries that show wrap again
         if (Wrapped.Count > MAX_CACHED)
-            foreach (var sequence in Wrapped.Keys.Where(sequence => sequence < Log.FirstSequence).ToList())
-                Wrapped.Remove(sequence);
+            Wrapped.Clear();
     }
 
     private void OnCleared()

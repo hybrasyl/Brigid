@@ -41,7 +41,7 @@ internal sealed class ManufactureSlot : HudItemSlotControl
 
     public override void OnDoubleClick(DoubleClickEvent e)
     {
-        if (TakesItem && (e.Button == MouseButton.Left))
+        if (e.Button == MouseButton.Left)
             RemoveRequested?.Invoke();
 
         e.Handled = true;
@@ -51,10 +51,10 @@ internal sealed class ManufactureSlot : HudItemSlotControl
 
     protected override void HandleDrop(DragDropEvent e)
     {
-        if (!TakesDrop(e.Payload))
+        if (!TakesItem || e.Payload is not ItemDragPayload item)
             return;
 
-        ItemDropped?.Invoke(((ItemDragPayload)e.Payload!).Slot);
+        ItemDropped?.Invoke(item.Slot);
         e.Handled = true;
     }
 

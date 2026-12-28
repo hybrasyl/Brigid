@@ -445,8 +445,8 @@ internal sealed class MerchantFlow
 
     private static readonly string[] GoldWords = ["gold", "coin", "coins", "money"];
 
-    //the other words of a bank's withdraw or deposit option: what it moves, and an article
-    private static readonly HashSet<string> BankOptionWords = [..GoldWords, "item", "items", "a", "an", "the", "my", "some"];
+    //the other words of an NPC's own bank or buy option: what it moves, and an article
+    private static readonly HashSet<string> OwnOptionWords = [..GoldWords, "item", "items", "a", "an", "the", "my", "some"];
 
     //the pursuit of the Hybrasyl gold text entries (server Objects/Merchant.cs, MerchantMenuItem)
     private static readonly Dictionary<ushort, MerchantOption> HybrasylGoldEntries = new()
@@ -481,16 +481,14 @@ internal sealed class MerchantFlow
     /// </summary>
     public static MerchantOption? OptionKindOfText(string text)
     {
-        var words = new HashSet<string>(Regex.Split(text.ToLowerInvariant(), "[^a-z]+").Where(word => word.Length > 0));
+        var words = WordsOf(text);
         bool Has(params string[] any) => any.Any(words.Contains);
         var gold = Has(GoldWords);
 
-        bool BankOption(string verb) => Has(verb) && words.All(word => (word == verb) || BankOptionWords.Contains(word));
-
-        if (BankOption("withdraw"))
+        if (Has("withdraw") && IsOwnOption(words, "withdraw"))
             return gold ? MerchantOption.WithdrawGold : MerchantOption.Withdraw;
 
-        if (BankOption("deposit"))
+        if (Has("deposit") && IsOwnOption(words, "deposit"))
             return gold ? MerchantOption.DepositGold : MerchantOption.Deposit;
 
         if (Has("forget"))
@@ -517,7 +515,12 @@ internal sealed class MerchantFlow
     ///     script's option ("Buy me a drink") has other words.
     /// </summary>
     public static bool IsVendorsBuyOption(string text)
-        => Regex.Split(text.ToLowerInvariant(), "[^a-z]+").All(word => word is "" or "buy" or "purchase" or "good" or "goods" || BankOptionWords.Contains(word));
+        => IsOwnOption(WordsOf(text), "buy", "purchase", "good", "goods");
+
+    private static HashSet<string> WordsOf(string text) => [..Regex.Split(text.ToLowerInvariant(), "[^a-z]+").Where(word => word.Length > 0)];
+
+    //a script's option has words that an NPC's own option does not have
+    private static bool IsOwnOption(HashSet<string> words, params string[] own) => words.All(word => own.Contains(word) || OwnOptionWords.Contains(word));
 
     /// <summary>
     ///     The gold that a text entry asks for: the Hybrasyl pursuit (<c>WithdrawGoldQuantity</c>,

@@ -26,7 +26,6 @@ public sealed class ManufactureControlTests : IDisposable
     private readonly Inventory Items = new();
     private readonly Manufacture List;
     private readonly ManufactureControl Window;
-    private readonly List<(ushort Sprite, DisplayColor Color)> IconsRead = [];
     private readonly List<int> Steps = [];
     private int Makes;
 
@@ -37,14 +36,7 @@ public sealed class ManufactureControlTests : IDisposable
         Items.SetSlot(RUBY, 9, DisplayColor.Black, "Ruby", false, 1, 100, 0);
         List = new Manufacture(Items);
 
-        Window = new ManufactureControl(
-            List,
-            (sprite, color) =>
-            {
-                IconsRead.Add((sprite, color));
-
-                return new IconTexture(null!, 0, 0);
-            });
+        Window = new ManufactureControl(List, TestIcons.FakeIcon);
         Window.StepRequested += Steps.Add;
         Window.MakeRequested += () => Makes++;
     }
@@ -61,6 +53,9 @@ public sealed class ManufactureControlTests : IDisposable
     private ManufactureSlot AddSlot => Part<ManufactureSlot>("add_item");
     private string TextOf(string box) => Part<UIPanel>(box).FindChild<UIPanel>("text")!.FindChild<UILabel>("message")!.Text;
     private void Click(string button) => Part<TextButton>(button).OnClick(new ClickEvent { Button = MouseButton.Left });
+
+    private TextButton PageButton(string name) => Part<Stepper>("page").FindChild<TextButton>(name)!;
+    private void ClickPage(string name) => PageButton(name).OnClick(new ClickEvent { Button = MouseButton.Left });
 
     private DragDropEvent DropRuby()
     {
@@ -90,8 +85,8 @@ public sealed class ManufactureControlTests : IDisposable
         Assert.Equal("Recipe 1", Part<UIPanel>("recipe_name_box").FindChild<UILabel>("recipe_name")!.Text);
         Assert.Equal("A blade.", TextOf("description_box"));
         Assert.Equal("Iron (2)", TextOf("ingredients_box"));
-        Assert.Equal("2/3", Part<UILabel>("page").Text);
-        Assert.Equal((0x8123, DisplayColor.Default), IconsRead.Single());
+        Assert.Equal("2/3", Part<Stepper>("page").ValueText);
+        Assert.Equal(TestIcons.FakeIcon(0x8123, DisplayColor.Default), Part<ManufactureSlot>("recipe").Icon);
         Assert.False(AddSlot.Visible);
     }
 
@@ -101,8 +96,8 @@ public sealed class ManufactureControlTests : IDisposable
         List.Open(ManufactureTests.Opening(3), static _ => false);
 
         Assert.True(Window.Visible);
-        Assert.Equal("0/3", Part<UILabel>("page").Text);
-        Assert.All(["previous", "next", "ok"], name => Assert.False(Part<TextButton>(name).Enabled, name));
+        Assert.Equal("0/3", Part<Stepper>("page").ValueText);
+        Assert.All([PageButton("previous"), PageButton("next"), Part<TextButton>("ok")], button => Assert.False(button.Enabled, button.Name));
     }
 
     [Theory]
@@ -113,15 +108,15 @@ public sealed class ManufactureControlTests : IDisposable
     {
         OpenOn(index);
 
-        Assert.Equal((previous, next), (Part<TextButton>("previous").Enabled, Part<TextButton>("next").Enabled));
+        Assert.Equal((previous, next), (PageButton("previous").Enabled, PageButton("next").Enabled));
     }
 
     [Fact]
     public void TheButtonsAskForAStepAndAMake()
     {
         OpenOn(1);
-        Click("previous");
-        Click("next");
+        ClickPage("previous");
+        ClickPage("next");
         Click("ok");
 
         Assert.Equal([-1, 1], Steps);
@@ -173,8 +168,7 @@ public sealed class ManufactureControlTests : IDisposable
 
         Assert.True(DropRuby().Handled);
         Assert.Equal(RUBY, List.AddItemSlot);
-        Assert.NotNull(AddSlot.Icon);
-        Assert.Equal((9, DisplayColor.Black), IconsRead[^1]);
+        Assert.Equal(TestIcons.FakeIcon(9, DisplayColor.Black), AddSlot.Icon);
         Assert.Equal("Ruby", AddSlot.TooltipLines()[0].Text);
 
         AddSlot.OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });

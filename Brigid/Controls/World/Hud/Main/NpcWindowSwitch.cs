@@ -85,8 +85,8 @@ internal sealed class NpcWindowSwitch
     private bool Kept;
     private uint? LastSource;
 
-    //the list that a tab asked for, until the NPC answers
-    private MerchantListKind? TabAsked;
+    //true while the buy list that a tab asked for has no answer
+    private bool BuyAsked;
 
     //the entity that the player clicked last, until the next menu
     private uint? Clicked;
@@ -145,12 +145,10 @@ internal sealed class NpcWindowSwitch
     public MerchantStep? Tick()
     {
         //a retail vendor with no stock sends nothing for its buy list
-        if (TabAsked is { } asked && !Flow.IsWaiting)
+        if (BuyAsked && !Flow.IsWaiting)
         {
-            TabAsked = null;
-
-            if (asked == MerchantListKind.Buy)
-                Notice(NpcDialogue.NO_STOCK_NOTICE);
+            BuyAsked = false;
+            Notice(NpcDialogue.NO_STOCK_NOTICE);
         }
 
         //the refresh waits in the menu state, for REFRESH_WAIT_MS at most
@@ -170,6 +168,12 @@ internal sealed class NpcWindowSwitch
         return (Wait == VaultWait.None) && (VaultQueue.Count > 0) ? VaultStep(false, null) : null;
     }
 
+    private void ResetFlow()
+    {
+        Flow.Reset();
+        BuyAsked = false;
+    }
+
     private bool WaitedFor(long ms) => VaultWaitSince is { } since && (Clock() - since >= ms);
 
     /// <summary>The number of withdraws and deposits that wait for the Vault. Internal for the tests.</summary>
@@ -184,7 +188,7 @@ internal sealed class NpcWindowSwitch
         var step = Flow.Request(MerchantRequest.Show(kind));
 
         if (step is not null)
-            TabAsked = kind;
+            BuyAsked = kind == MerchantListKind.Buy;
 
         return step;
     }
@@ -213,7 +217,6 @@ internal sealed class NpcWindowSwitch
         string? args = null,
         IEnumerable<byte>? slots = null)
     {
-        TabAsked = null;
         SourceChanged = LastSource != source;
         LastSource = source;
 
@@ -231,6 +234,8 @@ internal sealed class NpcWindowSwitch
 
             return null;
         }
+
+        BuyAsked = false;
 
         //a list does not answer a send; a prompt, a dialogue or a menu does
         var listAsked = EndWaitForAnswer(!MerchantFlow.IsList(type));
@@ -306,7 +311,7 @@ internal sealed class NpcWindowSwitch
     /// <summary>A dialogue (0x30) from the NPC: returns the request for the withdraw list again, or null.</summary>
     public MerchantStep? OnDialogue(bool closed)
     {
-        TabAsked = null;
+        BuyAsked = false;
         Flow.OnDialog();
         Clicked = null;
         var listAsked = EndWaitForAnswer(true);
@@ -645,8 +650,7 @@ internal sealed class NpcWindowSwitch
         if (SessionShows() || AnyShows)
             return;
 
-        Flow.Reset();
-        TabAsked = null;
+        ResetFlow();
         Dismissed = true;
     }
 
@@ -676,7 +680,7 @@ internal sealed class NpcWindowSwitch
         }
 
         if (!AnyShows)
-            Flow.Reset();
+            ResetFlow();
 
         return null;
     }
