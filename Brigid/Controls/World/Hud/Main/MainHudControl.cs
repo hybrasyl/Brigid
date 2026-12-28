@@ -223,10 +223,14 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
 
     /// <summary>
     ///     Shows the parts of <paramref name="layout" />. The windows and the chat box of New hide on a retail layout and
-    ///     keep their state. The world screen places the camera and its popups again.
+    ///     keep their state. The world screen places the camera and its popups again. A press or a drag ends first: Regular and
+    ///     Mini use the same slots, so an item of a slot that moved would drop on the world that takes its place.
     /// </summary>
     public void SetLayout(HudLayout layout)
     {
+        if (layout != Layout)
+            InputDispatcher.Instance?.ReleaseCapture();
+
         Layout = layout;
         var retail = RetailHudRects.Of(layout);
 
@@ -260,6 +264,9 @@ public sealed class MainHudControl : UIPanel, ITooltipHost
         Tooltip.Hide();
         WorldOnlyChanged?.Invoke();
     }
+
+    /// <summary>True while the layout has chat lines to scroll: always on New, on the Chat tab of a retail layout.</summary>
+    internal bool ShowsChat => !IsWorldOnly && (NewParts.Visible || Retail.ShowsChat);
 
     /// <summary>
     ///     Scrolls the chat box, or the chat lines of a retail layout, by a wheel turn over the world. Returns false when it

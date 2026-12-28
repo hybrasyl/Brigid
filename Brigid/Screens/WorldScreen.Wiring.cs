@@ -1296,7 +1296,6 @@ public sealed partial class WorldScreen
             MainHud.ChatInput.Unfocus();
 
         MainHud.SetLayout(next);
-        Game.Dispatcher.ReleaseHiddenCapture();
 
         //the chat tab menu and editor belong to the chat box of New
         if (!ShowsNewLayout)

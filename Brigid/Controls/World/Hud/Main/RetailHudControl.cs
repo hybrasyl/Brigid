@@ -219,7 +219,10 @@ internal sealed class RetailHudControl : UIPanel
     }
 
     /// <summary>Scrolls the chat lines, or the message history, while one of them shows. Returns false when it did not move.</summary>
-    public bool ScrollChat(int delta) => Visible && Area.ChatView.Visible && Area.ChatView.Scroll(delta);
+    public bool ScrollChat(int delta) => ShowsChat && Area.ChatView.Scroll(delta);
+
+    /// <summary>True while the chat lines show: the Chat tab of the layout.</summary>
+    public bool ShowsChat => Visible && Area.ChatView.Visible;
 
     public void SetPlayerName(string name) => PlayerName.Text.Text = name;
 

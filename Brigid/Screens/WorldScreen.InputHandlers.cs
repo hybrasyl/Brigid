@@ -1232,7 +1232,8 @@ public sealed partial class WorldScreen
         //shift+up/down scrolls the active chat-style panel (F = chat, shift+F = message history)
         var scrollUp = Keybinds.Matches(e, CommandId.World_ChatScrollUp);
 
-        if (scrollUp || Keybinds.Matches(e, CommandId.World_ChatScrollDown))
+        //with no chat on the screen the key goes on: a player can have a step on the same key
+        if (MainHud.ShowsChat && (scrollUp || Keybinds.Matches(e, CommandId.World_ChatScrollDown)))
         {
             var scrollDelta = scrollUp ? 1 : -1;
 
@@ -1816,8 +1817,7 @@ public sealed partial class WorldScreen
 
     /// <summary>
     ///     Routes a foreground-tile click to the appropriate send path. Door tiles send the layer
-    ///     of the door panel via <see cref="ConnectionManager.ClickDoor" />; non-door foreground (signposts,
-    ///     anything else) sends the floor-aligned flag via <see cref="ConnectionManager.ClickTile" />.
+    ///     of the door panel; non-door foreground (signposts, anything else) sends the floor-aligned flag (<see cref="ClickLayerOf" />).
     /// </summary>
     private void ClickForegroundTile(int tileX, int tileY)
     {
@@ -1826,11 +1826,14 @@ public sealed partial class WorldScreen
 
         var tile = MapFile.Tiles[tileX, tileY];
 
-        if (DoorTable.DoorLayerOf(tile.LeftForeground, tile.RightForeground) is { } layer)
-            Game.Connection.ClickDoor(tileX, tileY, layer);
-        else
-            Game.Connection.ClickTile(tileX, tileY);
+        Game.Connection.ClickDoor(tileX, tileY, ClickLayerOf(tile));
     }
+
+    /// <summary>
+    ///     The layer that a click on the foreground of a tile names: the layer of its door panel, else the floor-aligned 1. A
+    ///     retail server gives no answer to a door click on the wrong layer.
+    /// </summary>
+    internal static byte ClickLayerOf(DALib.Data.MapTile tile) => DoorTable.DoorLayerOf(tile.LeftForeground, tile.RightForeground) ?? 1;
 
     private void HandleCtrlClick(int mouseX, int mouseY)
     {
@@ -1923,7 +1926,7 @@ public sealed partial class WorldScreen
     /// <summary>
     ///     Alt+right-click: scan a 5x5 tile region around the cursor for doors whose tile-diamond center is within
     ///     <see cref="DOOR_CONTEXT_RADIUS_PX" /> screen pixels, and if any are found show <see cref="DoorContext" />
-    ///     listing them. Each entry's callback issues a normal ClickTile packet — the server toggles the door and
+    ///     listing them. Each entry's callback issues a normal door click — the server toggles the door and
     ///     echoes a 0x32 Door update back, exactly as if the player had left-clicked the door tile directly.
     /// </summary>
     private void HandleAltRightClick(int mouseX, int mouseY)

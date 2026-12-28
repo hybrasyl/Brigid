@@ -272,11 +272,6 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     public void ClickEntity(uint targetId) => SendPaced(PacedKind.Ordered, Cli.ClickPacket.Entity(targetId));
 
     /// <summary>
-    ///     Sends a click on a map tile (floor-aligned: signpost, ground item, stair base).
-    /// </summary>
-    public void ClickTile(int x, int y) => SendIfWorld(Cli.ClickPacket.Point((ushort)x, (ushort)y, 1));
-
-    /// <summary>
     ///     Sends a click on a door tile. <paramref name="layer" /> is the foreground layer that holds the door panel: 0 for
     ///     the left (an E/W door), 1 for the right (an N/S door). A capture of the retail client shows these values, and a
     ///     retail server gives no answer to a click on the wrong layer. Hybrasyl does not read it.

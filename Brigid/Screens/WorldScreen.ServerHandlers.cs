@@ -732,7 +732,7 @@ public sealed partial class WorldScreen
     private void HandleExchangeAmountRequested(byte fromSlot)
     {
         ItemAmount.SetViewportBounds(ExchangeBounds);
-        ItemAmount.ShowForSlot(fromSlot);
+        ItemAmount.ShowForSlot(fromSlot, WorldState.Inventory.GetSlot(fromSlot).NameWithCount);
     }
 
     private void HandleExchangeClosed(string? message)
