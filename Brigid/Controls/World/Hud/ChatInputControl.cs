@@ -132,6 +132,7 @@ public sealed class ChatInputControl : UIPanel
     public event IgnoreRemovedHandler? IgnoreRemoved;
     public event IgnoreListRequestedHandler? IgnoreListRequested;
     public event MessageTooLongHandler? MessageTooLong;
+    public event MessageReplacedHandler? MessageReplaced;
     public event FocusChangedHandler? FocusChanged;
 
     //--- layout ---
@@ -227,7 +228,8 @@ public sealed class ChatInputControl : UIPanel
 
         Mode = mode;
 
-        TextBox.MaxLength = Math.Min(MessageMaxLength, SendMaxLength);
+        //not SendMaxLength: a box at that limit would drop the letters that the player types into a longer text
+        TextBox.MaxLength = MessageMaxLength;
         MessageHistoryIndex = -1;
         DraftMessage = string.Empty;
         UpdateLayout(prefix, color);
@@ -320,6 +322,7 @@ public sealed class ChatInputControl : UIPanel
 
         //message-history swap replaced the contents wholesale — drop undo so Ctrl+Z can't resurrect a prior draft
         TextBox.ResetUndoHistory();
+        MessageReplaced?.Invoke();
     }
 
     private void RestoreFromPrompt()
@@ -413,7 +416,10 @@ public sealed class ChatInputControl : UIPanel
     {
         if (e.Key == Keys.Enter)
         {
-            HandleEnter(e.IsRepeat);
+            //a held Enter acts once: a repeat would send the next text of the box
+            if (!e.IsRepeat)
+                HandleEnter();
+
             e.Handled = true;
 
             return;
@@ -427,7 +433,7 @@ public sealed class ChatInputControl : UIPanel
     }
 
     //a message that the wire would cut stays in the box, so the player loses no letter of it
-    private bool IsTooLong(string message, bool isRepeat)
+    private bool IsTooLong(string message)
     {
         if (Mode is not (ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage))
             return false;
@@ -438,18 +444,16 @@ public sealed class ChatInputControl : UIPanel
         if (excess <= 0)
             return false;
 
-        //a held Enter gives one notice
-        if (!isRepeat)
-            MessageTooLong?.Invoke(excess);
+        MessageTooLong?.Invoke(excess, message.Contains('…'));
 
         return true;
     }
 
-    private void HandleEnter(bool isRepeat)
+    private void HandleEnter()
     {
         var message = TextBox.Text.Trim();
 
-        if (IsTooLong(message, isRepeat))
+        if (IsTooLong(message))
             return;
 
         switch (Mode)

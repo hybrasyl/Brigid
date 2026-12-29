@@ -112,6 +112,14 @@ public class ReportScrubTests
             Assert.Equal(
                 "<character>12221530.txt of <user> in <home>",
                 ReportScrub.Scrub(@"Ipek12221530.txt of INAN in D:\IRIS", new ScrubFacts(@"D:\iris", "inan", ["ipek"], null)));
+
+            //in Turkish, the small form of İ is i, and the large form of i is İ
+            Assert.Equal(
+                @"<character> of <user> in D:\<user>\Dark Ages and <home>",
+                ReportScrub.Scrub(@"İnan of ipek in D:\ipek\Dark Ages and D:\ırıs", new ScrubFacts(@"D:\IRIS", "İpek", ["inan"], null)));
+            Assert.Equal(
+                @"folder C:\Users\<user> is full",
+                ReportScrub.Scrub(@"folder C:\Users\ipek su is full", new ScrubFacts(null, "İpek Su", [], null)));
         } finally
         {
             CultureInfo.CurrentCulture = before;
