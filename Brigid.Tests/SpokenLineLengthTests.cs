@@ -1,9 +1,12 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
+using Brigid.Definitions;
 using Brigid.Networking;
 using Brigid.Rendering;
+using Brigid.Screens;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using Xunit;
 using Cli = DALib.Networking.Packets.Client;
 
@@ -60,19 +63,65 @@ public sealed class SpokenLineLengthTests : IDisposable
         chat.Unfocus();
     }
 
-    //Up gives a whisper of the history to a say
-    [Fact]
-    public void ALongTextFromTheHistoryIsCutToTheSay()
+    private static void Enter(ChatInputControl chat, bool isRepeat = false)
+        => chat.OnKeyDown(new KeyDownEvent { Key = Keys.Enter, IsRepeat = isRepeat });
+
+    //Up gives a whisper of the history to a say. It stays whole, and Enter sends it only when the player made it shorter.
+    [Theory]
+    [InlineData(": ")]
+    [InlineData("! ")]
+    public void ALongTextFromTheHistoryStaysInTheBoxUntilItFits(string mark)
     {
         var (chat, box) = NewChat();
-        chat.Focus($"{NAME}: ", Color.White);
+        var sent = new List<string>();
+        var excesses = new List<int>();
+        chat.MessageSent += sent.Add;
+        chat.ShoutSent += sent.Add;
+        chat.MessageTooLong += excesses.Add;
+        chat.Focus(NAME + mark, Color.White);
+        var fits = box.MaxLength;
 
         chat.SetText(new string('a', WHISPER_MAX), WHISPER_MAX);
+        Enter(chat);
+        Enter(chat, isRepeat: true);
 
-        Assert.Equal(box.MaxLength, box.Text.Length);
-        Assert.Equal(box.MaxLength, box.CursorPosition);
+        Assert.Equal(WHISPER_MAX, box.Text.Length);
+        Assert.Equal([WHISPER_MAX - fits], excesses);
+        Assert.Empty(sent);
+        Assert.True(chat.IsFocused);
+
+        chat.SetText(new string('a', fits), fits);
+        Enter(chat);
+
+        Assert.Equal([new string('a', fits)], sent);
+        Assert.False(chat.IsFocused);
+    }
+
+    //each ellipsis goes as three characters, so this text fits the box and not the wire
+    [Fact]
+    public void AnEllipsisCountsAsThreeCharactersAtTheSend()
+    {
+        var (chat, box) = NewChat();
+        var excess = 0;
+        chat.MessageTooLong += count => excess = count;
+        chat.MessageSent += _ => Assert.Fail("the message would lose its end");
+        chat.Focus($"{NAME}: ", Color.White);
+        var text = new string('a', 240) + "…END";
+        Assert.Equal(box.MaxLength, text.Length);
+
+        chat.SetText(text, text.Length);
+        Enter(chat);
+
+        Assert.Equal(2, excess);
+        Assert.Equal(text, box.Text);
         chat.Unfocus();
     }
+
+    [Theory]
+    [InlineData(1, "Your message is too long by 1 character.")]
+    [InlineData(11, "Your message is too long by 11 characters.")]
+    public void TheNoticeGivesTheNumberOfCharacters(int excess, string notice)
+        => Assert.Equal(notice, WorldScreen.MessageTooLongNotice(excess));
 
     //a retail box takes 55 characters from the keys, and a macro of the Tools tab has up to 63
     [Fact]
