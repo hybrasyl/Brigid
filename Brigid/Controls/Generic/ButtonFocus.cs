@@ -6,15 +6,16 @@ using Microsoft.Xna.Framework.Input;
 namespace Brigid.Controls.Generic;
 
 /// <summary>
-///     The keyboard focus of a group of buttons (BRIG-223): the main menu and the login notice. Tab, Right and Down go to
-///     the next button, and Shift+Tab, Left and Up to the one before it. A disabled or hidden button is passed, and the
+///     The keyboard focus of a group of buttons (BRIG-223): the main menu with its alert, and the login notice. Tab, Right and Down go to
+///     the next button, and Shift+Tab, Left and Up to the one before it. A disabled button, or one that does not show, is passed, and the
 ///     ends wrap. The button with the focus shows it (<see cref="ButtonBase.SetKeyFocus" />). A click of the mouse on
 ///     a button of the group hides the focus, and the next key goes on from that button; a host can also hide it
 ///     (<see cref="Hide" />).
 /// </summary>
 public sealed class ButtonFocus
 {
-    private readonly IReadOnlyList<ButtonBase> Buttons;
+    private readonly List<ButtonBase> Buttons = [];
+    private readonly int FixedCount;
 
     //the place in the order, or -1 before the first key or click
     private int Index = -1;
@@ -23,12 +24,32 @@ public sealed class ButtonFocus
     /// <param name="buttons">The buttons in the order of the keys.</param>
     public ButtonFocus(IReadOnlyList<ButtonBase> buttons)
     {
-        Buttons = buttons;
+        Add(buttons);
+        FixedCount = buttons.Count;
+    }
 
-        for (var i = 0; i < buttons.Count; i++)
+    /// <summary>
+    ///     Puts <paramref name="buttons" /> after the buttons of the constructor, in place of the last ones. They are new
+    ///     buttons at each call. A focus on a button that goes away hides, and the next key starts at an end.
+    /// </summary>
+    public void SetLast(IReadOnlyList<ButtonBase> buttons)
+    {
+        if (Index >= FixedCount)
         {
-            var index = i;
-            buttons[i].Clicked += () => OnClicked(index);
+            Hide();
+            Index = -1;
+        }
+
+        Buttons.RemoveRange(FixedCount, Buttons.Count - FixedCount);
+        Add(buttons);
+    }
+
+    private void Add(IReadOnlyList<ButtonBase> buttons)
+    {
+        foreach (var button in buttons)
+        {
+            Buttons.Add(button);
+            button.Clicked += () => OnClicked(button);
         }
     }
 
@@ -41,13 +62,10 @@ public sealed class ButtonFocus
     /// <summary>Gives the focus to a button of the group.</summary>
     public void Focus(ButtonBase button)
     {
-        for (var i = 0; i < Buttons.Count; i++)
-            if (Buttons[i] == button)
-            {
-                Set(i, true);
+        var index = Buttons.IndexOf(button);
 
-                return;
-            }
+        if (index >= 0)
+            Set(index, true);
     }
 
     /// <summary>Hides the focus. The next move key goes on from its place.</summary>
@@ -122,9 +140,12 @@ public sealed class ButtonFocus
         }
     }
 
-    private void OnClicked(int index)
+    //the click of an alert's action can take its button out of the group first
+    private void OnClicked(ButtonBase button)
     {
-        if (!Pressing)
+        var index = Buttons.IndexOf(button);
+
+        if (!Pressing && (index >= 0))
             Set(index, false);
     }
 
@@ -138,5 +159,5 @@ public sealed class ButtonFocus
         Buttons[index].SetKeyFocus(shows);
     }
 
-    private static bool CanTake(ButtonBase button) => button is { Enabled: true, Visible: true };
+    private static bool CanTake(ButtonBase button) => button is { Enabled: true, IsEffectivelyVisible: true };
 }

@@ -102,6 +102,10 @@ public sealed partial class WorldScreen
                 Notepad.Discard();
         }
 
+        //a mail or a report that the player starts while the time runs would be lost too
+        if (ExitFlow.IsConfirming && HoldsUnsentText(MailWindow, ReportWindow))
+            ExitFlow.WaitForOk();
+
         //the confirmation confirms by itself when its time ends. After the confirm, a logout goes through
         //HandleStateChanged; when the grace time ends with no logout, Exit to Menu leaves the player in the world, and
         //Exit Game closes the client
@@ -124,8 +128,8 @@ public sealed partial class WorldScreen
                 return;
         }
 
-        //the confirmation shows the whole seconds left; its text changes when they change
-        if (ExitFlow.IsConfirming && (ExitFlow.ConfirmSecondsLeft != ShownExitSeconds))
+        //the text changes with the whole seconds left, and when a send of a mail or a report ends
+        if (ExitFlow.IsConfirming && (ExitConfirmation != ShownExit))
             ShowExitConfirmation();
 
         //the time limits of the Vault: a refresh that a silent bank does not answer lets the next send go, here and not at
@@ -170,7 +174,11 @@ public sealed partial class WorldScreen
 
             //all entities step discretely by default. player gets smooth lerp only if setting enabled.
             var isSmooth = (entity == player) && smoothScroll;
-            AnimationSystem.Advance(entity, entity == player ? StepPace.AdvanceTimeOf(entity, elapsedMs) : elapsedMs, isSmooth);
+
+            if (entity == player)
+                StepPace.Advance(entity, elapsedMs, isSmooth);
+            else
+                AnimationSystem.Advance(entity, elapsedMs, isSmooth);
 
             //update the optional standing animation cycle of a creature sprite, including an aisling in monster form.
             //a swimmer draws the swim sprite, whose idle keeps the default interval.
@@ -223,33 +231,6 @@ public sealed partial class WorldScreen
             }
         }
 
-        //execute the queued walk after the walk animation: a turn at once, a step when the player can step again.
-        var movementHandled = false;
-
-        if (player is not null && QueuedWalkDirection is { } queuedDir)
-            switch (StepPace.KeyActionFor(player, queuedDir))
-            {
-                case StepKeyAction.Turn:
-                    Face(player, queuedDir);
-                    movementHandled = true;
-
-                    break;
-                case StepKeyAction.Walk:
-                    QueuedWalkDirection = null;
-                    PredictAndWalk(player, queuedDir);
-                    movementHandled = true;
-
-                    break;
-            }
-
-        Pathfinding.Tick(elapsedMs);
-
-        if (!movementHandled && player is { IsAtRest: true })
-        {
-            var target = Pathfinding.TargetEntityId is { } targetId ? WorldState.GetEntity(targetId) : null;
-            PathWalker.AtRest(Pathfinding, PathWorld, target is null ? null : (target.TileX, target.TileY));
-        }
-
         //camera follows player's visual position (tile + walk interpolation offset)
         FollowPlayerCamera();
 
@@ -294,6 +275,37 @@ public sealed partial class WorldScreen
         //that consume spacebar (via e.Handled = true) naturally block it.
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
+
+        //the input can leave the world (OK on "Connection lost"): the unload reset the state that the rest of the update reads
+        if (Game.Screens.ActiveScreen != this)
+            return;
+
+        //execute the queued walk after the walk animation: a turn at once, a step when the player can step again.
+        //it comes after the input of the frame, because a key or a click is newer than the queued step and the route
+        var movementHandled = false;
+
+        if (player is not null)
+            switch (StepPace.TakeQueued(player, Pathfinding.HasPath || Pathfinding.HasTarget, out var queuedDir))
+            {
+                case StepKeyAction.Turn:
+                    Face(player, queuedDir);
+                    movementHandled = true;
+
+                    break;
+                case StepKeyAction.Walk:
+                    PredictAndWalk(player, queuedDir);
+                    movementHandled = true;
+
+                    break;
+            }
+
+        Pathfinding.Tick(elapsedMs);
+
+        if (!movementHandled && player is { IsAtRest: true })
+        {
+            var target = Pathfinding.TargetEntityId is { } targetId ? WorldState.GetEntity(targetId) : null;
+            PathWalker.AtRest(Pathfinding, PathWorld, target is null ? null : (target.TileX, target.TileY));
+        }
 
         //all movement has been processed at this point — sort once and publish the frame state.
         PopulateFrameState(newHoveredId);

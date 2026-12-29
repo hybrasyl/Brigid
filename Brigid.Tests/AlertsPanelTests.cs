@@ -66,6 +66,23 @@ public class AlertsPanelTests
         Assert.Equal(expectedId, panel.Alerts[panel.SelectedIndex].Id);
     }
 
+    //the keyboard shows the other alert between the press of the mouse and its release
+    [Fact]
+    public void AButtonOfAnAlertThatNoLongerShows_RunsNothing()
+    {
+        var panel = new AlertsPanel();
+        panel.Add(Alert("a"));
+        panel.Add(Alert("b"));
+        var pressed = panel.ActionButtons[0];
+
+        panel.SelectNext();
+        pressed.PerformClick();
+        Assert.Equal(["a", "b"], panel.Alerts.Select(alert => alert.Id));
+
+        panel.ActionButtons[0].PerformClick();
+        Assert.Equal(["a"], panel.Alerts.Select(alert => alert.Id));
+    }
+
     [Fact]
     public void RemovingTheLastAlertHidesThePanel()
     {

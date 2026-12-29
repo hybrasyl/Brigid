@@ -86,7 +86,8 @@ public sealed class PathWalkerChaseTests
                 out _);
         }
 
-        public void Face(Direction direction) { }
+        public Direction? Faced { get; private set; }
+        public void Face(Direction direction) => Faced = direction;
 
         public bool TryWalk(Direction direction)
         {
@@ -121,6 +122,9 @@ public sealed class PathWalkerChaseTests
         PathWalker.AtRest(state, world, Target);
         Assert.Empty(world.Visited);
         Assert.True(state.HasPath);
+
+        //the player turns to the step at once, and the wait loses no tile of the route
+        Assert.Equal(Direction.Right, world.Faced);
 
         world.CanStep = true;
         PathWalker.AtRest(state, world, Target);

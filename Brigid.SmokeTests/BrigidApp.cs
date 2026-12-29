@@ -330,9 +330,9 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>Types <paramref name="text" /> as text input.</summary>
     public Task TypeAsync(string text) => SendAsync("text", new JsonObject { ["text"] = text });
 
-    /// <summary>Holds the game thread for <paramref name="ms" /> after <paramref name="afterUpdates" /> updates: a stutter of the client.</summary>
-    public Task StallAsync(int afterUpdates, int ms)
-        => SendAsync("stall", new JsonObject { ["after"] = afterUpdates, ["ms"] = ms });
+    /// <summary>Holds the game thread for <paramref name="ms" /> when a step of the player has run for <paramref name="walkMs" />: a stutter of the client.</summary>
+    public Task StallAsync(int walkMs, int ms)
+        => SendAsync("stall", new JsonObject { ["walkMs"] = walkMs, ["ms"] = ms });
 
     /// <summary>The times of the packets with <paramref name="opcode" /> that the client sent, from its log, oldest first.</summary>
     public IReadOnlyList<TimeSpan> SentTimes(byte opcode)

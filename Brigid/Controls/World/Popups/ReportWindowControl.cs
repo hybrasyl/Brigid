@@ -37,6 +37,7 @@ internal sealed class ReportWindowControl : TooltipModal
     internal const string NO_ANSWER = "Not sent: no answer from the report server. Try Send again, or use Copy.";
     internal const string TOO_MANY = "Not sent: there are too many reports now. Try again later.";
     internal const string REFUSED = "Not sent: the server did not take this report. You can still use Copy.";
+    internal const string TOO_LONG = "Not sent: what the report holds is too long. Take some of it out, or clear the log box.";
     internal const string NO_LOG = "There is no debug log on this computer.";
     internal const string LOG_NOT_READ = "The debug log cannot be read, so the report does not have it.";
     internal const string LOG_NOT_FOUND = "The box did not find the log. If a part of it is still there, take it out by hand.";
@@ -150,7 +151,11 @@ internal sealed class ReportWindowControl : TooltipModal
     //feedback goes with no block, because the window does not show one
     private ReportDraft Draft => new(Kind, TitleBox.Text, TextField.Box.Text, Kind == ReportKind.Bug ? BlockField.Box.Text : string.Empty, ContactBox.Text);
 
-    private bool HasDraft
+    /// <summary>
+    ///     True while the window keeps something that the player wrote, or a send waits. The end of the session loses it, so
+    ///     an exit asks first.
+    /// </summary>
+    internal bool HasDraft
         => Desk.IsSending
            || !string.IsNullOrWhiteSpace(TitleBox.Text)
            || !string.IsNullOrWhiteSpace(TextField.Box.Text)
@@ -342,7 +347,8 @@ internal sealed class ReportWindowControl : TooltipModal
         {
             WasTried = true;
             Status = null;
-        }
+        } else if (!Report.Fits(Draft))
+            Status = (TOO_LONG, true);
 
         Refresh();
     }

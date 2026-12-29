@@ -156,8 +156,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     private OkPopupMessageControl DisconnectPopup = null!;
     private OkPopupMessageControl ExitConfirmPopup = null!;
     private readonly ExitFlow ExitFlow = new();
-    //the countdown that the exit confirmation shows; its text changes only when the whole seconds change
-    private int ShownExitSeconds;
+    //the title and the text that the exit confirmation shows
+    private (string Title, string Text) ShownExit;
 
     //event detail popup (from events tab)
     private EventMetadataDetailsControl EventMetadataDetails = null!;
@@ -252,8 +252,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //runs: the next save writes over it
     private string? LocalFilesKey;
     private SelfProfileTextEditorControl SelfProfileTextEditor = null!;
-    private Direction? QueuedWalkDirection;
     private readonly StepPace StepPace = new();
+
     //set on the game thread when a redirect arrives; HandleStateChanged, which can run on the network thread, reads and
     //clears it
     private volatile bool RedirectInProgress;
