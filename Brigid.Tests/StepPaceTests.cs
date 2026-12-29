@@ -181,7 +181,7 @@ public sealed class StepPaceTests
     public void ARelease_TakesBackTheStepOfAHeldKeyOnly(bool repeat)
     {
         RestEarly();
-        Pace.Queue(Player, Direction.Right, RightKey(repeat));
+        Pace.Queue(Direction.Right, RightKey(repeat));
         Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: false, out _));
 
         Pace.KeyReleased(Keys.Left);
@@ -192,11 +192,25 @@ public sealed class StepPaceTests
         Assert.Equal(repeat ? StepKeyAction.None : StepKeyAction.Walk, Pace.TakeQueued(Player, hasRoute: false, out _));
     }
 
+    //the last quarter of a walk queues too
+    [Fact]
+    public void ARelease_LateInAWalk_TakesBackTheStepOfTheHeldKey()
+    {
+        Walk();
+        Clock.Ms = 400;
+        Update();
+        Assert.Equal(StepKeyAction.Queue, Pace.KeyActionFor(Player, Direction.Right));
+        Pace.Queue(Direction.Right, RightKey(repeat: true));
+
+        Pace.KeyReleased(Keys.Right);
+        Assert.Null(Pace.Queued);
+    }
+
     [Fact]
     public void AQueuedStep_GoesOnce_AndItsTurnGoesAtOnce()
     {
         RestEarly();
-        Pace.Queue(Player, Direction.Up, RightKey(repeat: false));
+        Pace.Queue(Direction.Up, RightKey(repeat: false));
 
         Assert.Equal(StepKeyAction.Turn, Pace.TakeQueued(Player, hasRoute: false, out var direction));
         Assert.Equal(Direction.Up, direction);
@@ -207,7 +221,7 @@ public sealed class StepPaceTests
     [Fact]
     public void ARoute_DropsTheQueuedStep()
     {
-        Pace.Queue(Player, Direction.Right, RightKey(repeat: false));
+        Pace.Queue(Direction.Right, RightKey(repeat: false));
 
         Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: true, out _));
         Assert.Null(Pace.Queued);

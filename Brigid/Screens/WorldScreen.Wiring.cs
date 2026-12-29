@@ -1439,7 +1439,7 @@ public sealed partial class WorldScreen
         ReportWindow = new ReportWindowControl(
             new ReportDesk(ReportEffects.For(Game.Reports)),
             ReportFactsNow,
-            () => ScrubFacts.OfThisComputer(WorldState.CharacterNames, GlobalSettings.LobbyHost));
+            () => ScrubFacts.OfThisComputer(GlobalSettings.LobbyHost));
         ReportWindow.SetViewportBounds(MainHud.ViewportBounds);
         ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
         ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));

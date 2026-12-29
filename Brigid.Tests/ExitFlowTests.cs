@@ -99,6 +99,21 @@ public sealed class ExitFlowTests
         Assert.True(Flow.IsAwaitingLogout);
     }
 
+    //the player starts a report while the time runs
+    [Fact]
+    public void ATextThatStartsInTheCountdownStopsIt()
+    {
+        Flow.WaitForOk();
+        Assert.False(Flow.WaitsForOk);
+
+        Flow.Begin(false);
+        Flow.Tick(ExitFlow.CONFIRM_SECONDS / 2, redirecting: false);
+        Flow.WaitForOk();
+
+        Assert.Equal(ExitStep.None, Flow.Tick(ExitFlow.CONFIRM_SECONDS, redirecting: false));
+        Assert.True(Flow.IsConfirming);
+    }
+
     //a second exit while the confirmation is open can make it wait; it never ends a wait
     [Fact]
     public void ASecondExitCanMakeTheConfirmationWait()

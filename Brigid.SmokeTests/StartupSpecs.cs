@@ -43,6 +43,10 @@ public sealed class StartupSpecs
                 if ((await SettledAsync()).Offline is { Shown: true })
                     await app.PressAsync("Up");
 
+                //with a second alert (no sound), the next arrow comes between them
+                if (await app.FindAsync("mainmenu/alerts/next") is { Shown: true })
+                    await app.PressAsync("Up");
+
                 await app.PressAsync("Up");
                 await app.PressAsync("Enter");
                 await app.WaitForShownAsync("mainmenu/aboutview");

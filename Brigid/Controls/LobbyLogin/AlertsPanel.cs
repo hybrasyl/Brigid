@@ -349,7 +349,13 @@ public sealed class AlertsPanel : FramePanel
                 X = x
             };
 
-            button.Clicked += () => RunAction(index);
+            //the keyboard can show another alert between a press on the button and its release
+            button.Clicked += () =>
+            {
+                if (ReferenceEquals(ActionsFor, alert))
+                    RunAction(index);
+            };
+
             Actions.AddChild(button);
             x += ACTION_WIDTH + ACTION_GAP;
         }

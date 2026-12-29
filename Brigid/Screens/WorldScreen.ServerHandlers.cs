@@ -1429,7 +1429,10 @@ public sealed partial class WorldScreen
     ///     makes the exit wait for OK.
     /// </summary>
     internal static bool BeginsExit(ExitFlow flow, bool closeClient, MailWindowControl mail, ReportWindowControl report)
-        => flow.Begin(closeClient, mail.HasUnsentForm || report.HasDraft);
+        => flow.Begin(closeClient, HoldsUnsentText(mail, report));
+
+    /// <summary>True when an exit would lose a mail or a report that is not sent.</summary>
+    internal static bool HoldsUnsentText(MailWindowControl mail, ReportWindowControl report) => mail.HasUnsentForm || report.HasDraft;
 
     /// <summary>Confirms an exit; a changed note of <paramref name="diary" /> saves first, and a failed save stops the exit.</summary>
     internal static bool ConfirmsExit(ExitFlow flow, DiaryWindowControl diary) => flow.Confirm(diary.SaveEdit);

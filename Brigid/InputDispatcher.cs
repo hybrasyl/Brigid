@@ -341,6 +341,11 @@ public sealed class InputDispatcher : IDisposable
         var wasTop = index == (ControlStack.Count - 1);
         ControlStack.RemoveAt(index);
 
+        //a key that went down in the panel is a held one when the panel opens again
+        foreach (var (key, pressedOn) in PressedOn)
+            if (pressedOn == panel)
+                PressedOn.Remove(key);
+
         if (TextFocusKeepers.Remove(panel))
             return;
 

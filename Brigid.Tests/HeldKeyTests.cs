@@ -85,6 +85,42 @@ public sealed class HeldKeyTests : IDisposable
         Assert.Equal(2, view.PageIndex);
     }
 
+    [Fact]
+    public void AKeyHeldWhileStoryClosesAndOpensAgain_TurnsNoPage()
+    {
+        const string PAGES = """{ "pages": [{ "kind": "text", "text": "a" }, { "kind": "text", "text": "b" }, { "kind": "text", "text": "c" }] }""";
+        var script = StoryScript.Parse(PAGES, message => Assert.Fail(message));
+        var view = new StoryView();
+        Root.AddChild(view);
+        view.Show(script);
+        Frame(Down(Keys.Space));
+
+        view.Hide();
+        view.Show(script);
+        Frame(Down(Keys.Space, repeat: true));
+
+        Assert.Equal(0, view.PageIndex);
+    }
+
+    //the parent of a focused text box gets the keys that the box lets through, but not a held one
+    [Fact]
+    public void AHeldKeyInAFocusedField_DoesNotReachTheModal()
+    {
+        var modal = new KeyCounter { Width = 200, Height = 100, UsesControlStack = true, IsModal = true };
+        var field = new UITextBox { Name = "field", Width = 100, Height = 14 };
+        modal.AddChild(field);
+        Root.AddChild(modal);
+        Frame(Down(Keys.Enter));
+        Dispatcher.PushControl(modal);
+        field.IsFocused = true;
+
+        Frame(Down(Keys.Enter, repeat: true));
+        Assert.Equal(0, modal.Keys);
+
+        Frame(Up(Keys.Enter), Down(Keys.Enter));
+        Assert.Equal(1, modal.Keys);
+    }
+
     //Space is the assail key, and a group invite can come while the player holds it
     [Theory]
     [InlineData(Keys.Space)]
@@ -193,6 +229,17 @@ public sealed class HeldKeyTests : IDisposable
         Root.Menu = menu;
 
         return menu;
+    }
+
+    private sealed class KeyCounter : UIPanel
+    {
+        public int Keys { get; private set; }
+
+        public override void OnKeyDown(KeyDownEvent e)
+        {
+            Keys++;
+            e.Handled = true;
+        }
     }
 
     //the root of the lobby gives the keys to the menu

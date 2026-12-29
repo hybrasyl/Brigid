@@ -1284,7 +1284,7 @@ public sealed partial class WorldScreen
 
                         break;
                     case StepKeyAction.Queue:
-                        StepPace.Queue(player, direction, e);
+                        StepPace.Queue(direction, e);
 
                         break;
                 }

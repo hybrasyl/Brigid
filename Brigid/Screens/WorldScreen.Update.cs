@@ -102,6 +102,10 @@ public sealed partial class WorldScreen
                 Notepad.Discard();
         }
 
+        //a mail or a report that the player starts while the time runs would be lost too
+        if (ExitFlow.IsConfirming && HoldsUnsentText(MailWindow, ReportWindow))
+            ExitFlow.WaitForOk();
+
         //the confirmation confirms by itself when its time ends. After the confirm, a logout goes through
         //HandleStateChanged; when the grace time ends with no logout, Exit to Menu leaves the player in the world, and
         //Exit Game closes the client
@@ -271,6 +275,10 @@ public sealed partial class WorldScreen
         //that consume spacebar (via e.Handled = true) naturally block it.
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
+
+        //the input can leave the world (OK on "Connection lost"): the unload reset the state that the rest of the update reads
+        if (Game.Screens.ActiveScreen != this)
+            return;
 
         //execute the queued walk after the walk animation: a turn at once, a step when the player can step again.
         //it comes after the input of the frame, because a key or a click is newer than the queued step and the route
