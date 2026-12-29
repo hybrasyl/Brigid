@@ -531,7 +531,22 @@ public static class TextRenderer
         }
     }
 
-    private static string? FindLastColorCode(string line)
+    /// <summary>
+    ///     The color in force at <paramref name="index" /> of <paramref name="text" />: that of the last <c>{=x}</c> code that
+    ///     ends at or before it, else <paramref name="color" />. A caller that draws a part of a text starts the part with it,
+    ///     so the color goes on over a wrap or a selection.
+    /// </summary>
+    public static Color ColorAt(string text, int index, Color color)
+    {
+        for (var i = Math.Min(index, text.Length) - 3; i >= 0; i--)
+            if (IsColorCode(text, i))
+                return GetColorCode(text[i + 2])!.Value;
+
+        return color;
+    }
+
+    /// <summary>The last <c>{=x}</c> code of <paramref name="line" />, which a wrap repeats on the next line, or null.</summary>
+    public static string? FindLastColorCode(string line)
     {
         string? last = null;
 

@@ -1,6 +1,9 @@
 #region
+using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Data.Models;
+using Brigid.Data.Utilities;
+using Brigid.Networking;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -56,6 +59,10 @@ public sealed class ChatInputControl : UIPanel
 
     private int WhisperHistoryIndex;
     private string? WhisperTarget;
+
+    //the most that a send of this mode takes: the server repeats a say or a shout with the player's name before it
+    private int SendMaxLength
+        => Mode is ChatMode.Normal or ChatMode.Shout ? WireText.SpokenMax(WorldState.PlayerName) : WireText.STRING8_MAX;
 
     public ChatMode Mode { get; private set; }
     public bool IsFocused => TextBox.IsFocused;
@@ -219,6 +226,8 @@ public sealed class ChatInputControl : UIPanel
         }
 
         Mode = mode;
+
+        TextBox.MaxLength = Math.Min(MessageMaxLength, SendMaxLength);
         MessageHistoryIndex = -1;
         DraftMessage = string.Empty;
         UpdateLayout(prefix, color);
@@ -285,6 +294,7 @@ public sealed class ChatInputControl : UIPanel
             RestoreFromPrompt();
 
         Mode = ChatMode.None;
+        TextBox.MaxLength = MessageMaxLength;
         WhisperTarget = null;
         TextBox.IsReadOnly = false;
         TextBox.IsFocused = false;
@@ -302,8 +312,10 @@ public sealed class ChatInputControl : UIPanel
 
     public void SetText(string text, int cursorPosition)
     {
-        TextBox.Text = text;
-        TextBox.CursorPosition = cursorPosition;
+        //a whisper of the history can be longer than a say takes. A retail macro can be longer than the box takes from the
+        //keys, and goes in whole.
+        TextBox.Text = TextCut.To(text, SendMaxLength);
+        TextBox.CursorPosition = Math.Min(cursorPosition, TextBox.Text.Length);
         TextBox.ClearSelection();
 
         //message-history swap replaced the contents wholesale — drop undo so Ctrl+Z can't resurrect a prior draft
