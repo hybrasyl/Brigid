@@ -225,6 +225,12 @@ public delegate void ShoutSentHandler(string message);
 public delegate void WhisperSentHandler(string recipient, string message);
 
 /// <summary>
+///     Enter on a chat message that is too long to send, by the number of characters past the limit. The message stays in
+///     the box.
+/// </summary>
+public delegate void MessageTooLongHandler(int excess);
+
+/// <summary>
 ///     A player name was added to the ignore list.
 /// </summary>
 public delegate void IgnoreAddedHandler(string name);

@@ -430,6 +430,30 @@ public sealed class ServerSpecs(SmokeServer server)
                 Assert.Contains(gaps, gap => gap >= STALL_AT_MS + STALL_MS);
             });
 
+    /// <summary>
+    ///     BRIG-244: a chat line that fills the box comes back from the server with the name and all of its text. The server
+    ///     puts the name before the text in one field of 255 bytes.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AFullChatLineComesBackWhole()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                var character = await app.EnterWorldAsNewCharacterAsync();
+                var prefix = $"{character.Name}: ";
+                var typed = string.Concat(Enumerable.Range(100, 100).Select(number => $"{number}-"));
+
+                await app.PressAsync("Enter");
+                await app.TypeAsync(typed);
+                await app.PressAsync("Enter");
+
+                await app.WaitForAsync(
+                    app.ChatAsync,
+                    lines => lines.Contains(prefix + typed[..(byte.MaxValue - prefix.Length)]),
+                    "the whole chat line");
+            });
+
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
 
     //the client can hold the file for a moment while it writes it

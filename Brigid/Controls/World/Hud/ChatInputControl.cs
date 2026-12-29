@@ -1,6 +1,8 @@
 #region
+using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Data.Models;
+using Brigid.Networking;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -56,6 +58,10 @@ public sealed class ChatInputControl : UIPanel
 
     private int WhisperHistoryIndex;
     private string? WhisperTarget;
+
+    //the most that a send of this mode takes: the server repeats a say or a shout with the player's name before it
+    private int SendMaxLength
+        => Mode is ChatMode.Normal or ChatMode.Shout ? WireText.SpokenMax(WorldState.PlayerName) : WireText.STRING8_MAX;
 
     public ChatMode Mode { get; private set; }
     public bool IsFocused => TextBox.IsFocused;
@@ -125,6 +131,7 @@ public sealed class ChatInputControl : UIPanel
     public event IgnoreAddedHandler? IgnoreAdded;
     public event IgnoreRemovedHandler? IgnoreRemoved;
     public event IgnoreListRequestedHandler? IgnoreListRequested;
+    public event MessageTooLongHandler? MessageTooLong;
     public event FocusChangedHandler? FocusChanged;
 
     //--- layout ---
@@ -219,6 +226,8 @@ public sealed class ChatInputControl : UIPanel
         }
 
         Mode = mode;
+
+        TextBox.MaxLength = Math.Min(MessageMaxLength, SendMaxLength);
         MessageHistoryIndex = -1;
         DraftMessage = string.Empty;
         UpdateLayout(prefix, color);
@@ -285,6 +294,7 @@ public sealed class ChatInputControl : UIPanel
             RestoreFromPrompt();
 
         Mode = ChatMode.None;
+        TextBox.MaxLength = MessageMaxLength;
         WhisperTarget = null;
         TextBox.IsReadOnly = false;
         TextBox.IsFocused = false;
@@ -302,8 +312,10 @@ public sealed class ChatInputControl : UIPanel
 
     public void SetText(string text, int cursorPosition)
     {
+        //the text goes in whole, also when it is longer than the box takes from the keys: a retail macro, or a whisper of
+        //the history in a say, which the player shortens before the send (IsTooLong)
         TextBox.Text = text;
-        TextBox.CursorPosition = cursorPosition;
+        TextBox.CursorPosition = Math.Min(cursorPosition, TextBox.Text.Length);
         TextBox.ClearSelection();
 
         //message-history swap replaced the contents wholesale — drop undo so Ctrl+Z can't resurrect a prior draft
@@ -401,7 +413,7 @@ public sealed class ChatInputControl : UIPanel
     {
         if (e.Key == Keys.Enter)
         {
-            HandleEnter();
+            HandleEnter(e.IsRepeat);
             e.Handled = true;
 
             return;
@@ -414,9 +426,31 @@ public sealed class ChatInputControl : UIPanel
         }
     }
 
-    private void HandleEnter()
+    //a message that the wire would cut stays in the box, so the player loses no letter of it
+    private bool IsTooLong(string message, bool isRepeat)
+    {
+        if (Mode is not (ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage))
+            return false;
+
+        //the wire form can be longer: an ellipsis goes as three characters
+        var excess = WireText.ToWire(message)!.Length - SendMaxLength;
+
+        if (excess <= 0)
+            return false;
+
+        //a held Enter gives one notice
+        if (!isRepeat)
+            MessageTooLong?.Invoke(excess);
+
+        return true;
+    }
+
+    private void HandleEnter(bool isRepeat)
     {
         var message = TextBox.Text.Trim();
+
+        if (IsTooLong(message, isRepeat))
+            return;
 
         switch (Mode)
         {

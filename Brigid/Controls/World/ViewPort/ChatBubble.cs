@@ -150,20 +150,6 @@ public sealed class ChatBubble : UIImage
         }
     }
 
-    private static string? FindLastColorCode(string line)
-    {
-        string? last = null;
-
-        for (var i = 0; i < (line.Length - 2); i++)
-            if (TextRenderer.IsColorCode(line, i))
-            {
-                last = line[i..(i + 3)];
-                i += 2;
-            }
-
-        return last;
-    }
-
     public override void Update(GameTime gameTime) => ElapsedMs += (float)gameTime.ElapsedGameTime.TotalMilliseconds;
 
     private static List<string> WordWrap(string text)
@@ -208,7 +194,7 @@ public sealed class ChatBubble : UIImage
             lines.Add(line);
 
             //track the last color code in this line so the next line inherits it
-            activeColorCode = FindLastColorCode(line) ?? activeColorCode;
+            activeColorCode = TextRenderer.FindLastColorCode(line) ?? activeColorCode;
 
             remaining = remaining[line.Length..]
                 .TrimStart();
