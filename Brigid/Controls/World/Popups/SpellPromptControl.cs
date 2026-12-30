@@ -1,8 +1,7 @@
 #region
-using Brigid.Controls.Components;
-using Brigid.Controls.World.Popups.Boards;
 using Brigid.Networking;
 using Brigid.Systems;
+using Chaos.DarkAges.Definitions;
 #endregion
 
 namespace Brigid.Controls.World.Popups;
@@ -16,19 +15,15 @@ namespace Brigid.Controls.World.Popups;
 public sealed class SpellPromptControl : EntryPromptPanel
 {
     private const int PANEL_W = 300;
-    private const string QUESTION = "Enter the text.";
 
     private SpellCast? Spell;
 
     public SpellPromptControl()
-        : base("spellprompt", string.Empty, QUESTION, PANEL_W, "text")
+        : base("spellprompt", string.Empty, string.Empty, PANEL_W, "text")
         => Field.MaxLength = SpellArgs.MAX_TEXT;
 
     /// <summary>Raised when the player confirms. The parameters are the spell and the bytes that it sends after its slot.</summary>
     public event Action<SpellCast, byte[]>? OnConfirm;
-
-    /// <summary>The text field. Internal for the tests.</summary>
-    internal UITextBox TextField => Field;
 
     /// <summary>Shows the prompt of <paramref name="spell" /> with an empty field, also while it shows for another spell.</summary>
     public void ShowFor(SpellCast spell)
@@ -45,7 +40,7 @@ public sealed class SpellPromptControl : EntryPromptPanel
 
         return SpellArgs.NumbersOf(spell.SpellType) switch
         {
-            0         => question ?? QUESTION,
+            0         => question ?? "Enter the text.",
             1         => question ?? "Enter a number.",
             var count => $"{question ?? "Enter the numbers."}\n({count} numbers, with a comma between them)"
         };
@@ -53,7 +48,9 @@ public sealed class SpellPromptControl : EntryPromptPanel
 
     //a text with a letter that cannot be sent keeps OK enabled, because OK then names the letter
     protected override bool Takes(string text)
-        => Spell is { } spell && (SpellArgs.NumbersOf(spell.SpellType) > 0 ? SpellArgs.Of(spell.SpellType, text) is not null : text.Length > 0);
+        => (text.Length > 0)
+           && Spell is { } spell
+           && ((spell.SpellType == SpellType.Prompt) || SpellArgs.Of(spell.SpellType, text) is not null);
 
     protected override void Confirm(string text)
     {
@@ -62,7 +59,7 @@ public sealed class SpellPromptControl : EntryPromptPanel
 
         if (SpellArgs.Of(spell.SpellType, text) is not { } args)
         {
-            SetText(spell.AbilityName, $"{QuestionOf(spell)}\n{BoardText.UnsendableMessage(WireText.Unsendable(text))}");
+            SetText(spell.AbilityName, $"{QuestionOf(spell)}\n{WireText.UnsendableMessage(WireText.Unsendable(text))}");
 
             return;
         }

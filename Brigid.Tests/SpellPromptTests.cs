@@ -2,6 +2,7 @@
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Popups;
 using Brigid.Definitions;
+using Brigid.Networking;
 using Brigid.Rendering;
 using Brigid.Systems;
 using Chaos.DarkAges.Definitions;
@@ -74,7 +75,7 @@ public class SpellPromptTests
     private void Type(string text)
     {
         foreach (var c in text)
-            Prompt.TextField.OnTextInput(new TextInputEvent { Character = c });
+            Prompt.Field.OnTextInput(new TextInputEvent { Character = c });
 
         Prompt.Update(new GameTime());
     }
@@ -90,7 +91,7 @@ public class SpellPromptTests
         Prompt.ShowFor(Spell(SpellType.Prompt, "Which one?"));
 
         Assert.Equal(("sgrios", "Which one?"), (Prompt.TitleText, Prompt.PromptText));
-        Assert.True(Prompt.TextField.IsFocused);
+        Assert.True(Prompt.Field.IsFocused);
         Assert.False(Prompt.OkButton.Enabled);
 
         Type("one");
@@ -125,7 +126,7 @@ public class SpellPromptTests
 
         Assert.True(Prompt.Visible);
         Assert.Empty(Sent);
-        Assert.Equal("a\u6F22", Prompt.TextField.Text);
+        Assert.Equal("a\u6F22", Prompt.Field.Text);
         Assert.StartsWith("Which one?", Prompt.PromptText);
         Assert.Contains("\u6F22", Prompt.PromptText);
         Assert.True(Prompt.Height > height);
@@ -164,7 +165,7 @@ public class SpellPromptTests
         Prompt.ShowFor(Spell(SpellType.Prompt, "Who?", 4));
 
         Assert.Equal("Who?", Prompt.PromptText);
-        Assert.Equal(string.Empty, Prompt.TextField.Text);
+        Assert.Equal(string.Empty, Prompt.Field.Text);
 
         Type("x");
         Press(Keys.Enter);

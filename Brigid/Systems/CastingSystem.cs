@@ -109,9 +109,7 @@ public sealed class CastingSystem
         if (selected is null)
             return false;
 
-        var slot = selected.Slot;
-
-        return Start(selected, to => to.UseSpellOnTarget(slot, targetId, targetX, targetY), connection);
+        return Start(selected, to => to.UseSpellOnTarget(selected.Slot, targetId, targetX, targetY), connection);
     }
 
     /// <summary>
@@ -119,11 +117,7 @@ public sealed class CastingSystem
     ///     target does, and the bytes go at the last tick. Returns true if a chant was started.
     /// </summary>
     public bool CastWithArgs(SpellCast spell, byte[] args, IAbilityConnection connection)
-    {
-        var slot = spell.Slot;
-
-        return Start(spell, to => to.UseSpell(slot, args), connection);
-    }
+        => Start(spell, to => to.UseSpell(spell.Slot, args), connection);
 
     //casts at once, or starts the chant; sendCast sends the cast packet
     private bool Start(SpellCast selected, Action<IAbilityConnection> sendCast, IAbilityConnection connection)

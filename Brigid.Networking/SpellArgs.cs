@@ -2,11 +2,10 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
-using Brigid.Networking;
 using Chaos.DarkAges.Definitions;
 #endregion
 
-namespace Brigid.Systems;
+namespace Brigid.Networking;
 
 /// <summary>
 ///     The bytes that a prompt spell sends after its slot (<c>0x0F</c>, BRIG-195), as the retail client writes them: the

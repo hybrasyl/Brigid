@@ -1,4 +1,5 @@
 #region
+using Brigid.Networking;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 #endregion
@@ -44,8 +45,7 @@ public sealed record SpellCast(
                 data.SpellType,
                 data.CastLines,
                 data.Chants ?? [],
-                //Hybrasyl ends an empty prompt with a NUL
-                data.Prompt?.TrimEnd('\0') ?? string.Empty);
+                data.Prompt ?? string.Empty);
 
     /// <summary>The chant of line <paramref name="line" /> (from 0); a line past the kept lines has no chant.</summary>
     public string ChantAt(int line) => (line >= 0) && (line < Chants.Length) ? Chants[line] : string.Empty;

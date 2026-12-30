@@ -39,8 +39,8 @@ public abstract class EntryPromptPanel : CenteredModalPanel
     private readonly InputSlotPane FieldPane;
     private readonly FontGenerationStamp Fitted = new();
 
-    /// <summary>The text field.</summary>
-    protected UITextBox Field { get; }
+    /// <summary>The text field. Internal for the tests.</summary>
+    protected internal UITextBox Field { get; }
 
     public TextButton OkButton { get; }
     public TextButton CancelButton { get; }
