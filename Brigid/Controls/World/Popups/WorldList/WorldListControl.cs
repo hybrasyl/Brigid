@@ -76,7 +76,6 @@ public sealed class WorldListControl : FramePanel
 
     private readonly SelectableTab[] Filters = new SelectableTab[TAB_COUNT];
 
-
     //per-filter counts are formatted + measured once per snapshot (in UpdateCounts), not per frame; DrawCounts is
     //then pure layout + colour. Both regular and bold widths are cached because the selected count is drawn bold and
     //bold glyphs are wider — the two must right-align to the same edge.

@@ -71,30 +71,32 @@ public class FramePanel : UIPanel
     }
 
     /// <summary>
-    ///     Grows or shrinks a panel of <see cref="GrowAroundContent" /> for the frame that it has now, around its centre. The
-    ///     children keep their size and state. An update of a visible panel calls it, and a panel can call it before it shows.
+    ///     Lays the panel out again when its frame needs another inset (<see cref="NeedsNewInset" />). A panel of
+    ///     <see cref="GrowAroundContent" /> grows or shrinks around its centre, and its children keep their size and state.
+    ///     An update of a visible panel calls it, and a panel can call it before it shows.
     /// </summary>
     protected void FitFrame()
     {
-        if (GrowsWithFrame && MoveContentToFrame())
-            OnFrameFitted();
+        if (!NeedsNewInset)
+            return;
+
+        if (GrowsWithFrame)
+            MoveContentToFrame();
+
+        OnFrameFitted();
     }
 
     /// <summary>
-    ///     Called after <see cref="FitFrame" /> changed the size of the panel. A panel with parts that do not keep their place
-    ///     in the content, for example a bar at its right edge, places them here.
+    ///     The frame needs another inset. A panel of <see cref="GrowAroundContent" /> has its new size and places the parts
+    ///     that follow its edge here, for example a bar at its right; a panel that lays itself out from
+    ///     <see cref="TakeInset" /> does so again here, or at its next layout.
     /// </summary>
     protected virtual void OnFrameFitted() { }
 
-    private bool MoveContentToFrame()
+    private void MoveContentToFrame()
     {
-        if (LaidOutFor is not { } laidOut)
-            return false;
-
-        var distance = TakeInset(laidOut.Padding) - laidOut.Inset;
-
-        if (distance == 0)
-            return false;
+        var (padding, inset) = LaidOutFor!.Value;
+        var distance = TakeInset(padding) - inset;
 
         Width += 2 * distance;
         Height += 2 * distance;
@@ -106,8 +108,6 @@ public class FramePanel : UIPanel
             child.X += distance;
             child.Y += distance;
         }
-
-        return true;
     }
 
     public override void Update(GameTime gameTime)

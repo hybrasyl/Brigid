@@ -76,13 +76,17 @@ public class TooltipFrame : FramePanel
     protected bool HasLines => Lines.Count > 0;
 
     /// <summary>
-    ///     Sets the lines, and fits the frame to them. The same lines again change nothing, so a host can give its lines at
-    ///     each frame and the frame wraps them only when they change.
+    ///     Sets the lines, and fits the frame to them. The same lines again keep their wrap, so a host can give its lines at
+    ///     each frame.
     /// </summary>
     public void SetLines(IReadOnlyList<TooltipLine> lines)
     {
         if (ReferenceEquals(lines, Lines) || lines.SequenceEqual(Lines))
+        {
+            EnsureFitted();
+
             return;
+        }
 
         Lines = lines;
         Fit();

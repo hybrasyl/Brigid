@@ -8,8 +8,7 @@ namespace Brigid.Systems;
 ///     The theme choices that the player sees in Options (<c>ThemePicker</c>) and in the launcher: Automatic (the first
 ///     theme), each theme by its display name, and None (the flat look). A choice is stored in
 ///     <see cref="ClientSettings.UiTheme" />; the world applies it at once (<see cref="Choose" />), and each lobby applies the
-///     stored choice when it starts (<see cref="Apply" />). Free of UI types, so that
-///     the asset-free launcher can use it.
+///     stored choice when it starts (<see cref="Apply" />). Free of UI types, so that the asset-free launcher can use it.
 /// </summary>
 public static class UiThemeChoices
 {
@@ -103,8 +102,8 @@ public static class UiThemeChoices
     public static bool IsActive(string? stored) => ReferenceEquals(AssetPackRegistry.ResolveUiTheme(stored), AssetPackRegistry.GetUiThemePack());
 
     /// <summary>
-    ///     Makes the theme of <paramref name="stored" /> the active theme (BRIG-218). True when the active theme changed; false when it is already active, and then the registry is not
-    ///     changed and logs nothing.
+    ///     Makes the theme of <paramref name="stored" /> the active theme (BRIG-218). True when the active theme
+    ///     changed; false when it is already active, and then the registry is not changed and logs nothing.
     /// </summary>
     public static bool Apply(string? stored)
     {

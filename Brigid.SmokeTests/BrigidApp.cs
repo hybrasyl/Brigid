@@ -319,6 +319,17 @@ public sealed partial class BrigidApp : IAsyncDisposable
     public Task ClickAtAsync(int x, int y, string button = "left", params string[] mods)
         => SendAsync("click", new JsonObject { ["x"] = x, ["y"] = y, ["button"] = button, ["mods"] = Array(mods) });
 
+    /// <summary>Opens the drop-down at <paramref name="path" /> and picks its row <paramref name="entry" />, from 0.</summary>
+    public async Task ChooseAsync(string path, int entry)
+    {
+        var box = await WaitForShownAsync(path);
+        await ClickAsync(path);
+        await WaitForAsync(() => FindAsync(path), choice => choice?.Height > box.Height, $"the open list of {path}");
+
+        //the list opens under the box, with rows of its height
+        await ClickAtAsync(box.X + box.Width / 2, box.Y + box.Height * (entry + 1) + box.Height / 2);
+    }
+
     /// <summary>Drags with the left button from the virtual point <paramref name="from" /> to <paramref name="to" />.</summary>
     public Task DragAsync((int X, int Y) from, (int X, int Y) to)
         => SendAsync("click", new JsonObject { ["x"] = from.X, ["y"] = from.Y, ["toX"] = to.X, ["toY"] = to.Y });

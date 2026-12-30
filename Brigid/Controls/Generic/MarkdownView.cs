@@ -153,14 +153,7 @@ public sealed class MarkdownView : FramePanel
                 Height - contentY - inset - CONTENT_PAD));
     }
 
-    public override void Update(GameTime gameTime)
-    {
-        //a new theme can have a wider or a narrower frame (BRIG-226)
-        if (Visible && NeedsNewInset)
-            UpdateBounds();
-
-        base.Update(gameTime);
-    }
+    protected override void OnFrameFitted() => UpdateBounds();
 
     //each new layout (new text, a new width, a font or window-scale change) refreshes the title
     private void OnContentLaidOut() => TitleLabel.Text = Content.Block.Layout?.Title ?? DEFAULT_TITLE;

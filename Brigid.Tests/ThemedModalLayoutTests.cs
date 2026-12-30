@@ -324,7 +324,6 @@ public sealed class ThemedModalLayoutTests : IDisposable
         return panel;
     }
 
-    //the bounds of the panel and of each element in it
     //the first update shows or hides the scroll bars
     private static void Open(CenteredModalPanel modal)
     {
@@ -336,7 +335,8 @@ public sealed class ThemedModalLayoutTests : IDisposable
         modal.Update(new GameTime());
     }
 
-    //a hidden button of the bottom bar gets its place when it shows
+    //the bounds of the panel and of each element that shows in it; a hidden button of the bottom bar gets its place when
+    //it shows
     private static List<string> LayoutOf(UIElement element)
     {
         var lines = new List<string> { $"{element.GetType().Name} {element.Name}: {element.Bounds}" };

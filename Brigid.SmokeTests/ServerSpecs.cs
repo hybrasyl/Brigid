@@ -109,10 +109,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 foreach (var window in (string[]) ["pausemenu", "abilities_panel", "mail_panel", "inventory_panel", "details_panel"])
                     Assert.False(Assert.IsType<ControlInfo>(await app.FindAsync(window)).Shown, window);
 
-                //the list opens under the box, a row for each kind
-                var kind = await app.WaitForShownAsync("report_window/kind");
-                await app.ClickAsync("report_window/kind");
-                await app.ClickAtAsync(kind.X + 20, kind.Y + 2 * kind.Height + kind.Height / 2);
+                await app.ChooseAsync("report_window/kind", 1);
                 await app.WaitForHiddenAsync("report_window/fields/block");
                 Assert.Equal("qswag tests", (await app.FindAsync("report_window/fields/report_title"))?.Text);
 
@@ -485,13 +482,7 @@ public sealed class ServerSpecs(SmokeServer server)
             addPacks: WriteTheme);
 
     private static async Task ChooseThemeAsync(BrigidApp app, int entry)
-    {
-        var path = (await app.WaitForShownAsync("theme")).Path + "/choice";
-        var box = await app.WaitForShownAsync(path);
-        await app.ClickAsync(path);
-        await app.WaitForAsync(() => app.FindAsync(path), choice => choice?.Height > box.Height, "the open list of the themes");
-        await app.ClickAtAsync(box.X + box.Width / 2, box.Y + box.Height * (entry + 1) + box.Height / 2);
-    }
+        => await app.ChooseAsync((await app.WaitForShownAsync("theme")).Path + "/choice", entry);
 
     private static void WriteTheme(string assets)
     {

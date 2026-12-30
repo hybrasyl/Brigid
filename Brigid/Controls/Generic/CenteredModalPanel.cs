@@ -242,9 +242,18 @@ public abstract class CenteredModalPanel : FramePanel
         RelayoutBottomBar();
     }
 
+    //a themed modal keeps the size of its content. A flat one keeps its own size, and gets another inset when it is added
+    //under a themed parent after its constructor laid it out
     protected override void OnFrameFitted()
     {
+        if (!Themed)
+            TakeInset(PADDING);
+
         PlaceChrome();
+
+        if (!Themed)
+            LayoutContent();
+
         PlaceInViewport();
     }
 
@@ -345,21 +354,6 @@ public abstract class CenteredModalPanel : FramePanel
         Y = position.Y;
     }
 
-    /// <summary>
-    ///     Places the title, the bottom bar and the content again when <see cref="Inset" /> changed: a panel becomes themed
-    ///     when it is added under a themed parent, after its constructor laid it out flat. A
-    ///     <see cref="ModalFrame.Themed" /> modal keeps the size of its content (<see cref="FramePanel.FitFrame" />).
-    /// </summary>
-    private void EnsureFrameLayout()
-    {
-        if (TitleRow || Themed || !NeedsNewInset)
-            return;
-
-        TakeInset(PADDING);
-        PlaceChrome();
-        LayoutContent();
-    }
-
     //puts the bottom-bar buttons on the bar's row
     private void PlaceBottomBarRow()
     {
@@ -381,18 +375,10 @@ public abstract class CenteredModalPanel : FramePanel
     }
 
     /// <summary>
-    ///     Called when <see cref="ContentBounds" /> changed after the constructor, because the frame border changed. A
-    ///     subclass whose content is placed from <see cref="ContentBounds" /> places it again here.
+    ///     Places the content from <see cref="ContentBounds" />. The base calls it when the frame border of a flat modal
+    ///     changed; a themed modal moves its content with its frame (<see cref="FramePanel.FitFrame" />).
     /// </summary>
     protected virtual void LayoutContent() { }
-
-    public override void Update(GameTime gameTime)
-    {
-        if (Visible)
-            EnsureFrameLayout();
-
-        base.Update(gameTime);
-    }
 
     /// <summary>Pushes the panel onto the control stack and reveals it. Idempotent.</summary>
     public virtual void Show()
@@ -401,7 +387,6 @@ public abstract class CenteredModalPanel : FramePanel
             return;
 
         FitFrame();
-        EnsureFrameLayout();
         PlaceInViewport();
         InputDispatcher.Instance?.PushControl(this);
         Visible = true;

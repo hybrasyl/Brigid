@@ -472,10 +472,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
     private void ShowChipRole(int index)
     {
         var role = ThemeRoles.Colours[index];
-        var text = TryGetThemeColor(role, out _) ? role : $"{role} (flat)";
-
-        if (ChipLabels[index].Text != text)
-            ChipLabels[index].Text = text;
+        ChipLabels[index].Text = TryGetThemeColor(role, out _) ? role : $"{role} (flat)";
     }
 
     public override void Update(GameTime gameTime)
