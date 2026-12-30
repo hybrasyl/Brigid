@@ -32,10 +32,15 @@ internal sealed class OverlayTooltip : IDisposable
 
     public void Show(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => (Anchor, Source) = (anchor, lines);
 
-    public void Hide(UIElement anchor)
+    /// <summary>Hides the tooltip of <paramref name="anchor" />. False when it does not show.</summary>
+    public bool Hide(UIElement anchor)
     {
-        if (Anchor == anchor)
-            Clear();
+        if (Anchor != anchor)
+            return false;
+
+        Clear();
+
+        return true;
     }
 
     public void Clear() => (Anchor, Source) = (null, null);

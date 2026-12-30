@@ -83,6 +83,14 @@ public sealed class InputDispatcher : IDisposable
     //the top of ProcessInput so the same allocation is reused every frame.
     private readonly HashSet<Keys> DispatchedKeys = [];
 
+    //the top of the control stack at the press of each key that is down
+    private readonly Dictionary<Keys, UIPanel?> PressedOn = [];
+
+    /// <summary>
+    ///     Raised at each press of a mouse button, before the press goes to an element, also when a popup or a modal takes it.
+    /// </summary>
+    internal event Action? MousePressed;
+
     //the key whose text input is dropped while it is held, and whether its next text input is. The text of a key can come in
     //the frame after its press, so both stay until the key is released or another key goes down
     private Keys SilentKey;
@@ -333,6 +341,11 @@ public sealed class InputDispatcher : IDisposable
         var wasTop = index == (ControlStack.Count - 1);
         ControlStack.RemoveAt(index);
 
+        //a key that went down in the panel is a held one when the panel opens again
+        foreach (var (key, pressedOn) in PressedOn)
+            if (pressedOn == panel)
+                PressedOn.Remove(key);
+
         if (TextFocusKeepers.Remove(panel))
             return;
 
@@ -431,6 +444,7 @@ public sealed class InputDispatcher : IDisposable
         PressedText = null;
         PressedTextStack = [];
         ControlStack.Clear();
+        PressedOn.Clear();
         StashedFocus.Clear();
         TextFocusKeepers.Clear();
         ClearExplicitFocus();
@@ -579,7 +593,10 @@ public sealed class InputDispatcher : IDisposable
                 case BufferedInputKind.MouseButton:
                 {
                     if (evt.IsPress)
+                    {
+                        MousePressed?.Invoke();
                         EndTypingOnPressOutside(evt.X, evt.Y);
+                    }
 
                     if (evt.IsPress && DismissPopupsOutside(evt.X, evt.Y, evt.Button))
                         break;
@@ -631,6 +648,11 @@ public sealed class InputDispatcher : IDisposable
                     KeyDown.LabelKey = evt.LabelKey;
                     KeyDown.Modifiers = evt.Modifiers;
                     KeyDown.IsRepeat = evt.IsRepeat;
+
+                    if (!evt.IsRepeat)
+                        PressedOn[evt.Key] = TopControl;
+
+                    KeyDown.IsHeldFromElsewhere = !PressedOn.TryGetValue(evt.Key, out var pressedOn) || (pressedOn != TopControl);
                     DispatchKeyboardEvent(root, KeyDown);
 
                     //a key that gives the focus to a field does not type into it (the HUD key moves an open prompt to
@@ -653,6 +675,7 @@ public sealed class InputDispatcher : IDisposable
                 case BufferedInputKind.KeyUp:
                 {
                     DispatchedKeys.Remove(evt.Key);
+                    PressedOn.Remove(evt.Key);
 
                     //the text input of a key comes before its release, so a later one is not of this key (an IME, or a key
                     //that InputBuffer does not map)
@@ -1053,13 +1076,19 @@ public sealed class InputDispatcher : IDisposable
                 return;
         }
 
+        //a repeat of a key that the player held before a modal opened does nothing in the modal: a held Space would answer a
+        //question that just came. A text box takes it, because it has the focus only since it opened
+        var isDropped = e is KeyDownEvent { IsHeldFromElsewhere: true } && TopControl is { IsModal: true };
+
         //phase 1: explicit focus (single target, no bubbling). the element is held in a local: a box that loses focus
         //during its own dispatch clears ExplicitFocusElement, and phase 1.5 still needs its parent
         var focused = ExplicitFocusElement;
 
         if (focused is not null && IsEffectivelyVisible(focused))
         {
-            DispatchSingle(focused, e);
+            //a panel can have the explicit focus too: the one that comes to the top when a popup over it closes
+            if (!isDropped || focused is not UIPanel)
+                DispatchSingle(focused, e);
 
             if (e.Handled)
                 return;
@@ -1067,7 +1096,7 @@ public sealed class InputDispatcher : IDisposable
             //phase 1.5: if the focused element is not a panel, bubble to its immediate
             //parent panel. this lets parent controls handle keys their children don't
             //(e.g. dialogtextentrypanel closes on escape, chat panel unfocuses on escape).
-            if (focused is not UIPanel && focused.Parent is { } parentPanel)
+            if (!isDropped && focused is not UIPanel && focused.Parent is { } parentPanel)
             {
                 DispatchSingle(parentPanel, e);
 
@@ -1078,6 +1107,9 @@ public sealed class InputDispatcher : IDisposable
 
             //explicit focus is no longer visible — clear it
             ClearExplicitFocus();
+
+        if (isDropped)
+            return;
 
         //phase 1.75: the copy and select all keys go to the text that the last left press went to. A window of the new HUD
         //is not on the stack, so its text gets no keys in phase 2. A focused text box owns the two keys, also with no

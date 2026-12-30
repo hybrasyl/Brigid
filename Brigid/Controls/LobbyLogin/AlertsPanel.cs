@@ -9,8 +9,8 @@ namespace Brigid.Controls.LobbyLogin;
 
 /// <summary>
 ///     The main menu's local alerts (BRIG-107, BRIG-87): a framed panel with one tab for each <see cref="MenuAlert" />, a
-///     next arrow, the selected alert's markdown body and its action buttons. It is not modal and takes no keys, so the
-///     menu stays usable while an alert waits. The panel hides itself when it has no alerts.
+///     next arrow, the selected alert's markdown body and its action buttons. It is not modal, so the menu stays usable
+///     while an alert waits. The keyboard focus of the menu goes through its next arrow and its actions. The panel hides itself when it has no alerts.
 ///     <para>
 ///         The panel is as tall as the selected alert needs, between <see cref="MIN_HEIGHT" /> and
 ///         <see cref="MAX_HEIGHT" />, and keeps its bottom edge at <see cref="Bottom" />. A body taller than the limit
@@ -46,7 +46,10 @@ public sealed class AlertsPanel : FramePanel
 
     private readonly List<MenuAlert> Items = [];
     private readonly MarkdownBlock Body;
-    private readonly TextButton NextButton;
+
+    /// <summary>The next arrow, which shows with more than one alert.</summary>
+    internal TextButton NextButton { get; }
+
     private readonly UIPanel Actions;
 
     private TabStrip? Tabs;
@@ -60,6 +63,12 @@ public sealed class AlertsPanel : FramePanel
 
     /// <summary>The alerts, in the order they were added.</summary>
     public IReadOnlyList<MenuAlert> Alerts => Items;
+
+    /// <summary>The action buttons of the selected alert, from the left.</summary>
+    internal IReadOnlyList<ButtonBase> ActionButtons => [.. Actions.Children.OfType<ButtonBase>()];
+
+    /// <summary>The action buttons were made again.</summary>
+    internal event Action? ActionsChanged;
 
     /// <summary>The index of the selected alert, or -1 when there are no alerts.</summary>
     public int SelectedIndex { get; private set; } = -1;
@@ -317,9 +326,14 @@ public sealed class AlertsPanel : FramePanel
 
         Actions.Children.Clear();
 
-        if (alert is null)
-            return;
+        if (alert is not null)
+            AddActions(alert);
 
+        ActionsChanged?.Invoke();
+    }
+
+    private void AddActions(MenuAlert alert)
+    {
         var list = alert.Actions;
 
         //right-aligned, in their order from left to right
@@ -335,7 +349,13 @@ public sealed class AlertsPanel : FramePanel
                 X = x
             };
 
-            button.Clicked += () => RunAction(index);
+            //the keyboard can show another alert between a press on the button and its release
+            button.Clicked += () =>
+            {
+                if (ReferenceEquals(ActionsFor, alert))
+                    RunAction(index);
+            };
+
             Actions.AddChild(button);
             x += ACTION_WIDTH + ACTION_GAP;
         }

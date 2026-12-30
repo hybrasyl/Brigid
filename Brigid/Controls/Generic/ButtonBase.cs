@@ -93,7 +93,8 @@ public abstract class ButtonBase : UIPanel
     //is hovered still hides its tooltip
     private ITooltipHost? ShownBy;
 
-    private void ShowTooltip()
+    /// <summary>Shows the tooltip of the button: the host calls it when the tooltip of the focused button can come back.</summary>
+    internal void ShowTooltip()
     {
         if (TooltipLines is not { } lines)
             return;
@@ -143,7 +144,9 @@ public abstract class ButtonBase : UIPanel
         Pressed = false;
         OnStateChanged();
 
-        HideTooltip();
+        //the focus still shows, and an icon has no other name
+        if (!HasKeyFocus)
+            HideTooltip();
     }
 
     public override void OnMouseDown(MouseDownEvent e)

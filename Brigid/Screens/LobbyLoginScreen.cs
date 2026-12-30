@@ -331,7 +331,6 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     public void Update(GameTime gameTime)
     {
         RefreshWindowSizeLimit(gameTime);
-        Menu.HideFocusOnMousePress(InputBuffer.Events);
 
         //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
         //for the theme when they are made. The change waits while the lobby waits for its greeting or a panel is on the
@@ -877,10 +876,10 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     /// <summary>
     ///     True when Enter presses the last button that the player clicked again: no panel is on the control stack, the
     ///     menu does not wait for the greeting, and the Config panel is closed. A held Enter presses it once, not at each
-    ///     key repeat. Internal for the tests.
+    ///     key repeat, and Enter with Ctrl, Alt or Cmd does not press it. Internal for the tests.
     /// </summary>
     internal static bool RepeatsLastButton(KeyDownEvent e, int controlStackCount, bool waitingForGreeting, bool configOpen)
-        => (e.Key == Keys.Enter) && !e.IsRepeat && (controlStackCount == 0) && !waitingForGreeting && !configOpen;
+        => e is { Key: Keys.Enter, IsRepeat: false, Ctrl: false, Alt: false, Meta: false } && (controlStackCount == 0) && !waitingForGreeting && !configOpen;
 
     /// <summary>
     ///     True while a theme change must wait: a panel is on the control stack (<paramref name="busy" />), or the lobby is
@@ -1406,7 +1405,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
             }
 
             //the keys of the menu, while no panel is open over it (BRIG-223)
-            if ((Screen.Game.Dispatcher.ControlStackCount == 0) && Screen.Menu.TakeKey(e))
+            if (Screen.Menu.TakeKey(e))
             {
                 e.Handled = true;
 

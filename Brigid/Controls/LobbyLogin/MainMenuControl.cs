@@ -82,8 +82,13 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
     //the buttons that need a lobby connection. Story, Exit and the icons work without one.
     private readonly TextButton[] ConnectionButtons;
 
-    //the keyboard focus (BRIG-223): the column from the top, then the icon row from the left
+    //the keyboard focus (BRIG-223): the column from the top, the icon row from the left, then the alert that shows, so a
+    //player with only a keyboard can reconnect
     private readonly ButtonFocus Focus;
+
+    //a mouse press anywhere, also in the Config panel or on an alert, hides the focus, so that a later Enter does not press
+    //a button that the player left
+    private readonly InputDispatcher? Dispatcher;
 
     //the last state that SetButtonsEnabled gave the connection buttons; null before the first call
     private bool? ConnectionButtonsEnabled;
@@ -214,11 +219,6 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
         ConnectionButtons = [CreateButton, ContinueButton, PasswordButton];
 
-        Focus = new ButtonFocus(
-        [
-            CreateButton, ContinueButton, PasswordButton, StoryButton, ExitButton, ServersButton, ConfigButton, HomepageButton, AboutButton
-        ]);
-
         Story = StoryScript.Parse(ReadText("story.json"), warning => NoticeDebugLog.Write($"[menu] {warning}"));
         StoryButton.SetEnabled(Story.Pages.Count > 0);
 
@@ -229,6 +229,16 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
         };
 
         AddChild(Alerts);
+
+        Focus = new ButtonFocus(
+        [
+            CreateButton, ContinueButton, PasswordButton, StoryButton, ExitButton, ServersButton, ConfigButton, HomepageButton, AboutButton,
+            Alerts.NextButton
+        ]);
+
+        Alerts.ActionsChanged += () => Focus.SetLast(Alerts.ActionButtons);
+        Dispatcher = InputDispatcher.Instance;
+        Dispatcher?.MousePressed += Focus.Hide;
 
         //over the alerts, which hide while it is open
         Config = new ConfigPanelControl(
@@ -368,12 +378,12 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     /// <summary>
     ///     Takes a key of the menu (BRIG-223): the move keys of <see cref="ButtonFocus" />, and Enter or Space on the button
-    ///     with the focus. False when the menu does not use the key: a covered menu uses none, and Enter with no focus is the
-    ///     screen's. The screen calls it only while no panel is on the control stack, so the menu takes no key from a form.
+    ///     with the focus. False when the menu does not use the key: a covered menu, or one under a panel of the control
+    ///     stack (a form), uses none, and Enter with no focus is the screen's.
     /// </summary>
     public bool TakeKey(KeyDownEvent e)
     {
-        if (Covered)
+        if (Covered || (Dispatcher?.ControlStackCount > 0))
             return false;
 
         if (Focus.TakeMoveKey(e))
@@ -387,17 +397,6 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
             Focus.Press();
 
         return true;
-    }
-
-    /// <summary>
-    ///     Hides the keyboard focus when <paramref name="events" /> has a mouse press, also one outside the buttons (the
-    ///     Config panel, an alert), so that a later Enter does not press a button that the player left.
-    /// </summary>
-    public void HideFocusOnMousePress(ReadOnlySpan<BufferedInputEvent> events)
-    {
-        foreach (var e in events)
-            if (e is { Kind: BufferedInputKind.MouseButton, IsPress: true })
-                Focus.Hide();
     }
 
     /// <summary>True while the menu waits for the server greeting.</summary>
@@ -501,10 +500,16 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
 
     public void ShowTooltip(UIElement anchor, Func<IReadOnlyList<TooltipLine>> lines) => Tooltip.Show(anchor, lines);
 
-    public void HideTooltip(UIElement anchor) => Tooltip.Hide(anchor);
+    //the tooltip of the button with the focus comes back when the pointer leaves another button
+    public void HideTooltip(UIElement anchor)
+    {
+        if (Tooltip.Hide(anchor) && Focus.Focused is { } focused && (focused != anchor))
+            focused.ShowTooltip();
+    }
 
     public override void Dispose()
     {
+        Dispatcher?.MousePressed -= Focus.Hide;
         Tooltip.Dispose();
         base.Dispose();
     }

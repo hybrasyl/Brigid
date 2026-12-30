@@ -48,7 +48,26 @@ public static class WorldState
     /// <summary>
     ///     The player's character name, set from the initial SelfProfile packet.
     /// </summary>
-    public static string PlayerName { get; set; } = string.Empty;
+    public static string PlayerName
+    {
+        get;
+
+        set
+        {
+            field = value;
+
+            if (value.Length > 0)
+                Names.Add(value);
+        }
+    } = string.Empty;
+
+    private static readonly HashSet<string> Names = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     The names of the characters that logged in since the client started. A reset keeps them, because the debug log can
+    ///     still have the name of an earlier character (BRIG-245).
+    /// </summary>
+    public static IReadOnlyCollection<string> CharacterNames => Names;
 
     /// <summary>
     ///     Whether the player has attained master class status. Set from the SelfProfile packet's EnableMasterQuestMetaData flag.

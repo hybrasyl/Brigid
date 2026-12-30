@@ -72,6 +72,7 @@ public sealed partial class WorldScreen
         Load.Begin();
         MapDataIncomplete = false;
         CurrentMapId = (short)args.MapId;
+        StepPace.MapChanged();
         CurrentMapCheckSum = args.Checksum;
         CurrentMapFlags = (MapFlags)args.Flags;
         MapLoading.Show();
@@ -385,7 +386,7 @@ public sealed partial class WorldScreen
         //Clearing the counter here would turn those legitimate acks into "unmatched" acks that fall
         //through HandleClientWalkResponse's rubberband path and undo the snap we just applied —
         //which is exactly the F5-during-walk symptom.
-        QueuedWalkDirection = null;
+        StepPace.DropQueued();
         player.TileX = x;
         player.TileY = y;
         WorldState.MarkSortDirty();

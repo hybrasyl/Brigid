@@ -111,6 +111,9 @@ public sealed class ExitFlow
         return true;
     }
 
+    /// <summary>Makes an open confirmation wait for OK: the player started a text that the exit would drop.</summary>
+    public void WaitForOk() => WaitsForOk |= IsConfirming;
+
     /// <summary>Stops the confirmation. The player stays in the world.</summary>
     public void Cancel()
     {

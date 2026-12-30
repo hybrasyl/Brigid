@@ -413,6 +413,7 @@ public sealed partial class WorldScreen
         public WorldRootPanel(WorldScreen screen) => Screen = screen;
 
         public override void OnKeyDown(KeyDownEvent e) => Screen.OnRootKeyDown(e);
+        public override void OnKeyUp(KeyUpEvent e) => Screen.StepPace.KeyReleased(e.Key);
         public override void OnMouseDown(MouseDownEvent e) => Screen.OnRootMouseDown(e);
         public override void OnClick(ClickEvent e) => Screen.OnRootClick(e);
         public override void OnMouseScroll(MouseScrollEvent e) => Screen.OnRootMouseScroll(e);
@@ -465,12 +466,29 @@ public sealed partial class WorldScreen
         ChatTabEditor.Show(tab);
     }
 
+    private const string MESSAGE_TOO_LONG_SOURCE = "message_too_long";
+
+    internal static string MessageTooLongNotice(int excess)
+        => $"Your message is too long by {excess} {(excess == 1 ? "character" : "characters")}.";
+
     //the sends of a chat input; New and the retail layouts have one each
     private void WireChatInput(ChatInputControl input)
     {
         input.MessageSent += msg => Game.Connection.SendPublicMessage(msg);
         input.ShoutSent += msg => Game.Connection.SendShout(msg);
         input.WhisperSent += (target, msg) => Game.Connection.SendWhisper(target, msg);
+        //one notice shows at a time, with the newest count, and it goes when the player sends or leaves the message
+        input.MessageTooLong += excess =>
+        {
+            MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+            ShowToast(new Toast(MessageTooLongNotice(excess), MESSAGE_TOO_LONG_SOURCE));
+        };
+
+        input.FocusChanged += focused =>
+        {
+            if (!focused)
+                MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+        };
         //the classic F9 prompt changes the same list as the Ignore modal, so the client hides the name too (BRIG-154)
         input.IgnoreAdded += IgnoreAisling;
         input.IgnoreRemoved += UnignoreAisling;
@@ -1463,7 +1481,7 @@ public sealed partial class WorldScreen
         ReportWindow = new ReportWindowControl(
             new ReportDesk(ReportEffects.For(Game.Reports)),
             ReportFactsNow,
-            () => ScrubFacts.OfThisComputer(WorldState.PlayerName, GlobalSettings.LobbyHost));
+            () => ScrubFacts.OfThisComputer(GlobalSettings.LobbyHost));
         ReportWindow.SetViewportBounds(MainHud.ViewportBounds);
         ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
         ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));
@@ -1482,8 +1500,9 @@ public sealed partial class WorldScreen
             VersionInfo.Display,
             GlobalSettings.LobbyHost,
             GlobalSettings.LobbyPort,
+            Game.Connection.ServerName,
             MapFile is not null && WorldState.GetPlayerEntity() is { } player
-                ? new ReportPlace(CurrentMapId, CurrentMapName, player.TileX, player.TileY)
+                ? new ReportPlace((ushort)CurrentMapId, CurrentMapName, player.TileX, player.TileY)
                 : null);
     #endregion
 

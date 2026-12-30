@@ -2,7 +2,6 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Data.Models;
-using Brigid.Data.Utilities;
 using Brigid.Networking;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
@@ -132,6 +131,7 @@ public sealed class ChatInputControl : UIPanel
     public event IgnoreAddedHandler? IgnoreAdded;
     public event IgnoreRemovedHandler? IgnoreRemoved;
     public event IgnoreListRequestedHandler? IgnoreListRequested;
+    public event MessageTooLongHandler? MessageTooLong;
     public event FocusChangedHandler? FocusChanged;
 
     //--- layout ---
@@ -312,9 +312,9 @@ public sealed class ChatInputControl : UIPanel
 
     public void SetText(string text, int cursorPosition)
     {
-        //a whisper of the history can be longer than a say takes. A retail macro can be longer than the box takes from the
-        //keys, and goes in whole.
-        TextBox.Text = TextCut.To(text, SendMaxLength);
+        //the text goes in whole, also when it is longer than the box takes from the keys: a retail macro, or a whisper of
+        //the history in a say, which the player shortens before the send (IsTooLong)
+        TextBox.Text = text;
         TextBox.CursorPosition = Math.Min(cursorPosition, TextBox.Text.Length);
         TextBox.ClearSelection();
 
@@ -413,7 +413,7 @@ public sealed class ChatInputControl : UIPanel
     {
         if (e.Key == Keys.Enter)
         {
-            HandleEnter();
+            HandleEnter(e.IsRepeat);
             e.Handled = true;
 
             return;
@@ -426,9 +426,31 @@ public sealed class ChatInputControl : UIPanel
         }
     }
 
-    private void HandleEnter()
+    //a message that the wire would cut stays in the box, so the player loses no letter of it
+    private bool IsTooLong(string message, bool isRepeat)
+    {
+        if (Mode is not (ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage))
+            return false;
+
+        //the wire form can be longer: an ellipsis goes as three characters
+        var excess = WireText.ToWire(message)!.Length - SendMaxLength;
+
+        if (excess <= 0)
+            return false;
+
+        //a held Enter gives one notice
+        if (!isRepeat)
+            MessageTooLong?.Invoke(excess);
+
+        return true;
+    }
+
+    private void HandleEnter(bool isRepeat)
     {
         var message = TextBox.Text.Trim();
+
+        if (IsTooLong(message, isRepeat))
+            return;
 
         switch (Mode)
         {

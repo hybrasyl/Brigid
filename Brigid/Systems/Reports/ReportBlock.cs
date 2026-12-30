@@ -7,7 +7,7 @@ using Brigid.Data.Utilities;
 namespace Brigid.Systems.Reports;
 
 /// <summary>What the client knows at the time of a report. The map is null before a map loads.</summary>
-internal sealed record ReportFacts(string Version, string ServerHost, int ServerPort, ReportPlace? Place);
+internal sealed record ReportFacts(string Version, string ServerHost, int ServerPort, string WorldName, ReportPlace? Place);
 
 internal readonly record struct ReportPlace(int MapId, string MapName, int X, int Y);
 
@@ -31,7 +31,10 @@ internal static class ReportBlock
         var server = IPAddress.TryParse(facts.ServerHost.Trim('[', ']'), out _) ? "<ip>" : facts.ServerHost;
         var place = facts.Place is { } at ? $"{ReportScrub.Scrub(at.MapName, scrub)} ({at.MapId}) at {at.X}, {at.Y}" : "none";
 
-        return $"App: Brigid {facts.Version}\nSystem: {OsFamily}\nServer: {server}:{facts.ServerPort}\nMap: {place}";
+        //one lobby can have more than one world, and the address is the lobby's
+        var world = string.IsNullOrWhiteSpace(facts.WorldName) ? string.Empty : $" ({ReportScrub.Scrub(facts.WorldName, scrub)})";
+
+        return $"App: Brigid {facts.Version}\nSystem: {OsFamily}\nServer: {server}:{facts.ServerPort}{world}\nMap: {place}";
     }
 
     //the family only: a build number says more about the player than about the fault

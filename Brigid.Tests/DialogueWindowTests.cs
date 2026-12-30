@@ -755,6 +755,24 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal([0], picks);
     }
 
+    //Space is the assail key, and the options can come while the player holds it for the pages before them
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Space)]
+    public void AHeldKeyPicksNoOption(Keys key)
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
+        var picks = 0;
+        Window.OptionPicked += _ => picks++;
+
+        var repeat = new KeyDownEvent { Key = key, IsRepeat = true };
+        Window.OnKeyDown(repeat);
+        Window.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true, IsHeldFromElsewhere = true });
+
+        Assert.True(repeat.Handled);
+        Assert.Equal(0, picks);
+    }
+
     //a HUD switch takes the answer that the player typed, and puts it in the prompt of the other window
     [Fact]
     public void ATypedAnswerGoesBackInThePrompt()
