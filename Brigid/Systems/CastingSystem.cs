@@ -122,6 +122,10 @@ public sealed class CastingSystem
     //casts at once, or starts the chant; sendCast sends the cast packet
     private bool Start(SpellCast selected, Action<IAbilityConnection> sendCast, IAbilityConnection connection)
     {
+        //the cooldown can start while the spell waits for its target or its text; a chant that runs then goes on
+        if (Book.IsOnCooldown(selected.Slot))
+            return false;
+
         //new spell overrides the current chant whether 0-line or multi-line
         CancelChant();
 

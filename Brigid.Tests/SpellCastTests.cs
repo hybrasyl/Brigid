@@ -714,6 +714,30 @@ public class AbilityUseTests
         Assert.False(casting.IsActive);
     }
 
+    //the spell is used again during its own chant, and the cast at the end of the chant starts the cooldown
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACooldownThatStartsBeforeTheTextOrTheTargetStopsTheCast(bool prompt)
+    {
+        var book = SpellCastTests.BookWith((1, Spell(1)), (3, Spell(1)));
+        var connection = new Recorder();
+        var casting = new CastingSystem(book);
+
+        //another spell chants, and goes on
+        casting.BeginTargeting(SpellCast.Of(1, book.GetSlot(1))!);
+        casting.SelectTarget(9, 1, 1, connection);
+        connection.Sent.Clear();
+
+        var spell = SpellCast.Of(3, book.GetSlot(3))!;
+        casting.BeginTargeting(spell);
+        book.SetCooldown(3, 5);
+
+        Assert.False(prompt ? casting.CastWithArgs(spell, [0x41], connection) : casting.SelectTarget(9, 1, 1, connection));
+        Assert.Empty(connection.Sent);
+        Assert.Equal(1, casting.ChantingSpell!.Slot);
+    }
+
     //the prompt can stay open while the server puts another spell in the slot
     [Fact]
     public void ATextForASpellThatLeftItsSlotIsNotSent()
