@@ -164,6 +164,63 @@ public class InventoryListViewTests : IDisposable
         Assert.Equal((byte)5, window.HoveredSlot);
     }
 
+    //an item above the rows that show goes: the list moves by one and the row under the pointer keeps its place, so it gets
+    //no new enter
+    [Fact]
+    public void AScrolledRowThatKeepsItsPlaceKeepsItsHover()
+    {
+        var (window, items) = NewList(InventoryForm.Window, 20);
+        Click(window.EndButton);
+        RowOf(window, 16).OnMouseEnter();
+        var y = RowOf(window, 16).Y;
+        var hovers = new List<byte?>();
+        window.HoverChanged += hovers.Add;
+
+        items.ClearSlot(1);
+        window.Update(new GameTime());
+
+        Assert.Equal(y, RowOf(window, 16).Y);
+        Assert.Equal((byte)16, window.HoveredSlot);
+        Assert.DoesNotContain(null, hovers);
+    }
+
+    [Fact]
+    public void ARowThatMovesEndsItsHover()
+    {
+        var (window, _) = NewList(filled: 30);
+        RowOf(window, 5).OnMouseEnter();
+
+        window.OnMouseScroll(new MouseScrollEvent { Delta = -1 });
+
+        Assert.Null(window.HoveredSlot);
+    }
+
+    //a player who uses a stack fast must not use the item of the next row when the stack runs out
+    [Fact]
+    public void TheRowOfAUsedUpStackStaysWhileThePointerIsOnIt()
+    {
+        var (window, items) = NewList();
+        var used = new List<byte>();
+        window.UseRequested += used.Add;
+        var row = RowOf(window, 2);
+        var place = row.Y;
+        row.OnMouseEnter();
+        row.OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
+
+        items.ClearSlot(2);
+        window.Update(new GameTime());
+        row.OnDoubleClick(new DoubleClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal([2, 5, 40], ShownSlots(window));
+        Assert.Equal([2], used);
+
+        row.OnMouseLeave();
+        window.Update(new GameTime());
+
+        Assert.Equal([5, 40], ShownSlots(window));
+        Assert.Equal(place, RowOf(window, 5).Y);
+    }
+
     [Fact]
     public void AShorterListScrollsBackToItsEnd()
     {

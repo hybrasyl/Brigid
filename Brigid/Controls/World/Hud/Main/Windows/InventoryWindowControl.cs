@@ -51,8 +51,11 @@ internal sealed class InventoryWindowControl : HudWindowContent
     //update builds it again after an item came or went
     private readonly List<InventorySlotControl> Placed = [];
     private bool PlacedIsStale;
+
+    //the slot of the last double click: its row stays while the pointer is on it, also when its last item went, so the next
+    //clicks of a player who uses a stack fast do not use the item of the row below
+    private byte? UsedSlot;
     private InventoryLayout? Layout;
-    private int FirstRowPlaced;
     private bool ShownLocked;
 
     /// <param name="items">The inventory.</param>
@@ -77,7 +80,11 @@ internal sealed class InventoryWindowControl : HudWindowContent
         for (var i = 0; i < Slots.Length; i++)
         {
             var slot = new InventorySlotControl((byte)(i + 1), i < Inventory.MAX_SLOTS);
-            slot.UseRequested += number => UseRequested?.Invoke(number);
+            slot.UseRequested += number =>
+            {
+                UsedSlot = number;
+                UseRequested?.Invoke(number);
+            };
             slot.SwapRequested += (from, to) => SwapRequested?.Invoke(from, to);
             slot.PointerChanged += OnPointerChanged;
             Slots[i] = slot;
@@ -380,6 +387,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
         ScrollBar.Visible = ListView || (Form == InventoryForm.Window);
         EmptyHint.Visible = Placed.Count == 0;
 
+        var hoveredPlace = PlaceOfHovered();
         var shown = Placed.Skip(Rows.Offset * Columns).Take(Rows.Viewport * Columns).ToArray();
 
         //only a slot with no place hides: a hide ends the hover and the press of a slot
@@ -392,18 +400,19 @@ internal sealed class InventoryWindowControl : HudWindowContent
             shown[i].SetBounds(ListView ? layout.RowAt(i) : layout.SlotAt(i));
         }
 
-        //the rows moved under the pointer, so the slot under it is another one: the hover ends until the pointer moves,
-        //as it does for a slot that hid
-        if ((HoveredSlot is { } hovered) && ((Rows.Offset != FirstRowPlaced) || !Slots[hovered - 1].Visible))
+        //the hovered slot moved or hid, so another one is under the pointer: the hover ends until the dispatcher finds it. A
+        //slot that keeps its place keeps the hover, because it gets no new enter
+        if (HoveredSlot is not null && (PlaceOfHovered() != hoveredPlace))
         {
             HoveredSlot = null;
             RaiseHover();
         }
 
-        FirstRowPlaced = Rows.Offset;
-
         ShowRowButtons();
     }
+
+    private Rectangle? PlaceOfHovered()
+        => HoveredSlot is { } hovered && Slots[hovered - 1] is { Visible: true } slot ? new Rectangle(slot.X, slot.Y, slot.Width, slot.Height) : null;
 
     //H and E go to the first and the last rows: each is enabled while the grid can move that way
     private void ShowRowButtons()
@@ -465,7 +474,10 @@ internal sealed class InventoryWindowControl : HudWindowContent
     {
         ShowLock();
 
-        if (PlacedIsStale)
+        if (UsedSlot != HoveredSlot)
+            UsedSlot = null;
+
+        if (PlacedIsStale && UsedSlot is null)
             BuildPlaced();
 
         base.Update(gameTime);
