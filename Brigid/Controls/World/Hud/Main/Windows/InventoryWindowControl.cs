@@ -47,9 +47,10 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly HudScrollBar ScrollBar;
     private readonly UILabel EmptyHint;
 
-    //the slots that the list view shows, in their order; the next update builds it again after an item came or went
-    private readonly List<byte> Listed = [];
-    private bool ListIsStale;
+    //the slots that have a place, in their order: each slot of the grid, or the ones with an item in the list view; the next
+    //update builds it again after an item came or went
+    private readonly List<InventorySlotControl> Placed = [];
+    private bool PlacedIsStale;
     private InventoryLayout? Layout;
     private int FirstRowPlaced;
     private bool ShownLocked;
@@ -81,6 +82,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
             slot.PointerChanged += OnPointerChanged;
             Slots[i] = slot;
             AddChild(slot);
+            Placed.Add(slot);
         }
 
         AddChild(WeightIcon);
@@ -252,11 +254,11 @@ internal sealed class InventoryWindowControl : HudWindowContent
             slot.ShowsAsRow = listView;
 
         ShowViewButton();
-        BuildList();
+        BuildPlaced();
         Rows.ScrollToStart();
     }
 
-    private IReadOnlyList<TooltipLine> ViewTooltip() => ButtonTooltip.Text(ListView ? "Icon view" : "List view")();
+    private Func<IReadOnlyList<TooltipLine>> ViewTooltip => ButtonTooltip.Text(() => ListView ? "Icon view" : "List view");
 
     private void BindViewButton(IconButton button)
     {
@@ -278,30 +280,22 @@ internal sealed class InventoryWindowControl : HudWindowContent
 
     //an item that moves goes out of one slot and into another, so the list is built one time for each update, not at each
     //change: the scroll position stays
-    private void BuildList()
+    private void BuildPlaced()
     {
-        ListIsStale = false;
-        Listed.Clear();
-
-        if (ListView)
-            for (byte slot = 1; slot <= Inventory.MAX_SLOTS; slot++)
-                if (Items.GetSlot(slot).IsOccupied)
-                    Listed.Add(slot);
-
+        PlacedIsStale = false;
+        Placed.Clear();
+        Placed.AddRange(ListView ? Slots.Where(slot => (slot.Slot <= Inventory.MAX_SLOTS) && Items.GetSlot(slot.Slot).IsOccupied) : Slots);
         ApplyMetrics();
         PlaceSlots();
     }
 
     private void ApplyMetrics()
     {
-        if (Layout is not { } layout)
-            return;
-
-        if (ListView)
-            Rows.SetMetrics(Listed.Count, layout.ListRowsShown);
-        else
-            Rows.SetMetrics(MainHudLayout.INVENTORY_ROWS, layout.RowsShown);
+        if (Layout is { } layout)
+            Rows.SetMetrics((Placed.Count + Columns - 1) / Columns, ListView ? layout.ListRowsShown : layout.RowsShown);
     }
+
+    private int Columns => ListView ? 1 : MainHudLayout.INVENTORY_COLUMNS;
 
     /// <summary>True while the slots show the lock of a compact.</summary>
     internal bool ShowsLocked => ShownLocked;
@@ -384,20 +378,18 @@ internal sealed class InventoryWindowControl : HudWindowContent
             return;
 
         ScrollBar.Visible = ListView || (Form == InventoryForm.Window);
-        EmptyHint.Visible = ListView && (Listed.Count == 0);
+        EmptyHint.Visible = Placed.Count == 0;
 
-        var first = ListView ? Rows.Offset : Rows.Offset * MainHudLayout.INVENTORY_COLUMNS;
-        var last = first + (ListView ? layout.ListRowsShown : layout.RowsShown * MainHudLayout.INVENTORY_COLUMNS);
+        var shown = Placed.Skip(Rows.Offset * Columns).Take(Rows.Viewport * Columns).ToArray();
 
-        for (var i = 0; i < Slots.Length; i++)
+        //only a slot with no place hides: a hide ends the hover and the press of a slot
+        foreach (var slot in Slots.Except(shown))
+            slot.Visible = false;
+
+        for (var i = 0; i < shown.Length; i++)
         {
-            //the place in the grid is the slot; the place in the list is that of its item, or -1 for an empty slot
-            var place = ListView ? Listed.IndexOf(Slots[i].Slot) : i;
-            var shown = (place >= first) && (place < last);
-            Slots[i].Visible = shown;
-
-            if (shown)
-                Slots[i].SetBounds(ListView ? layout.RowAt(place - first) : layout.SlotAt(place - first));
+            shown[i].Visible = true;
+            shown[i].SetBounds(ListView ? layout.RowAt(i) : layout.SlotAt(i));
         }
 
         //the rows moved under the pointer, so the slot under it is another one: the hover ends until the pointer moves,
@@ -451,7 +443,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
             return;
 
         ShowSlot(slot);
-        ListIsStale |= ListView && (Listed.Contains(slot) != Items.GetSlot(slot).IsOccupied);
+        PlacedIsStale |= ListView && (Placed.Contains(Slots[slot - 1]) != Items.GetSlot(slot).IsOccupied);
 
         //the tooltip follows the item under the pointer: a used or a new item changes it
         if (slot == HoveredSlot)
@@ -463,7 +455,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
         for (byte slot = 1; slot <= Inventory.MAX_SLOTS; slot++)
             ShowSlot(slot);
 
-        ListIsStale = ListView;
+        PlacedIsStale = ListView;
 
         if (HoveredSlot is not null)
             RaiseHover();
@@ -473,8 +465,8 @@ internal sealed class InventoryWindowControl : HudWindowContent
     {
         ShowLock();
 
-        if (ListIsStale)
-            BuildList();
+        if (PlacedIsStale)
+            BuildPlaced();
 
         base.Update(gameTime);
     }

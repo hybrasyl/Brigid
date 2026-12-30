@@ -21,7 +21,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 /// </summary>
 internal abstract class HudItemSlotControl : UIPanel
 {
-    protected const float DIM = 0.6f;
+    private const float DIM = 0.6f;
     private const int COUNT_HEIGHT = 12;
 
     //the key label stays clear of the rim of the slot art, at the left and at the top
@@ -213,13 +213,7 @@ internal abstract class HudItemSlotControl : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        DrawSlotBox(spriteBatch, bounds, SlotRole, FallbackSlotRole);
-
-        if (Icon is { } icon)
-            DrawTexture(spriteBatch, icon.Texture, icon.PositionIn(bounds), Color.White);
-        else
-            DrawEmpty(spriteBatch, bounds);
-
+        DrawFace(spriteBatch, bounds);
         DrawOverIcon(spriteBatch, bounds);
 
         //the dim goes over the icon and the outline, so a slot that takes nothing, or a gone hotbar entry, reads as dimmed
@@ -228,5 +222,16 @@ internal abstract class HudItemSlotControl : UIPanel
 
         if (IsDropTarget)
             DrawBorderClipped(spriteBatch, bounds, ThemeColor(ThemeRoles.TextSelected));
+    }
+
+    /// <summary>Draws the slot under the dim and the drop border: by default the box with the icon, or the empty art.</summary>
+    protected virtual void DrawFace(SpriteBatch spriteBatch, Rectangle bounds)
+    {
+        DrawSlotBox(spriteBatch, bounds, SlotRole, FallbackSlotRole);
+
+        if (Icon is { } icon)
+            DrawTexture(spriteBatch, icon.Texture, icon.PositionIn(bounds), Color.White);
+        else
+            DrawEmpty(spriteBatch, bounds);
     }
 }

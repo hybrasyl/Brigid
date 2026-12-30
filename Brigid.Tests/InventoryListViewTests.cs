@@ -150,6 +150,20 @@ public class InventoryListViewTests : IDisposable
         Assert.Equal(30, ShownSlots(window)[^1]);
     }
 
+    //a hide ends the hover of a slot, so a change of another item must not hide the row under the pointer
+    [Fact]
+    public void ARowThatStaysKeepsItsHover()
+    {
+        var (window, items) = NewList();
+        RowOf(window, 5).OnMouseEnter();
+
+        Put(items, 50, "Bread");
+        window.Update(new GameTime());
+
+        Assert.True(RowOf(window, 5).PointerOn);
+        Assert.Equal((byte)5, window.HoveredSlot);
+    }
+
     [Fact]
     public void AShorterListScrollsBackToItsEnd()
     {

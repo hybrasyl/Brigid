@@ -21,8 +21,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 /// </summary>
 internal sealed class InventorySlotControl : HudItemSlotControl
 {
-    private UILabel? NameText;
-    private string ItemName = string.Empty;
+    private readonly UILabel NameText;
 
     /// <param name="slot">The inventory slot, from 1.</param>
     /// <param name="usable">False for a slot past the inventory size of today.</param>
@@ -31,6 +30,9 @@ internal sealed class InventorySlotControl : HudItemSlotControl
     {
         Slot = slot;
         Name = $"slot_{slot}";
+        NameText = HudText.Label("name", ThemeRoles.Text);
+        NameText.Visible = false;
+        AddChild(NameText);
     }
 
     /// <summary>The inventory slot, from 1.</summary>
@@ -42,26 +44,11 @@ internal sealed class InventorySlotControl : HudItemSlotControl
     /// <summary>True for a row of the list view, false for a slot of the grid. Set it before the bounds.</summary>
     public bool ShowsAsRow
     {
-        get;
-        set
-        {
-            field = value;
-
-            if (value && NameText is null)
-            {
-                NameText = HudText.Label("name", ThemeRoles.Text);
-                AddChild(NameText);
-            }
-
-            if (NameText is null)
-                return;
-
-            NameText.Visible = value;
-            NameText.Text = ItemName;
-        }
+        get => NameText.Visible;
+        set => NameText.Visible = value;
     }
 
-    internal string NameShown => NameText is { Visible: true } ? NameText.Text : string.Empty;
+    internal string NameShown => ShowsAsRow ? NameText.Text : string.Empty;
 
     protected override string SlotRole => ThemeRoles.HudInventorySlot;
 
@@ -81,11 +68,7 @@ internal sealed class InventorySlotControl : HudItemSlotControl
     /// <param name="name">The name of the item, which a row shows.</param>
     public void Show(IconTexture? icon, uint count, string? name = null)
     {
-        ItemName = name ?? string.Empty;
-
-        if (NameText is not null)
-            NameText.Text = ItemName;
-
+        NameText.Text = name ?? string.Empty;
         SetIcon(icon);
         ShowCount(Icon is not null ? count : 0);
     }
@@ -126,16 +109,16 @@ internal sealed class InventorySlotControl : HudItemSlotControl
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);
-        NameText?.SetBounds(StockRow.NameIn(bounds.Width, bounds.Height));
+        NameText.SetBounds(StockRow.NameIn(bounds.Width, bounds.Height));
     }
 
     protected override Rectangle CountIn(int width, int height) => ShowsAsRow ? StockRow.CountIn(width, height) : base.CountIn(width, height);
 
-    protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
+    protected override void DrawFace(SpriteBatch spriteBatch, Rectangle bounds)
     {
         if (!ShowsAsRow)
         {
-            base.DrawChrome(spriteBatch, bounds);
+            base.DrawFace(spriteBatch, bounds);
 
             return;
         }
@@ -145,12 +128,6 @@ internal sealed class InventorySlotControl : HudItemSlotControl
 
         if (Icon is { } icon)
             StockRow.DrawIcon(spriteBatch, icon, bounds);
-
-        if (Dimmed)
-            DrawRectClipped(spriteBatch, bounds, Color.Black * DIM);
-
-        if (ShowsDropTarget)
-            DrawBorderClipped(spriteBatch, bounds, ThemeColor(ThemeRoles.TextSelected));
     }
 
     protected override void OnPointer(bool entered) => PointerChanged?.Invoke(Slot, entered);
