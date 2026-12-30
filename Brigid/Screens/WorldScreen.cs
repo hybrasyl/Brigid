@@ -168,6 +168,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //shown when a merchant/bank ShowItems list arrives empty (e.g. withdrawing from an empty bank) instead of a blank pane
     private OkPopupMessageControl EmptyMerchantPopup = null!;
     private ItemAmountControl ItemAmount = null!;
+    private SpellPromptControl SpellPrompt = null!;
 
     private ChaosGame Game = null!;
     private GoldAmountControl GoldDrop = null!;
@@ -535,6 +536,12 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 (byte)amount);
         };
 
+        SpellPrompt = new SpellPromptControl
+        {
+            ZIndex = 2
+        };
+        SpellPrompt.OnConfirm += (spell, args) => CastingSystem.CastWithArgs(spell, args, Game.Connection);
+
         //ZIndex 10 = the top modal tier, and no SetViewportBounds — like the Options modal it centers on the
         //window rather than the play area, which is smaller than the modal.
         BoardsModal = new BoardsModalControl
@@ -759,6 +766,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(GoldDrop);
         Root.AddChild(NpcGold);
         Root.AddChild(ItemAmount);
+        Root.AddChild(SpellPrompt);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
         Root.AddChild(DiaryConfirm);

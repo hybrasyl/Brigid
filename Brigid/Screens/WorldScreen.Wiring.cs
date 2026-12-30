@@ -1389,6 +1389,7 @@ public sealed partial class WorldScreen
         //a prompt over the exchange moves with it; a prompt for a drop stays in the viewport
         GoldDrop.SetViewportBounds(GoldDrop.ForExchange ? ExchangeBounds : viewport);
         NpcGold.SetViewportBounds(viewport);
+        SpellPrompt.SetViewportBounds(viewport);
         ItemAmount.SetViewportBounds(ExchangeBounds);
         GroupPanel.SetViewportBounds(viewport);
         GroupBoxViewer.SetViewportBounds(viewport);

@@ -28,9 +28,8 @@ public sealed class CastingSystem
     private float ElapsedMs;
     private int LineIndex;
 
-    private uint ChantTargetId;
-    private int ChantTargetX;
-    private int ChantTargetY;
+    //sends the cast of the spell that chants, at the last tick
+    private Action<IAbilityConnection>? SendCast;
 
     /// <summary>
     ///     The spell currently being chanted. Null when no chant is in progress.
@@ -78,6 +77,7 @@ public sealed class CastingSystem
     public void CancelChant()
     {
         ChantingSpell = null;
+        SendCast = null;
         LineIndex = 0;
         ElapsedMs = 0;
     }
@@ -109,6 +109,25 @@ public sealed class CastingSystem
         if (selected is null)
             return false;
 
+        var slot = selected.Slot;
+
+        return Start(selected, to => to.UseSpellOnTarget(slot, targetId, targetX, targetY), connection);
+    }
+
+    /// <summary>
+    ///     Casts a prompt spell with <paramref name="args" />, the bytes after its slot (BRIG-195). It chants as a cast on a
+    ///     target does, and the bytes go at the last tick. Returns true if a chant was started.
+    /// </summary>
+    public bool CastWithArgs(SpellCast spell, byte[] args, IAbilityConnection connection)
+    {
+        var slot = spell.Slot;
+
+        return Start(spell, to => to.UseSpell(slot, args), connection);
+    }
+
+    //casts at once, or starts the chant; sendCast sends the cast packet
+    private bool Start(SpellCast selected, Action<IAbilityConnection> sendCast, IAbilityConnection connection)
+    {
         //new spell overrides the current chant whether 0-line or multi-line
         CancelChant();
 
@@ -117,20 +136,14 @@ public sealed class CastingSystem
 
         if (lines == 0)
         {
-            connection.UseSpellOnTarget(
-                selected.Slot,
-                targetId,
-                targetX,
-                targetY);
+            sendCast(connection);
 
             return false;
         }
 
         //begin new chant sequence
         ChantingSpell = selected;
-        ChantTargetId = targetId;
-        ChantTargetX = targetX;
-        ChantTargetY = targetY;
+        SendCast = sendCast;
         LineIndex = 1;
         ElapsedMs = 0;
 
@@ -179,12 +192,7 @@ public sealed class CastingSystem
         {
             //final: send spell name as chant + cast packet
             connection.SendChant(ChantingSpell.AbilityName);
-
-            connection.UseSpellOnTarget(
-                ChantingSpell.Slot,
-                ChantTargetId,
-                ChantTargetX,
-                ChantTargetY);
+            SendCast?.Invoke(connection);
             CancelChant();
         }
     }

@@ -52,10 +52,17 @@ public class SpellCastTests
     [Theory]
     [InlineData(SpellType.Targeted, 0)]
     [InlineData(SpellType.Targeted, 3)]
-    [InlineData(SpellType.Prompt, 0)]
     [InlineData(SpellType.None, 1)]
     public void EveryOtherSpellWaitsForATarget(SpellType type, byte lines)
         => Assert.Equal(SpellUse.Target, SpellCast.Of(3, Spell(type, lines))!.Use);
+
+    [Theory]
+    [InlineData(SpellType.Prompt, 0)]
+    [InlineData(SpellType.Prompt, 3)]
+    [InlineData(SpellType.Prompt1Num, 0)]
+    [InlineData(SpellType.Prompt4Nums, 1)]
+    public void APromptSpellAsksThePlayer(SpellType type, byte lines)
+        => Assert.Equal(SpellUse.Prompt, SpellCast.Of(3, Spell(type, lines))!.Use);
 
     [Fact]
     public void AnEmptySlotIsNoSpell()
@@ -502,9 +509,11 @@ public class AbilityUseTests
         public void SendBeginChant(byte castLineCount) => Sent.Add($"begin {castLineCount}");
         public void SendChant(string message) => Sent.Add($"chant {message}");
         public void UseSkill(byte slot) => Sent.Add($"skill {slot}");
-        public void UseSpell(byte slot, byte[]? argsData = null) => Sent.Add($"spell {slot}");
+        public void UseSpell(byte slot, byte[]? argsData = null) => Sent.Add(argsData is null ? $"spell {slot}" : $"spell {slot} {Convert.ToHexString(argsData)}");
         public void UseSpellOnTarget(byte slot, uint targetId, int targetX, int targetY) => Sent.Add($"cast {slot} at {targetId}");
     }
+
+    private static void NoPrompt(SpellCast spell) => Assert.Fail($"{spell.AbilityName} asked for a text");
 
     private static SpellBook.SpellSlotData Spell(byte lines, params string[] chants)
         => new(1, "ard ioc", SpellType.Targeted, null, lines, chants);
@@ -620,12 +629,12 @@ public class AbilityUseTests
         book.SetSlot(3, 1, "mor ioc", SpellType.NoTarget, null, 0);
         var connection = new Recorder();
 
-        AbilityUse.UseSpell(3, new CastingSystem(book), connection, 1, 0, 0);
+        AbilityUse.UseSpell(3, new CastingSystem(book), connection, 1, 0, 0, NoPrompt);
         Assert.Equal(["spell 3"], connection.Sent);
 
         connection.Sent.Clear();
         book.SetCooldown(3, 5);
-        AbilityUse.UseSpell(3, new CastingSystem(book), connection, 1, 0, 0);
+        AbilityUse.UseSpell(3, new CastingSystem(book), connection, 1, 0, 0, NoPrompt);
 
         Assert.Empty(connection.Sent);
     }
@@ -638,10 +647,85 @@ public class AbilityUseTests
         var connection = new Recorder();
         var casting = new CastingSystem(book);
 
-        AbilityUse.UseSpell(3, casting, connection, 7, 2, 2);
+        AbilityUse.UseSpell(3, casting, connection, 7, 2, 2, NoPrompt);
         casting.Update(1000, connection);
 
         Assert.Equal(["begin 1", "chant heal", "chant mor ioc", "cast 3 at 7"], connection.Sent);
+    }
+
+    //BRIG-195: retail sends "one" as the slot and the three letters, with no length
+    [Fact]
+    public void APromptSpellAsksAndThenSendsTheTextAfterItsSlot()
+    {
+        var book = new SpellBook();
+        book.SetSlot(3, 1, "sgrios", SpellType.Prompt, "Which one?\0", 0);
+        var connection = new Recorder();
+        var casting = new CastingSystem(book);
+        SpellCast? asked = null;
+
+        AbilityUse.UseSpell(3, casting, connection, 1, 0, 0, spell => asked = spell);
+
+        Assert.Empty(connection.Sent);
+        Assert.False(casting.IsTargeting);
+        Assert.Equal("Which one?", asked!.Prompt);
+
+        Assert.False(casting.CastWithArgs(asked, SpellArgs.Of(asked.SpellType, "one")!, connection));
+        Assert.Equal(["spell 3 6F6E65"], connection.Sent);
+    }
+
+    [Fact]
+    public void APromptSpellOnItsCooldownDoesNotAsk()
+    {
+        var book = new SpellBook();
+        book.SetSlot(3, 1, "sgrios", SpellType.Prompt, "Which one?", 0);
+        book.SetCooldown(3, 5);
+
+        AbilityUse.UseSpell(3, new CastingSystem(book), new Recorder(), 1, 0, 0, NoPrompt);
+    }
+
+    [Fact]
+    public void APromptSpellEndsTheWaitOfAnotherSpellForItsTarget()
+    {
+        var target = Spell(0);
+        var book = SpellCastTests.BookWith((1, target));
+        book.SetSlot(3, 1, "sgrios", SpellType.Prompt, "Which one?", 0);
+        var casting = new CastingSystem(book);
+        casting.BeginTargeting(SpellCast.Of(1, target)!);
+
+        AbilityUse.UseSpell(3, casting, new Recorder(), 1, 0, 0, _ => { });
+
+        Assert.False(casting.IsTargeting);
+    }
+
+    [Fact]
+    public void APromptSpellWithLinesChantsAndSendsTheTextAtTheLastTick()
+    {
+        var book = new SpellBook();
+        book.SetSlot(3, 1, "sgrios", SpellType.Prompt, "Which one?", 2, ["a", "b"]);
+        var connection = new Recorder();
+        var casting = new CastingSystem(book);
+
+        Assert.True(casting.CastWithArgs(SpellCast.Of(3, book.GetSlot(3))!, [0x41], connection));
+        casting.Update(1000, connection);
+        Assert.Equal(["begin 2", "chant a", "chant b"], connection.Sent);
+
+        casting.Update(1000, connection);
+        Assert.Equal(["begin 2", "chant a", "chant b", "chant sgrios", "spell 3 41"], connection.Sent);
+        Assert.False(casting.IsActive);
+    }
+
+    //the prompt can stay open while the server puts another spell in the slot
+    [Fact]
+    public void ATextForASpellThatLeftItsSlotIsNotSent()
+    {
+        var book = new SpellBook();
+        book.SetSlot(3, 1, "sgrios", SpellType.Prompt, "Which one?", 0);
+        var spell = SpellCast.Of(3, book.GetSlot(3))!;
+        book.SetSlot(3, 1, "dall", SpellType.Prompt, "Who?", 0);
+        var connection = new Recorder();
+
+        Assert.False(new CastingSystem(book).CastWithArgs(spell, [0x41], connection));
+        Assert.Empty(connection.Sent);
     }
 }
 

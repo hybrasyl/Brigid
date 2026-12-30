@@ -27,8 +27,9 @@ public static class AbilityUse
 
     /// <summary>
     ///     A spell of the book of <paramref name="casting" /> casts at once, chants on the player (<paramref name="selfId" />
-    ///     at its tile), or waits for a target (<see cref="SpellCast.Use" />). The spell and its cast lines come from the one
-    ///     book.
+    ///     at its tile), waits for a target, or asks the player through <paramref name="ask" />, which casts with
+    ///     <see cref="CastingSystem.CastWithArgs" /> (<see cref="SpellCast.Use" />). The spell and its cast lines come from
+    ///     the one book.
     /// </summary>
     public static void UseSpell(
         byte slot,
@@ -36,7 +37,8 @@ public static class AbilityUse
         IAbilityConnection connection,
         uint selfId,
         int selfX,
-        int selfY)
+        int selfY,
+        Action<SpellCast> ask)
     {
         var book = casting.Book;
 
@@ -61,6 +63,13 @@ public static class AbilityUse
 
             case SpellUse.Target:
                 casting.BeginTargeting(spell);
+
+                break;
+
+            case SpellUse.Prompt:
+                //a click for the spell that waited for a target must not go behind the prompt
+                casting.CancelTargeting();
+                ask(spell);
 
                 break;
         }

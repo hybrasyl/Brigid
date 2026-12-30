@@ -314,7 +314,14 @@ public sealed partial class WorldScreen
             Game.Connection,
             Game.Connection.AislingId,
             player?.TileX ?? 0,
-            player?.TileY ?? 0);
+            player?.TileY ?? 0,
+            ShowSpellPrompt);
+    }
+
+    private void ShowSpellPrompt(SpellCast spell)
+    {
+        SpellPrompt.SetViewportBounds(MainHud.ViewportBounds);
+        SpellPrompt.ShowFor(spell);
     }
 
     /// <summary>
@@ -1073,6 +1080,16 @@ public sealed partial class WorldScreen
         if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.P, Ctrl: true })
         {
             ShowTestPuzzle();
+            e.Handled = true;
+
+            return;
+        }
+
+        //ctrl+k while the debug overlay is up: a test prompt of a spell (BRIG-195). Hybrasyl sends no prompt spell yet
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.K, Ctrl: true })
+        {
+            //slot 0 holds no spell, so a confirm sends nothing
+            ShowSpellPrompt(new SpellCast(0, "Test Prompt", SpellType.Prompt, 0, [], "What will you write on the stone?"));
             e.Handled = true;
 
             return;

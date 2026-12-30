@@ -5,12 +5,13 @@ using Chaos.DarkAges.Definitions;
 
 namespace Brigid.Systems;
 
-/// <summary>What a use of a spell does: it casts at once, it chants on the player, or it waits for a target.</summary>
+/// <summary>What a use of a spell does: it casts at once, chants on the player, waits for a target, or asks the player for a text or numbers.</summary>
 public enum SpellUse
 {
     CastNow,
     ChantOnSelf,
-    Target
+    Target,
+    Prompt
 }
 
 /// <summary>
@@ -23,11 +24,13 @@ public sealed record SpellCast(
     string AbilityName,
     SpellType SpellType,
     byte CastLines,
-    string[] Chants)
+    string[] Chants,
+    string Prompt = "")
 {
-    /// <summary>What a use of this spell does. Only a no-target spell casts without a target; one with lines chants on the player.</summary>
+    /// <summary>What a use of this spell does. A prompt spell asks first (BRIG-195). Only a no-target spell casts without a target; one with lines chants on the player.</summary>
     public SpellUse Use
-        => SpellType != SpellType.NoTarget ? SpellUse.Target
+        => SpellArgs.IsPrompt(SpellType) ? SpellUse.Prompt
+            : SpellType != SpellType.NoTarget ? SpellUse.Target
             : CastLines == 0 ? SpellUse.CastNow
             : SpellUse.ChantOnSelf;
 
@@ -40,7 +43,9 @@ public sealed record SpellCast(
                 data.AbilityName,
                 data.SpellType,
                 data.CastLines,
-                data.Chants ?? []);
+                data.Chants ?? [],
+                //Hybrasyl ends an empty prompt with a NUL
+                data.Prompt?.TrimEnd('\0') ?? string.Empty);
 
     /// <summary>The chant of line <paramref name="line" /> (from 0); a line past the kept lines has no chant.</summary>
     public string ChantAt(int line) => (line >= 0) && (line < Chants.Length) ? Chants[line] : string.Empty;

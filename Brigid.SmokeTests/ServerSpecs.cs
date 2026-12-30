@@ -78,6 +78,41 @@ public sealed class ServerSpecs(SmokeServer server)
             });
 
     /// <summary>
+    ///     The prompt of a spell (BRIG-195), through its test key, because the server sends no prompt spell yet. The key does
+    ///     not type into the field, a text with the letters of HUD keys opens nothing, a letter that cannot be sent keeps the
+    ///     prompt, and Enter closes it.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheSpellPromptTakesAText()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                const string PROMPT = "spellprompt";
+                const string TEXT = "spellprompt/field/text";
+
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("F11");
+                await app.PressAsync("K", "ctrl");
+                await app.WaitForShownAsync(PROMPT);
+                await app.PressAsync("F11");
+
+                await app.TypeAsync("sag");
+                await app.PressAsync("Q");
+                Assert.Equal("sag", (await app.FindAsync(TEXT))!.Text);
+                Assert.False((await app.FindAsync(PAUSE_MENU))!.Shown);
+
+                await app.TypeAsync("\u6F22");
+                await app.PressAsync("Enter");
+                Assert.True((await app.FindAsync(PROMPT))!.Shown);
+
+                await app.PressAsync("Back");
+                await app.PressAsync("Enter");
+                await app.WaitForHiddenAsync(PROMPT);
+                Assert.Equal("World", (await app.StateAsync()).Connection);
+            });
+
+    /// <summary>
     ///     The Report window (BRIG-229) opens from the pause menu and from Help. A title with the letters of HUD keys goes in
     ///     the title and opens nothing, a change of the kind keeps it, and the report goes to a small server of this spec.
     /// </summary>
