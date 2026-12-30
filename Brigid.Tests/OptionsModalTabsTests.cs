@@ -8,6 +8,7 @@ using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
 using Brigid.ViewModel;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using Xunit;
 #endregion
 
@@ -145,6 +146,28 @@ public class OptionsModalTabsTests
         Assert.True(wrapped > 0, "no preview wrapped, so the height was not tested");
     }
 
+    //a German keyboard has ß at the place of -
+    [Fact]
+    public void AMacroIsNamedByItsKeyOnTheLayoutThatIsActive()
+    {
+        using var modal = new OptionsModalControl(retailTabs: true);
+        var key = modal.FindChild<UIPanel>("macros")!.FindChild<UILabel>("key_10")!;
+        modal.Show(OptionsModalControl.OptionsTab.Macros);
+        Assert.Equal("-", key.Text);
+
+        try
+        {
+            KeyLabels.SetLayoutForTests(place => place == Keys.OemMinus ? 0xDF : KeyLabels.UsKeycode(place));
+            modal.Update(new GameTime());
+
+            Assert.Equal("ß", key.Text);
+        } finally
+        {
+            KeyLabels.SetLayoutForTests(null);
+            modal.Hide();
+        }
+    }
+
     [Fact]
     public void TheModalIsCentredInTheWorld()
     {
@@ -162,7 +185,7 @@ public class OptionsModalTabsTests
         keys.BindRowsNow();
         var all = keys.RowCount;
         var movement = KeybindCatalog.Entries.Count(entry => entry.Section == KeybindCatalog.KeybindSection.Movement);
-        var header = PanelsIn(keys).First(row => row.Name == "KeybindRow0");
+        var header = keys.FindChild<UIPanel>("KeybindRow0")!;
 
         header.OnClick(new ClickEvent { Button = MouseButton.Left });
         Assert.Equal(all - movement, keys.RowCount);
@@ -171,8 +194,6 @@ public class OptionsModalTabsTests
         header.OnClick(new ClickEvent { Button = MouseButton.Left });
         Assert.Equal(all, keys.RowCount);
     }
-
-    private static IEnumerable<UIPanel> PanelsIn(UIPanel panel) => panel.Children.OfType<UIPanel>().SelectMany(PanelsIn).Prepend(panel);
 
     private static IEnumerable<UIPanel> Panes(OptionsModalControl modal)
         => Enum.GetValues<OptionsModalControl.OptionsTab>().Select(tab => modal.FindChild<UIPanel>(tab.ToString().ToLowerInvariant())!);

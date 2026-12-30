@@ -35,7 +35,6 @@ public sealed class ConfigPanelControl : FramePanel
 
     private const int SLIDER_STRIDE = 20;
     private const int FONT_W = 160;
-    private const int PREVIEW_LINES = 2;
     private const int TOAST_GAP = 12;
     private const int CHECK_LABEL_GAP = 6;
     private const int STEPPER_W = 140;
@@ -128,7 +127,7 @@ public sealed class ConfigPanelControl : FramePanel
         ShowToasts.CheckedChanged += show => ShowToastsChanged?.Invoke(show);
         y += ROW_H + ROW_GAP;
 
-        var preview = FontPreview.Label(width, PREVIEW_LINES);
+        var preview = FontPreview.Label(width);
         preview.X = x;
         preview.Y = y;
         AddChild(preview);

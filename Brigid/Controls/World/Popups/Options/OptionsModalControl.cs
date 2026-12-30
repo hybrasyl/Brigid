@@ -51,7 +51,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
     //the space between a setting box and its label
     private const int SETTING_LABEL_GAP = 6;
     private const int DISPLAY_STRIDE = ROW_H + 4;
-    private const int PREVIEW_LINES = 2;
 
     private const int MACRO_COUNT = LocalPlayerSettingsRepository.MACRO_COUNT;
     private const int MACRO_MAX_LENGTH = 63;
@@ -75,6 +74,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private readonly string[] SettingBaseNames = new string[UserOptions.SETTING_COUNT];
     private TextButton FontButton = null!;
 
+    private readonly KeyLabelStamp KeysNamed = new();
     private readonly UILabel[] MacroKeys = new UILabel[MACRO_COUNT];
     private readonly UITextBox[] MacroBoxes = new UITextBox[MACRO_COUNT];
 
@@ -230,7 +230,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         FontButton.Clicked += CycleFont;
         pane.AddChild(FontButton);
 
-        var preview = FontPreview.Label(bounds.Width, PREVIEW_LINES);
+        var preview = FontPreview.Label(bounds.Width);
         preview.Y = 3 * DISPLAY_STRIDE;
         pane.AddChild(preview);
     }
@@ -246,11 +246,11 @@ public sealed class OptionsModalControl : CenteredModalPanel
             //the key of the slot on the chat tabs of a retail layout
             var number = new UILabel
             {
+                Name = $"key_{i}",
                 X = 0,
                 Y = rowY,
                 Width = MACRO_LABEL_W,
                 Height = BOX_HEIGHT,
-                Text = KeybindCatalog.NumberKeyLabelOf(i),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false
@@ -275,6 +275,25 @@ public sealed class OptionsModalControl : CenteredModalPanel
             MacroBoxes[i].SetForegroundRole(ThemeRoles.InputText);
             pane.AddChild(MacroBoxes[i]);
         }
+
+        NameMacroKeys();
+    }
+
+    private void NameMacroKeys()
+    {
+        KeysNamed.Mark();
+
+        for (var i = 0; i < MACRO_COUNT; i++)
+            MacroKeys[i].Text = KeybindCatalog.NumberKeyLabelOf(i);
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        //a change of the keyboard layout names the keys again
+        if (KeysNamed.Changed)
+            NameMacroKeys();
+
+        base.Update(gameTime);
     }
 
     private void BuildFriendsPane(Rectangle bounds)
@@ -352,10 +371,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
         if (tab == OptionsTab.Gameplay)
             SettingsRequested?.Invoke();
-        else if (tab == OptionsTab.Macros)
-            //the keyboard layout can change between two visits
-            for (var i = 0; i < MACRO_COUNT; i++)
-                MacroKeys[i].Text = KeybindCatalog.NumberKeyLabelOf(i);
         else if (tab == OptionsTab.Friends)
             //populate eagerly (not just in Draw) so a commit that happens before the first Draw — e.g.
             //F10 then Escape in the same input frame — reads real rows, not empty boxes. Version-gated, so
