@@ -517,6 +517,37 @@ public sealed class RetailDialogueTests : IDisposable
         Assert.False(Control.Visible);
     }
 
+    //Space is the assail key, and the dialogue can come while the player holds it
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Space)]
+    public void AHeldKeyAnswersNothing(Keys key)
+    {
+        var answers = new List<string>();
+        Control.OptionPicked += _ => answers.Add("option");
+        Control.ShopItemPicked += answers.Add;
+        Control.NextRequested += () => answers.Add("next");
+        Control.CloseRequested += () => answers.Add("close");
+        var fromElsewhere = new KeyDownEvent { Key = key, IsRepeat = true, IsHeldFromElsewhere = true };
+
+        ShowText(next: true);
+        Control.OnKeyDown(fromElsewhere);
+        Assert.True(fromElsewhere.Handled);
+
+        ShowOptions("Yes", "No");
+        Control.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true });
+
+        //with no selection, Enter closes the shop
+        ShowShop();
+        Control.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true });
+        Assert.Empty(answers);
+
+        //a key that was pressed on the text turns its pages while the player holds it
+        ShowText(next: true);
+        Control.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true });
+        Assert.Equal(["next"], answers);
+    }
+
     [Fact]
     public void EscapeClosesOnce()
     {

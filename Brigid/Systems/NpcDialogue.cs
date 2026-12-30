@@ -1,4 +1,5 @@
 #region
+using Brigid.Definitions;
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
 #endregion
@@ -118,6 +119,14 @@ internal sealed class NpcDialogue
 
     /// <summary>What the dialogue asks of the player.</summary>
     public NpcDialogueState State { get; private set; }
+
+    /// <summary>
+    ///     True for an Enter or a Space that answers nothing: Space is the assail key, so a key that was down before the
+    ///     dialogue came, or before its options or its list, is not an answer. A held key still turns the pages of a text.
+    /// </summary>
+    public bool IgnoresHeldKey(KeyDownEvent e)
+        => e.IsHeldFromElsewhere
+           || (e.IsRepeat && (State is NpcDialogueState.Options or NpcDialogueState.List or NpcDialogueState.Merchant));
 
     /// <summary>True while a dialogue or menu is open.</summary>
     public bool IsOpen => SourceId is not null;

@@ -321,8 +321,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueVi
         //Alt+Enter changes the window size
         var enter = (e.Key == Keys.Enter) && !e.Alt;
 
-        //Space is the assail key: a key that was down before the dialogue came, or before its options, answers nothing
-        if ((enter || (e.Key == Keys.Space)) && (e.IsHeldFromElsewhere || (e.IsRepeat && (Dialogue.State == NpcDialogueState.Options))))
+        if ((enter || (e.Key == Keys.Space)) && Dialogue.IgnoresHeldKey(e))
         {
             e.Handled = true;
 

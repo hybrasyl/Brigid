@@ -311,6 +311,13 @@ internal sealed class RetailDialogueControl : UIPanel, INpcDialogueView, INpcPor
             return;
         }
 
+        if (Dialogue.IgnoresHeldKey(e))
+        {
+            e.Handled = true;
+
+            return;
+        }
+
         switch (Dialogue.State)
         {
             case NpcDialogueState.Prompt or NpcDialogueState.Protected:
