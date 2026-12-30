@@ -964,7 +964,7 @@ public sealed partial class WorldScreen
 
         //the Details window of the new hud reads the profile from state, and the activity log reads its marks (BRIG-151)
         var nationName = DataContext.MetaFiles.GetNationName(args.NationFlag);
-        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, nationName, marks);
+        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, args.NationFlag, nationName, marks);
 
         //ability metadata (skills/spells from sclass file)
         var abilityMetadata = DataContext.MetaFiles.GetAbilityMetadata(args.Class);
@@ -1371,7 +1371,13 @@ public sealed partial class WorldScreen
         DataContext.MetaFiles.ClearCaches();
         DataContext.MetaFiles.BuildItemIndex();
 
-        //the self profile can come before the sync ends, so the events are read again from the new files
+        //the self profile can come before the sync ends, so the nation name and the events are read again from the new files
+        if (WorldState.SelfProfile is { HasProfile: true } profile)
+        {
+            profile.SetNationName(DataContext.MetaFiles.GetNationName(profile.NationId));
+            StatusBook.SetNation(profile.NationId);
+        }
+
         WorldState.Events.SetEntries(DataContext.MetaFiles.GetEventMetadata());
         ShowStatusBookEvents();
     }

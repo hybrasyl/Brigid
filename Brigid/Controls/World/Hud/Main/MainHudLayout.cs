@@ -269,9 +269,14 @@ internal static class MainHudLayout
     public const int NPC_LIST_PITCH = 38;
     private const int NPC_LIST_COLUMN_GAP = 4;
 
+    /// <summary>The width of a tab in a compact window with at most three tabs.</summary>
+    public const int WIDE_TAB_WIDTH = 96;
+    public const int WIDE_TAB_GAP = 4;
+
     //the Community window (BRIG-154), from the layer "(A/B) Quest Log and Social": the tabs, the row of the Friends, Family
     //and Ignore buttons, the status drop-down, the filter row, and the world list down to the bottom
-    public const int COMMUNITY_TAB_WIDTH = 96;
+    public const int COMMUNITY_TAB_WIDTH = 73;
+    public const int COMMUNITY_TAB_GAP = 2;
     private const int COMMUNITY_TAB_HEIGHT = ButtonTiers.NORMAL;
     public const int COMMUNITY_GAP = 4;
     public const int COMMUNITY_BUTTON_WIDTH = 74;
@@ -288,7 +293,7 @@ internal static class MainHudLayout
     /// <summary>The parts of the Community window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
     public static CommunityLayout CommunityIn(int width, int height)
     {
-        var tabs = new Rectangle(0, 0, 3 * COMMUNITY_TAB_WIDTH + 2 * COMMUNITY_GAP, COMMUNITY_TAB_HEIGHT);
+        var tabs = new Rectangle(0, 0, 4 * COMMUNITY_TAB_WIDTH + 3 * COMMUNITY_TAB_GAP, COMMUNITY_TAB_HEIGHT);
         var page = new Rectangle(0, tabs.Bottom + COMMUNITY_GAP, width, height - tabs.Bottom - COMMUNITY_GAP);
 
         var buttonsY = page.Y;
@@ -307,7 +312,27 @@ internal static class MainHudLayout
         var listTop = filterY + COMMUNITY_FILTER_ROW + COMMUNITY_GAP;
         var list = new Rectangle(0, listTop, width, height - listTop);
 
-        return new CommunityLayout(tabs, page, [Button(0), Button(1), Button(2)], status, classFilter, lowest, dash, highest, clear, apply, list);
+        return new CommunityLayout(tabs, page, [Button(0), Button(1), Button(2)], status, classFilter, lowest, dash, highest, clear, apply, list, NationIn(page));
+    }
+
+    //the Nation tab (BRIG-221), from the layer "(A/B) Quest Log and Nation": the emblem at the top left, and beside it the
+    //name of the nation and the rows Standing and Home Inn
+    private const int NATION_EMBLEM = 80;
+    private const int NATION_LABEL_WIDTH = 65;
+    private const int NATION_FIELD = 16;
+    public const int NATION_ROW = 22;
+
+    private static NationLayout NationIn(Rectangle page)
+    {
+        var emblem = new Rectangle(page.X, page.Y, NATION_EMBLEM, NATION_EMBLEM);
+        var left = emblem.Right + COMMUNITY_GAP;
+        var valueLeft = left + NATION_LABEL_WIDTH + COMMUNITY_GAP;
+
+        return new NationLayout(
+            emblem,
+            new Rectangle(left, page.Y, page.Right - left, NATION_FIELD),
+            new Rectangle(left, page.Y + NATION_ROW, NATION_LABEL_WIDTH, NATION_FIELD),
+            new Rectangle(valueLeft, page.Y + NATION_ROW, page.Right - valueLeft, NATION_FIELD));
     }
 
     /// <summary>The parts of the NPC list window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
@@ -674,9 +699,9 @@ internal static class MainHudLayout
     public const int RECRUIT_BUTTON_WIDTH = 52;
     public const int RECRUIT_REMOVE_WIDTH = 60;
     private const int RECRUIT_BUTTON_HEIGHT = ButtonTiers.NORMAL;
-    public const int RECRUIT_TAB_WIDTH = COMMUNITY_TAB_WIDTH;
-    private const int RECRUIT_TAB_HEIGHT = COMMUNITY_TAB_HEIGHT;
-    public const int RECRUIT_GAP = COMMUNITY_GAP;
+    public const int RECRUIT_TAB_WIDTH = WIDE_TAB_WIDTH;
+    private const int RECRUIT_TAB_HEIGHT = ButtonTiers.NORMAL;
+    public const int RECRUIT_GAP = WIDE_TAB_GAP;
     private const int RECRUIT_LABEL = 40;
     private const int RECRUIT_COUNT = 24;
     private const int RECRUIT_SLASH = 12;
@@ -1307,10 +1332,11 @@ internal sealed record StockBrowserParts(
 }
 
 /// <summary>The parts of the Community window in its content (<see cref="MainHudLayout.CommunityIn" />).</summary>
-/// <param name="Tabs">The Social, Guild and Conquest tabs.</param>
-/// <param name="Page">The area under the tabs, where the Guild and Conquest texts show.</param>
+/// <param name="Tabs">The Social, Guild, Nation and Conquest tabs.</param>
+/// <param name="Page">The area under the tabs, where the text of the Guild tab shows.</param>
 /// <param name="Buttons">Friends, Family and Ignore.</param>
 /// <param name="List">The world list with its scroll bar.</param>
+/// <param name="Nation">The parts of the Nation tab.</param>
 internal sealed record CommunityLayout(
     Rectangle Tabs,
     Rectangle Page,
@@ -1322,7 +1348,14 @@ internal sealed record CommunityLayout(
     Rectangle HighestLevel,
     Rectangle Clear,
     Rectangle Apply,
-    Rectangle List);
+    Rectangle List,
+    NationLayout Nation);
+
+/// <summary>The parts of the Nation tab, in the content of the Community window.</summary>
+/// <param name="Emblem">The box of the emblem.</param>
+/// <param name="Label">The label of the first row; each next row is <see cref="MainHudLayout.NATION_ROW" /> lower.</param>
+/// <param name="Value">The box of the value of the first row.</param>
+internal sealed record NationLayout(Rectangle Emblem, Rectangle Name, Rectangle Label, Rectangle Value);
 
 /// <summary>The parts of the NPC list window in its content (<see cref="MainHudLayout.NpcListIn" />).</summary>
 internal sealed record NpcListLayout(

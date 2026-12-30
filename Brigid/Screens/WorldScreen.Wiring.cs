@@ -826,18 +826,20 @@ public sealed partial class WorldScreen
 
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
         WireMailWindow(windows);
-        //the Community window (BRIG-154): the Social tab asks for the list when it shows; Friends, Family and Ignore open
+        //the Community window (BRIG-154): the Social tab asks for the list when it shows, the Nation tab for the self profile; Friends, Family and Ignore open
         //their modals
         CommunityWindow = new CommunityWindowControl(
             WorldState.WorldList,
             MainHud.Tooltip,
             OnHybrasyl,
             () => WorldState.PlayerName,
-            WorldState.Social);
+            WorldState.Social,
+            WorldState.SelfProfile);
         CommunityWindow.FriendsRequested += OpenFriendsModal;
         CommunityWindow.FamilyRequested += OpenFamilyModal;
         CommunityWindow.IgnoreRequested += OpenIgnoreModal;
         CommunityWindow.ListRequested += Game.Connection.RequestWorldList;
+        CommunityWindow.ProfileRequested += Game.Connection.RequestSelfProfile;
         CommunityWindow.StatusChanged += SetSocialStatus;
         CommunityWindow.WhisperRequested += name => MainHud.ChatInput.FocusWhisperTo(name);
         CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);

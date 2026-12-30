@@ -147,13 +147,13 @@ public class DetailsWindowTests : IDisposable
         var (window, profile, _, _) = NewWindow();
 
         profile.SetName("Sabrael");
-        profile.Update(" Wizard ", "The Guild", "Officer", "Lord", "Mileth", []);
+        profile.Update(" Wizard ", "The Guild", "Officer", "Lord", 4, "Mileth", []);
 
         Assert.Equal(["Sabrael", "Wizard", "Human", "The Guild", "Officer", "Mileth"], Enumerable.Range(0, 6).Select(window.FieldShown));
         Assert.Equal("Lord", window.TitleBox.SelectedText);
         Assert.False(window.TitleBox.Enabled);
 
-        profile.Update("Wizard", "The Guild", "Officer", "Duke", "Mileth", []);
+        profile.Update("Wizard", "The Guild", "Officer", "Duke", 4, "Mileth", []);
         Assert.Equal(["Duke"], window.TitleBox.Entries);
         Assert.Single(window.Children, child => child.Name == "title");
     }
@@ -346,11 +346,11 @@ public class DetailsWindowTests : IDisposable
         var (window, profile, attributes, activity) = NewWindow();
 
         //the first readings only set the start: the window's attributes set level 10
-        profile.Update("Wizard", "", "", "", "", [Mark("Born")]);
+        profile.Update("Wizard", "", "", "", 0, "", [Mark("Born")]);
         Assert.Empty(activity.Entries);
 
         attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { Level = 12, Ability = 1 } });
-        profile.Update("Wizard", "", "", "", "", [Mark("Born"), Mark("Slew a dragon")]);
+        profile.Update("Wizard", "", "", "", 0, "", [Mark("Born"), Mark("Slew a dragon")]);
 
         Assert.Equal(["Legend: Slew a dragon", "Reached ability level 1", "Reached level 12 (+2)"], activity.Entries.Select(entry => entry.Text));
         Assert.Equal("09:05 Legend: Slew a dragon", window.ActivityShown[0]);
@@ -491,9 +491,9 @@ public class DetailsWindowTests : IDisposable
         var activity = new ActivityLog(new PlayerAttributes(), profile);
         IReadOnlyList<LegendMarkEntry> marks = [Mark("Born")];
 
-        profile.Update("Wizard", "", "", "", "", marks);
+        profile.Update("Wizard", "", "", "", 0, "", marks);
         profile.SetProfileText("Hi.");
-        profile.Update("Wizard", "", "", "", "", [Mark("Born"), Mark("New")]);
+        profile.Update("Wizard", "", "", "", 0, "", [Mark("Born"), Mark("New")]);
         profile.SetName("A");
 
         Assert.Equal(["Legend: New"], activity.Entries.Select(entry => entry.Text));
@@ -532,7 +532,7 @@ public class DetailsWindowTests : IDisposable
 
         profile.SetName("A");
         profile.SetName("A");
-        profile.Update(" Rogue ", " G ", " R ", " T ", "N", [new LegendMarkEntry("m", Color.White)]);
+        profile.Update(" Rogue ", " G ", " R ", " T ", 4, "N", [new LegendMarkEntry("m", Color.White)]);
 
         Assert.Equal(2, changes);
         changes = 0;

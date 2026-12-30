@@ -51,7 +51,7 @@ internal sealed class ReputationWindowControl : HudWindowContent
     {
         Name = "reputation_window";
 
-        Tabs = new TabStrip(["Factions", "Cultures", "Religion"], MainHudLayout.COMMUNITY_TAB_WIDTH, ButtonTier.Normal, MainHudLayout.COMMUNITY_GAP)
+        Tabs = new TabStrip(["Factions", "Cultures", "Religion"], MainHudLayout.WIDE_TAB_WIDTH, ButtonTier.Normal, MainHudLayout.WIDE_TAB_GAP)
         {
             Name = "tabs"
         };
@@ -85,7 +85,7 @@ internal sealed class ReputationWindowControl : HudWindowContent
     {
         Place(Tabs, new Rectangle(0, 0, Tabs.Width, Tabs.Height));
 
-        var listTop = Tabs.Height + MainHudLayout.COMMUNITY_GAP;
+        var listTop = Tabs.Height + MainHudLayout.WIDE_TAB_GAP;
         var list = new Rectangle(0, listTop, width, height - listTop);
         EmptyText.SetBounds(list);
 

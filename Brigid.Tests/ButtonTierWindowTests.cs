@@ -300,7 +300,7 @@ public sealed class ButtonTierWindowTests : IDisposable
 
         //the windows of the new HUD
         yield return Sized(new AbilitiesWindowControl(new SkillBook(), new SpellBook(), attributes, () => null));
-        yield return Sized(new CommunityWindowControl(new WorldList(), tooltip, hybrasyl: true, () => "Self", new SocialLists()));
+        yield return Sized(new CommunityWindowControl(new WorldList(), tooltip, hybrasyl: true, () => "Self", new SocialLists(), profile));
         yield return Sized(new DetailsWindowControl(profile, attributes, new ActivityLog(attributes, profile), tooltip));
         yield return Sized(new DiaryWindowControl(), large: true);
         yield return Sized(new GroupRecruitmentWindowControl(new GroupState()));

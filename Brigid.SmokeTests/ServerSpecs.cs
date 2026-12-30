@@ -404,6 +404,28 @@ public sealed class ServerSpecs(SmokeServer server)
             });
 
     /// <summary>
+    ///     Spec 14 (BRIG-221): the Nation tab of the Community window shows the name of the nation that the server sends.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheNationTabShowsTheNationOfTheCharacter()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.WaitForShownAsync(MAIN_HUD);
+                await app.PressAsync("E");
+                var window = (await app.WaitForShownAsync("community_window")).Path;
+                await app.ClickAsync($"{window}/tabs/tab_2");
+
+                await app.WaitForAsync(
+                    () => app.FindAsync($"{window}/nation/nation_name"),
+                    name => name is { Shown: true, Text.Length: > 0 },
+                    "the name of the nation");
+                Assert.True(await app.FindAsync($"{window}/nation/emblem_box/emblem") is { Shown: true });
+            });
+
+    /// <summary>
     ///     Spec 12 (BRIG-239): a stutter in the middle of a route. The game catches up with a burst of updates, and the
     ///     next step still waits for the time of a step, so the server takes each step and the route goes to its end.
     /// </summary>
