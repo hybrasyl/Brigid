@@ -78,6 +78,42 @@ public sealed class ServerSpecs(SmokeServer server)
             });
 
     /// <summary>
+    ///     Up and Down in the Dialogue window (BRIG-219), through its test puzzle, because the start room has no NPC: they move
+    ///     the option, scroll the list and do not walk the player, and Enter answers.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheArrowKeysMoveThroughTheOptionsAndNotThePlayer()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                const string DIALOGUE = "dialogue";
+
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("F11");
+                await app.PressAsync("P", "ctrl");
+                await app.WaitForShownAsync(DIALOGUE);
+                await app.PressAsync("F11");
+                Assert.False((await app.FindAsync("dialogue/ok"))!.Enabled);
+
+                //the list shows five of the eight options, and Up goes to the last one
+                await app.PressAsync("Up");
+                Assert.Equal("Stone 8", (await app.FindAsync("dialogue/options/option_4"))!.Text);
+                Assert.True((await app.FindAsync("dialogue/ok"))!.Enabled);
+
+                await app.PressAsync("Down");
+                await app.PressAsync("Down");
+                Assert.Equal("Stone 1", (await app.FindAsync("dialogue/options/option_0"))!.Text);
+
+                await app.PressAsync("Enter");
+                await app.WaitForHiddenAsync(DIALOGUE);
+
+                //the same key walks when the window is closed, so it did not walk before
+                var state = await app.StepAsync("Down", 0, 1);
+                Assert.Equal((SmokeServer.START_X, SmokeServer.START_Y + 1), (state.PlayerX, state.PlayerY));
+            });
+
+    /// <summary>
     ///     The Report window (BRIG-229) opens from the pause menu and from Help. A title with the letters of HUD keys goes in
     ///     the title and opens nothing, a change of the kind keeps it, and the report goes to a small server of this spec.
     /// </summary>

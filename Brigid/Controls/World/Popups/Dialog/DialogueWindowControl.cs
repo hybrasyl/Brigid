@@ -29,7 +29,8 @@ internal sealed record DialoguePuzzle(string Title, string Text, IReadOnlyList<s
 ///     <list type="bullet">
 ///         <item>Text: the text fills the window; &lt; and &gt; at the bottom left, Close at the bottom right.</item>
 ///         <item>
-///             Options: a list of the options under the text, and Cancel.
+///             Options: a list of the options under the text, and Cancel. Up and Down move the key focus, which starts on
+///             the first option and wraps at the ends.
 ///         </item>
 ///         <item>
 ///             Prompt (<see cref="DialoguePrompt" />): the caption that the script gives, the text field and its epilog, and
@@ -38,17 +39,17 @@ internal sealed record DialoguePuzzle(string Title, string Text, IReadOnlyList<s
 ///         </item>
 ///         <item>
 ///             Puzzle (<see cref="ShowPuzzle" />): the image at the top, the text under it, the options at the bottom,
-///             and OK and Cancel. A click selects an option, and OK (or Enter) answers with it
+///             and OK and Cancel. A click, Up or Down selects an option, and OK (or Enter) answers with it
 ///             (<see cref="PuzzleAnswered" />); Cancel, X and Escape answer with no option. A puzzle has no packet: it
 ///             does not touch the <see cref="NpcDialogue" />, and a dialogue that comes or a hide ends it with no answer.
 ///         </item>
 ///     </list>
-///     While a reply waits (<see cref="NpcDialogue.Waiting" />), &lt; and &gt; are disabled and the options take no click.
-///     Escape, X, Close and Cancel close the dialogue (<see cref="CloseRequested" />); Enter is OK in a prompt, Enter and
-///     Space are Next, else Close, in a text, and pick the first option of a menu, as in the classic session. A prompt
-///     sends its text trimmed, and nothing when it is empty (the ID and the password both must have text), as the classic
-///     panels do. A key that the window does not use goes on to the world screen. <see cref="Hide" /> hides the window with
-///     no close event, for a dialogue that the server ended or that another window takes.
+///     While a reply waits (<see cref="NpcDialogue.Waiting" />), &lt; and &gt; are disabled and the options take no click
+///     and no key. Escape, X, Close and Cancel close the dialogue (<see cref="CloseRequested" />); Enter is OK in a
+///     prompt, Enter and Space are Next, else Close, in a text, and pick the option of a menu that has the key focus. A
+///     prompt sends its text trimmed, and nothing when it is empty (the ID and the password both must have text), as the
+///     classic panels do. A key that the window does not use goes on to the world screen. <see cref="Hide" /> hides the
+///     window with no close event, for a dialogue that the server ended or that another window takes.
 /// </summary>
 internal sealed class DialogueWindowControl : CenteredModalPanel
 {
@@ -83,6 +84,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     private IReadOnlyList<DialogueChoice> Choices = [];
     private DialoguePuzzle? Puzzle;
 
+    //an arrow key went down since these options came, so its repeats move too
+    private bool ArrowPressed;
+
     public DialogueWindowControl(NpcDialogue dialogue)
         : base(string.Empty, WIDTH, HEIGHT, ModalFrame.TitleRow)
     {
@@ -98,11 +102,11 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             new Rectangle(content.X, 0, content.Width, OPTION_ROWS * ROW_H),
             ROW_H,
             (width, index) => new DialogueChoiceRow(width) { Name = $"option_{index}" },
-            (row, slot) => row.Bind(slot))
+            (row, slot) => row.Bind(slot, Puzzle is not null))
         {
             Name = "options",
             Selectable = true,
-            InteractionGate = () => (Puzzle is not null) || !Dialogue.Waiting
+            InteractionGate = () => TakesOption
         };
         Options.SelectionChanged += PickChoice;
         AddChild(Options);
@@ -171,6 +175,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
                 _                          => []
             };
 
+    //the options take a click or a key; a puzzle has no packet, so a reply that waits does not lock it
+    private bool TakesOption => (Puzzle is not null) || !Dialogue.Waiting;
+
     /// <summary>The window gives each key that it does not use to the world screen, as the classic session does.</summary>
     protected override bool LetsKeysThrough => true;
 
@@ -189,7 +196,8 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
         Options.Visible = options;
         Options.SetItems(Choices);
-        Options.SetSelectedIndex(-1);
+        Options.SetSelectedIndex(0);
+        ArrowPressed = false;
 
         Prompt.Visible = prompt;
         Prompt.Show(Dialogue.PromptTop, Dialogue.PromptBottom, Dialogue.PromptLength);
@@ -236,6 +244,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         Options.Visible = true;
         Options.SetItems(Choices);
         Options.SetSelectedIndex(-1);
+        ArrowPressed = false;
 
         Prompt.Visible = false;
         ProtectedPrompt.Visible = false;
@@ -332,6 +341,19 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             return;
         }
 
+        if (e.Key is Keys.Up or Keys.Down && !e.Ctrl && !e.Alt && !e.Meta && Options.Visible && (Choices.Count > 0))
+        {
+            //a key that was down before these options came does not move through them
+            ArrowPressed |= !e.IsRepeat;
+
+            if (ArrowPressed && !e.IsHeldFromElsewhere)
+                MoveOption(e.Key == Keys.Up ? -1 : 1);
+
+            e.Handled = true;
+
+            return;
+        }
+
         if (Puzzle is not null)
         {
             if (enter)
@@ -368,11 +390,11 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             return;
         }
 
-        //Enter and Space pick the first option, as in the classic session; while a reply waits they do nothing
+        //Enter and Space pick the option with the key focus; while a reply waits they do nothing
         if ((Dialogue.State == NpcDialogueState.Options) && (enter || (e.Key == Keys.Space)))
         {
-            if (!Dialogue.Waiting && (Choices.Count > 0))
-                OptionPicked?.Invoke(0);
+            if (TakesOption)
+                PickChoice(Options.SelectedIndex);
 
             e.Handled = true;
 
@@ -414,7 +436,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             button.SetEnabled(enabled);
     }
 
-    //the puzzle ends: its image goes, no option stays selected, and OK is enabled again for the prompts
+    //the puzzle ends: its image goes, and OK is enabled again for the prompts
     private void EndPuzzle()
     {
         if (Puzzle is null)
@@ -423,7 +445,6 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         Puzzle = null;
         PuzzleImage.SetPortrait(null, false);
         PuzzleImage.Visible = false;
-        Options.SetSelectedIndex(-1);
         OkButton.SetEnabled(true);
     }
 
@@ -439,6 +460,21 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         PuzzleAnswered?.Invoke(index);
     }
 
+    //the options wrap at the ends, as the entries of a PopupMenu
+    private void MoveOption(int step)
+    {
+        if (!TakesOption)
+            return;
+
+        var from = (Options.SelectedIndex < 0) && (step < 0) ? 0 : Options.SelectedIndex;
+        var index = (from + step + Choices.Count) % Choices.Count;
+        Options.SetSelectedIndex(index);
+        Options.EnsureVisible(index);
+
+        if (Puzzle is not null)
+            OkButton.SetEnabled(true);
+    }
+
     private void PickChoice(int index)
     {
         //a click on a puzzle's option selects it, and OK answers
@@ -448,8 +484,6 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
 
             return;
         }
-
-        Options.SetSelectedIndex(-1);
 
         if ((index >= 0) && (index < Choices.Count))
             OptionPicked?.Invoke(index);
@@ -618,8 +652,8 @@ internal sealed class DialogueProtectedPrompt : UIPanel
 
 /// <summary>
 ///     A row of the options of the Dialogue window: a <see cref="BorderedLabel" />, so it looks like a button, and its
-///     clicks go on to the list, which selects and picks. A selected row (a puzzle's option) shows the pressed look. It is
-///     1 px shorter than the row pitch, so the borders of two rows do not touch.
+///     clicks go on to the list, which selects and picks. The selected row shows the pressed look in a puzzle, and the key
+///     focus in a menu. It is 1 px shorter than the row pitch, so the borders of two rows do not touch.
 /// </summary>
 internal sealed class DialogueChoiceRow : BorderedLabel
 {
@@ -636,10 +670,12 @@ internal sealed class DialogueChoiceRow : BorderedLabel
     /// <summary>True while the row is selected. Internal for the tests.</summary>
     internal bool ShowsSelected => Selected;
 
-    public void Bind(VirtualRow<DialogueChoice> row)
+    public void Bind(VirtualRow<DialogueChoice> row, bool inPuzzle)
     {
         Visible = row.Kind == VirtualRowKind.Item;
-        Selected = Visible && row.Selected;
+        var selected = Visible && row.Selected;
+        Selected = selected && inPuzzle;
+        HasKeyFocus = selected && !inPuzzle;
         Text = Visible ? row.Item.Text : string.Empty;
     }
 }
