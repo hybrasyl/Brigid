@@ -77,8 +77,8 @@ public abstract class CenteredModalPanel : FramePanel
     /// <summary>
     ///     The distance from the panel edge to the content: <see cref="PADDING" />, or more inside a themed frame whose border
     ///     art is wider. The title band and the bottom bar move in by the same extra amount. A
-    ///     <see cref="ModalFrame.Themed" /> modal grows for the border in its constructor only, so it keeps the inset of
-    ///     that layout: a frame part that reads later (BRIG-227) shows when the modal is built again.
+    ///     <see cref="ModalFrame.Themed" /> modal keeps the inset of its last layout until <see cref="FramePanel.FitFrame" />
+    ///     lays it out for a new frame.
     /// </summary>
     protected int Inset => TitleRow ? PADDING : Themed ? LaidOutInset : InsetFor(PADDING);
 
@@ -144,15 +144,10 @@ public abstract class CenteredModalPanel : FramePanel
             UseTheme = true;
 
         //the title-row look has one inset under any theme, and draws the theme part at each width of its border
-        if (!TitleRow)
-            TakeInset(PADDING);
-
         if (Themed)
-        {
-            var extra = LaidOutInset - PADDING;
-            Width += 2 * extra;
-            Height += 2 * extra;
-        }
+            GrowAroundContent(PADDING);
+        else if (!TitleRow)
+            TakeInset(PADDING);
 
         PlaceInViewport();
 
@@ -234,10 +229,22 @@ public abstract class CenteredModalPanel : FramePanel
     {
         Width = width;
         Height = height;
+        PlaceChrome();
+        PlaceInViewport();
+    }
+
+    //the title and the buttons, which follow the edges of the panel
+    private void PlaceChrome()
+    {
         PlaceTitle();
         PlaceTitleButtons();
         PlaceBottomBarRow();
         RelayoutBottomBar();
+    }
+
+    protected override void OnFrameFitted()
+    {
+        PlaceChrome();
         PlaceInViewport();
     }
 
@@ -340,18 +347,16 @@ public abstract class CenteredModalPanel : FramePanel
 
     /// <summary>
     ///     Places the title, the bottom bar and the content again when <see cref="Inset" /> changed: a panel becomes themed
-    ///     when it is added under a themed parent, after its constructor laid it out flat.
+    ///     when it is added under a themed parent, after its constructor laid it out flat. A
+    ///     <see cref="ModalFrame.Themed" /> modal keeps the size of its content (<see cref="FramePanel.FitFrame" />).
     /// </summary>
     private void EnsureFrameLayout()
     {
-        if (TitleRow || (Inset == LaidOutInset))
+        if (TitleRow || Themed || !NeedsNewInset)
             return;
 
         TakeInset(PADDING);
-        PlaceTitle();
-
-        PlaceBottomBarRow();
-        RelayoutBottomBar();
+        PlaceChrome();
         LayoutContent();
     }
 
@@ -395,6 +400,7 @@ public abstract class CenteredModalPanel : FramePanel
         if (Visible)
             return;
 
+        FitFrame();
         EnsureFrameLayout();
         PlaceInViewport();
         InputDispatcher.Instance?.PushControl(this);

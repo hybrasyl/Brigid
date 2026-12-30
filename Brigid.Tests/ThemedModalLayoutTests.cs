@@ -9,9 +9,11 @@ using Brigid.Controls.World.Popups.Dialog;
 using Brigid.Controls.World.Popups.Exchange;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Controls.World.Popups.Profile;
+using Brigid.Controls.World.Popups.WorldList;
 using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
@@ -201,6 +203,150 @@ public sealed class ThemedModalLayoutTests : IDisposable
         }
     }
 
+    //BRIG-226: the theme changes in the world while the modal shows. The open modal then has the layout of a modal that was
+    //built under the new theme, in both directions
+    [Theory]
+    [MemberData(nameof(Modals))]
+    public void AnOpenModal_FitsTheFrameOfANewTheme(string modal)
+    {
+        using var themedFirst = Create(modal);
+        Open(themedFirst);
+        var themed = LayoutOf(themedFirst);
+
+        AssetPackRegistry.SetUiThemeForTests(null);
+        using var flatFirst = Create(modal);
+        Open(flatFirst);
+        var flat = LayoutOf(flatFirst);
+        Assert.NotEqual(flat, themed);
+
+        themedFirst.Update(new GameTime());
+        Assert.Equal(flat, LayoutOf(themedFirst));
+
+        AssetPackRegistry.SetUiThemeForTests(Theme);
+        flatFirst.Update(new GameTime());
+        Assert.Equal(themed, LayoutOf(flatFirst));
+        Assert.True(flatFirst.DrawsThemeFrame);
+    }
+
+    //the world screen builds most modals one time, so a hidden modal takes the new frame when it shows
+    [Theory]
+    [MemberData(nameof(Modals))]
+    public void AHiddenModal_FitsTheFrameOfANewTheme_WhenItShows(string modal)
+    {
+        using var themed = Create(modal);
+        Open(themed);
+
+        AssetPackRegistry.SetUiThemeForTests(null);
+        using var kept = Create(modal);
+        AssetPackRegistry.SetUiThemeForTests(Theme);
+        kept.Update(new GameTime());
+        Open(kept);
+
+        Assert.Equal(LayoutOf(themed), LayoutOf(kept));
+    }
+
+    //the hand-laid-out world panels, and the notice, have no CenteredModalPanel under them
+    [Theory]
+    [InlineData("bank")]
+    [InlineData("worldlist")]
+    [InlineData("notice")]
+    public void AnOpenPanel_FitsTheFrameOfANewTheme(string name)
+    {
+        using var themedFirst = CreatePanel(name);
+        var themed = LayoutOf(themedFirst);
+
+        AssetPackRegistry.SetUiThemeForTests(null);
+        using var flatFirst = CreatePanel(name);
+        var flat = LayoutOf(flatFirst);
+        Assert.NotEqual(flat, themed);
+
+        themedFirst.Update(new GameTime());
+        Assert.Equal(flat, LayoutOf(themedFirst));
+
+        AssetPackRegistry.SetUiThemeForTests(Theme);
+        flatFirst.Update(new GameTime());
+        Assert.Equal(themed, LayoutOf(flatFirst));
+    }
+
+    //a tooltip that keeps its lines fits a wider and a narrower frame
+    [Fact]
+    public void ATooltip_FitsTheFrameOfANewTheme()
+    {
+        using var popup = UiThemeTests.BuildPack(
+            """{ "density": 4, "parts": { "frame.popup": { "file": "frame.png", "slice": [44, 44, 44, 44] } } }""",
+            ("frame.png", UiThemeTests.Png(128, 128)));
+        AssetPackRegistry.SetUiThemeForTests(null);
+        var tooltip = new TooltipFrame(100);
+        tooltip.SetLines([TooltipLine.Themed("a line", ThemeRoles.Text)]);
+        tooltip.PlaceAtCursor(10, 10);
+        var flat = tooltip.Bounds.Size;
+
+        AssetPackRegistry.SetUiThemeForTests(popup);
+        tooltip.PlaceAtCursor(10, 10);
+        Assert.Equal(flat + new Point(2 * (THEMED_INSET - FLAT_PADDING)), tooltip.Bounds.Size);
+
+        AssetPackRegistry.SetUiThemeForTests(null);
+        tooltip.PlaceAtCursor(10, 10);
+        Assert.Equal(flat, tooltip.Bounds.Size);
+    }
+
+    //the text view kept the colour that it got with its text
+    [Fact]
+    public void ATextViewWithARole_TakesTheColourOfANewTheme()
+    {
+        using var red = UiThemeTests.BuildPack("""{ "colors": { "text": "#ff0000" } }""");
+        var view = new SelectableTextView(new Rectangle(0, 0, 100, 50)) { UseTheme = true };
+        var label = view.FindChild<UILabel>("text")!;
+        view.SetText("words", ThemeRoles.Text);
+
+        AssetPackRegistry.SetUiThemeForTests(red);
+        label.ApplyForegroundRole();
+        Assert.Equal(Color.Red, label.DrawnForegroundColor);
+
+        AssetPackRegistry.SetUiThemeForTests(null);
+        label.ApplyForegroundRole();
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), label.DrawnForegroundColor);
+    }
+
+    private static FramePanel CreatePanel(string name)
+    {
+        if (name == "notice")
+        {
+            var notice = new MarkdownView(new Rectangle(4, 20, 632, 347));
+            notice.Show("# Title");
+
+            return notice;
+        }
+
+        FramePanel panel = name == "bank" ? new BankShopPanel() : new WorldListControl("test");
+        panel.Visible = true;
+
+        return panel;
+    }
+
+    //the bounds of the panel and of each element in it
+    //the first update shows or hides the scroll bars
+    private static void Open(CenteredModalPanel modal)
+    {
+        if (modal is KeybindCaptureControl capture)
+            capture.Show(CommandId.World_ToggleHelp, ChordSlot.Primary);
+        else
+            modal.Show();
+
+        modal.Update(new GameTime());
+    }
+
+    //a hidden button of the bottom bar gets its place when it shows
+    private static List<string> LayoutOf(UIElement element)
+    {
+        var lines = new List<string> { $"{element.GetType().Name} {element.Name}: {element.Bounds}" };
+
+        if (element is UIPanel panel)
+            lines.AddRange(panel.Children.Where(child => child.Visible).SelectMany(LayoutOf));
+
+        return lines;
+    }
+
     [Fact]
     public void GrowAroundContentMovesTheChildrenInAndRunsOnce()
     {
@@ -223,7 +369,7 @@ public sealed class ThemedModalLayoutTests : IDisposable
     //a panel that lays out one child at the flat padding, as the hand-framed world panels do
     private sealed class GrowingPanel : FramePanel
     {
-        public int Offset { get; }
+        public int Offset => ContentOffset;
 
         public GrowingPanel(bool themed)
         {
@@ -231,7 +377,7 @@ public sealed class ThemedModalLayoutTests : IDisposable
             Width = 100;
             Height = 50;
             AddChild(new UIPanel { X = FLAT_PADDING, Y = FLAT_PADDING, Width = 10, Height = 10 });
-            Offset = GrowAroundContent(FLAT_PADDING);
+            GrowAroundContent(FLAT_PADDING);
         }
 
         public void GrowAgain() => GrowAroundContent(FLAT_PADDING);

@@ -84,7 +84,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private KeybindsTabControl KeybindsTab = null!;
 
-    private int PaneX;
+    private int PaneX => ContentBounds.X + TAB_W + PANE_GAP;
 
     private OptionsTab Active = OptionsTab.Settings;
 
@@ -115,7 +115,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
     {
         ShownTabs = retailTabs ? RetailTabs : OtherTabs;
         var content = ContentBounds;
-        PaneX = content.X + TAB_W + PANE_GAP;
         var paneRect = new Rectangle(PaneX, content.Y, content.Right - PaneX, content.Height);
 
         Tabs = BuildTabColumn(content);
@@ -149,16 +148,14 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private void BuildSettingsPane(Rectangle pane)
     {
-        var content = new UIPanel { X = pane.X, Y = pane.Y, Width = pane.Width, Height = pane.Height };
+        var content = new UIPanel { Name = "settings", X = pane.X, Y = pane.Y, Width = pane.Width, Height = pane.Height };
 
         //the theme row is first, so that its open list covers the setting rows below it and stays inside the pane
         ThemeChoice = new ThemePicker(
             pane.Width,
             CheckBox.DEFAULT_SIZE,
             UiThemeChoices.Installed(),
-            ClientSettings.UiTheme,
-            UiThemeChoices.IsActive,
-            THEME_HINT)
+            ClientSettings.UiTheme)
         {
             Name = "theme",
             X = 0,
@@ -167,7 +164,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             MaxListRows = pane.Height / CheckBox.DEFAULT_SIZE - 1
         };
 
-        ThemeChoice.ThemeChosen += UiThemeChoices.Save;
+        ThemeChoice.ThemeChosen += UiThemeChoices.Choose;
         content.AddChild(ThemeChoice);
 
         for (var i = 0; i < UserOptions.SETTING_COUNT; i++)
@@ -462,9 +459,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
         SettingBaseNames[index] = name;
         RefreshLabel(index);
     }
-
-    /// <summary>The hint of the theme row: the choice applies at the next lobby (BRIG-218).</summary>
-    internal const string THEME_HINT = "Applies at the lobby";
 
     private void CycleFont() => FontButton.SetText(ClientChoices.FontLabel(ClientChoices.CycleFont()));
 

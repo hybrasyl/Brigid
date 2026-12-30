@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Xunit;
 
 namespace Brigid.SmokeTests;
@@ -453,6 +454,60 @@ public sealed class ServerSpecs(SmokeServer server)
                     lines => lines.Contains(prefix + typed[..(byte.MaxValue - prefix.Length)]),
                     "the whole chat line");
             });
+
+    /// <summary>
+    ///     BRIG-226: a theme choice in the world's Options applies at once. The open Options modal takes the frame of the new
+    ///     theme, and the connection and the open Inventory window stay. The theme of this spec has a frame with an 11 px
+    ///     border, so a themed modal is 8 px wider on each side.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AThemeChoiceInTheWorldAppliesAtOnce()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("A");
+                var inventory = await app.WaitForShownAsync("inventory_panel");
+                await app.PressAsync("F4");
+                var themed = await app.WaitForShownAsync(OPTIONS);
+
+                //the entries are Automatic, the theme and None; Automatic is the theme
+                await ChooseThemeAsync(app, 2);
+                await app.WaitForAsync(() => app.FindAsync(OPTIONS), options => options?.Width == themed.Width - 16, "the Options with the flat frame");
+                Assert.Equal(inventory, await app.FindAsync("inventory_panel"));
+
+                await ChooseThemeAsync(app, 1);
+                await app.WaitForAsync(() => app.FindAsync(OPTIONS), options => options == themed, "the Options with the frame of the theme");
+                Assert.Equal(inventory, await app.FindAsync("inventory_panel"));
+                Assert.Equal("World", (await app.StateAsync()).Connection);
+            },
+            addPacks: WriteTheme);
+
+    private static async Task ChooseThemeAsync(BrigidApp app, int entry)
+    {
+        var path = (await app.WaitForShownAsync("theme")).Path + "/choice";
+        var box = await app.WaitForShownAsync(path);
+        await app.ClickAsync(path);
+        await app.WaitForAsync(() => app.FindAsync(path), choice => choice?.Height > box.Height, "the open list of the themes");
+        await app.ClickAtAsync(box.X + box.Width / 2, box.Y + box.Height * (entry + 1) + box.Height / 2);
+    }
+
+    private static void WriteTheme(string assets)
+    {
+        //48 by 48 px of one colour
+        const string FRAME = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOUlEQVR42u3OMQ0AAAgDsCmZTuTjgnA0qYBm2lciJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJHQXWjACVFsrgOlYAAAAAElFTkSuQmCC";
+        using var pack = ZipFile.Open(Path.Combine(assets, "smoke-theme.datf"), ZipArchiveMode.Create);
+        Write("_manifest.json", """{ "schema_version": 1, "pack_id": "smoke-theme", "pack_version": "1.0.0", "content_type": "ui_theme" }"""u8);
+        Write("theme.json", """{ "parts": { "frame.panel": { "file": "frame.png", "slice": [11, 11, 11, 11] } } }"""u8);
+        Write("frame.png", Convert.FromBase64String(FRAME));
+
+        void Write(string name, ReadOnlySpan<byte> bytes)
+        {
+            using var stream = pack.CreateEntry(name).Open();
+            stream.Write(bytes);
+        }
+    }
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
 

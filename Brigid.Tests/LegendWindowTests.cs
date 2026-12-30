@@ -5,6 +5,7 @@ using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering;
@@ -114,6 +115,26 @@ public class LegendWindowTests : IDisposable
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextDisabled), rows[1].ColorShown);
         Assert.NotEqual(Color.Transparent, rows[1].ColorShown);
         Assert.Contains(Hidden.Icon, asked);
+    }
+
+    //the row kept the colour that it got when the list bound it
+    [Fact]
+    public void AnInvisibleMark_TakesTheColourOfANewTheme()
+    {
+        using var red = UiThemeTests.BuildPack("""{ "colors": { "text.disabled": "#ff0000" } }""");
+        var (window, _, _) = NewWindow(Hidden);
+        window.UseTheme = true;
+        var label = Bind(window)[0].Children.OfType<UILabel>().Single();
+
+        try
+        {
+            AssetPackRegistry.SetUiThemeForTests(red);
+            label.ApplyForegroundRole();
+            Assert.Equal(Color.Red, label.DrawnForegroundColor);
+        } finally
+        {
+            AssetPackRegistry.SetUiThemeForTests(null);
+        }
     }
 
     //the legacy tab read the icons of the frames of legends.epf only, so a pack icon past the last frame did not show

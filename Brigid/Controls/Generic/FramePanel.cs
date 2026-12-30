@@ -54,31 +54,68 @@ public class FramePanel : UIPanel
     /// <summary>
     ///     For a panel that places its content <paramref name="padding" /> in from its edge, as the flat frame needs: when the
     ///     themed frame needs a wider inset, grows the panel by the difference on each side and moves every child in by it,
-    ///     so the content keeps its size and clears the frame art. Call it once, at the end of the constructor, after
-    ///     <see cref="UIElement.UseTheme" /> is set and the children are added. Returns the distance the content moved; the
-    ///     panel adds it to the positions that it draws itself. With no theme, or a frame that fits, it returns 0. It is the
-    ///     after-layout form of the growth that <see cref="CenteredModalPanel" /> does before its layout.
+    ///     so the content keeps its size and clears the frame art. Call it once, in the constructor, after
+    ///     <see cref="UIElement.UseTheme" /> is set: after the children are added, or before a layout that starts from
+    ///     <see cref="LaidOutInset" />, as <see cref="CenteredModalPanel" /> does. The panel adds
+    ///     <see cref="ContentOffset" /> to the positions that it draws itself. From then on the panel follows its frame: when
+    ///     the theme changes, or a frame part reads late (BRIG-227), its next update moves the content again (BRIG-226).
     /// </summary>
-    protected int GrowAroundContent(int padding)
+    protected void GrowAroundContent(int padding)
     {
         if (LaidOutFor is not null)
-            throw new InvalidOperationException("GrowAroundContent runs once, at the end of the constructor.");
+            throw new InvalidOperationException("GrowAroundContent runs once, in the constructor.");
 
-        var extra = TakeInset(padding) - padding;
+        GrowsWithFrame = true;
+        LaidOutFor = (padding, padding);
+        MoveContentToFrame();
+    }
 
-        if (extra <= 0)
-            return 0;
+    /// <summary>
+    ///     Grows or shrinks a panel of <see cref="GrowAroundContent" /> for the frame that it has now, around its centre. The
+    ///     children keep their size and state. An update of a visible panel calls it, and a panel can call it before it shows.
+    /// </summary>
+    protected void FitFrame()
+    {
+        if (GrowsWithFrame && MoveContentToFrame())
+            OnFrameFitted();
+    }
 
-        Width += 2 * extra;
-        Height += 2 * extra;
+    /// <summary>
+    ///     Called after <see cref="FitFrame" /> changed the size of the panel. A panel with parts that do not keep their place
+    ///     in the content, for example a bar at its right edge, places them here.
+    /// </summary>
+    protected virtual void OnFrameFitted() { }
+
+    private bool MoveContentToFrame()
+    {
+        if (LaidOutFor is not { } laidOut)
+            return false;
+
+        var distance = TakeInset(laidOut.Padding) - laidOut.Inset;
+
+        if (distance == 0)
+            return false;
+
+        Width += 2 * distance;
+        Height += 2 * distance;
+        X -= distance;
+        Y -= distance;
 
         foreach (var child in Children)
         {
-            child.X += extra;
-            child.Y += extra;
+            child.X += distance;
+            child.Y += distance;
         }
 
-        return extra;
+        return true;
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        if (Visible)
+            FitFrame();
+
+        base.Update(gameTime);
     }
 
     /// <summary>
@@ -97,8 +134,20 @@ public class FramePanel : UIPanel
     /// <summary>The inset of the last <see cref="TakeInset" />, or 0 before it.</summary>
     protected int LaidOutInset => LaidOutFor?.Inset ?? 0;
 
+    /// <summary>How far the frame moved the content in from the place that the flat frame gives it.</summary>
+    protected int ContentOffset => LaidOutFor is { } laidOut ? laidOut.Inset - laidOut.Padding : 0;
+
+    /// <summary>
+    ///     True when the frame needs another inset than the last layout took: the theme changed, or a frame part read late
+    ///     (BRIG-227).
+    /// </summary>
+    protected bool NeedsNewInset => LaidOutFor is { } laidOut && (InsetFor(laidOut.Padding) != laidOut.Inset);
+
     //the padding and the inset of the last TakeInset, or null for a panel that does not use it
     private (int Padding, int Inset)? LaidOutFor;
+
+    //true for a panel of GrowAroundContent
+    private bool GrowsWithFrame;
 
     /// <summary>
     ///     True when the frame draws its theme part. A panel whose layout took its inset (<see cref="TakeInset" />,

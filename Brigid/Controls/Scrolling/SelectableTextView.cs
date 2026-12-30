@@ -89,13 +89,16 @@ public sealed class SelectableTextView : UIPanel
         Scroll.Sync();
     }
 
-    /// <summary>Replaces the text, re-derives the scroll metrics, and returns to the top.</summary>
-    public void SetText(string text, Color? color = null)
+    /// <summary>
+    ///     Replaces the text, re-derives the scroll metrics, and returns to the top. With a <paramref name="role" />, the text
+    ///     draws in the theme colour of that role from now on.
+    /// </summary>
+    public void SetText(string text, string? role = null)
     {
         Label.Text = text;
 
-        if (color is { } value)
-            Label.ForegroundColor = value;
+        if (role is not null)
+            Label.SetForegroundRole(role);
 
         Scroll.Sync();
         Scroll.ScrollToStart();

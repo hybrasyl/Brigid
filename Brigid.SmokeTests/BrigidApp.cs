@@ -71,12 +71,14 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>
     ///     Starts the server when it is not running, then a client, and runs <paramref name="body" />. On a failure, the
     ///     artifacts also have the server's log. <paramref name="environment" /> adds variables to those of the client.
+    ///     <paramref name="addPacks" /> gets the assets folder of the client before its start, and can write packs there.
     /// </summary>
     public static async Task RunAsync(
         SmokeServer? server,
         Func<BrigidApp, Task> body,
         [CallerMemberName] string testName = "",
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        Action<string>? addPacks = null)
     {
         //before the server: a bad data folder fails the test at once, not after a server start
         if (SmokeEnvironment.DataError is { } dataError)
@@ -85,7 +87,7 @@ public sealed partial class BrigidApp : IAsyncDisposable
         if (server is not null)
             await server.EnsureStartedAsync();
 
-        var app = await StartAsync(testName, environment);
+        var app = await StartAsync(testName, environment, addPacks);
 
         try
         {
@@ -113,7 +115,7 @@ public sealed partial class BrigidApp : IAsyncDisposable
         }
     }
 
-    private static async Task<BrigidApp> StartAsync(string testName, IReadOnlyDictionary<string, string>? environment)
+    private static async Task<BrigidApp> StartAsync(string testName, IReadOnlyDictionary<string, string>? environment, Action<string>? addPacks)
     {
         var (clientDll, driverDll) = SmokeEnvironment.BuildPaths();
 
@@ -126,6 +128,7 @@ public sealed partial class BrigidApp : IAsyncDisposable
         try
         {
             PrepareRoot(root, driverDll);
+            addPacks?.Invoke(Path.Combine(root, "assets"));
             app = new BrigidApp(root, CreateProcess(clientDll, root, environment, out var pipe));
             app.Client.OutputDataReceived += (_, e) => app.Record(e.Data);
             app.Client.ErrorDataReceived += (_, e) => app.Record(e.Data);

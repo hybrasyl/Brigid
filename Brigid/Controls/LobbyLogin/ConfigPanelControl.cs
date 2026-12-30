@@ -106,7 +106,7 @@ public sealed class ConfigPanelControl : FramePanel
         AddHeader("look_header", "Look", x, ref y, width);
 
         //a choice applies at once, so the row has no hint. The open list stays inside the panel with any number of themes
-        Theme = new ThemePicker(width, ROW_H, themes, null, UiThemeChoices.IsActive)
+        Theme = new ThemePicker(width, ROW_H, themes, null)
         {
             Name = "theme",
             X = x,
