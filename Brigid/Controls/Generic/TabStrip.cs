@@ -54,23 +54,6 @@ public sealed class TabStrip : UIPanel
             gap,
             orientation) { }
 
-    /// <summary>
-    ///     A strip with a tab height that is not a tier, for the Options modal, whose tab column still has the retail layout. A
-    ///     new strip takes a <see cref="ButtonTier" />.
-    /// </summary>
-    internal static TabStrip WithFreeHeight(
-        IReadOnlyList<string> titles,
-        int tabWidth,
-        int tabHeight,
-        int gap,
-        TabOrientation orientation)
-        => new(
-            [.. titles.Select((title, i) => SelectableTab.WithFreeHeight(NameOf(i), title, tabWidth, tabHeight))],
-            tabWidth,
-            tabHeight,
-            gap,
-            orientation);
-
     private TabStrip(SelectableTab[] tabs, int tabWidth, int tabHeight, int gap, TabOrientation orientation)
     {
         Tabs = tabs;

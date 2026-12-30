@@ -1091,7 +1091,7 @@ public sealed partial class WorldScreen
         //f4 — settings
         if (Keybinds.Matches(e, CommandId.World_Settings))
         {
-            OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+            OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay);
             e.Handled = true;
 
             return;

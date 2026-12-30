@@ -433,7 +433,7 @@ public sealed partial class WorldScreen
         retail.Bind(RetailButton.Legend, () => RequestStatusBook(StatusBookTab.Legend));
         retail.Bind(RetailButton.Map, ToggleTownMap, () => TownMapControl.Visible);
         retail.Bind(RetailButton.Group, OpenGroupWindow, () => GroupPanel.Visible);
-        retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings), () => OptionsModal.Visible);
+        retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay), () => OptionsModal.Visible);
         retail.Bind(RetailButton.Screenshot, Game.RequestScreenshot);
         retail.Bind(RetailButton.Help, ToggleHelp, () => HotkeyHelp.Visible);
         retail.Bind(RetailButton.Mail, RequestBoardList);
@@ -1373,6 +1373,8 @@ public sealed partial class WorldScreen
         MapLoading.CenterIn(viewport);
 
         PauseMenu.SetViewportBounds(viewport);
+        OptionsModal.SetViewportBounds(viewport);
+        KeybindCapture.SetViewportBounds(viewport);
         ReportWindow.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
 
@@ -1484,7 +1486,7 @@ public sealed partial class WorldScreen
     #region Options Dialog Wiring
     private void WireOptionsDialog()
     {
-        PauseMenu.OnSettings += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+        PauseMenu.OnSettings += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay);
 
         PauseMenu.OnReport += OpenReport;
 
