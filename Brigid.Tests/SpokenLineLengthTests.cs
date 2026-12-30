@@ -21,7 +21,6 @@ namespace Brigid.Tests;
 public sealed class SpokenLineLengthTests : IDisposable
 {
     private const string NAME = "Angelique";
-    private const int WHISPER_MAX = 255;
     private readonly string OldName = WorldState.PlayerName;
 
     public SpokenLineLengthTests()
@@ -39,66 +38,36 @@ public sealed class SpokenLineLengthTests : IDisposable
         return (chat, chat.FindChild<UITextBox>("chat_text_box")!);
     }
 
-    //the most that a say or a shout can have beside the name and its two marks
-    private static int SpokenMax => byte.MaxValue - NAME.Length - 2;
-
     private static void Enter(ChatInputControl chat, bool isRepeat = false)
         => chat.OnKeyDown(new KeyDownEvent { Key = Keys.Enter, IsRepeat = isRepeat });
 
-    //Up gives a whisper of the history to a say. It stays whole, and Enter sends it only when the player made it shorter.
+    //one limit for each player and each chat, so a text of the history fits in every chat
     [Theory]
     [InlineData($"{NAME}: ")]
     [InlineData($"{NAME}! ")]
     [InlineData("-> Kedian: ")]
-    public void ALongTextStaysInTheBoxUntilItFits(string prompt)
+    public void EachChatTakes240Characters(string prompt)
     {
         var (chat, box) = NewChat();
         var sent = new List<string>();
-        var excesses = new List<int>();
         chat.MessageSent += sent.Add;
         chat.ShoutSent += sent.Add;
         chat.WhisperSent += (_, message) => sent.Add(message);
-        chat.MessageTooLong += (excess, _) => excesses.Add(excess);
+        chat.MessageTooLong += _ => Assert.Fail("a full box fits the wire");
         chat.Focus(prompt, Color.White);
-        var fits = prompt.StartsWith("->") ? WHISPER_MAX : SpokenMax;
 
-        chat.SetText(new string('a', fits + 11), fits + 11);
-        Enter(chat);
-        Enter(chat, isRepeat: true);
-
-        Assert.Equal(fits + 11, box.Text.Length);
-        Assert.Equal([11], excesses);
-        Assert.Empty(sent);
-        Assert.True(chat.IsFocused);
-
-        //the player holds Enter while the text changes to one that fits
-        chat.SetText(new string('a', fits), fits);
-        Enter(chat, isRepeat: true);
-        Assert.Empty(sent);
+        for (var i = 0; i < 300; i++)
+            box.OnTextInput(new TextInputEvent { Character = 'a', Text = "a" });
 
         Enter(chat);
 
-        Assert.Equal([new string('a', fits)], sent);
+        Assert.Equal([new string('a', 240)], sent);
         Assert.False(chat.IsFocused);
     }
 
-    //a box at the limit of the say took two letters of these four, and the message that was left went with no notice
     [Fact]
-    public void ALongTextTakesTheLettersThatThePlayerTypes()
-    {
-        var (chat, box) = NewChat();
-        chat.Focus($"{NAME}: ", Color.White);
-        chat.SetText(new string('a', WHISPER_MAX), 0);
-
-        for (var i = 0; i < 13; i++)
-            box.OnKeyDown(new KeyDownEvent { Key = Keys.Right, Modifiers = KeyModifiers.Shift });
-
-        foreach (var letter in "KEEP")
-            box.OnTextInput(new TextInputEvent { Character = letter, Text = letter.ToString() });
-
-        Assert.Equal("KEEP" + new string('a', WHISPER_MAX - 13), box.Text);
-        chat.Unfocus();
-    }
+    public void AFullMessageLeavesRoomForTheLongestName()
+        => Assert.True(WireText.MESSAGE_MAX <= WireText.SpokenMax(new string('N', 12)));
 
     //the notice of the last text goes when another text takes its place
     [Fact]
@@ -116,39 +85,50 @@ public sealed class SpokenLineLengthTests : IDisposable
         chat.Unfocus();
     }
 
-    //each ellipsis goes as three characters, so this text fits the box and not the wire
-    [Fact]
-    public void AnEllipsisCountsAsThreeCharactersAtTheSend()
+    //each ellipsis goes as three characters, so this text fits the box and not the wire. It stays until the player makes it
+    //shorter
+    [Theory]
+    [InlineData($"{NAME}: ")]
+    [InlineData($"{NAME}! ")]
+    [InlineData("-> Kedian: ")]
+    public void AnEllipsisCountsAsThreeCharactersAtTheSend(string prompt)
     {
         var (chat, box) = NewChat();
-        (int Count, bool HasEllipsis) excess = default;
-        chat.MessageTooLong += (count, hasEllipsis) => excess = (count, hasEllipsis);
-        chat.MessageSent += _ => Assert.Fail("the message would lose its end");
-        chat.Focus($"{NAME}: ", Color.White);
-        var text = new string('a', 240) + "…END";
-        Assert.Equal(SpokenMax, text.Length);
+        var sent = new List<string>();
+        var excesses = new List<int>();
+        chat.MessageSent += sent.Add;
+        chat.ShoutSent += sent.Add;
+        chat.WhisperSent += (_, message) => sent.Add(message);
+        chat.MessageTooLong += excesses.Add;
+        chat.Focus(prompt, Color.White);
+        var text = new string('a', 236) + "…END";
+        Assert.Equal(box.MaxLength, text.Length);
 
         chat.SetText(text, text.Length);
         Enter(chat);
+        Enter(chat, isRepeat: true);
 
-        Assert.Equal((2, true), excess);
+        Assert.Equal([2], excesses);
         Assert.Equal(text, box.Text);
-        chat.Unfocus();
+        Assert.Empty(sent);
+        Assert.True(chat.IsFocused);
+
+        //the player holds Enter while the text changes to one that fits
+        chat.SetText(text[2..], 0);
+        Enter(chat, isRepeat: true);
+        Assert.Empty(sent);
+
+        Enter(chat);
+
+        Assert.Equal([text[2..]], sent);
+        Assert.False(chat.IsFocused);
     }
 
-    [Theory]
-    [InlineData(1, false, "Your message is too long by 1 character.")]
-    [InlineData(11, false, "Your message is too long by 11 characters.")]
-    [InlineData(140, true, "Too long by 140. Each … counts as 3.")]
-    public void TheNoticeGivesTheNumberOfCharacters(int excess, bool hasEllipsis, string notice)
-        => Assert.Equal(notice, WorldScreen.MessageTooLongNotice(excess, hasEllipsis));
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheNoticeFitsAToastInEachFace(bool hasEllipsis)
+    [Fact]
+    public void TheNoticeFitsAToastInEachFace()
     {
-        var notice = WorldScreen.MessageTooLongNotice(510, hasEllipsis);
+        var notice = WorldScreen.MessageTooLongNotice(480);
+        Assert.Equal("Too long by 480. Each … counts as 3.", notice);
 
         try
         {

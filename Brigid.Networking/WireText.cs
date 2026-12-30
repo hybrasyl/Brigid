@@ -17,6 +17,12 @@ public static class WireText
     public const int STRING8_MAX = byte.MaxValue;
 
     /// <summary>
+    ///     The most characters of a chat message of a player, the same for each player and each chat (BRIG-244). It leaves
+    ///     room for the longest name, 12 letters, in <see cref="SpokenMax" />.
+    /// </summary>
+    public const int MESSAGE_MAX = 240;
+
+    /// <summary>
     ///     The most characters of a say or a shout by <paramref name="name" />. The server sends the line to each player as
     ///     "Name: text" or "Name! text" in one string8, so the name and its two marks take a part of the field. A longer line
     ///     wraps the length byte of an older Hybrasyl server, which then shows only the name, and the current server drops it.

@@ -225,10 +225,10 @@ public delegate void ShoutSentHandler(string message);
 public delegate void WhisperSentHandler(string recipient, string message);
 
 /// <summary>
-///     Enter on a chat message that is too long to send, by the number of characters past the limit. The message stays in
-///     the box. <paramref name="hasEllipsis" /> is true when it has an ellipsis, which goes as three characters.
+///     Enter on a chat message that is too long to send, because an ellipsis goes as three characters, by the number of
+///     characters past the limit. The message stays in the box.
 /// </summary>
-public delegate void MessageTooLongHandler(int excess, bool hasEllipsis);
+public delegate void MessageTooLongHandler(int excess);
 
 /// <summary>
 ///     Another text took the place of the text in the chat box: a message of the history, or a macro.

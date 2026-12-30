@@ -431,8 +431,8 @@ public sealed class ServerSpecs(SmokeServer server)
             });
 
     /// <summary>
-    ///     BRIG-244: the longest chat line that the client sends comes back from the server with the name and all of its text.
-    ///     The server puts the name before the text in one field of 255 bytes, and Enter on a longer text sends nothing.
+    ///     BRIG-244: a chat line that fills the box comes back from the server with the name and all of its text. The server
+    ///     puts the name before the text in one field of 255 bytes.
     /// </summary>
     [ServerSmokeFact]
     public Task AFullChatLineComesBackWhole()
@@ -448,15 +448,9 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.TypeAsync(typed);
                 await app.PressAsync("Enter");
 
-                //the box takes 255 characters, so the name is too much for the line: it stays in the box until it fits
-                for (var i = 0; i < prefix.Length; i++)
-                    await app.PressAsync("Back");
-
-                await app.PressAsync("Enter");
-
                 await app.WaitForAsync(
                     app.ChatAsync,
-                    lines => lines.Contains(prefix + typed[..(byte.MaxValue - prefix.Length)]),
+                    lines => lines.Contains(prefix + typed[..240]),
                     "the whole chat line");
             });
 

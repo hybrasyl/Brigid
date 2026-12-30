@@ -31,8 +31,7 @@ public sealed class ChatInputControl : UIPanel
 
     //retail (Kru) Dark Ages caps the say/shout/whisper input field at 55 characters (empirically verified against the
     //retail client — a flat cap, independent of the "Name: " echo prefix / player-name length). On those servers we
-    //hold that limit so we don't emit messages a retail client can't enter; other servers keep the 255-byte string8
-    //wire max. Only the cap changes — the editing/history behavior is identical. Gated on GlobalSettings.IsCursed
+    //hold that limit so we don't emit messages a retail client can't enter; other servers take WireText.MESSAGE_MAX. Only the cap changes — the editing/history behavior is identical. Gated on GlobalSettings.IsCursed
     //(host ends in kru.com).
     private const int RETAIL_MESSAGE_LENGTH = 55;
 
@@ -59,10 +58,6 @@ public sealed class ChatInputControl : UIPanel
     private int WhisperHistoryIndex;
     private string? WhisperTarget;
 
-    //the most that a send of this mode takes: the server repeats a say or a shout with the player's name before it
-    private int SendMaxLength
-        => Mode is ChatMode.Normal or ChatMode.Shout ? WireText.SpokenMax(WorldState.PlayerName) : WireText.STRING8_MAX;
-
     public ChatMode Mode { get; private set; }
     public bool IsFocused => TextBox.IsFocused;
 
@@ -75,7 +70,7 @@ public sealed class ChatInputControl : UIPanel
         Y = rect.Y;
         Width = rect.Width;
         Height = rect.Height;
-        MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : 255;
+        MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : WireText.MESSAGE_MAX;
 
         PrefixLabel = new UILabel
         {
@@ -228,7 +223,6 @@ public sealed class ChatInputControl : UIPanel
 
         Mode = mode;
 
-        //not SendMaxLength: a box at that limit would drop the letters that the player types into a longer text
         TextBox.MaxLength = MessageMaxLength;
         MessageHistoryIndex = -1;
         DraftMessage = string.Empty;
@@ -314,8 +308,7 @@ public sealed class ChatInputControl : UIPanel
 
     public void SetText(string text, int cursorPosition)
     {
-        //the text goes in whole, also when it is longer than the box takes from the keys: a retail macro, or a whisper of
-        //the history in a say, which the player shortens before the send (IsTooLong)
+        //the text goes in whole, also when it is longer than the box takes from the keys: a retail macro
         TextBox.Text = text;
         TextBox.CursorPosition = Math.Min(cursorPosition, TextBox.Text.Length);
         TextBox.ClearSelection();
@@ -438,13 +431,13 @@ public sealed class ChatInputControl : UIPanel
         if (Mode is not (ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage))
             return false;
 
-        //the wire form can be longer: an ellipsis goes as three characters
-        var excess = WireText.ToWire(message)!.Length - SendMaxLength;
+        //a text that fits the box can still be too long: an ellipsis goes as three characters
+        var excess = WireText.ToWire(message)!.Length - WireText.MESSAGE_MAX;
 
         if (excess <= 0)
             return false;
 
-        MessageTooLong?.Invoke(excess, message.Contains('…'));
+        MessageTooLong?.Invoke(excess);
 
         return true;
     }
