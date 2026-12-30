@@ -196,7 +196,11 @@ internal static class MainHudLayout
         var gridLeft = Math.Max(0, (width - gridWidth) / 2);
 
         return new InventoryLayout(
-            questItems, currency, weightIcon, weight, gold, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch, Rectangle.Empty, INVENTORY_ROWS);
+            questItems, currency, weightIcon, weight, gold, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch,
+            new Rectangle(width - MOVABLE_INVENTORY_SCROLL_WIDTH, INVENTORY_GRID_TOP, MOVABLE_INVENTORY_SCROLL_WIDTH, gridHeight),
+            INVENTORY_ROWS,
+            Rectangle.Empty,
+            new Rectangle(0, INVENTORY_GRID_TOP, width - MOVABLE_INVENTORY_SCROLL_WIDTH - MOVABLE_INVENTORY_SCROLL_GAP, gridHeight));
     }
 
     //the Merchant window (BRIG-198, the Merchant (Buy) and (Sell) layers), in the content of its panel: the Buy and Sell
@@ -345,7 +349,7 @@ internal static class MainHudLayout
 
     //the movable inventory window (BRIG-186, the wireframe of 2026-11-18), in the inside of its frame, title row included:
     //the window's X and dock button at the left end of the title row, then Q and the coin button, the title in the
-    //middle, and C, H and E at the right; a grid of 8 columns with 4 rows showing at a 33 px pitch, and the slim scroll bar
+    //middle, and the view button (BRIG-220), C, H and E at the right; a grid of 8 columns with 4 rows showing at a 33 px pitch, and the slim scroll bar
     //beside it; and a bottom line with the weight icon and the weight, the gold and the gold bag under the grid
     public const int MOVABLE_INVENTORY_ROWS_SHOWN = 4;
     public const int MOVABLE_INVENTORY_PITCH = ITEM_GRID_PITCH;
@@ -370,6 +374,7 @@ internal static class MainHudLayout
         var end = questItems with { X = width - INVENTORY_BUTTON_WIDTH };
         var home = end with { X = end.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
         var compact = home with { X = home.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
+        var view = compact with { X = compact.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
 
         var scrollBar = new Rectangle(
             MOVABLE_INVENTORY_GRID_WIDTH + MOVABLE_INVENTORY_SCROLL_GAP,
@@ -398,12 +403,14 @@ internal static class MainHudLayout
             INVENTORY_GRID_TOP,
             MOVABLE_INVENTORY_PITCH,
             scrollBar,
-            MOVABLE_INVENTORY_ROWS_SHOWN);
+            MOVABLE_INVENTORY_ROWS_SHOWN,
+            view,
+            new Rectangle(0, INVENTORY_GRID_TOP, MOVABLE_INVENTORY_GRID_WIDTH, MOVABLE_INVENTORY_GRID_HEIGHT));
     }
 
     /// <summary>
     ///     The space that the title of the movable inventory window keeps clear at each end of its title row: the widest
-    ///     end, the window's X and dock button with Q and the coin button at the left, or C, H and E at the right.
+    ///     end, the window's X and dock button with Q and the coin button at the left, or the view button, C, H and E at the right.
     /// </summary>
     public static int MovableInventoryTitleClear
     {
@@ -411,7 +418,7 @@ internal static class MainHudLayout
         {
             var layout = MovableInventoryIn(MovableInventorySize.X, MovableInventorySize.Y);
 
-            return Math.Max(layout.Currency.Right, MovableInventorySize.X - layout.Compact.X) + INVENTORY_GAP;
+            return Math.Max(layout.Currency.Right, MovableInventorySize.X - layout.View.X) + INVENTORY_GAP;
         }
     }
 
@@ -1370,6 +1377,9 @@ internal sealed record TradeColumnLayout(Rectangle Name, Rectangle Grid, Rectang
 internal sealed record VaultLayout(Rectangle Filter, Rectangle Gold, StockBrowserParts Browser);
 
 /// <summary>The parts of the Inventory window in its content (<see cref="MainHudLayout.InventoryIn" />).</summary>
+/// <param name="ScrollBar">The scroll bar; the grid of the panel shows every row and has none.</param>
+/// <param name="View">The view button of the movable window; empty for the panel, which has it in its title row.</param>
+/// <param name="List">The rows of the list view, in the place of the grid.</param>
 internal sealed record InventoryLayout(
     Rectangle QuestItems,
     Rectangle Currency,
@@ -1384,8 +1394,16 @@ internal sealed record InventoryLayout(
     int GridTop,
     int Pitch,
     Rectangle ScrollBar,
-    int RowsShown)
+    int RowsShown,
+    Rectangle View,
+    Rectangle List)
 {
+    /// <summary>The rows of 17 px that fit the list view.</summary>
+    public int ListRowsShown => List.Height / MainHudLayout.MERCHANT_ROW;
+
+    /// <summary>The place of the row at <paramref name="index" /> of the rows that show, from 0.</summary>
+    public Rectangle RowAt(int index) => new(List.X, List.Y + index * MainHudLayout.MERCHANT_ROW, List.Width, MainHudLayout.MERCHANT_ROW);
+
     /// <summary>
     ///     The place at <paramref name="index" /> of the grid, from 0: across each row, from the top left. A grid that shows
     ///     fewer rows than it has places a slot at the index of its place among the rows that show.

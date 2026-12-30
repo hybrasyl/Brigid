@@ -12,7 +12,7 @@ The row of buttons at the bottom of the screen opens the windows. Move the point
 ## The windows, from the left
 
 - **Abilities**: your skills and spells.
-- **Inventory**: your items and your gold.
+- **Inventory**: your items and your gold. The view button at the top changes between the slots and a list with the names.
 - **Character**: your stats. The button at the top left of the window opens your Legend.
 - **Equipment**: the items that you wear.
 - **Group**: click to let other Aislings invite you to their group, or to stop it. Right click to open Group Recruitment.

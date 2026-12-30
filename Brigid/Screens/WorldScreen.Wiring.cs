@@ -665,6 +665,7 @@ public sealed partial class WorldScreen
         MovableInventory.CloseRequested += () => InventorySwitch.Close();
         MovableInventory.DockRequested += InventorySwitch.Dock;
         windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("Float")).Clicked += InventorySwitch.Float;
+        inventory.AddTitleButtons(windows.PanelFor(HudWindows.Inventory));
         InventorySwitch.Restore();
 
         //the Trade window (BRIG-199): it opens with an exchange and closes with it (OpenTradeWindow, CloseTradeWindow)
@@ -1072,6 +1073,17 @@ public sealed partial class WorldScreen
         window.ListRequested += OpenInventoryList;
         window.UnequipRequested += Game.Connection.Unequip;
         window.StockDropped += WithdrawFromVault;
+        window.ViewChanged += ShowInventoryAsList;
+        window.SetListView(ClientSettings.InventoryListView);
+    }
+
+    //the panel and the movable window are one inventory, so they show the same view
+    private void ShowInventoryAsList(bool listView)
+    {
+        InventoryWindow.SetListView(listView);
+        MovableInventoryContent.SetListView(listView);
+        ClientSettings.InventoryListView = listView;
+        ClientSettings.Save();
     }
 
     //a double click on an item of the inventory uses it, or offers it while the Merchant window shows its Sell tab, the
