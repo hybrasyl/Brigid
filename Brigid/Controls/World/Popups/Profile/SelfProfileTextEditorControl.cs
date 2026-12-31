@@ -43,8 +43,8 @@ public sealed class SelfProfileTextEditorControl : CenteredModalPanel
 
         //Cancel takes the place of Close; Save sits left of it
         CloseButton.Visible = false;
-        AddBottomBarButton("Cancel", ACTION_W, Hide, "cancel");
-        AddBottomBarButton("Save", ACTION_W, Save, "save");
+        AddBottomBarButton("cancel", "Cancel", ACTION_W, Hide);
+        AddBottomBarButton("save", "Save", ACTION_W, Save);
 
         EditorPane = new InputSlotPane { Name = "editor" };
 

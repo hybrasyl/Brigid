@@ -35,8 +35,8 @@ internal sealed class NoteEditorModal : TooltipModal
         SetContentHeight(FIELD_H);
 
         //the title row's buttons go from the right: ✓, then D at its left, which a name entry hides
-        AddTitleButton("✓", Save, "save").TooltipLines = ButtonTooltip.Text("Save");
-        DeleteButton = AddTitleButton("D", Delete, "delete");
+        AddTitleButton("save", "✓", Save).TooltipLines = ButtonTooltip.Text("Save");
+        DeleteButton = AddTitleButton("delete", "D", Delete);
         DeleteButton.TooltipLines = ButtonTooltip.Text("Delete the note");
 
         Field = HudText.Field("text", NOTE_LENGTH);

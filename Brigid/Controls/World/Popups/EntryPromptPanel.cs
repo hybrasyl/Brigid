@@ -61,8 +61,8 @@ public abstract class EntryPromptPanel : CenteredModalPanel
         IsModal = true;
 
         //X closes as Cancel does; OK sits left of Cancel
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
-        OkButton = AddBottomBarButton("OK", ACTION_W, TryConfirm, "ok");
+        CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, CloseByPlayer);
+        OkButton = AddBottomBarButton("ok", "OK", ACTION_W, TryConfirm);
         OkButton.SetEnabled(false);
 
         Prompt = new UILabel

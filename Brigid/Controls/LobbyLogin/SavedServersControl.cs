@@ -38,9 +38,9 @@ public sealed class SavedServersControl : ServerListModal
         : base("Servers", "servers")
     {
         //right to left after Cancel: Connect, Remove, Add
-        ConnectButton = AddBottomBarButton("Connect", ACTION_W, () => Pick(SelectedIndex), "connect");
-        RemoveButton = AddBottomBarButton("Remove", ACTION_W, RequestRemove, "remove");
-        AddButton = AddBottomBarButton("Add", ACTION_W, () => AddRequested?.Invoke(), "add");
+        ConnectButton = AddBottomBarButton("connect", "Connect", ACTION_W, () => Pick(SelectedIndex));
+        RemoveButton = AddBottomBarButton("remove", "Remove", ACTION_W, RequestRemove);
+        AddButton = AddBottomBarButton("add", "Add", ACTION_W, () => AddRequested?.Invoke());
         OnSelectionChanged();
     }
 

@@ -54,8 +54,8 @@ public sealed class ServerGreetingControl : CenteredModalPanel
         //the greeting has no Close: the player accepts or declines
         CloseButton.Visible = false;
 
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, Decline, "cancel");
-        OkButton = AddBottomBarButton("OK", ACTION_W, Accept, "ok");
+        CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, Decline);
+        OkButton = AddBottomBarButton("ok", "OK", ACTION_W, Accept);
 
         Focus = new ButtonFocus([OkButton, CancelButton]);
 

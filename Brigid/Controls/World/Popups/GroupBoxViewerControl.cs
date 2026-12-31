@@ -41,7 +41,7 @@ public sealed class GroupBoxViewerControl : CenteredModalPanel
         Form.OnClose += Hide;
         AddChild(Form);
 
-        AddBottomBarButton("Join", ACTION_W, Form.RequestJoin, "join");
+        AddBottomBarButton("join", "Join", ACTION_W, Form.RequestJoin);
     }
 
     protected override bool LetsKeysThrough => true;

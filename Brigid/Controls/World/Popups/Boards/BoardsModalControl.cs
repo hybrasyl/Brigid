@@ -140,18 +140,18 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
 
         //after the panes, since Prev/Next read the read pane's cursor. Created in the order they should read on
         //the bar, which packs right-to-left after Close.
-        UpButton = AddBottomBarButton("Up", ACTION_W, GoUp);
-        SendButton = AddBottomBarButton("Send", ACTION_W, Submit);
-        NextButton = AddBottomBarButton("Next", ACTION_W, () => StepRequested?.Invoke(ReadPane.CurrentPostId, true));
-        PrevButton = AddBottomBarButton("Prev", ACTION_W, () => StepRequested?.Invoke(ReadPane.CurrentPostId, false));
-        HighlightButton = AddBottomBarButton("Hilight", ACTION_W, RaiseHighlight);
-        DeleteButton = AddBottomBarButton("Delete", ACTION_W, RaiseDelete);
-        ReplyButton = AddBottomBarButton("Reply", ACTION_W, () => ShowCompose(CurrentAuthor));
+        UpButton = AddBottomBarButton("up", "Up", ACTION_W, GoUp);
+        SendButton = AddBottomBarButton("send", "Send", ACTION_W, Submit);
+        NextButton = AddBottomBarButton("next", "Next", ACTION_W, () => StepRequested?.Invoke(ReadPane.CurrentPostId, true));
+        PrevButton = AddBottomBarButton("previous", "Prev", ACTION_W, () => StepRequested?.Invoke(ReadPane.CurrentPostId, false));
+        HighlightButton = AddBottomBarButton("highlight", "Hilight", ACTION_W, RaiseHighlight);
+        DeleteButton = AddBottomBarButton("delete", "Delete", ACTION_W, RaiseDelete);
+        ReplyButton = AddBottomBarButton("reply", "Reply", ACTION_W, () => ShowCompose(CurrentAuthor));
 
         //composing is a pure view transition, so it stays here: only the modal knows whether the party row should
         //be an editable recipient (new mail) or the read-only author display (a board post).
-        NewButton = AddBottomBarButton("New", ACTION_W, () => ShowCompose(IsMail ? null : WorldState.PlayerName));
-        ViewButton = AddBottomBarButton("View", ACTION_W, ActivateSelection);
+        NewButton = AddBottomBarButton("new", "New", ACTION_W, () => ShowCompose(IsMail ? null : WorldState.PlayerName));
+        ViewButton = AddBottomBarButton("view", "View", ACTION_W, ActivateSelection);
 
         SetView(BoardView.Index);
     }

@@ -81,7 +81,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
         };
         AddChild(StatusLabel);
 
-        SetButton = AddBottomBarButton("Set", SET_W, ApplyCapture);
+        SetButton = AddBottomBarButton("set", "Set", SET_W, ApplyCapture);
     }
 
     //the base parameterless Show() would reveal the modal with stale Command/Slot/Captured; capture is always

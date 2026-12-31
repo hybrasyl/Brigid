@@ -84,7 +84,7 @@ public sealed class ManufactureControl : TooltipModal
         };
         cancel.Clicked += CloseByPlayer;
         AddChild(cancel);
-        Make = AddBottomBarButton("OK", ACTION_WIDTH, () => MakeRequested?.Invoke(), "ok");
+        Make = AddBottomBarButton("ok", "OK", ACTION_WIDTH, () => MakeRequested?.Invoke());
 
         List.Changed += OnListChanged;
     }

@@ -36,7 +36,7 @@ internal sealed class SocialListModal : TooltipModal
         EmptyLine = emptyLine;
         SetContentHeight(ROWS * ROW_HEIGHT);
 
-        AddTitleButton("+", () => AddRequested?.Invoke(), "add").TooltipLines = ButtonTooltip.Text("Add");
+        AddTitleButton("add", "+", () => AddRequested?.Invoke()).TooltipLines = ButtonTooltip.Text("Add");
 
         List = new VirtualizedListView<SocialEntry, SocialListRow>(
             ContentBounds,

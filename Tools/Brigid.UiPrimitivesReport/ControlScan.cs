@@ -1,73 +1,83 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using NameAt = (string? Name, Microsoft.CodeAnalysis.SyntaxNode At);
 
 namespace Brigid.UiPrimitivesReport;
 
 /// <summary>
 ///     Finds each construction of a <c>UIElement</c> in the source and the name that it gets: from its initializer, or
 ///     from the constructor of its class. A name that is a parameter is read at each call, so a control that a helper
-///     makes belongs to the class that calls the helper. It reads syntax only, with no build of the client.
+///     makes belongs to the class that calls the helper; a constructor is a helper too. It reads syntax only, with no build
+///     of the client.
 /// </summary>
 internal sealed class ControlScan
 {
     private const int MAX_DEPTH = 6;
 
     //the parts of each class; the key has the classes around it (BankShopPanel.ItemRow)
-    private readonly Dictionary<string, List<TypeDeclarationSyntax>> Classes = new(StringComparer.Ordinal);
-    private readonly ILookup<string, InvocationExpressionSyntax> Calls;
+    private readonly ILookup<string, TypeDeclarationSyntax> Classes;
+
+    //the calls of each method by its name, and of each constructor by its class, with those of the subclasses
+    private readonly ILookup<string, (ArgumentListSyntax Arguments, SyntaxNode At)> Calls;
+    private readonly ILookup<string, (ArgumentListSyntax Arguments, SyntaxNode At)> Constructions;
     private readonly Dictionary<string, string> Constants = new(StringComparer.Ordinal);
     private readonly List<ChildControl> Found = [];
 
     private ControlScan(IEnumerable<(string Path, string Text)> sources)
     {
-        var roots = sources.Select(source => CSharpSyntaxTree.ParseText(source.Text, path: source.Path).GetRoot()).ToList();
+        var nodes = sources.SelectMany(source => CSharpSyntaxTree.ParseText(source.Text, path: source.Path).GetRoot().DescendantNodes()).ToList();
 
-        foreach (var type in roots.SelectMany(root => root.DescendantNodes()).OfType<TypeDeclarationSyntax>())
-        {
-            if (!Classes.TryGetValue(KeyOf(type), out var parts))
-                Classes[KeyOf(type)] = parts = [];
+        Classes = nodes.OfType<TypeDeclarationSyntax>().ToLookup(KeyOf, StringComparer.Ordinal);
 
-            parts.Add(type);
-        }
+        foreach (var field in nodes.OfType<FieldDeclarationSyntax>().Where(field => field.Modifiers.Any(SyntaxKind.ConstKeyword)))
+            foreach (var one in field.Declaration.Variables)
+                if (one.Initializer?.Value is LiteralExpressionSyntax { Token.Value: string text })
+                    Constants.TryAdd(one.Identifier.Text, text);
 
-        foreach (var field in roots.SelectMany(root => root.DescendantNodes()).OfType<FieldDeclarationSyntax>())
-            if (field.Modifiers.Any(SyntaxKind.ConstKeyword))
-                foreach (var one in field.Declaration.Variables)
-                    if (one.Initializer?.Value is LiteralExpressionSyntax { Token.Value: string text })
-                        Constants.TryAdd(one.Identifier.Text, text);
+        Calls = nodes.OfType<InvocationExpressionSyntax>()
+                     .ToLookup(
+                         call => call.Expression switch
+                         {
+                             MemberAccessExpressionSyntax member => member.Name.Identifier.Text,
+                             SimpleNameSyntax name => name.Identifier.Text,
+                             _ => string.Empty
+                         },
+                         call => (call.ArgumentList, (SyntaxNode)call));
 
-        Calls = roots.SelectMany(root => root.DescendantNodes())
-                     .OfType<InvocationExpressionSyntax>()
-                     .ToLookup(call => call.Expression switch
-                     {
-                         MemberAccessExpressionSyntax member => member.Name.Identifier.Text,
-                         SimpleNameSyntax name => name.Identifier.Text,
-                         _ => string.Empty
-                     });
+        var creations = nodes.OfType<BaseObjectCreationExpressionSyntax>()
+                             .Select(creation => (creation, made: TypeOf(creation) is { } type ? ClassOf(type, creation) : null))
+                             .Where(one => one.made is not null)
+                             .ToList();
 
-        foreach (var creation in roots.SelectMany(root => root.DescendantNodes()).OfType<BaseObjectCreationExpressionSyntax>())
-            if ((TypeOf(creation) is { } type) && (ClassOf(type, creation) is { } made) && IsControl(made))
-                Add(creation, made);
+        Constructions = creations.Select(one => (Class: one.made, Arguments: one.creation.ArgumentList, At: (SyntaxNode)one.creation))
+                                .Concat(
+                                    nodes.OfType<ConstructorInitializerSyntax>()
+                                         .Select(next => (Class: TargetOf(next), Arguments: (ArgumentListSyntax?)next.ArgumentList, At: next.Parent!)))
+                                .Concat(
+                                    nodes.OfType<PrimaryConstructorBaseTypeSyntax>()
+                                         .Select(next => (Class: BaseOf(OwnerOf(next)), Arguments: (ArgumentListSyntax?)next.ArgumentList, At: (SyntaxNode)next)))
+                                .Where(one => one.Class is not null)
+                                .ToLookup(one => one.Class!, one => (one.Arguments ?? SyntaxFactory.ArgumentList(), one.At));
+
+        foreach (var (creation, made) in creations)
+            if (IsOrInherits(made!, "UIElement"))
+                Add(creation, made!);
     }
 
     /// <summary>Reads the source of the client in the repo at <paramref name="root" />.</summary>
     public static IReadOnlyList<ChildControl> OfClient(string root)
         => Run(
             Directory.EnumerateFiles(Path.Combine(root, "Brigid"), "*.cs", SearchOption.AllDirectories)
-                     .Select(file => (Path.GetRelativePath(root, file).Replace('\\', '/'), File.ReadAllText(file)))
-                     .Where(source => !source.Item1.StartsWith("Brigid/obj/", StringComparison.Ordinal)));
+                     .Select(file => (Path: Path.GetRelativePath(root, file).Replace('\\', '/'), File: file))
+                     .Where(source => !source.Path.StartsWith("Brigid/obj/", StringComparison.Ordinal))
+                     .Select(source => (source.Path, File.ReadAllText(source.File))));
 
     public static IReadOnlyList<ChildControl> Run(IEnumerable<(string Path, string Text)> sources) => new ControlScan(sources).Found;
 
     private void Add(BaseObjectCreationExpressionSyntax creation, string made)
     {
-        var names = NamesOf(creation, made);
-
-        if (names.Count == 0)
-            names = [(null, creation)];
-
-        foreach (var (name, at) in names.Distinct())
+        foreach (var (name, at) in NamesOf(creation, made).Distinct())
             Found.Add(
                 new ChildControl(
                     OwnerOf(at),
@@ -78,7 +88,7 @@ internal sealed class ControlScan
                     at.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
     }
 
-    private List<(string? Name, SyntaxNode At)> NamesOf(BaseObjectCreationExpressionSyntax creation, string made)
+    private List<NameAt> NamesOf(BaseObjectCreationExpressionSyntax creation, string made)
     {
         var name = creation.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>().FirstOrDefault(IsName)?.Right;
 
@@ -88,11 +98,12 @@ internal sealed class ControlScan
     }
 
     //the name that the class gives itself, in its constructor or in the constructor of a base class
-    private List<(string? Name, SyntaxNode At)> FromConstructor(string made, SeparatedSyntaxList<ArgumentSyntax> arguments, SyntaxNode at, int depth)
+    private List<NameAt> FromConstructor(string made, SeparatedSyntaxList<ArgumentSyntax> arguments, SyntaxNode at, int depth)
     {
-        if ((depth > MAX_DEPTH) || !Classes.TryGetValue(made, out var parts))
-            return [];
+        if (depth > MAX_DEPTH)
+            return [(ChildControl.UNREADABLE, at)];
 
+        var parts = Classes[made];
         var constructors = parts.SelectMany(part => part.Members).OfType<ConstructorDeclarationSyntax>().ToList();
 
         foreach (var constructor in constructors.Where(one => Takes(one.ParameterList, arguments)).DefaultIfEmpty(constructors.FirstOrDefault()))
@@ -103,20 +114,23 @@ internal sealed class ControlScan
                                   ?.Right;
 
             if (name is not null)
-                return ParameterIndex(constructor!.ParameterList, name) is { } index
-                    ? ArgumentAt(constructor.ParameterList, arguments, index) is { } argument ? Read(argument, at, depth + 1) : [("*", at)]
-                    : Read(name, constructor, depth + 1) is { } own ? own.Select(one => (one.Name, at)).ToList() : [];
+            {
+                if (ParameterIndex(constructor!.ParameterList, name) is not { } index)
+                    return Read(name, constructor, depth + 1).Select(one => (one.Name, at)).ToList();
+
+                return ArgumentAt(constructor.ParameterList, arguments, index) is { } argument
+                    ? Read(argument, at, depth + 1)
+                    : [(ChildControl.UNREADABLE, at)];
+            }
 
             if (constructor?.Initializer is { } next)
-            {
-                var target = next.ThisOrBaseKeyword.IsKind(SyntaxKind.ThisKeyword) ? made : BaseOf(made);
-
-                return target is null ? [] : FromBase(target, next.ArgumentList.Arguments, constructor.ParameterList, arguments, at, depth);
-            }
+                return TargetOf(next) is { } target
+                    ? FromBase(target, next.ArgumentList.Arguments, constructor.ParameterList, arguments, at, depth)
+                    : [(null, at)];
         }
 
         if (BaseOf(made) is not { } parent)
-            return [];
+            return [(null, at)];
 
         var primary = parts.FirstOrDefault(part => part.BaseList?.Types.FirstOrDefault() is PrimaryConstructorBaseTypeSyntax);
 
@@ -126,7 +140,7 @@ internal sealed class ControlScan
     }
 
     //a parameter that goes on to the base constructor is the argument of the construction
-    private List<(string? Name, SyntaxNode At)> FromBase(
+    private List<NameAt> FromBase(
         string parent,
         SeparatedSyntaxList<ArgumentSyntax> given,
         ParameterListSyntax? parameters,
@@ -144,7 +158,7 @@ internal sealed class ControlScan
         return FromConstructor(parent, SyntaxFactory.SeparatedList(passed), at, depth + 1);
     }
 
-    private List<(string? Name, SyntaxNode At)> Read(ExpressionSyntax expression, SyntaxNode at, int depth)
+    private List<NameAt> Read(ExpressionSyntax expression, SyntaxNode at, int depth)
     {
         switch (expression)
         {
@@ -163,75 +177,113 @@ internal sealed class ControlScan
             case IdentifierNameSyntax or MemberAccessExpressionSyntax when Constants.TryGetValue(expression.ToString().Split('.')[^1], out var constant):
                 return [(constant, at)];
 
-            case IdentifierNameSyntax when depth <= MAX_DEPTH:
-                foreach (var around in at.AncestorsAndSelf())
-                    if (around switch
-                        {
-                            MethodDeclarationSyntax method => (method.Identifier.Text, method.ParameterList),
-                            LocalFunctionStatementSyntax local => (local.Identifier.Text, local.ParameterList),
-                            _ => default((string Text, ParameterListSyntax ParameterList)?)
-                        } is { } helper
-                        && (ParameterIndex(helper.ParameterList, expression) is { } index))
-                    {
-                        var names = Calls[helper.Text]
-                                    .Where(call => Takes(helper.ParameterList, call.ArgumentList.Arguments) && Reaches(call, around))
-                                    .Select(call => (call, argument: ArgumentAt(helper.ParameterList, call.ArgumentList.Arguments, index)))
-                                    .Where(use => use.argument is not null)
-                                    .SelectMany(use => Read(use.argument!, use.call, depth + 1))
-                                    .ToList();
+            case LiteralExpressionSyntax literal when literal.IsKind(SyntaxKind.NullLiteralExpression):
+                return [(null, at)];
 
-                        return names.Count > 0 ? names : [("*", at)];
-                    }
+            case IdentifierNameSyntax when (depth <= MAX_DEPTH) && (HelperOf(expression, at) is { } helper):
+                var names = helper.Calls
+                                  .Where(call => Takes(helper.Parameters, call.Arguments.Arguments))
+                                  .Select(call => (call.At, argument: ArgumentAt(helper.Parameters, call.Arguments.Arguments, helper.Index)))
+                                  .Where(use => use.argument is not null)
+                                  .SelectMany(use => Read(use.argument!, use.At, depth + 1))
+                                  .ToList();
 
-                break;
+                return names.Count > 0 ? names : [(ChildControl.UNREADABLE, at)];
+
+            case IdentifierNameSyntax local when (depth <= MAX_DEPTH) && (LocalOf(local, at) is { } value):
+                return Read(value, at, depth + 1);
+
+            //a value that the source computes, such as window.Id or NAMES[i]
+            case MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax:
+                return [(expression.ToString() is "string.Empty" ? null : "*", at)];
         }
 
-        return [("*", at)];
+        return [(ChildControl.UNREADABLE, at)];
     }
 
-    //a call with no object before it is a call in the class of the helper, or in a class below it or in it
-    private bool Reaches(InvocationExpressionSyntax call, SyntaxNode helper)
-    {
-        if (call.Expression is MemberAccessExpressionSyntax)
-            return true;
+    private static ExpressionSyntax? LocalOf(IdentifierNameSyntax name, SyntaxNode at)
+        => at.Ancestors()
+             .OfType<BlockSyntax>()
+             .SelectMany(block => block.Statements.OfType<LocalDeclarationStatementSyntax>())
+             .SelectMany(statement => statement.Declaration.Variables)
+             .FirstOrDefault(one => one.Identifier.Text == name.Identifier.Text)
+             ?.Initializer?.Value;
 
+    //the method, the local function or the constructor around the node that has the parameter, and its calls
+    private (ParameterListSyntax Parameters, int Index, IEnumerable<(ArgumentListSyntax Arguments, SyntaxNode At)> Calls)? HelperOf(
+        ExpressionSyntax parameter,
+        SyntaxNode at)
+    {
+        foreach (var around in at.AncestorsAndSelf())
+        {
+            var parameters = around switch
+            {
+                BaseMethodDeclarationSyntax method => method.ParameterList,
+                LocalFunctionStatementSyntax local => local.ParameterList,
+                TypeDeclarationSyntax type => type.ParameterList,
+                _ => null
+            };
+
+            if ((parameters is null) || (ParameterIndex(parameters, parameter) is not { } index))
+                continue;
+
+            return (parameters, index, around switch
+            {
+                MethodDeclarationSyntax method => Calls[method.Identifier.Text].Where(call => Reaches(call.At, method)),
+                LocalFunctionStatementSyntax local => Calls[local.Identifier.Text].Where(call => Reaches(call.At, local)),
+                _ => Constructions[OwnerOf(around)]
+            });
+        }
+
+        return null;
+    }
+
+    //a call names the class of the helper (HudText.Label), or an object, or nothing. Only a class below the helper's class
+    //or in it can call with nothing, and the same for a helper that is not public
+    private bool Reaches(SyntaxNode call, SyntaxNode helper)
+    {
         var target = OwnerOf(helper);
         var owner = OwnerOf(call);
 
-        if (owner.StartsWith(target + ".", StringComparison.Ordinal))
-            return true;
+        if (call is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: var receiver } })
+        {
+            if (receiver is IdentifierNameSyntax { Identifier.Text: var text } && ClassOf(text, call) is { } named)
+                return IsOrInherits(named, target);
 
-        for (var type = owner; type is not null; type = BaseOf(type))
-            if (type == target)
+            if (helper is MethodDeclarationSyntax method && method.Modifiers.Any(word => word.IsKind(SyntaxKind.PublicKeyword) || word.IsKind(SyntaxKind.InternalKeyword)))
                 return true;
+        }
 
-        return false;
+        return owner.StartsWith(target + ".", StringComparison.Ordinal)
+               || IsOrInherits(owner, target);
     }
 
-    private bool IsControl(string type)
+    private bool IsOrInherits(string type, string ancestor)
     {
-        for (var (current, depth) = ((string?)type, 0); (current is not null) && (depth < 30); current = BaseOf(current), depth++)
-            if (current == "UIElement")
+        for (var current = type; current is not null; current = BaseOf(current))
+            if (current == ancestor)
                 return true;
 
         return false;
     }
+
+    //the class whose constructor a this(...) or a base(...) calls
+    private string? TargetOf(ConstructorInitializerSyntax next)
+        => next.ThisOrBaseKeyword.IsKind(SyntaxKind.ThisKeyword) ? OwnerOf(next) : BaseOf(OwnerOf(next));
 
     private string? BaseOf(string type)
-        => Classes.TryGetValue(type, out var parts)
-           && (parts.Select(part => (part, name: part.BaseList?.Types.FirstOrDefault()?.Type)).FirstOrDefault(one => one.name is not null) is
-               { name: { } name, part: var at })
-            ? ClassOf(SimpleName(name), at.Parent ?? at)
+        => Classes[type].FirstOrDefault(part => part.BaseList is not null) is { } part
+            ? ClassOf(SimpleName(part.BaseList!.Types[0].Type), part.Parent ?? part)
             : null;
 
     //a nested class hides a class with the same name outside
     private string? ClassOf(string name, SyntaxNode at)
     {
         for (var scope = at.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().FirstOrDefault(); scope is not null; scope = scope.Parent as TypeDeclarationSyntax)
-            if (Classes.ContainsKey($"{KeyOf(scope)}.{name}"))
+            if (Classes.Contains($"{KeyOf(scope)}.{name}"))
                 return $"{KeyOf(scope)}.{name}";
 
-        return Classes.ContainsKey(name) ? name : null;
+        return Classes.Contains(name) ? name : null;
     }
 
     private static string? TypeOf(BaseObjectCreationExpressionSyntax creation)

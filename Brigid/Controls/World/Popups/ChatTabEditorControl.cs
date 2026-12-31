@@ -54,8 +54,8 @@ public sealed class ChatTabEditorControl : CenteredModalPanel
 
         //Cancel takes the place of Close; OK sits left of it
         CloseButton.Visible = false;
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, Hide, "cancel");
-        OkButton = AddBottomBarButton("OK", ACTION_W, Confirm, "ok");
+        CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, Hide);
+        OkButton = AddBottomBarButton("ok", "OK", ACTION_W, Confirm);
         OkButton.SetEnabled(false);
 
         NameLabel = NewLabel("name_label", "Name");

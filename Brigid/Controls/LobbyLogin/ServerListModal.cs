@@ -66,7 +66,7 @@ public abstract class ServerListModal : CenteredModalPanel
 
         //Cancel says what the close does
         CloseButton.Visible = false;
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
+        CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, CloseByPlayer);
 
         List = new VirtualizedListView<Row, ServerRow>(
             Rectangle.Empty,

@@ -58,6 +58,10 @@ public abstract class CenteredModalPanel : FramePanel
     protected const int BOTTOM_H = 24;
 
     protected const int BAR_BUTTON_H = ButtonTiers.NORMAL;
+
+    /// <summary>The height of an <see cref="AddTextRow" />.</summary>
+    protected const int TEXT_ROW_H = 14;
+
     private const int BUTTON_GAP = 6;
     private const int CLOSE_W = 52;
 
@@ -132,7 +136,6 @@ public abstract class CenteredModalPanel : FramePanel
     /// <param name="frame">The frame of the modal.</param>
     protected CenteredModalPanel(string title, int width, int height, ModalFrame frame)
     {
-        Name = GetType().Name;
         Visible = false;
         UsesControlStack = true;
         TitleRow = frame == ModalFrame.TitleRow;
@@ -173,7 +176,7 @@ public abstract class CenteredModalPanel : FramePanel
             CloseButton.Clicked += CloseByPlayer;
             AddChild(CloseButton);
         } else
-            CloseButton = AddBottomBarButton("Close", CLOSE_W, CloseByPlayer, "close");
+            CloseButton = AddBottomBarButton("close", "Close", CLOSE_W, CloseByPlayer);
     }
 
     //the title spans the panel in the band look. In the title row it is centred on the row, as in HudPanel, between the
@@ -192,7 +195,7 @@ public abstract class CenteredModalPanel : FramePanel
     ///     Adds a square button at the right end of the title row, at the left of the buttons that are there. For
     ///     <see cref="ModalFrame.TitleRow" /> only.
     /// </summary>
-    protected TextButton AddTitleButton(string text, ClickedHandler onClick, string name)
+    protected TextButton AddTitleButton(string name, string text, ClickedHandler onClick)
     {
         if (!TitleRow)
             throw new InvalidOperationException("Only the title-row look has title buttons.");
@@ -262,14 +265,13 @@ public abstract class CenteredModalPanel : FramePanel
 
     /// <summary>
     ///     Adds a button to the bottom action bar, stacked right-to-left after Close. Returns it so subclasses
-    ///     can keep a reference (e.g. to enable/disable per tab). Give a <paramref name="name" /> of <c>[a-z0-9_]</c> so
-    ///     that a later <c>ui_panels</c> pack can address the button.
+    ///     can keep a reference (e.g. to enable/disable per tab).
     /// </summary>
-    protected TextButton AddBottomBarButton(string text, int width, ClickedHandler onClick, string? name = null)
+    protected TextButton AddBottomBarButton(string name, string text, int width, ClickedHandler onClick)
     {
         var button = new TextButton(text, width, ButtonTier.Normal)
         {
-            Name = name ?? string.Empty
+            Name = name
         };
         button.Clicked += onClick;
         BottomBarButtons.Add(button);
@@ -278,6 +280,36 @@ public abstract class CenteredModalPanel : FramePanel
         RelayoutBottomBar();
 
         return button;
+    }
+
+    /// <summary>
+    ///     Adds a line of text over the width of the content at <paramref name="y" />, and moves <paramref name="y" /> below
+    ///     it. A <paramref name="color" /> carries a meaning, so it replaces the theme colour.
+    /// </summary>
+    protected UILabel AddTextRow(string name, ref int y, Color? color = null)
+    {
+        var content = ContentBounds;
+
+        var label = new UILabel
+        {
+            Name = name,
+            X = content.X,
+            Y = y,
+            Width = content.Width,
+            Height = TEXT_ROW_H,
+            IsHitTestVisible = false,
+            ShrinkToFit = false
+        };
+
+        if (color is { } literal)
+            label.ForegroundColor = literal;
+        else
+            label.SetForegroundRole(ThemeRoles.Text);
+
+        AddChild(label);
+        y += TEXT_ROW_H;
+
+        return label;
     }
 
     /// <summary>

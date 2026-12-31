@@ -156,7 +156,7 @@ public sealed class ButtonTierWindowTests : IDisposable
     [Fact]
     public void OnlyTheRetailTabs_HaveAFreeHeight()
     {
-        var root = SourceFolder();
+        var root = Path.Combine(SourceTree.Root, "Brigid");
         var callers = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(file => !Regex.IsMatch(file, @"[\\/](bin|obj)[\\/]"))
             .Select(file => (Name: Path.GetFileName(file), Count: Regex.Count(File.ReadAllText(file), @"\w+\.WithFreeHeight\(")))
@@ -193,9 +193,6 @@ public sealed class ButtonTierWindowTests : IDisposable
         => panel.Children.OfType<UIPanel>().SelectMany(PanelsIn).Prepend(panel);
 
     private static Rectangle BoundsOf(UIElement element) => new(element.X, element.Y, element.Width, element.Height);
-
-    private static string SourceFolder([System.Runtime.CompilerServices.CallerFilePath] string file = "")
-        => Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(file))!, "Brigid");
 
     private static UIPanel Sized(UIPanel content, bool large = false)
     {

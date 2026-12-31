@@ -41,7 +41,6 @@ public sealed class CertificateTrustPromptControl : CenteredModalPanel
     //tall enough for three wrapped guidance lines clear of the action bar. At 208 the guidance ran under
     //it, and the wrap count is per-face — a face that inks larger takes a line the panel has to have.
     private const int PANEL_H = 236;
-    private const int ROW_H = 14;
     private const int TRUST_W = 64;
 
     //a SHA-256 fingerprint is 32 colon-separated bytes; half fits a panel-width line comfortably.
@@ -73,58 +72,31 @@ public sealed class CertificateTrustPromptControl : CenteredModalPanel
 
         var y = ContentTop + 4;
 
-        Headline = AddRow("headline", ref y);
+        Headline = AddTextRow("headline", ref y);
         Headline.WordWrap = true;
-        Headline.Height = ROW_H * 2;
-        y += ROW_H;
+        Headline.Height = TEXT_ROW_H * 2;
+        y += TEXT_ROW_H;
 
         y += 4;
-        ServerRow = AddRow("server", ref y);
-        SubjectRow = AddRow("subject", ref y);
-        IssuerRow = AddRow("issuer", ref y);
-        ExpiryRow = AddRow("expiry", ref y);
+        ServerRow = AddTextRow("server", ref y);
+        SubjectRow = AddTextRow("subject", ref y);
+        IssuerRow = AddTextRow("issuer", ref y);
+        ExpiryRow = AddTextRow("expiry", ref y);
 
         y += 4;
-        FingerprintLabel = AddRow("fingerprint", ref y);
+        FingerprintLabel = AddTextRow("fingerprint", ref y);
         FingerprintLabel.Text = "SHA-256 fingerprint:";
-        FingerprintLine1 = AddRow("fingerprint_line_1", ref y);
-        FingerprintLine2 = AddRow("fingerprint_line_2", ref y);
+        FingerprintLine1 = AddTextRow("fingerprint_line_1", ref y);
+        FingerprintLine2 = AddTextRow("fingerprint_line_2", ref y);
 
         y += 4;
-        Guidance = AddRow("guidance", ref y);
+        Guidance = AddTextRow("guidance", ref y);
         Guidance.WordWrap = true;
-        Guidance.Height = ROW_H * 3;
+        Guidance.Height = TEXT_ROW_H * 3;
 
-        AddBottomBarButton("Trust", TRUST_W, AcceptTrust);
+        AddBottomBarButton("trust", "Trust", TRUST_W, AcceptTrust);
 
         OnClose += Decline;
-    }
-
-    //a row with no colour is plain text, in the theme's text colour; a colour passed here carries meaning
-    private UILabel AddRow(string name, ref int y, Color? color = null)
-    {
-        var content = ContentBounds;
-
-        var label = new UILabel
-        {
-            Name = name,
-            X = content.X,
-            Y = y,
-            Width = content.Width,
-            Height = ROW_H,
-            IsHitTestVisible = false,
-            ShrinkToFit = false
-        };
-
-        if (color is { } literal)
-            label.ForegroundColor = literal;
-        else
-            label.SetForegroundRole(ThemeRoles.Text);
-
-        AddChild(label);
-        y += ROW_H;
-
-        return label;
     }
 
     /// <summary>Shows the prompt for <paramref name="pending" />.</summary>

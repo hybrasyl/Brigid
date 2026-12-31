@@ -15,22 +15,7 @@ namespace Brigid.Tests;
 /// </summary>
 public class ShippedFontsTests
 {
-    private static string FontsDir()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (dir is not null)
-        {
-            var candidate = Path.Combine(dir.FullName, "Brigid", "Content", "Fonts");
-
-            if (Directory.Exists(candidate))
-                return candidate;
-
-            dir = dir.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Brigid/Content/Fonts not found above the test bin directory");
-    }
+    private static string FontsDir() => Path.Combine(SourceTree.Root, "Brigid", "Content", "Fonts");
 
     //every face file, from the face list so a new face is checked here too, and the two files that are not faces
     public static TheoryData<string, string> ShippedFiles()

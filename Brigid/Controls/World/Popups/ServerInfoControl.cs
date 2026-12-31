@@ -26,7 +26,6 @@ public sealed class ServerInfoControl : CenteredModalPanel
     private const int PANEL_W = 420;
     //content ends at y=191; the bar sits at 204, leaving a row of slack for a face that inks larger.
     private const int PANEL_H = 228;
-    private const int ROW_H = 14;
     private const int PING_W = 60;
 
     private readonly UILabel NameRow;
@@ -50,54 +49,27 @@ public sealed class ServerInfoControl : CenteredModalPanel
     {
         var y = ContentTop + 4;
 
-        NameRow = AddRow("name", ref y);
-        HostRow = AddRow("host", ref y);
-        TransportRow = AddRow("transport", ref y);
-        DialectRow = AddRow("dialect", ref y);
+        NameRow = AddTextRow("name", ref y);
+        HostRow = AddTextRow("host", ref y);
+        TransportRow = AddTextRow("transport", ref y);
+        DialectRow = AddTextRow("dialect", ref y);
 
         y += 6;
-        TrustRow = AddRow("trust", ref y);
+        TrustRow = AddTextRow("trust", ref y);
         //a real subject runs to "CN=..., O=..., L=..., S=..., C=US", which overruns the panel. These two
         //shrink rather than clip: a distinguished name loses its meaning from either end.
-        SubjectRow = AddRow("subject", ref y);
+        SubjectRow = AddTextRow("subject", ref y);
         SubjectRow.ShrinkToFit = true;
-        IssuerRow = AddRow("issuer", ref y);
+        IssuerRow = AddTextRow("issuer", ref y);
         IssuerRow.ShrinkToFit = true;
-        ExpiryRow = AddRow("expiry", ref y);
-        FingerprintLine1 = AddRow("fingerprint_line_1", ref y);
-        FingerprintLine2 = AddRow("fingerprint_line_2", ref y);
+        ExpiryRow = AddTextRow("expiry", ref y);
+        FingerprintLine1 = AddTextRow("fingerprint_line_1", ref y);
+        FingerprintLine2 = AddTextRow("fingerprint_line_2", ref y);
 
         y += 6;
-        LatencyRow = AddRow("latency", ref y);
+        LatencyRow = AddTextRow("latency", ref y);
 
-        PingButton = AddBottomBarButton("Ping", PING_W, () => PingRequested?.Invoke());
-    }
-
-    //a row with no colour is plain text, in the theme's text colour; a colour passed here carries meaning
-    private UILabel AddRow(string name, ref int y, Color? color = null)
-    {
-        var content = ContentBounds;
-
-        var label = new UILabel
-        {
-            Name = name,
-            X = content.X,
-            Y = y,
-            Width = content.Width,
-            Height = ROW_H,
-            IsHitTestVisible = false,
-            ShrinkToFit = false
-        };
-
-        if (color is { } literal)
-            label.ForegroundColor = literal;
-        else
-            label.SetForegroundRole(ThemeRoles.Text);
-
-        AddChild(label);
-        y += ROW_H;
-
-        return label;
+        PingButton = AddBottomBarButton("ping", "Ping", PING_W, () => PingRequested?.Invoke());
     }
 
     /// <summary>

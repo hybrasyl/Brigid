@@ -85,8 +85,8 @@ public abstract class LobbyFormPanel : CenteredModalPanel
 
         //Cancel takes the place of Close, so that a cancel always reaches the screen
         CloseButton.Visible = false;
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, Cancel, "cancel");
-        SubmitButton = AddBottomBarButton(submitText, ACTION_W, Submit, submitName);
+        CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, Cancel);
+        SubmitButton = AddBottomBarButton(submitName, submitText, ACTION_W, Submit);
 
         Status = new UILabel
         {

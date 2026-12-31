@@ -8,12 +8,16 @@ namespace Brigid.UiPrimitivesReport;
 /// </summary>
 internal sealed partial record ChildControl(string Owner, string Type, string? Name, bool IsDecorative, string File, int Line)
 {
+    /// <summary>The name of a control whose name the scan cannot read.</summary>
+    public const string UNREADABLE = "?";
+
     /// <summary>What a layout override and the smoke tests address: the class, then the name.</summary>
     public string? Reference => Name is null ? null : $"{Owner.ToLowerInvariant()}.{Name}";
 
     public string? Problem
         => IsDecorative ? null
             : Name is null ? "has no Name; give it one, or put a //decorative: comment on its statement"
+            : Name == UNREADABLE ? "has a name that the scan cannot read; give it as a string, a constant or a parameter"
             : GoodName().IsMatch(Name) ? null
             : $"has the name \"{Name}\"; a name has lowercase letters, digits and _ only";
 

@@ -28,7 +28,7 @@ internal sealed class FamilyModal : TooltipModal
         IsModal = true;
         SetContentHeight(SocialListModal.ROWS * SocialListModal.ROW_HEIGHT);
 
-        AddTitleButton("+", () => AddRequested?.Invoke(), "add").TooltipLines = ButtonTooltip.Text("Add family");
+        AddTitleButton("add", "+", () => AddRequested?.Invoke()).TooltipLines = ButtonTooltip.Text("Add family");
 
         List = new VirtualizedListView<(FamilyMember Member, int Index), FamilyRow>(
             ContentBounds,

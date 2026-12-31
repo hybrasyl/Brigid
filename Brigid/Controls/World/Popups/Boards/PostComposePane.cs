@@ -65,7 +65,7 @@ internal sealed class PostComposePane : UIPanel
         AddFieldLabel("subject_label", "Subject", SUBJECT_Y);
         SubjectBox = AddField("subject", SUBJECT_Y, SUBJECT_MAX_LENGTH);
 
-        BodyField = new ScrollingTextField("Body", "BodyScrollBar", BODY_MAX_LENGTH);
+        BodyField = new ScrollingTextField("body", "body_scroll", BODY_MAX_LENGTH);
         Fields.AddChild(BodyField.Box);
         AddChild(BodyField.Bar);
 

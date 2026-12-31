@@ -80,9 +80,9 @@ public sealed class GroupTabControl : CenteredModalPanel
         AddChild(RecruitPanel);
 
         //packed right to left after Close, so that the bar reads Modify, Reset, Close
-        ResetButton = AddBottomBarButton("Reset", ACTION_W, RecruitPanel.RemoveBox, "reset");
-        ModifyButton = AddBottomBarButton("Modify", ACTION_W, RecruitPanel.ModifyBox, "modify");
-        BeginButton = AddBottomBarButton("Begin", ACTION_W, RecruitPanel.BeginBox, "begin");
+        ResetButton = AddBottomBarButton("reset", "Reset", ACTION_W, RecruitPanel.RemoveBox);
+        ModifyButton = AddBottomBarButton("modify", "Modify", ACTION_W, RecruitPanel.ModifyBox);
+        BeginButton = AddBottomBarButton("begin", "Begin", ACTION_W, RecruitPanel.BeginBox);
 
         SwitchTab(MEMBERS_TAB);
     }

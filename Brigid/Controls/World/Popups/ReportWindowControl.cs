@@ -123,10 +123,10 @@ internal sealed class ReportWindowControl : TooltipModal
         Note.WordWrap = true;
         AddChild(Note);
 
-        SendButton = AddBottomBarButton("Send", 52, Send, "send");
-        CopyButton = AddBottomBarButton("Copy", 52, Copy, "copy");
+        SendButton = AddBottomBarButton("send", "Send", 52, Send);
+        CopyButton = AddBottomBarButton("copy", "Copy", 52, Copy);
         CopyButton.TooltipLines = ButtonTooltip.Text("Copy the report, without your contact");
-        LogFolderButton = AddBottomBarButton("Log Folder", 84, OpenLogFolder, "log_folder");
+        LogFolderButton = AddBottomBarButton("log_folder", "Log Folder", 84, OpenLogFolder);
         LogFolderButton.TooltipLines = ButtonTooltip.Text(() => Desk.HasLogFolder ? "Open the folder of the debug log" : NO_LOG);
 
         KindLabel = ThemedText.Label("kind_label", ThemeRoles.Text);
@@ -478,7 +478,7 @@ internal sealed class ReportWindowControl : TooltipModal
 
     private ScrollingTextField AddScrollingField(string name, int maxLength)
     {
-        var field = new ScrollingTextField(name, name + "_scroll", maxLength);
+        var field = new ScrollingTextField(name, $"{name}_scroll", maxLength);
         field.Box.ColorCodesEnabled = false;
         Fields.AddChild(field.Box);
         AddChild(field.Bar);

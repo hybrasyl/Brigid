@@ -51,8 +51,8 @@ public sealed class TextPopupControl : CenteredModalPanel
         Text = new TextView();
         AddChild(Text.Scroll);
 
-        NextPage = AddTitleButton(">", () => TurnPage(1), "next_page");
-        PreviousPage = AddTitleButton("<", () => TurnPage(-1), "previous_page");
+        NextPage = AddTitleButton("next_page", ">", () => TurnPage(1));
+        PreviousPage = AddTitleButton("previous_page", "<", () => TurnPage(-1));
         PreviousPage.Visible = false;
         NextPage.Visible = false;
 

@@ -99,7 +99,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
         var pane = new Rectangle(content.X, content.Y + TAB_H + TAB_TO_PANE, content.Width, content.Height - TAB_H - TAB_TO_PANE);
 
         Tabs = BuildTabRow(content);
-        SaveButton = AddBottomBarButton("Save", SAVE_W, Confirm);
+        SaveButton = AddBottomBarButton("save", "Save", SAVE_W, Confirm);
 
         BuildLinesPane(pane);
         Details = BuildDetailsPane(pane);

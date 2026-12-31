@@ -60,14 +60,14 @@ internal sealed class CastableDetailsPane : UIPanel
         var textX = ICON_SIZE + ICON_TO_TEXT;
         var textW = pane.Width - textX;
 
-        Header = AddRow(textX, 0, textW, "name");
-        Cooldown = AddRow(textX, ROW_H, textW, "cooldown");
-        CastLines = AddRow(textX, 2 * ROW_H, textW, "cast_lines");
+        Header = AddRow("name", textX, 0, textW);
+        Cooldown = AddRow("cooldown", textX, ROW_H, textW);
+        CastLines = AddRow("cast_lines", textX, 2 * ROW_H, textW);
 
         //clear both the icon and the header rows beside it, whichever is taller.
         var descriptionY = Math.Max(ICON_SIZE, HEADER_ROWS * ROW_H) + ROW_GAP * 2;
 
-        DescriptionHeader = AddRow(0, descriptionY, pane.Width, "description_label");
+        DescriptionHeader = AddRow("description_label", 0, descriptionY, pane.Width);
         DescriptionHeader.Text = "Description:";
 
         var bodyY = descriptionY + ROW_H;
@@ -78,7 +78,7 @@ internal sealed class CastableDetailsPane : UIPanel
         AddChild(Description);
     }
 
-    private UILabel AddRow(int x, int y, int width, string name)
+    private UILabel AddRow(string name, int x, int y, int width)
     {
         var label = new UILabel
         {

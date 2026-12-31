@@ -46,9 +46,9 @@ internal sealed class StatusBookFamilyPage : UIPanel
         Pane.SetBounds(new Rectangle(0, 0, StatusBookLayout.Page.Width, StatusBookLayout.Page.Height));
         AddChild(Pane);
 
-        Boxes = FieldNames.Select((name, i) =>
+        Boxes = FieldNames.Select((_, i) =>
                           {
-                              var box = HudText.Field(name, SocialLists.MAX_NAME);
+                              var box = HudText.Field(FieldNames[i], SocialLists.MAX_NAME);
                               box.IsTabStop = true;
                               box.SetBounds(StatusBookLayout.FamilyFields[i]);
                               Pane.AddChild(box);

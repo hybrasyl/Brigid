@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Brigid.UiPrimitivesReport;
 using Xunit;
 
@@ -18,12 +17,12 @@ public sealed class ControlNamesTests
 
     private static IReadOnlyList<ChildControl> Scan(string source) => ControlScan.Run([("Bases.cs", BASES), ("Panel.cs", source)]);
 
-    private static string?[] NamesIn(string body) => Scan($"class Panel : UIPanel {{ {body} }}").Select(child => child.Name).ToArray();
+    private static IEnumerable<string?> NamesIn(string body) => Scan($"class Panel : UIPanel {{ {body} }}").Select(child => child.Name);
 
     [Fact]
     public void EachControlOfTheClientHasAGoodName()
     {
-        var children = ControlScan.OfClient(Path.GetDirectoryName(SourceFolder())!);
+        var children = ControlScan.OfClient(SourceTree.Root);
 
         Assert.True(children.Count > 900, $"the scan found only {children.Count} controls");
 
@@ -92,10 +91,55 @@ public sealed class ControlNamesTests
         Assert.Single(Scan(SOURCE), child => child.Problem is not null);
     }
 
+    //a constructor is a helper: the control belongs to the class that makes the pair, also through a base class
+    [Fact]
+    public void AControlOfAConstructorBelongsToTheClassThatCallsIt()
+    {
+        const string SOURCE = """
+                              class Pair { public Pair(string name) { Box = new UILabel { Name = name }; } }
+                              class Form : UIPanel { Pair A = new Pair("body"); }
+                              class Prompt : UIPanel { protected Prompt(string field) { var box = new UILabel { Name = field }; } }
+                              class Gold : Prompt { public Gold() : base("Amount") { } }
+                              """;
+
+        Assert.Equal(["form.body", "gold.Amount"], Scan(SOURCE).Select(child => child.Reference));
+        Assert.Equal("gold.Amount", Assert.Single(Scan(SOURCE), child => child.Problem is not null).Reference);
+    }
+
+    //the check fails for what it cannot follow, so a control with no name does not pass as a computed one
+    [Fact]
+    public void ANameThatTheScanCannotReadIsAProblem()
+    {
+        var child = Assert.Single(
+            Scan("class Panel : UIPanel { void Add(string? name = null) { var a = new UILabel { Name = name ?? string.Empty }; } void Make() => Add(); }"));
+
+        Assert.Contains("cannot read", child.Problem);
+        Assert.Null(Assert.Single(Scan("class Panel : UIPanel { void Add(string? name = null) { var a = new UILabel { Name = name }; } void Make() => Add(); }")).Name);
+    }
+
+    //Label calls a method with its own name on another class, and Tab.Add is not the Add of a panel
+    [Fact]
+    public void ACallReachesOnlyTheHelperOfItsClass()
+    {
+        const string SOURCE = """
+                              static class Text { public static UILabel Label(string name) => new UILabel { Name = name }; }
+                              static class HudText { public static UILabel Label(string name) => Text.Label(name); }
+                              class Panel : UIPanel { UILabel A = HudText.Label("title"); protected void Add(string name) { var a = new Box(name); } void Make() => Add("map"); }
+                              class Other : UIPanel { void Make(Tab tab) => tab.Add("Not a name"); }
+                              """;
+
+        Assert.Equal(["panel.map", "panel.title"], Scan(SOURCE).Select(child => child.Reference).Order());
+    }
+
+    [Fact]
+    public void ANameCanComeFromALocalOrAComputedValue()
+    {
+        Assert.Equal(["ok"], NamesIn("void Make() { var id = \"ok\"; var a = new UILabel { Name = id }; }"));
+        Assert.Equal(["*"], NamesIn("void Make(Window window) { var a = new UILabel { Name = window.Id }; }"));
+    }
+
     //a record Row in one panel is not the control Row of another
     [Fact]
     public void ANestedClassHidesAClassWithTheSameName()
         => Assert.Empty(Scan("class Row : UIPanel { } class Panel : UIPanel { record Row(int X); object Make() => new Row(1); }"));
-
-    private static string SourceFolder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
 }

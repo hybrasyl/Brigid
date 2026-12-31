@@ -95,8 +95,8 @@ public sealed class ScrollingTextFieldTests : IDisposable
     public void TheBodyOfThePostFormFillsThePaneUnderTheSubject()
     {
         using var pane = new PostComposePane(new Rectangle(0, 0, 300, 200));
-        var body = pane.FindChild<UITextBox>("Body")!;
-        var bar = pane.FindChild<ScrollBarControl>("BodyScrollBar")!;
+        var body = pane.FindChild<UITextBox>("body")!;
+        var bar = pane.FindChild<ScrollBarControl>("body_scroll")!;
 
         Assert.True(body.Y > 0);
         Assert.Equal(new Rectangle(0, body.Y, 300 - ScrollBarControl.DEFAULT_WIDTH, 200 - body.Y), body.Bounds);

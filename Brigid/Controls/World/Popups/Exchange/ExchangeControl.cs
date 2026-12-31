@@ -108,8 +108,8 @@ public sealed class ExchangeControl : CenteredModalPanel
 
         //Cancel takes the place of Close, so that closing the window always cancels the exchange
         CloseButton.Visible = false;
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, Cancel, "cancel");
-        OkButton = AddBottomBarButton("Accept", ACTION_W, Accept, "accept");
+        CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, Cancel);
+        OkButton = AddBottomBarButton("accept", "Accept", ACTION_W, Accept);
 
         WorldState.Exchange.Started += OnExchangeStarted;
         WorldState.Exchange.ItemAdded += OnExchangeItemAdded;

@@ -115,9 +115,9 @@ internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueVi
 
         AddChild(PuzzleImage);
 
-        CloseAction = AddBottomBarButton("Close", ACTION_W, CloseByPlayer, "close_dialogue");
-        CancelButton = AddBottomBarButton("Cancel", ACTION_W, CloseByPlayer, "cancel");
-        OkButton = AddBottomBarButton("OK", ACTION_W, Submit, "ok");
+        CloseAction = AddBottomBarButton("close_dialogue", "Close", ACTION_W, CloseByPlayer);
+        CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, CloseByPlayer);
+        OkButton = AddBottomBarButton("ok", "OK", ACTION_W, Submit);
 
         Previous = new TextButton("<", PAGE_W, ButtonTier.Small) { Name = "previous" };
         Previous.Clicked += () => PreviousRequested?.Invoke();

@@ -56,9 +56,9 @@ public sealed class OkPopupMessageControl : CenteredModalPanel
         CloseButton.Visible = false;
 
         if (showCancel)
-            CancelButton = AddBottomBarButton("Cancel", ACTION_W, Cancel, "cancel");
+            CancelButton = AddBottomBarButton("cancel", "Cancel", ACTION_W, Cancel);
 
-        OkButton = AddBottomBarButton("OK", ACTION_W, Ok, "ok");
+        OkButton = AddBottomBarButton("ok", "OK", ACTION_W, Ok);
 
         MessageLabel = new UILabel
         {
