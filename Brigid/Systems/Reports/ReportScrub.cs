@@ -1,4 +1,5 @@
 #region
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Brigid.Collections;
@@ -60,6 +61,10 @@ internal static partial class ReportScrub
         return text;
     }
 
+    //NAME_CASE keeps İ and i apart, and in Turkish they are one letter. So the forms of the system's language match too
+    private static string NamePattern(string name)
+        => $"(?:{string.Join('|', new[] { name, name.ToLower(CultureInfo.CurrentCulture), name.ToUpper(CultureInfo.CurrentCulture) }.Distinct().Select(Regex.Escape))})";
+
     private static string ScrubHomeFolder(string text, string? homeFolder)
     {
         homeFolder = homeFolder?.TrimEnd('/', '\\');
@@ -68,7 +73,7 @@ internal static partial class ReportScrub
             return text;
 
         //a path in JSON has each separator two times
-        var pattern = string.Join(@"[\\/]+", homeFolder.Split('/', '\\').Select(Regex.Escape));
+        var pattern = string.Join(@"[\\/]+", homeFolder.Split('/', '\\').Select(NamePattern));
 
         return Regex.Replace(text, $@"(?<![\w.]){pattern}{FOLDER_END}", "<home>", NAME_CASE);
     }
@@ -76,7 +81,7 @@ internal static partial class ReportScrub
     //the known name goes first, because an account name can have a space, and a rule cannot tell where such a name ends
     private static string ScrubAccountFolder(string text, string? accountName)
     {
-        var known = string.IsNullOrWhiteSpace(accountName) ? string.Empty : $"{Regex.Escape(accountName)}{FOLDER_END}|";
+        var known = string.IsNullOrWhiteSpace(accountName) ? string.Empty : $"{NamePattern(accountName)}{FOLDER_END}|";
 
         return Regex.Replace(
             text,
@@ -97,7 +102,7 @@ internal static partial class ReportScrub
 
         return Regex.Replace(
             text,
-            $@"(?<keep>https?://[^\s]+|<(?:email|ip|home|user|character)>{host})|(?<![\p{{L}}\p{{N}}_]){Regex.Escape(name)}{nameEnd}",
+            $@"(?<keep>https?://[^\s]+|<(?:email|ip|home|user|character)>{host})|(?<![\p{{L}}\p{{N}}_]){NamePattern(name)}{nameEnd}",
             match => match.Groups["keep"].Success ? match.Value : mark,
             NAME_CASE);
     }

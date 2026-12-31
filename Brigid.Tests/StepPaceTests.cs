@@ -192,6 +192,22 @@ public sealed class StepPaceTests
         Assert.Equal(repeat ? StepKeyAction.None : StepKeyAction.Walk, Pace.TakeQueued(Player, hasRoute: false, out _));
     }
 
+    //a step can be on a key with Shift, and the player can release Shift first
+    [Theory]
+    [InlineData(true, Keys.LeftShift, true)]
+    [InlineData(true, Keys.RightShift, true)]
+    [InlineData(true, Keys.LeftControl, false)]
+    [InlineData(false, Keys.LeftShift, false)]
+    public void ARelease_OfTheModifierOfAHeldKey_TakesBackTheStep(bool repeat, Keys released, bool drops)
+    {
+        RestEarly();
+        Pace.Queue(Direction.Right, new KeyDownEvent { Key = Keys.D, Modifiers = KeyModifiers.Shift, IsRepeat = repeat });
+
+        Pace.KeyReleased(released);
+
+        Assert.Equal(drops ? null : Direction.Right, Pace.Queued);
+    }
+
     //the last quarter of a walk queues too
     [Fact]
     public void ARelease_LateInAWalk_TakesBackTheStepOfTheHeldKey()

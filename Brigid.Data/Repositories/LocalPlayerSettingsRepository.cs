@@ -662,21 +662,30 @@ public sealed class LocalPlayerSettingsRepository
     public SaveResult SaveFriendList(IEnumerable<string> names) => SaveLines(CharacterFile.FriendList, names.Take(20));
 
     /// <summary>
-    ///     Loads macro text from Macro.cfg: the 10 macro slots. A missing file has empty macros; null is a read that failed,
-    ///     and <see cref="SaveMacros" /> then refuses to write over the file.
+    ///     Loads macro text from Macro.cfg: the <see cref="MACRO_COUNT" /> macro slots. A missing file has empty macros; null
+    ///     is a read that failed, and <see cref="SaveMacros" /> then refuses to write over the file.
     /// </summary>
     public string[]? LoadMacros() => ReadLines(CharacterFile.Macros) is { } lines ? ParseMacros(lines) : null;
 
     /// <summary>
-    ///     Parses Macro.cfg lines into the 10 macro slots. A slot with no line is empty, never null: a new character has no
+    ///     The macro slots, one for each key of the number row: 1 to 9, 0, - and =. The retail client has the first ten, and
+    ///     reads no line after them (BRIG-231).
+    /// </summary>
+    public const int MACRO_COUNT = 12;
+
+    //the names of the lines, in the order of the slots; retail wrote the first ten
+    private const string MACRO_KEYS = "1234567890-=";
+
+    /// <summary>
+    ///     Parses Macro.cfg lines into the macro slots. A slot with no line is empty, never null: a new character has no
     ///     Macro.cfg, and the Options macro boxes take these values as their text.
     /// </summary>
     internal static string[] ParseMacros(IReadOnlyList<string> lines)
     {
-        var macros = new string[10];
+        var macros = new string[MACRO_COUNT];
         Array.Fill(macros, string.Empty);
 
-        for (var i = 0; i < Math.Min(lines.Count, 10); i++)
+        for (var i = 0; i < Math.Min(lines.Count, MACRO_COUNT); i++)
         {
             var line = lines[i];
 
@@ -700,16 +709,15 @@ public sealed class LocalPlayerSettingsRepository
     /// <summary>Saves macro text to Macro.cfg. A save before a read of the file is refused.</summary>
     public SaveResult SaveMacros(string[] macros) => SaveLines(CharacterFile.Macros, FormatMacros(macros));
 
-    /// <summary>Formats the 10 macro slots as Macro.cfg lines; <see cref="ParseMacros" /> reads them back.</summary>
+    /// <summary>Formats the macro slots as Macro.cfg lines; <see cref="ParseMacros" /> reads them back.</summary>
     internal static string[] FormatMacros(string[] macros)
     {
-        var lines = new string[10];
+        var lines = new string[MACRO_COUNT];
 
-        for (var i = 0; i < 10; i++)
+        for (var i = 0; i < MACRO_COUNT; i++)
         {
-            var label = i < 9 ? $"Macro{i + 1}" : "Macro0";
             var value = i < macros.Length ? macros[i] : string.Empty;
-            lines[i] = $"{label}: \"{value}\"";
+            lines[i] = $"Macro{MACRO_KEYS[i]}: \"{value}\"";
         }
 
         return lines;

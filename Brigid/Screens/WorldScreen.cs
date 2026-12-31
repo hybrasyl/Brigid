@@ -416,9 +416,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //the hotbar saves for the character at each change; UnloadContent detaches it from the static WorldState (BRIG-146)
         WorldState.Hotbar.Changed += SaveHotbar;
 
-        //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD
-        //(-1). No SetViewportBounds call: it keeps the default full-window viewport and centers on the window
-        //rather than the play-area viewport.
+        //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD (-1)
         OptionsModal = new OptionsModalControl(retailTabs: GlobalSettings.IsCursed)
         {
             Name = "options",
@@ -542,7 +540,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         SpellPrompt.OnConfirm += (spell, args) => CastingSystem.CastWithArgs(spell, args, Game.Connection);
 
-        //ZIndex 10 = the top modal tier, and no SetViewportBounds — like the Options modal it centers on the
+        //ZIndex 10 = the top modal tier, and no SetViewportBounds: it centers on the
         //window rather than the play area, which is smaller than the modal.
         BoardsModal = new BoardsModalControl
         {
@@ -693,7 +691,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         OtherProfile.OnGroupInviteRequested += AskToGroup;
 
-        //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
+        //no SetViewportBounds: it centers on the window, matching where the legacy chant
         //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
         //(11) — it is opened by right-clicking a HUD slot, which stays reachable while a modal is up.
         CastablePopup = new CastablePopupControl

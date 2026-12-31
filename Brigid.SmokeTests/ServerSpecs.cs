@@ -46,6 +46,46 @@ public sealed class ServerSpecs(SmokeServer server)
                 Assert.Equal((SmokeServer.START_X, SmokeServer.START_Y), (state.PlayerX, state.PlayerY));
             });
 
+    /// <summary>
+    ///     BRIG-231: Settings of the pause menu opens Options on Gameplay, a category button shows its category, the font button
+    ///     shows the next face, a click on a key section folds it, and the modal has the centre of the pause menu, which is the centre of the world.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task ThePauseMenuOpensTheOptionsCategories()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("Q");
+                var menu = await app.WaitForShownAsync(PAUSE_MENU);
+                await app.ClickAsync("pausemenu/settings");
+                var options = await app.WaitForShownAsync(OPTIONS);
+                await app.WaitForShownAsync("options/gameplay");
+                Assert.Equal(CentreOf(menu), CentreOf(options));
+
+                await app.ClickAsync("options/categories/tab_1");
+                await app.WaitForShownAsync("options/display");
+                await app.WaitForHiddenAsync("options/gameplay");
+
+                var face = (await app.WaitForShownAsync("options/display/font")).Text;
+                await app.ClickAsync("options/display/font");
+                await app.WaitForAsync(() => app.FindAsync("options/display/font"), font => font?.Text != face, "the next font face");
+
+                //the third category off retail is Keybinds
+                await app.ClickAsync("options/categories/tab_2");
+                await app.WaitForShownAsync("options/keybinds");
+
+                //a click on the first section header folds it, so the next header is in the second row
+                var section = await app.WaitForShownAsync("options/keybinds/list/KeybindRow0/header");
+                await app.ClickAtAsync(section.X + 40, section.Y + section.Height / 2);
+                await app.WaitForShownAsync("options/keybinds/list/KeybindRow1/header");
+                await app.ClickAsync("options/close");
+                await app.WaitForHiddenAsync(OPTIONS);
+            });
+
+    private static (int X, int Y) CentreOf(ControlInfo control) => (control.X + control.Width / 2, control.Y + control.Height / 2);
+
     /// <summary>Spec 3: an arrow key moves the player one tile.</summary>
     [ServerSmokeFact]
     public Task AnArrowKeyWalksOneTile()
@@ -485,7 +525,7 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 await app.WaitForAsync(
                     app.ChatAsync,
-                    lines => lines.Contains(prefix + typed[..(byte.MaxValue - prefix.Length)]),
+                    lines => lines.Contains(prefix + typed[..240]),
                     "the whole chat line");
             });
 

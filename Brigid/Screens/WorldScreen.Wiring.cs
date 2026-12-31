@@ -433,7 +433,7 @@ public sealed partial class WorldScreen
         retail.Bind(RetailButton.Legend, () => RequestStatusBook(StatusBookTab.Legend));
         retail.Bind(RetailButton.Map, ToggleTownMap, () => TownMapControl.Visible);
         retail.Bind(RetailButton.Group, OpenGroupWindow, () => GroupPanel.Visible);
-        retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings), () => OptionsModal.Visible);
+        retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay), () => OptionsModal.Visible);
         retail.Bind(RetailButton.Screenshot, Game.RequestScreenshot);
         retail.Bind(RetailButton.Help, ToggleHelp, () => HotkeyHelp.Visible);
         retail.Bind(RetailButton.Mail, RequestBoardList);
@@ -455,8 +455,8 @@ public sealed partial class WorldScreen
 
     private const string MESSAGE_TOO_LONG_SOURCE = "message_too_long";
 
-    internal static string MessageTooLongNotice(int excess)
-        => $"Your message is too long by {excess} {(excess == 1 ? "character" : "characters")}.";
+    //only an ellipsis makes a text of the box too long
+    internal static string MessageTooLongNotice(int excess) => $"Too long by {excess}. Each … counts as 3.";
 
     //the sends of a chat input; New and the retail layouts have one each
     private void WireChatInput(ChatInputControl input)
@@ -464,18 +464,21 @@ public sealed partial class WorldScreen
         input.MessageSent += msg => Game.Connection.SendPublicMessage(msg);
         input.ShoutSent += msg => Game.Connection.SendShout(msg);
         input.WhisperSent += (target, msg) => Game.Connection.SendWhisper(target, msg);
-        //one notice shows at a time, with the newest count, and it goes when the player sends or leaves the message
+        //one notice shows at a time, with the newest count, and it goes when the player sends, leaves or replaces the message
         input.MessageTooLong += excess =>
         {
             MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
             ShowToast(new Toast(MessageTooLongNotice(excess), MESSAGE_TOO_LONG_SOURCE));
         };
 
+        input.MessageReplaced += () => MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+
         input.FocusChanged += focused =>
         {
             if (!focused)
                 MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
         };
+
         //the classic F9 prompt changes the same list as the Ignore modal, so the client hides the name too (BRIG-154)
         input.IgnoreAdded += IgnoreAisling;
         input.IgnoreRemoved += UnignoreAisling;
@@ -1373,6 +1376,8 @@ public sealed partial class WorldScreen
         MapLoading.CenterIn(viewport);
 
         PauseMenu.SetViewportBounds(viewport);
+        OptionsModal.SetViewportBounds(viewport);
+        KeybindCapture.SetViewportBounds(viewport);
         ReportWindow.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
 
@@ -1485,7 +1490,7 @@ public sealed partial class WorldScreen
     #region Options Dialog Wiring
     private void WireOptionsDialog()
     {
-        PauseMenu.OnSettings += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+        PauseMenu.OnSettings += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay);
 
         PauseMenu.OnReport += OpenReport;
 

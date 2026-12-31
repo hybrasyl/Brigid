@@ -34,12 +34,6 @@ public sealed class TextButton : ButtonBase
     public TextButton(string text, int width, ButtonTier tier)
         : this(text, width, tier.Height, tier.TextSize) { }
 
-    /// <summary>
-    ///     A button with a height that is not a tier, for the tabs of the Options modal that still have the retail layout. A
-    ///     new button takes a <see cref="ButtonTier" />.
-    /// </summary>
-    internal static TextButton WithFreeHeight(string text, int width, int height) => new(text, width, height, TextSize.Normal);
-
     private TextButton(string text, int width, int height, TextSize textSize)
     {
         Width = width;
