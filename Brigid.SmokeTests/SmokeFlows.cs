@@ -33,10 +33,12 @@ public static class SmokeFlows
     ///     Waits until the main menu can create a character or log in. A new client first shows the server greeting, which
     ///     this answers with OK; its Cancel would close the client.
     /// </summary>
-    public static async Task WaitForMenuAsync(this BrigidApp app)
+    /// <param name="app">The client.</param>
+    /// <param name="ready">The control that shows that the menu is ready. With no server, Create stays disabled.</param>
+    public static async Task WaitForMenuAsync(this BrigidApp app, string ready = "mainmenu/buttons/create")
     {
         var (greeting, _) = await app.WaitForAsync(
-            async () => (await app.FindAsync("servergreeting"), await app.FindAsync("mainmenu/buttons/create")),
+            async () => (await app.FindAsync("servergreeting"), await app.FindAsync(ready)),
             found => found.Item1 is { Shown: true } || found.Item2 is { Shown: true, Enabled: true },
             "the server greeting or a ready main menu",
             ServerWait);
@@ -44,7 +46,7 @@ public static class SmokeFlows
         if (greeting is { Shown: true })
             await app.ClickAsync("servergreeting/ok");
 
-        await app.WaitForAsync(() => app.FindAsync("mainmenu/buttons/create"), create => create is { Shown: true, Enabled: true }, "a ready main menu", ServerWait);
+        await app.WaitForAsync(() => app.FindAsync(ready), control => control is { Shown: true, Enabled: true }, "a ready main menu", ServerWait);
     }
 
     /// <summary>Creates <paramref name="character" /> from the main menu and comes back to it.</summary>

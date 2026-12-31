@@ -15,7 +15,7 @@ namespace Brigid.Rendering;
 ///         inside the tables is sound.
 ///     </para>
 /// </summary>
-internal static class FontFileCheck
+public static class FontFileCheck
 {
     private const int SFNT_HEADER_SIZE = 12;
     private const int TABLE_RECORD_SIZE = 16;

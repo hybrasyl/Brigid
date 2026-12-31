@@ -113,7 +113,9 @@ These are the content types:
 
 [assetPackList.md](assetPackList.md) gives the entry names, the manifest fields and the rules of each type.
 
-A `ui_theme` pack is different from the other types: only one theme is active at a time. Select the theme in the launcher, or in Config on the main menu, where it applies at once. In the world, Options → Settings → Theme also applies at once.
+A `ui_theme` pack is different from the other types: only one theme is active at a time. Select the theme in the launcher, or in Config on the main menu, where it applies at once. In the world, Options → Display → Theme also applies at once.
+
+To install a theme from a file, click + beside the theme list, or drop the `.datf` file on the window. Brigid checks the file and applies the theme at once. To remove a theme that you installed, select it and click -.
 
 ## Default keys
 

@@ -623,6 +623,45 @@ public sealed class ServerSpecs(SmokeServer server)
             },
             addPacks: WriteTheme);
 
+    /// <summary>
+    ///     BRIG-133: a theme file that the player drops on the window in the world installs and applies at once, a file that
+    ///     is not a theme gives a message, and the - button of Options removes the theme and its file. The connection stays.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AThemeInstallsAndGoesInTheWorld()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(app.Root, "downloads")).FullName;
+                WriteTheme(folder);
+                var installed = Path.Combine(app.Root, "assets", "themes", "smoke-theme.datf");
+
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("F4");
+                await app.WaitForShownAsync(OPTIONS);
+                await app.ClickAsync("options/categories/tab_1");
+
+                var text = Path.Combine(folder, "notes.txt");
+                File.WriteAllText(text, "not a theme");
+                await app.DropAsync(text);
+                await app.WaitForShownAsync("themenotice");
+                await app.ClickAsync("themenotice/ok");
+                await app.WaitForHiddenAsync("themenotice");
+                await WaitForThemedFrameAsync(app, false);
+
+                await app.DropAsync(Path.Combine(folder, "smoke-theme.datf"));
+                await WaitForThemedFrameAsync(app, true);
+                Assert.True(File.Exists(installed));
+
+                await app.ClickAsync((await app.WaitForShownAsync("theme")).Path + "/remove");
+                await app.WaitForShownAsync("removetheme");
+                await app.ClickAsync("removetheme/ok");
+                await WaitForThemedFrameAsync(app, false);
+                Assert.False(File.Exists(installed));
+                Assert.Equal("World", (await app.StateAsync()).Connection);
+            });
+
     private static async Task ChooseThemeAsync(BrigidApp app, int entry)
         => await app.ChooseAsync((await app.WaitForShownAsync("theme")).Path + "/choice", entry);
 
@@ -641,7 +680,7 @@ public sealed class ServerSpecs(SmokeServer server)
             themed ? "the frame of the theme" : "the flat frame");
     }
 
-    private static void WriteTheme(string assets)
+    internal static void WriteTheme(string assets)
     {
         //48 by 48 px of ThemeFrame
         const string FRAME = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOUlEQVR42u3OMQ0AAAgDsCmZTuTjgnA0qYBm2lciJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJHQXWjACVFsrgOlYAAAAAElFTkSuQmCC";

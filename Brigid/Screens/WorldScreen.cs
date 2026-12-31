@@ -263,6 +263,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
     //true when the client explicitly requested its own profile — prevents unsolicited selfprofile packets from opening the panel
     private OptionsModalControl OptionsModal = null!;
+    private ThemeInstallFlow ThemeInstall = null!;
     private KeybindCaptureControl KeybindCapture = null!;
     private bool SelfProfileRequested;
     private StatusBookTab SelfProfileRequestedTab = StatusBookTab.Equipment;
@@ -422,6 +423,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
             Name = "options",
             ZIndex = 10
         };
+        ThemeInstall = new ThemeInstallFlow(Game.ThemeInstalls, OptionsModal.Theme, UiThemeChoices.Choose);
         OptionsModal.SettingsRequested += () => Game.Connection.SendOptionToggle(UserOption.Request);
         OptionsModal.FriendsCommitted += SavePlayerFriendList;
         OptionsModal.MacrosCommitted += SavePlayerMacros;
@@ -769,6 +771,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(DeleteConfirm);
         Root.AddChild(DiaryConfirm);
         Root.AddChild(DiaryNotice);
+        ThemeInstall.AddTo(Root, 11);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);

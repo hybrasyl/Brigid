@@ -71,6 +71,11 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     //a theme choice that the next frame saves and applies (BRIG-218); the rebuild switches the screen, which must not
     //happen inside the input dispatch
     private bool PendingThemeChange;
+
+    //the theme that this lobby was made with. The active theme is not the test for a rebuild: an install or a remove
+    //changes it at once (BRIG-133)
+    private UiThemePack? MadeWith;
+    private ThemeInstallFlow ThemeInstall = null!;
     private OkPopupMessageControl LobbyLoginPopupMessage = null!;
     private CertificateTrustPromptControl TrustPrompt = null!;
     private InsecureConnectionPromptControl InsecurePrompt = null!;
@@ -162,6 +167,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         //each lobby applies the saved theme before it builds its controls, so a choice in the lobby shows after its
         //rebuild (BRIG-218)
         UiThemeChoices.Apply(ClientSettings.UiTheme);
+        MadeWith = AssetPackRegistry.GetUiThemePack();
 
         //the display face of the theme too, before the first draw of the new controls
         ThemeArt.EnsureThemeFonts();
@@ -257,6 +263,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         Root.AddChild(LoginForm);
         Root.AddChild(WorldList);
         SavedServers.AddTo(Root);
+        ThemeInstall.AddTo(Root, 1);
         Root.AddChild(Creator);
         Root.AddChild(PasswordForm);
         Root.AddChild(LobbyLoginPopupMessage);
@@ -332,6 +339,10 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     {
         RefreshWindowSizeLimit(gameTime);
 
+        //a theme file that is ready waits for the open form or message, and then the change of theme does not
+        if (Game.Dispatcher.TopControl is not { Visible: true })
+            ThemeInstall.Update();
+
         //a theme change makes the lobby again, also at the top of a frame (BRIG-218). The themed controls size themselves
         //for the theme when they are made. The change waits while the lobby waits for its greeting or a panel is on the
         //control stack (a form, a message, the Servers window), so that the rebuild does not drop them
@@ -344,7 +355,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         {
             PendingThemeChange = false;
 
-            if (!UiThemeChoices.IsActive(ClientSettings.UiTheme))
+            if (!ReferenceEquals(AssetPackRegistry.ResolveUiTheme(ClientSettings.UiTheme), MadeWith))
             {
                 Game.Screens.Switch(
                     new LobbyLoginScreen(
@@ -515,6 +526,9 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         var config = Menu.Config;
 
         config.ThemeChosen += ChangeTheme;
+
+        ThemeInstall = new ThemeInstallFlow(Game.ThemeInstalls, config.Theme, ChangeTheme);
+
         config.FontRequested += () => config.SetFont(ClientChoices.CycleFont());
         config.ShowToastsChanged += ClientChoices.SetShowToasts;
         config.SoundVolumeChanged += volume => ClientChoices.SetSoundVolume(Game.SoundSystem, volume);

@@ -41,8 +41,12 @@ namespace Brigid.Data.AssetPacks;
 /// </summary>
 public static class AssetPackRegistry
 {
-    private const int SUPPORTED_SCHEMA_VERSION = 1;
+    internal const int SUPPORTED_SCHEMA_VERSION = 1;
     private const string MANIFEST_ENTRY_NAME = "_manifest.json";
+    internal const string UI_THEME = "ui_theme";
+
+    //a larger manifest is a damaged or hostile pack
+    private const long MAX_MANIFEST_BYTES = 1024 * 1024;
 
     //the pre-Erisco pack location, relative to the retail data path. Packs found here are migrated once into
     //AppPaths.AssetsDir on first launch after the move, smoothing existing manual installs.
@@ -80,7 +84,7 @@ public static class AssetPackRegistry
         ["ambient_sounds"]      = static (a, m) => new AmbientPack(a, m),
         ["world_maps"]          = static (a, m) => new WorldMapPack(a, m),
         ["town_maps"]           = static (a, m) => new TownMapPack(a, m),
-        ["ui_theme"]            = static (a, m) => new UiThemePack(a, m)
+        [UI_THEME]              = static (a, m) => new UiThemePack(a, m)
     };
 
     //the number of shared keys that an overlap warning names
@@ -90,6 +94,9 @@ public static class AssetPackRegistry
     //lookup tries them in this order, so the first pack that covers a key wins
     private static readonly Dictionary<string, List<IAssetPack>> Packs = new();
     private static bool Initialized;
+
+    //the file of each registered theme that the player installed (AppPaths.ThemesDir), by its pack_id
+    private static readonly Dictionary<string, string> PlayerThemeFiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     The assets folder when <see cref="Initialize" /> could not list it, so the client runs with no packs; else null.
@@ -119,6 +126,83 @@ public static class AssetPackRegistry
         Initialized = true;
 
         InitializeFrom(AppPaths.AssetsDir, EnumeratePackFiles);
+        RegisterPlayerThemes(AppPaths.ThemesDir);
+    }
+
+    /// <summary>
+    ///     Registers the themes that the player installed, after every pack of the assets folder, so a pack that a launcher
+    ///     placed keeps its <c>pack_id</c>. A pack of another type in this folder is skipped with a warning.
+    /// </summary>
+    internal static void RegisterPlayerThemes(string themesDir)
+    {
+        foreach (var path in ListPacks(themesDir))
+            RegisterPlayerTheme(path);
+    }
+
+    /// <summary>Registers one theme file of the player. False when the registry refused it.</summary>
+    internal static bool RegisterPlayerTheme(string path)
+    {
+        if (TryRegisterPack(Path.GetFileName(path), () => ZipFile.OpenRead(path), UI_THEME) is not { } manifest)
+            return false;
+
+        PlayerThemeFiles[manifest.PackId] = path;
+
+        return true;
+    }
+
+    /// <summary>True when the registered theme <paramref name="packId" /> is one that the player installed, so the client can remove it.</summary>
+    public static bool IsPlayerTheme(string? packId) => packId is not null && PlayerThemeFiles.ContainsKey(packId);
+
+    /// <summary>
+    ///     Removes a theme that the player installed, and its file. When it was the selected theme, the selection is
+    ///     Automatic after. False, with no change, when the file cannot be deleted (another client can have it open) or the
+    ///     player did not install the theme. Call it on the game thread: the archive closes at once.
+    /// </summary>
+    public static bool RemovePlayerTheme(string packId)
+    {
+        if (!PlayerThemeFiles.TryGetValue(packId, out var path) || !Packs.TryGetValue(UI_THEME, out var themes))
+            return false;
+
+        //the pack holds its file open, so it closes first
+        var index = themes.FindIndex(pack => string.Equals(pack.Manifest.PackId, packId, StringComparison.OrdinalIgnoreCase));
+        themes[index].Dispose();
+        themes.RemoveAt(index);
+        PlayerThemeFiles.Remove(packId);
+
+        var deleted = DataDiagnostics.Try(() => File.Delete(path), $"delete the theme {path}");
+
+        if (!deleted)
+        {
+            //back to its old place: registration puts it after the themes of the same priority, and Automatic takes the first
+            if (RegisterPlayerTheme(path))
+            {
+                var pack = themes.Find(theme => string.Equals(theme.Manifest.PackId, packId, StringComparison.OrdinalIgnoreCase))!;
+                themes.Remove(pack);
+                themes.Insert(index, pack);
+            }
+        } else if (string.Equals(SelectedUiThemeId, packId, StringComparison.OrdinalIgnoreCase))
+            SelectedUiThemeId = null;
+
+        UpdateActiveUiTheme();
+
+        return deleted;
+    }
+
+    //the pack files of a folder in registration order; none when it does not exist or cannot be listed
+    private static List<string> ListPacks(string dir)
+    {
+        if (!Directory.Exists(dir))
+            return [];
+
+        try
+        {
+            return [.. InRegistrationOrder(EnumeratePackFiles(dir))];
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogWarning($"cannot list the folder '{dir}' for the themes: {ex.Message}");
+
+            return [];
+        }
     }
 
     /// <summary>
@@ -289,7 +373,7 @@ public static class AssetPackRegistry
     public static IEnumerable<TownMapPack> TownMapPacks => PacksOf<TownMapPack>("town_maps");
 
     /// <summary>The installed <c>ui_theme</c> packs, in priority order. Only one is active; see <see cref="GetUiThemePack" />.</summary>
-    public static IEnumerable<UiThemePack> UiThemePacks => PacksOf<UiThemePack>("ui_theme");
+    public static IEnumerable<UiThemePack> UiThemePacks => PacksOf<UiThemePack>(UI_THEME);
 
     /// <summary>True when at least one <c>static_tiles</c> pack is registered. Lets the map preload skip its pack pass.</summary>
     public static bool HasStaticTilePacks => Packs.TryGetValue("static_tiles", out var list) && (list.Count > 0);
@@ -436,8 +520,12 @@ public static class AssetPackRegistry
 
     private static void UpdateActiveUiTheme() => ActiveUiTheme = ResolveUiTheme(SelectedUiThemeId);
 
-    //internal for the tests, which open an archive in memory
-    internal static void TryRegisterPack(string fileName, Func<ZipArchive> open)
+    /// <summary>
+    ///     Opens and registers a pack. The manifest, or null when the registry refused it, with a warning. With
+    ///     <paramref name="only" />, a pack of another content type is refused. Internal for the tests, which open an archive
+    ///     in memory.
+    /// </summary>
+    internal static AssetPackManifest? TryRegisterPack(string fileName, Func<ZipArchive> open, string? only = null)
     {
         ZipArchive? archive = null;
 
@@ -450,35 +538,46 @@ public static class AssetPackRegistry
                 LogWarning($"pack {fileName} {problem}; skipping");
                 archive.Dispose();
 
-                return;
+                return null;
             }
 
-            if (GetRegistrationRejection(manifest, GetDuplicateRejection) is { } rejection)
+            if (GetRegistrationRejection(manifest, GetDuplicateRejection, only) is { } rejection)
             {
                 LogWarning($"pack {fileName} {rejection}; skipping");
                 archive.Dispose();
 
-                return;
+                return null;
             }
 
             TryRegisterByContentType(archive, manifest);
+
+            return manifest;
         }
         catch (Exception ex)
         {
             //swallow to keep startup resilient; a single bad pack mustn't prevent launch
             LogWarning($"failed to open pack {fileName}: {ex.GetType().Name}: {ex.Message}");
             archive?.Dispose();
+
+            return null;
         }
     }
 
     //the manifest of an open pack, or null with the reason
-    private static AssetPackManifest? ReadManifest(ZipArchive archive, out string? problem)
+    internal static AssetPackManifest? ReadManifest(ZipArchive archive, out string? problem)
     {
         var manifestEntry = archive.GetEntry(MANIFEST_ENTRY_NAME);
 
         if (manifestEntry is null)
         {
             problem = $"is missing {MANIFEST_ENTRY_NAME}";
+
+            return null;
+        }
+
+        if (manifestEntry.Length > MAX_MANIFEST_BYTES)
+        {
+            problem = $"has a {MANIFEST_ENTRY_NAME} that is too large";
 
             return null;
         }
@@ -493,13 +592,15 @@ public static class AssetPackRegistry
     /// <summary>
     ///     The manifests of the installed <c>ui_theme</c> packs, in the order of <see cref="UiThemePacks" />. After
     ///     <see cref="Initialize" /> they are the registered themes. Before it (the launcher), they come from a scan of
-    ///     <see cref="AppPaths.AssetsDir" /> that opens no pack for use; see <see cref="ScanUiThemes(string)" />.
+    ///     <see cref="AppPaths.AssetsDir" /> and <see cref="AppPaths.ThemesDir" /> that opens no pack for use; see
+    ///     <see cref="ScanUiThemes(string, string)" />.
     /// </summary>
     public static List<AssetPackManifest> ScanUiThemes()
-        => Initialized ? [.. UiThemePacks.Select(pack => pack.Manifest)] : ScanUiThemes(AppPaths.AssetsDir);
+        => Initialized ? [.. UiThemePacks.Select(pack => pack.Manifest)] : ScanUiThemes(AppPaths.AssetsDir, AppPaths.ThemesDir);
 
     /// <summary>
-    ///     The manifests of the <c>ui_theme</c> packs in <paramref name="dir" /> that registration accepts, in the order of
+    ///     The manifests of the <c>ui_theme</c> packs in <paramref name="dir" />, and in the folder of the player's themes
+    ///     <paramref name="themesDir" />, that registration accepts, in the order of
     ///     <see cref="UiThemePacks" />: by priority, then file name. It reads only each manifest, and applies the checks of
     ///     registration through <see cref="GetRegistrationRejection" />. A folder that is absent or cannot be read gives an
     ///     empty list. Internal for the tests.
@@ -511,63 +612,59 @@ public static class AssetPackRegistry
     ///         to the assets folder.
     ///     </para>
     /// </summary>
-    internal static List<AssetPackManifest> ScanUiThemes(string dir)
+    internal static List<AssetPackManifest> ScanUiThemes(string dir, string? themesDir = null)
     {
         var themes = new List<AssetPackManifest>();
         var packIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        if (!Directory.Exists(dir))
-            return themes;
+        foreach (var path in ListPacks(dir))
+            Scan(path, null);
 
-        List<string> paths;
+        if (themesDir is not null)
+            foreach (var path in ListPacks(themesDir))
+                Scan(path, UI_THEME);
 
-        try
-        {
-            paths = [.. InRegistrationOrder(EnumeratePackFiles(dir))];
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LogWarning($"cannot list the asset-pack folder '{dir}' for the themes: {ex.Message}");
+        //a stable sort, so equal priorities keep the file-name order, as registration does
+        return [.. themes.OrderByDescending(manifest => manifest.Priority)];
 
-            return themes;
-        }
-
-        foreach (var path in paths)
+        void Scan(string path, string? only)
         {
             try
             {
                 using var archive = ZipFile.OpenRead(path);
 
                 if ((ReadManifest(archive, out _) is not { } manifest)
-                    || (GetRegistrationRejection(manifest, other => packIds.Contains(other.PackId) ? "has a pack_id that an earlier pack has" : null) is not null))
-                    continue;
+                    || (GetRegistrationRejection(manifest, other => packIds.Contains(other.PackId) ? "has a pack_id that an earlier pack has" : null, only) is not null))
+                    return;
 
                 packIds.Add(manifest.PackId);
 
-                if (manifest.ContentType == "ui_theme")
+                if (manifest.ContentType == UI_THEME)
                     themes.Add(manifest);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
             {
                 //registration logs this pack when the assets load
             }
         }
-
-        //a stable sort, so equal priorities keep the file-name order, as registration does
-        return [.. themes.OrderByDescending(manifest => manifest.Priority)];
     }
 
     /// <summary>
     ///     Returns why registration refuses a pack, or null when it accepts it: <see cref="GetManifestRejection" />, then a
-    ///     content type that has no factory, then <paramref name="duplicateOf" />, which says why the <c>pack_id</c> is
-    ///     taken. Registration and <see cref="ScanUiThemes(string)" /> both use it, so the launcher lists the themes that
+    ///     content type that has no factory or is not <paramref name="only" />, the one type that the folder of the player's
+    ///     themes takes, then <paramref name="duplicateOf" />, which says why the <c>pack_id</c> is
+    ///     taken. Registration and <see cref="ScanUiThemes(string, string)" /> both use it, so the launcher lists the themes that
     ///     registration accepts.
     /// </summary>
-    private static string? GetRegistrationRejection(AssetPackManifest manifest, Func<AssetPackManifest, string?> duplicateOf)
+    private static string? GetRegistrationRejection(AssetPackManifest manifest, Func<AssetPackManifest, string?> duplicateOf, string? only)
     {
         if (GetManifestRejection(manifest) is { } rejection)
             return rejection;
 
         if (string.IsNullOrEmpty(manifest.ContentType) || !Factories.ContainsKey(manifest.ContentType))
             return $"has unknown content_type='{manifest.ContentType}'";
+
+        if ((only is not null) && (manifest.ContentType != only))
+            return $"has content_type='{manifest.ContentType}', and this folder takes only {only}";
 
         return duplicateOf(manifest);
     }
@@ -599,7 +696,7 @@ public static class AssetPackRegistry
         if (string.Equals(manifest.PackId.Trim(), NO_UI_THEME, StringComparison.OrdinalIgnoreCase))
             return $"has pack_id '{manifest.PackId}', which is reserved (UiTheme: {NO_UI_THEME} selects the flat look)";
 
-        if ((manifest.ContentType == "ui_theme") && !IsUiThemeId(manifest.PackId))
+        if ((manifest.ContentType == UI_THEME) && !IsUiThemeId(manifest.PackId))
             return $"has pack_id '{manifest.PackId}', which a ui_theme cannot have (use only letters, digits, '-' and '_')";
 
         return null;
@@ -703,11 +800,17 @@ public static class AssetPackRegistry
     ///     selection depend on the file names.
     /// </summary>
     private static string? GetDuplicateRejection(AssetPackManifest manifest)
+        => FindPack(manifest.PackId) is { } other
+            ? $"has pack_id '{manifest.PackId}', which the registered {other.ContentType} pack '{other.PackId}' already has"
+            : null;
+
+    /// <summary>The manifest of the registered pack of any type with <paramref name="packId" /> (case ignored), or null.</summary>
+    internal static AssetPackManifest? FindPack(string packId)
     {
         foreach (var list in Packs.Values)
             foreach (var pack in list)
-                if (string.Equals(pack.Manifest.PackId, manifest.PackId, StringComparison.OrdinalIgnoreCase))
-                    return $"has pack_id '{manifest.PackId}', which the registered {pack.Manifest.ContentType} pack '{pack.Manifest.PackId}' already has";
+                if (string.Equals(pack.Manifest.PackId, packId, StringComparison.OrdinalIgnoreCase))
+                    return pack.Manifest;
 
         return null;
     }
@@ -723,6 +826,7 @@ public static class AssetPackRegistry
                 pack.Dispose();
 
         Packs.Clear();
+        PlayerThemeFiles.Clear();
         UnlistableFolder = null;
         SelectedUiThemeId = null;
         ActiveUiTheme = null;
