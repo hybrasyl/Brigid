@@ -47,39 +47,14 @@ public sealed class TabStrip : UIPanel
         ButtonTier tier,
         int gap = 4,
         TabOrientation orientation = TabOrientation.Horizontal)
-        : this(
-            [.. titles.Select((title, i) => new SelectableTab(title, tabWidth, tier) { Name = NameOf(i) })],
-            tabWidth,
-            tier.Height,
-            gap,
-            orientation) { }
-
-    /// <summary>
-    ///     A strip with a tab height that is not a tier, for the Options modal, whose tab column still has the retail layout. A
-    ///     new strip takes a <see cref="ButtonTier" />.
-    /// </summary>
-    internal static TabStrip WithFreeHeight(
-        IReadOnlyList<string> titles,
-        int tabWidth,
-        int tabHeight,
-        int gap,
-        TabOrientation orientation)
-        => new(
-            [.. titles.Select((title, i) => SelectableTab.WithFreeHeight(NameOf(i), title, tabWidth, tabHeight))],
-            tabWidth,
-            tabHeight,
-            gap,
-            orientation);
-
-    private TabStrip(SelectableTab[] tabs, int tabWidth, int tabHeight, int gap, TabOrientation orientation)
     {
-        Tabs = tabs;
-        var stride = (orientation == TabOrientation.Horizontal ? tabWidth : tabHeight) + gap;
+        Tabs = [.. titles.Select((title, i) => new SelectableTab(title, tabWidth, tier) { Name = $"tab_{i}" })];
+        var stride = (orientation == TabOrientation.Horizontal ? tabWidth : tier.Height) + gap;
 
-        for (var i = 0; i < tabs.Length; i++)
+        for (var i = 0; i < Tabs.Length; i++)
         {
             var index = i;
-            var tab = tabs[i];
+            var tab = Tabs[i];
 
             tab.X = orientation == TabOrientation.Horizontal ? i * stride : 0;
             tab.Y = orientation == TabOrientation.Horizontal ? 0 : i * stride;
@@ -88,12 +63,10 @@ public sealed class TabStrip : UIPanel
         }
 
         //the strip sizes to its tabs, so a host positions it as one control.
-        var span = tabs.Length > 0 ? tabs.Length * stride - gap : 0;
+        var span = Tabs.Length > 0 ? Tabs.Length * stride - gap : 0;
         Width = orientation == TabOrientation.Horizontal ? span : tabWidth;
-        Height = orientation == TabOrientation.Horizontal ? tabHeight : span;
+        Height = orientation == TabOrientation.Horizontal ? tier.Height : span;
     }
-
-    private static string NameOf(int index) => $"tab_{index}";
 
     /// <summary>Enables or greys out the tab at <paramref name="index" />; a disabled tab takes no click.</summary>
     public void SetTabEnabled(int index, bool enabled)

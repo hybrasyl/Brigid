@@ -141,6 +141,7 @@ internal static class DriverCommands
             {
                 UILabel label     => label.Text,
                 UITextBox textBox => textBox.Text,
+                TextButton button => button.Text,
                 TooltipFrame tip  => string.Join('\n', tip.WrappedText),
                 _                 => null
             }

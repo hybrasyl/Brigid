@@ -166,7 +166,7 @@ internal sealed class BoardSession
         //typographic quote or dash as its plain form
         if (WireText.Unsendable(recipient, subject, body) is { Count: > 0 } letters)
         {
-            Message?.Invoke(BoardText.UnsendableMessage(letters));
+            Message?.Invoke(WireText.UnsendableMessage(letters));
 
             return;
         }

@@ -17,9 +17,6 @@ public sealed class ButtonTierTests : IDisposable
 {
     private const string PROBE = "AXhkbdfgjpqy";
 
-    //the height of the three buttons of a key row in the Options modal
-    private const int KEY_ROW_BUTTON = 16;
-
     private static readonly float[] Scales = [1f, 1.5f, 2f, 2.25f, 3f];
     private static readonly ButtonTier[] Tiers = [ButtonTier.Small, ButtonTier.Normal, ButtonTier.Large];
 
@@ -49,7 +46,7 @@ public sealed class ButtonTierTests : IDisposable
         => ForEachFace(
             engine =>
             {
-                foreach (var (height, textSize) in Tiers.Select(tier => (tier.Height, tier.TextSize)).Append((KEY_ROW_BUTTON, TextSize.Normal)))
+                foreach (var (height, textSize) in Tiers.Select(tier => (tier.Height, tier.TextSize)))
                     foreach (var scale in Scales)
                     {
                         var size = engine.SizeOf(textSize);
