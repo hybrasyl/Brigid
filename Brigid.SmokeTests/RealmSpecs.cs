@@ -79,6 +79,54 @@ public sealed class RealmSpecs(SmokeServer server)
                 await app.WaitForPlayerAsync(now => now.CountOf(BOOTS) == 1, "the boots again");
             });
 
+    /// <summary>
+    ///     A row of the list view of the inventory takes each action of the grid: a drag equips, swaps and drops, and a
+    ///     double click uses. The movable window shows the list too.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheInventoryListTakesTheActionsOfTheGrid()
+        => InRealmAsync(
+            async app =>
+            {
+                var player = await app.TakeItemsAsync();
+                await app.PressAsync("A");
+                await app.PressAsync("G", "shift");
+                var inventory = (await app.WaitForShownAsync(INVENTORY)).Path;
+                var panel = (await app.WaitForShownAsync("inventory_panel")).Path;
+                var equipment = (await app.WaitForShownAsync(EQUIPMENT)).Path;
+                await app.ClickAsync($"{panel}/view");
+                await app.WaitForHiddenAsync($"{inventory}/slot_30");
+
+                var bootsRow = $"{inventory}/slot_{SlotOf(player, BOOTS)}";
+                await app.DragAsync(bootsRow, $"{equipment}/slot_boots");
+                await app.WaitForPlayerAsync(now => (now.Equipment.GetValueOrDefault("Boots") == BOOTS) && (now.CountOf(BOOTS) == 0), "the boots on");
+                await app.WaitForHiddenAsync(bootsRow);
+
+                await app.DragAsync($"{equipment}/slot_boots", inventory);
+                player = await app.WaitForPlayerAsync(now => !now.Equipment.ContainsKey("Boots") && (now.CountOf(BOOTS) == 1), "the boots off");
+
+                var food = SlotOf(player, SAUSAGES);
+                await app.DragAsync($"{inventory}/slot_{SlotOf(player, BOOTS)}", $"{inventory}/slot_{food}");
+                player = await app.WaitForPlayerAsync(
+                    now => (now.CountOf(BOOTS) == 1) && (now.CountOf(SAUSAGES) == 5) && (SlotOf(now, BOOTS) == food),
+                    "the swap");
+
+                await app.DoubleClickAsync($"{inventory}/slot_{SlotOf(player, SAUSAGES)}");
+                await app.WaitForPlayerAsync(now => now.CountOf(SAUSAGES) == 4, "a sausage used");
+
+                await app.PressAsync("G", "shift");
+                await app.WaitForHiddenAsync(EQUIPMENT);
+                await app.ClickAsync($"{panel}/float");
+                var movable = (await app.WaitForShownAsync("movable_inventory")).Path;
+                await app.WaitForShownAsync($"{movable}/slot_{SlotOf(player, SAUSAGES)}");
+                await app.WaitForHiddenAsync($"{movable}/slot_30");
+                await app.ClickAsync($"{(await app.WaitForShownAsync("movable_inventory_window")).Path}/dock");
+                await app.WaitForShownAsync(INVENTORY);
+
+                await app.DragToTileAsync($"{inventory}/slot_{SlotOf(player, BOOTS)}", Arrival.X, Arrival.Y);
+                await app.WaitForPlayerAsync(now => now.CountOf(BOOTS) == 0, "the boots on the ground");
+            });
+
     /// <summary>A skill dragged to the hotbar is used by its number key, and its cooldown starts.</summary>
     [ServerSmokeFact]
     public Task AHotbarKeyUsesASkillAndStartsItsCooldown()
@@ -209,7 +257,7 @@ public sealed class RealmSpecs(SmokeServer server)
                 }
             });
 
-    /// <summary>Pages, options and a text answer go through the Dialogue window, and through the retail dialogue.</summary>
+    /// <summary>Pages, options picked with the arrow keys and a text answer go through the Dialogue window, and through the retail dialogue.</summary>
     [ServerSmokeTheory]
     [InlineData("New", 0)]
     [InlineData("Regular", 1)]
@@ -240,7 +288,9 @@ public sealed class RealmSpecs(SmokeServer server)
                 await app.WaitForHiddenAsync(dialogue);
 
                 await OpenAsync("Choices");
-                await PickAsync(app, "Blue", dialogue);
+                await RowAsync(app, $"{dialogue}/options", "option", "Blue", retail ? "/text" : "");
+                await app.PressAsync("Down");
+                await app.PressAsync("Enter");
                 await app.WaitForAsync(app.ChatAsync, lines => lines.Any(line => line.Contains("smoke: blue")), "the answer Blue");
 
                 await OpenAsync("Question");
