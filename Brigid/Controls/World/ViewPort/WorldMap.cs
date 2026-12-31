@@ -102,6 +102,7 @@ public sealed class WorldMap : UIPanel
                 node.DestinationY,
                 node.CheckSum)
             {
+                Name = $"node_{i}",
                 X = node.X,
                 Y = node.Y
             };

@@ -42,7 +42,7 @@ public sealed class MapLoadingBar : FramePanel
 
     public MapLoadingBar()
     {
-        Name = "MapLoading";
+        Name = "map_loading";
         UseTheme = true;
         Visible = false;
         Width = PANEL_W;

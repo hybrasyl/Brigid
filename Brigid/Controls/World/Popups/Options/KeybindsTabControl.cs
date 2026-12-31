@@ -64,7 +64,7 @@ internal sealed class KeybindsTabControl : UIPanel
             ROW_H,
             (contentWidth, index) =>
             {
-                var row = new KeybindRowView(contentWidth) { Name = $"KeybindRow{index}" };
+                var row = new KeybindRowView(contentWidth) { Name = $"row_{index}" };
                 row.ChordClicked += (id, slot) => ChordActivated?.Invoke(id, slot);
                 row.ResetClicked += id => ResetActivated?.Invoke(id);
                 row.HeaderClicked += ToggleFold;
@@ -232,6 +232,7 @@ internal sealed class KeybindsTabControl : UIPanel
 
             NameLabel = new UILabel
             {
+                Name = "name",
                 X = LEFT_PAD,
                 Y = 0,
                 Width = nameW,
@@ -244,19 +245,19 @@ internal sealed class KeybindsTabControl : UIPanel
             NameLabel.SetForegroundRole(ThemeRoles.Text);
             AddChild(NameLabel);
 
-            PrimaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal);
+            PrimaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal) { Name = "primary" };
             PrimaryButton.X = primaryX;
             PrimaryButton.Y = buttonY;
             PrimaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Primary);
             AddChild(PrimaryButton);
 
-            SecondaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal);
+            SecondaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal) { Name = "secondary" };
             SecondaryButton.X = secondaryX;
             SecondaryButton.Y = buttonY;
             SecondaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Secondary);
             AddChild(SecondaryButton);
 
-            ResetButton = new TextButton("↺", RESET_W, ButtonTier.Normal);
+            ResetButton = new TextButton("↺", RESET_W, ButtonTier.Normal) { Name = "reset" };
             ResetButton.X = resetX;
             ResetButton.Y = buttonY;
             ResetButton.Clicked += () => ResetClicked?.Invoke(Bound);

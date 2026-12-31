@@ -48,6 +48,7 @@ internal sealed class CastableDetailsPane : UIPanel
 
         Icon = new UIImage
         {
+            Name = "icon",
             X = 0,
             Y = 0,
             Width = ICON_SIZE,
@@ -59,9 +60,9 @@ internal sealed class CastableDetailsPane : UIPanel
         var textX = ICON_SIZE + ICON_TO_TEXT;
         var textW = pane.Width - textX;
 
-        Header = AddRow(textX, 0, textW);
-        Cooldown = AddRow(textX, ROW_H, textW);
-        CastLines = AddRow(textX, 2 * ROW_H, textW);
+        Header = AddRow(textX, 0, textW, "name");
+        Cooldown = AddRow(textX, ROW_H, textW, "cooldown");
+        CastLines = AddRow(textX, 2 * ROW_H, textW, "cast_lines");
 
         //clear both the icon and the header rows beside it, whichever is taller.
         var descriptionY = Math.Max(ICON_SIZE, HEADER_ROWS * ROW_H) + ROW_GAP * 2;
@@ -73,11 +74,11 @@ internal sealed class CastableDetailsPane : UIPanel
 
         //the description takes every remaining pixel and scrolls: the prose is a sentence or two, but Hybrasyl
         //appends its own "Required Items:"/"Required Gold:" block, which runs the whole string to ten lines.
-        Description = new SelectableTextView(new Rectangle(0, bodyY, pane.Width, pane.Height - bodyY));
+        Description = new SelectableTextView(new Rectangle(0, bodyY, pane.Width, pane.Height - bodyY)) { Name = "description" };
         AddChild(Description);
     }
 
-    private UILabel AddRow(int x, int y, int width, string name = "")
+    private UILabel AddRow(int x, int y, int width, string name)
     {
         var label = new UILabel
         {

@@ -16,7 +16,7 @@ public sealed class PersistentMessageControl : UILabel
 
     public PersistentMessageControl(Rectangle viewportBounds)
     {
-        Name = "PersistentMessage";
+        Name = "persistent_message";
         SetViewportBounds(viewportBounds);
         Width = LABEL_WIDTH;
         Height = TextRenderer.CHAR_HEIGHT;

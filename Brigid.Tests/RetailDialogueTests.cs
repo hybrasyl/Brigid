@@ -192,7 +192,7 @@ public sealed class RetailDialogueTests : IDisposable
         Assert.False(Panel("options").Visible);
         Assert.False(Panel("list").Visible);
         Assert.False(Panel("entry").Visible);
-        Assert.False(Panel("BankShop").Visible);
+        Assert.False(Panel("bank_shop").Visible);
     }
 
     [Fact]
@@ -376,7 +376,7 @@ public sealed class RetailDialogueTests : IDisposable
 
     private void ShowShop()
     {
-        ((BankShopPanel)Panel("BankShop")).MetadataSource = _ => new Dictionary<string, ItemMetadataEntry>();
+        ((BankShopPanel)Panel("bank_shop")).MetadataSource = _ => new Dictionary<string, ItemMetadataEntry>();
 
         Show(
             MenuType.ShowItems,
@@ -394,7 +394,7 @@ public sealed class RetailDialogueTests : IDisposable
         Control.CloseRequested += () => closes++;
         ShowShop();
 
-        Assert.True(Panel("BankShop").Visible);
+        Assert.True(Panel("bank_shop").Visible);
         Assert.False(Panel("frame").Visible);
 
         Assert.True(Press(Keys.Enter));
@@ -411,7 +411,7 @@ public sealed class RetailDialogueTests : IDisposable
         var picks = new List<string>();
         Control.ShopItemPicked += picks.Add;
         ShowShop();
-        var shop = Panel("BankShop");
+        var shop = Panel("bank_shop");
 
         //the second row of the items
         ClickAt(shop.ScreenX + shop.Width / 2, shop.ScreenY + 20 + 34 + 17);

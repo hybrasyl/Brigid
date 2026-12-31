@@ -73,25 +73,25 @@ public sealed class CertificateTrustPromptControl : CenteredModalPanel
 
         var y = ContentTop + 4;
 
-        Headline = AddRow(ref y);
+        Headline = AddRow("headline", ref y);
         Headline.WordWrap = true;
         Headline.Height = ROW_H * 2;
         y += ROW_H;
 
         y += 4;
-        ServerRow = AddRow(ref y);
-        SubjectRow = AddRow(ref y);
-        IssuerRow = AddRow(ref y);
-        ExpiryRow = AddRow(ref y);
+        ServerRow = AddRow("server", ref y);
+        SubjectRow = AddRow("subject", ref y);
+        IssuerRow = AddRow("issuer", ref y);
+        ExpiryRow = AddRow("expiry", ref y);
 
         y += 4;
-        FingerprintLabel = AddRow(ref y);
+        FingerprintLabel = AddRow("fingerprint", ref y);
         FingerprintLabel.Text = "SHA-256 fingerprint:";
-        FingerprintLine1 = AddRow(ref y);
-        FingerprintLine2 = AddRow(ref y);
+        FingerprintLine1 = AddRow("fingerprint_line_1", ref y);
+        FingerprintLine2 = AddRow("fingerprint_line_2", ref y);
 
         y += 4;
-        Guidance = AddRow(ref y);
+        Guidance = AddRow("guidance", ref y);
         Guidance.WordWrap = true;
         Guidance.Height = ROW_H * 3;
 
@@ -101,12 +101,13 @@ public sealed class CertificateTrustPromptControl : CenteredModalPanel
     }
 
     //a row with no colour is plain text, in the theme's text colour; a colour passed here carries meaning
-    private UILabel AddRow(ref int y, Color? color = null)
+    private UILabel AddRow(string name, ref int y, Color? color = null)
     {
         var content = ContentBounds;
 
         var label = new UILabel
         {
+            Name = name,
             X = content.X,
             Y = y,
             Width = content.Width,

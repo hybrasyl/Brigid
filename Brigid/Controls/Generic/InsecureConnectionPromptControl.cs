@@ -58,7 +58,7 @@ public sealed class InsecureConnectionPromptControl : CenteredModalPanel
 
         var y = ContentTop + 4;
 
-        Headline = AddRow(ref y, DialogPalette.RequirementUnmet);
+        Headline = AddRow("headline", ref y, DialogPalette.RequirementUnmet);
         Headline.WordWrap = true;
         Headline.Height = ROW_H * 2;
 
@@ -66,10 +66,10 @@ public sealed class InsecureConnectionPromptControl : CenteredModalPanel
         y += ROW_H;
 
         y += 4;
-        ServerRow = AddRow(ref y);
+        ServerRow = AddRow("server", ref y);
 
         y += 4;
-        Explanation = AddRow(ref y);
+        Explanation = AddRow("explanation", ref y);
         Explanation.WordWrap = true;
         Explanation.Height = ROW_H * 4;
 
@@ -80,7 +80,7 @@ public sealed class InsecureConnectionPromptControl : CenteredModalPanel
         y += ROW_H * 3;
 
         y += 4;
-        Guidance = AddRow(ref y, DialogPalette.RequirementUnmet);
+        Guidance = AddRow("guidance", ref y, DialogPalette.RequirementUnmet);
         Guidance.WordWrap = true;
         Guidance.Height = ROW_H * 3;
         Guidance.Text = "Continue only if you know encryption was turned off deliberately.";
@@ -96,12 +96,13 @@ public sealed class InsecureConnectionPromptControl : CenteredModalPanel
     }
 
     //a row with no colour is plain text, in the theme's text colour; a colour passed here carries meaning
-    private UILabel AddRow(ref int y, Color? color = null)
+    private UILabel AddRow(string name, ref int y, Color? color = null)
     {
         var content = ContentBounds;
 
         var label = new UILabel
         {
+            Name = name,
             X = content.X,
             Y = y,
             Width = content.Width,

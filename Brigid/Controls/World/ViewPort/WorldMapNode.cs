@@ -57,7 +57,7 @@ public sealed class WorldMapNode : UIPanel
         //+1 margin) still lands at the original position, so only the dark halo extends 1px past the old bounds.
         Label = new UILabel
         {
-            Name = "NodeLabel",
+            Name = "label",
             X = BOX_SIZE + BOX_GAP - 1,
             Y = Height - GLYPH_HEIGHT - 1,
             Width = textWidth + 2,

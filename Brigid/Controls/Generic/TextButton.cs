@@ -42,6 +42,7 @@ public sealed class TextButton : ButtonBase
 
         Label = new UILabel
         {
+            Name = "label",
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,

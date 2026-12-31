@@ -44,7 +44,7 @@ internal sealed class BoardIndexPane : UIPanel
             ROW_HEIGHT,
             (w, i) => new UILabel
             {
-                Name = $"Board{i}",
+                Name = $"board_{i}",
                 Width = w,
                 Height = ROW_HEIGHT,
                 PaddingLeft = 0,
@@ -54,6 +54,7 @@ internal sealed class BoardIndexPane : UIPanel
             BindRow,
             ROW_INSET_X)
         {
+            Name = "list",
             Selectable = true
         };
 

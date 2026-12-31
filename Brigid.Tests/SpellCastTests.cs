@@ -823,7 +823,7 @@ public class CastablePopupNoteTests
         var popup = new CastablePopupControl();
         popup.Show(1, "ard ioc", string.Empty, null, ["heal"], lines, true, canEdit);
 
-        var note = popup.FindChild<UILabel>("ReadOnlyNote")!;
+        var note = popup.FindChild<UILabel>("read_only_note")!;
 
         Assert.Equal(noteShows, note.Visible);
         Assert.Equal(CastablePopupControl.READ_ONLY_NOTE, note.Text);

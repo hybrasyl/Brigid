@@ -232,23 +232,23 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         LobbyLoginPopupMessage = new OkPopupMessageControl("Notification")
         {
             ZIndex = 1,
-            Name = "LobbyLoginPopupMessage"
+            Name = "lobby_message"
         };
         LobbyLoginPopupMessage.OnOk += OnLobbyLoginPopupMessageOk;
 
         //the connection prompts can open while a notice above is still up; keep them on top so the visible prompt
         //is the one the control stack routes Enter/Escape to
-        TrustPrompt = new CertificateTrustPromptControl { Name = "TrustPrompt", ZIndex = 3 };
+        TrustPrompt = new CertificateTrustPromptControl { Name = "trust_prompt", ZIndex = 3 };
         TrustPrompt.OnTrusted += OnCertificateTrusted;
         TrustPrompt.OnDeclined += CertificateTrustStore.Decline;
 
-        InsecurePrompt = new InsecureConnectionPromptControl { Name = "InsecurePrompt", ZIndex = 3 };
+        InsecurePrompt = new InsecureConnectionPromptControl { Name = "insecure_prompt", ZIndex = 3 };
         InsecurePrompt.OnContinued += OnInsecureConnectionAccepted;
         InsecurePrompt.OnRefused += OnInsecureConnectionRefused;
 
         Root = new LobbyRootPanel
         {
-            Name = "LobbyRoot",
+            Name = "lobby_root",
             Width = ChaosGame.VIRTUAL_WIDTH,
             Height = ChaosGame.VIRTUAL_HEIGHT
         };

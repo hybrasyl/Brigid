@@ -14,4 +14,5 @@
     <Project Path="Brigid.Tests.SampleModule/Brigid.Tests.SampleModule.csproj" />
     <Project Path="Brigid.TestDriver/Brigid.TestDriver.csproj" />
     <Project Path="Brigid.SmokeTests/Brigid.SmokeTests.csproj" />
+    <Project Path="Tools/Brigid.UiPrimitivesReport/Brigid.UiPrimitivesReport.csproj" />
 </Solution>

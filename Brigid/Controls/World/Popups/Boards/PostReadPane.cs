@@ -59,9 +59,9 @@ internal sealed class PostReadPane : UIPanel
     public PostReadPane(Rectangle pane, bool slots = false)
     {
         Slots = slots;
-        AuthorLabel = AddHeader(0, slots ? SLOT_AUTHOR_W : AUTHOR_W, ThemeRoles.TextTitle, DialogPalette.Title);
-        DateLabel = AddHeader(DateX, slots ? SLOT_DATE_W : DATE_W, ThemeRoles.TextTitle, DialogPalette.Title);
-        SubjectLabel = AddHeader(SubjectX, 0, ThemeRoles.Text, LegendColors.White);
+        AuthorLabel = AddHeader("author", 0, slots ? SLOT_AUTHOR_W : AUTHOR_W, ThemeRoles.TextTitle, DialogPalette.Title);
+        DateLabel = AddHeader("date", DateX, slots ? SLOT_DATE_W : DATE_W, ThemeRoles.TextTitle, DialogPalette.Title);
+        SubjectLabel = AddHeader("subject", SubjectX, 0, ThemeRoles.Text, LegendColors.White);
 
         if (slots)
             DateLabel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -125,10 +125,11 @@ internal sealed class PostReadPane : UIPanel
         SubjectLabel.ClearSelection();
     }
 
-    private UILabel AddHeader(int x, int width, string role, Color fallback)
+    private UILabel AddHeader(string name, int x, int width, string role, Color fallback)
     {
         var label = new UILabel
         {
+            Name = name,
             X = x,
             Y = 0,
             Width = width,

@@ -42,6 +42,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         PromptLabel = new UILabel
         {
+            Name = "prompt",
             X = content.X,
             Y = content.Y + 4,
             Width = content.Width,
@@ -55,6 +56,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         CapturedLabel = new UILabel
         {
+            Name = "captured",
             X = content.X,
             Y = content.Y + content.Height / 2 - TextRenderer.CHAR_HEIGHT / 2,
             Width = content.Width,
@@ -68,6 +70,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         StatusLabel = new UILabel
         {
+            Name = "status",
             X = content.X,
             Y = content.Bottom - TextRenderer.CHAR_HEIGHT - 2,
             Width = content.Width,

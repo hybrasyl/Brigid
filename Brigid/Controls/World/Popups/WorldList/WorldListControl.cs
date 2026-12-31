@@ -105,7 +105,7 @@ public sealed class WorldListControl : FramePanel
 
     public WorldListControl(string serverName)
     {
-        Name = "WorldList";
+        Name = "world_list";
         Visible = false;
         UsesControlStack = true;
         Width = PANEL_WIDTH;
@@ -116,6 +116,7 @@ public sealed class WorldListControl : FramePanel
 
         var titleLabel = new UILabel
         {
+            Name = "title",
             X = 0,
             Y = (TITLE_H - TextRenderer.CHAR_HEIGHT) / 2,
             Width = PANEL_WIDTH,
@@ -132,6 +133,7 @@ public sealed class WorldListControl : FramePanel
 
         var totalLabel = new UILabel
         {
+            Name = "total_label",
             X = PADDING,
             Y = totalY,
             Width = TOTAL_LABEL_W,
@@ -145,6 +147,7 @@ public sealed class WorldListControl : FramePanel
         //right-aligned to the count column's right edge so the world total lines up vertically with the per-filter counts
         TotalNumLabel = new UILabel
         {
+            Name = "total",
             X = PADDING,
             Y = totalY,
             Width = COUNT_RIGHT_EDGE - PADDING,
@@ -166,6 +169,7 @@ public sealed class WorldListControl : FramePanel
 
             var filter = new SelectableTab(filterLabels[i], FILTER_W, ButtonTier.Normal)
             {
+                Name = $"filter_{i}",
                 X = BUTTON_X,
                 Y = rowY
             };
@@ -182,6 +186,7 @@ public sealed class WorldListControl : FramePanel
         {
             var row = new NameRow(LIST_ROW_W)
             {
+                Name = $"row_{i}",
                 X = LIST_ROW_X,
                 Y = LIST_TOP + i * LIST_ROW_H,
                 Visible = false
@@ -194,7 +199,7 @@ public sealed class WorldListControl : FramePanel
 
         var scrollBar = new ScrollBarControl
         {
-            Name = "WorldListScroll",
+            Name = "scroll",
             X = SCROLLBAR_X,
             Y = BODY_Y + 1,
             Height = BODY_H - 2
@@ -212,6 +217,7 @@ public sealed class WorldListControl : FramePanel
 
         var closeButton = new TextButton("Close", closeW, ButtonTier.Normal)
         {
+            Name = "close",
             X = PANEL_WIDTH - PADDING - closeW,
             Y = BOTTOM_Y + (BOTTOM_H - ButtonTiers.NORMAL) / 2
         };
@@ -555,6 +561,7 @@ public sealed class WorldListControl : FramePanel
 
             NameLabel = new UILabel
             {
+                Name = "name",
                 X = ICON_SIZE + 3,
                 Y = 0,
                 Width = NAME_W,
@@ -568,6 +575,7 @@ public sealed class WorldListControl : FramePanel
 
             TitleLabel = new UILabel
             {
+                Name = "title",
                 X = titleX,
                 Y = 0,
                 Width = width - titleX,

@@ -58,7 +58,7 @@ public static class SmokeFlows
 
         //the result is the popup, or an error in the creator's status line
         var (popup, status) = await app.WaitForAsync(
-            async () => (await app.FindAsync("LobbyLoginPopupMessage/message"), await app.FindAsync("charcreate/status")),
+            async () => (await app.FindAsync("lobby_message/message"), await app.FindAsync("charcreate/status")),
             found => found.Item1 is { Shown: true },
             "the character to be created",
             ServerWait);
@@ -66,7 +66,7 @@ public static class SmokeFlows
         if (popup?.Text?.Contains("created", StringComparison.OrdinalIgnoreCase) != true)
             throw new InvalidOperationException($"the character was not created: \"{popup?.Text}\" (creator status: \"{status?.Text}\")");
 
-        await app.ClickAsync("LobbyLoginPopupMessage/ok");
+        await app.ClickAsync("lobby_message/ok");
     }
 
     /// <summary>Opens the login form from the main menu, logs in, and waits for the world.</summary>
@@ -107,7 +107,7 @@ public static class SmokeFlows
     {
         //the loading bar must be found and hidden: a renamed bar must fail the wait, not pass it
         var (state, _) = await app.WaitForAsync(
-            async () => (await app.StateAsync(), await app.FindAsync("MapLoading")),
+            async () => (await app.StateAsync(), await app.FindAsync("map_loading")),
             found => found.Item1 is { Screen: "WorldScreen", Connection: "World", MapLoaded: true, PlayerX: not null } world
                      && (world.MapId == mapId)
                      && found.Item2 is { Shown: false },
@@ -176,7 +176,7 @@ public static class SmokeFlows
     {
         await app.PressAsync("Q");
         await app.ClickAsync("pausemenu/exit_menu");
-        await app.ClickAsync("ExitConfirmPopup/ok");
+        await app.ClickAsync("exit_confirm/ok");
         await app.WaitForScreenAsync("LobbyLoginScreen", ServerWait);
         await app.WaitForShownAsync("login/account/name");
     }

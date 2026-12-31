@@ -77,6 +77,7 @@ internal sealed class PostListPane : UIPanel
 
         HeaderLabel = new UILabel
         {
+            Name = "header",
             X = ROW_INSET_X,
             Y = 0,
             Height = HEADER_H,
@@ -91,7 +92,7 @@ internal sealed class PostListPane : UIPanel
         ListView = new VirtualizedListView<MailEntry, PostRowView>(
             ListIn(pane),
             ROW_HEIGHT,
-            (w, i) => new PostRowView(w, ShowsPostId) { Name = $"Post{i}" },
+            (w, i) => new PostRowView(w, ShowsPostId) { Name = $"row_{i}" },
             BindRow,
             ROW_INSET_X)
         {
@@ -123,7 +124,7 @@ internal sealed class PostListPane : UIPanel
     private static Rectangle ListIn(Rectangle pane) => new(0, HEADER_H, pane.Width, Math.Max(0, pane.Height - HEADER_H));
 
     /// <summary>The rows of the list, for the tests.</summary>
-    internal IEnumerable<UIElement> Rows => ListView.Children.Where(child => child.Name.StartsWith("Post", StringComparison.Ordinal));
+    internal IEnumerable<UIElement> Rows => ListView.Children.Where(child => child.Name.StartsWith("row_", StringComparison.Ordinal));
 
     /// <summary>Binds the rows now, as the next draw does.</summary>
     internal void BindRowsNow() => ListView.BindRowsNow();
@@ -291,20 +292,21 @@ internal sealed class PostListPane : UIPanel
                 subjectX = authorX + AUTHOR_W + COLUMN_GAP;
             }
 
-            IdLabel = AddColumn(0, showsPostId ? ID_W : 0, HorizontalAlignment.Right);
+            IdLabel = AddColumn("id", 0, showsPostId ? ID_W : 0, HorizontalAlignment.Right);
             IdLabel.Visible = showsPostId;
-            AuthorLabel = AddColumn(authorX, AUTHOR_W, HorizontalAlignment.Left);
-            DateLabel = AddColumn(dateX, DATE_W, showsPostId ? HorizontalAlignment.Right : HorizontalAlignment.Left);
+            AuthorLabel = AddColumn("author", authorX, AUTHOR_W, HorizontalAlignment.Left);
+            DateLabel = AddColumn("date", dateX, DATE_W, showsPostId ? HorizontalAlignment.Right : HorizontalAlignment.Left);
 
             //the subject is the final column and runs to the pane edge, where the label's clip trims it — so the
             //cutoff tracks the control rectangle exactly, independent of font size.
-            SubjectLabel = AddColumn(subjectX, Math.Max(0, width - subjectX), HorizontalAlignment.Left);
+            SubjectLabel = AddColumn("subject", subjectX, Math.Max(0, width - subjectX), HorizontalAlignment.Left);
         }
 
-        private UILabel AddColumn(int x, int width, HorizontalAlignment alignment)
+        private UILabel AddColumn(string name, int x, int width, HorizontalAlignment alignment)
         {
             var label = new UILabel
             {
+                Name = name,
                 X = x,
                 Y = 0,
                 Width = width,

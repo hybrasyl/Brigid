@@ -869,7 +869,7 @@ public sealed partial class WorldScreen
         //10 matches DisconnectPopup, the only other interruption-class modal.
         var popup = new OkPopupMessageControl("Group Invite", showCancel: true)
         {
-            Name = "GroupInvitePopup",
+            Name = "group_invite",
             ZIndex = 10
         };
         Root.AddChild(popup);

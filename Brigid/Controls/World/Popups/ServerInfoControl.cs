@@ -50,36 +50,37 @@ public sealed class ServerInfoControl : CenteredModalPanel
     {
         var y = ContentTop + 4;
 
-        NameRow = AddRow(ref y);
-        HostRow = AddRow(ref y);
-        TransportRow = AddRow(ref y);
-        DialectRow = AddRow(ref y);
+        NameRow = AddRow("name", ref y);
+        HostRow = AddRow("host", ref y);
+        TransportRow = AddRow("transport", ref y);
+        DialectRow = AddRow("dialect", ref y);
 
         y += 6;
-        TrustRow = AddRow(ref y);
+        TrustRow = AddRow("trust", ref y);
         //a real subject runs to "CN=..., O=..., L=..., S=..., C=US", which overruns the panel. These two
         //shrink rather than clip: a distinguished name loses its meaning from either end.
-        SubjectRow = AddRow(ref y);
+        SubjectRow = AddRow("subject", ref y);
         SubjectRow.ShrinkToFit = true;
-        IssuerRow = AddRow(ref y);
+        IssuerRow = AddRow("issuer", ref y);
         IssuerRow.ShrinkToFit = true;
-        ExpiryRow = AddRow(ref y);
-        FingerprintLine1 = AddRow(ref y);
-        FingerprintLine2 = AddRow(ref y);
+        ExpiryRow = AddRow("expiry", ref y);
+        FingerprintLine1 = AddRow("fingerprint_line_1", ref y);
+        FingerprintLine2 = AddRow("fingerprint_line_2", ref y);
 
         y += 6;
-        LatencyRow = AddRow(ref y);
+        LatencyRow = AddRow("latency", ref y);
 
         PingButton = AddBottomBarButton("Ping", PING_W, () => PingRequested?.Invoke());
     }
 
     //a row with no colour is plain text, in the theme's text colour; a colour passed here carries meaning
-    private UILabel AddRow(ref int y, Color? color = null)
+    private UILabel AddRow(string name, ref int y, Color? color = null)
     {
         var content = ContentBounds;
 
         var label = new UILabel
         {
+            Name = name,
             X = content.X,
             Y = y,
             Width = content.Width,

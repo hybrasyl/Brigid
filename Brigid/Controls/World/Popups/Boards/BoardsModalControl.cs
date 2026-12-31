@@ -109,11 +109,11 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
     public BoardsModalControl()
         : base("Boards", PANEL_W, PANEL_H, useTheme: true)
     {
-        Name = "BoardsModal";
+        Name = "boards_modal";
 
         var pane = ContentBounds;
 
-        IndexPane = new BoardIndexPane(pane);
+        IndexPane = new BoardIndexPane(pane) { Name = "boards" };
 
         //armed here, consumed by the matching ShowPostList reply — so a board the server pushes later doesn't
         //inherit "you got here from the index" and offer Up back into a stale one.
@@ -126,16 +126,16 @@ internal sealed class BoardsModalControl : CenteredModalPanel, IBoardView
         IndexPane.SelectionChanged += RefreshActions;
         AddChild(IndexPane);
 
-        ListPane = new PostListPane(pane);
+        ListPane = new PostListPane(pane) { Name = "posts" };
         ListPane.PostActivated += id => PostSelected?.Invoke(id);
         ListPane.SelectionChanged += RefreshActions;
         ListPane.LoadMoreRequested += id => LoadMoreRequested?.Invoke(id);
         AddChild(ListPane);
 
-        ReadPane = new PostReadPane(pane);
+        ReadPane = new PostReadPane(pane) { Name = "post" };
         AddChild(ReadPane);
 
-        ComposePane = new PostComposePane(pane);
+        ComposePane = new PostComposePane(pane) { Name = "form" };
         AddChild(ComposePane);
 
         //after the panes, since Prev/Next read the read pane's cursor. Created in the order they should read on

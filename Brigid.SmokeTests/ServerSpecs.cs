@@ -89,9 +89,9 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.WaitForShownAsync("options/keybinds");
 
                 //a click on the first section header folds it, so the next header is in the second row
-                var section = await app.WaitForShownAsync("options/keybinds/list/KeybindRow0/header");
+                var section = await app.WaitForShownAsync("options/keybinds/list/row_0/header");
                 await app.ClickAtAsync(section.X + 40, section.Y + section.Height / 2);
-                await app.WaitForShownAsync("options/keybinds/list/KeybindRow1/header");
+                await app.WaitForShownAsync("options/keybinds/list/row_1/header");
                 await app.ClickAsync("options/close");
                 await app.WaitForHiddenAsync(OPTIONS);
             });
@@ -356,13 +356,13 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.EnterWorldAsNewCharacterAsync();
                 await server.StopServiceAsync();
 
-                var message = await app.WaitForShownAsync("DisconnectPopup/message", TimeSpan.FromSeconds(30));
+                var message = await app.WaitForShownAsync("disconnected/message", TimeSpan.FromSeconds(30));
                 Assert.Equal("Connection lost.", message.Text);
 
                 //the client does not leave the world by itself
                 Assert.Null(await app.TryWaitForAsync(app.StateAsync, state => state.Screen != "WorldScreen", TimeSpan.FromSeconds(3)));
 
-                await app.ClickAsync("DisconnectPopup/ok");
+                await app.ClickAsync("disconnected/ok");
                 await app.WaitForScreenAsync("LobbyLoginScreen");
                 await app.WaitForAsync(app.AlertsAsync, titles => titles.Contains("Offline"), "the Offline alert at the main menu", TimeSpan.FromSeconds(30));
             });

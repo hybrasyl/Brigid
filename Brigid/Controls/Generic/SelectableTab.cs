@@ -95,6 +95,7 @@ public sealed class SelectableTab : UIPanel
 
         Label = new UILabel
         {
+            Name = "label",
             X = LABEL_INSET,
             Y = 0,
             Width = width - 2 * LABEL_INSET,

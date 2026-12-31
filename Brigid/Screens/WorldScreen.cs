@@ -432,6 +432,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //through here too, so mutate-then-persist-then-repaint lives in one keybind seam.
         KeybindCapture = new KeybindCaptureControl
         {
+            Name = "keybind_capture",
             ZIndex = 11
         };
         OptionsModal.KeybindRebindRequested += KeybindCapture.Show;
@@ -517,6 +518,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //OK sends the amount as the text of the NPC's entry; a cancel closes the entry, as the dialogue's Close does
         NpcGold = new GoldAmountControl
         {
+            Name = "npc_gold",
             ZIndex = 2
         };
         NpcGold.OnConfirm += amount => NpcSteps.SubmitText(amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -557,23 +559,23 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         DeleteConfirm = new OkPopupMessageControl("Delete Post", showCancel: true)
         {
             ZIndex = 11,
-            Name = "DeleteConfirm"
+            Name = "delete_confirm"
         };
         DiaryConfirm = new OkPopupMessageControl("Delete", showCancel: true)
         {
             ZIndex = 11,
-            Name = "DiaryConfirm"
+            Name = "diary_confirm"
         };
         DiaryNotice = new OkPopupMessageControl("Diary")
         {
             ZIndex = 11,
-            Name = "DiaryNotice"
+            Name = "diary_notice"
         };
         DiaryNotice.OnOk += () => DiaryNotice.Hide();
         BoardResponsePopup = new OkPopupMessageControl("Boards")
         {
             ZIndex = 11,
-            Name = "BoardResponsePopup"
+            Name = "board_response"
         };
 
         BoardResponsePopup.OnOk += () => BoardResponsePopup.Hide();
@@ -581,21 +583,21 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         ExchangeResultPopup = new OkPopupMessageControl("Exchange")
         {
             ZIndex = 3,
-            Name = "ExchangeResultPopup"
+            Name = "exchange_result"
         };
         ExchangeResultPopup.OnOk += () => ExchangeResultPopup.Hide();
 
         EmptyMerchantPopup = new OkPopupMessageControl("Bank")
         {
             ZIndex = 3,
-            Name = "EmptyMerchantPopup"
+            Name = "empty_merchant"
         };
         EmptyMerchantPopup.OnOk += () => EmptyMerchantPopup.Hide();
 
         DisconnectPopup = new OkPopupMessageControl("Disconnected", showCancel: true)
         {
             ZIndex = 10,
-            Name = "DisconnectPopup"
+            Name = "disconnected"
         };
 
         DisconnectPopup.OnOk += () =>
@@ -608,7 +610,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         ExitConfirmPopup = new OkPopupMessageControl("Log Out", showCancel: true)
         {
             ZIndex = 10,
-            Name = "ExitConfirmPopup"
+            Name = "exit_confirm"
         };
         ExitConfirmPopup.OnOk += ConfirmExit;
         ExitConfirmPopup.OnCancel += CancelExit;
@@ -692,6 +694,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         OtherProfile = new OtherProfileBook
         {
+            Name = "other_profile",
             ZIndex = 2
         };
         OtherProfile.GroupRequested += AskToGroup;
@@ -707,11 +710,12 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         WorldMap = new WorldMap(Game.Connection)
         {
+            Name = "world_map",
             ZIndex = 2
         };
 
         TownMapControl = new TownMapControl(PlayerTile);
-        ServerInfo = new ServerInfoControl();
+        ServerInfo = new ServerInfoControl() { Name = "server_info" };
         ServerInfo.PingRequested += SendEchoProbe;
 
         MapLoading = new MapLoadingBar
@@ -749,7 +753,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         Root = new WorldRootPanel(this)
         {
-            Name = "WorldRoot",
+            Name = "world_root",
             Width = ChaosGame.VIRTUAL_WIDTH,
             Height = ChaosGame.VIRTUAL_HEIGHT
         };

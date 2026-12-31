@@ -56,14 +56,14 @@ internal sealed class PostComposePane : UIPanel
     public PostComposePane(Rectangle pane, bool hudWindow = false)
     {
         Fields = hudWindow
-            ? new InputSlotPane { EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true, EnterPressed = HandleEnter }
-            : new InputSlotPane();
+            ? new InputSlotPane { Name = "fields", EndsTypingOnEnterOrEscape = true, EndsTypingOnPressOutside = true, EnterPressed = HandleEnter }
+            : new InputSlotPane { Name = "fields" };
         AddChild(Fields);
 
-        PartyLabel = AddFieldLabel("To", 0);
-        PartyBox = AddField("Party", 0, RECIPIENT_MAX_LENGTH);
-        AddFieldLabel("Subject", SUBJECT_Y);
-        SubjectBox = AddField("Subject", SUBJECT_Y, SUBJECT_MAX_LENGTH);
+        PartyLabel = AddFieldLabel("party_label", "To", 0);
+        PartyBox = AddField("party", 0, RECIPIENT_MAX_LENGTH);
+        AddFieldLabel("subject_label", "Subject", SUBJECT_Y);
+        SubjectBox = AddField("subject", SUBJECT_Y, SUBJECT_MAX_LENGTH);
 
         BodyField = new ScrollingTextField("Body", "BodyScrollBar", BODY_MAX_LENGTH);
         Fields.AddChild(BodyField.Box);
@@ -83,10 +83,11 @@ internal sealed class PostComposePane : UIPanel
         BodyField.Place(new Rectangle(0, BODY_TOP, bounds.Width, Math.Max(0, bounds.Height - BODY_TOP)));
     }
 
-    private UILabel AddFieldLabel(string text, int y)
+    private UILabel AddFieldLabel(string name, string text, int y)
     {
         var label = new UILabel
         {
+            Name = name,
             X = 0,
             Y = y,
             Width = LABEL_W,

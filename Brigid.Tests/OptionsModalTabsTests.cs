@@ -185,7 +185,7 @@ public class OptionsModalTabsTests
         keys.BindRowsNow();
         var all = keys.RowCount;
         var movement = KeybindCatalog.Entries.Count(entry => entry.Section == KeybindCatalog.KeybindSection.Movement);
-        var header = keys.FindChild<UIPanel>("KeybindRow0")!;
+        var header = keys.FindChild<UIPanel>("row_0")!;
 
         header.OnClick(new ClickEvent { Button = MouseButton.Left });
         Assert.Equal(all - movement, keys.RowCount);

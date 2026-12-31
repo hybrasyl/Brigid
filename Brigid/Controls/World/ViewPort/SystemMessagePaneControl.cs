@@ -29,7 +29,7 @@ public sealed class SystemMessagePaneControl : UIPanel
 
     public SystemMessagePaneControl(Rectangle viewportBounds)
     {
-        Name = "SystemMessagePane";
+        Name = "system_messages";
         Width = TextRenderer.CHAR_WIDTH * 48;
         Height = MAX_LINES * TextRenderer.CHAR_HEIGHT + ShadowMarginY;
         SetViewportBounds(viewportBounds);
@@ -39,7 +39,7 @@ public sealed class SystemMessagePaneControl : UIPanel
         {
             Lines[i] = new UILabel
             {
-                Name = $"SysMsg{i}",
+                Name = $"line_{i}",
                 Width = Width,
                 Height = TextRenderer.CHAR_HEIGHT + ShadowMarginY,
                 PaddingLeft = 0,

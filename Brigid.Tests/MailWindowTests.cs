@@ -861,8 +861,8 @@ public sealed class MailWindowTests : IDisposable
         window.ShowBoardIndex(Boards);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
-        window.Form.FindChild<UITextBox>("Subject")!.Text = "Plans";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("subject")!.Text = "Plans";
         window.Form.FindChild<UITextBox>("Body")!.Text = "Go north.";
 
         hud.Windows.Close(HudWindows.Mail);
@@ -919,7 +919,7 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         window.ShowPostList(3, "Temuair", [Entry(7)], isMail: false, allowHighlight: false);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Subject")!.Text = "Plans";
+        window.Form.FindChild<UITextBox>("subject")!.Text = "Plans";
 
         hud.Windows.Close(HudWindows.Mail);
         hud.Windows.Open(HudWindows.Mail);
@@ -966,7 +966,7 @@ public sealed class MailWindowTests : IDisposable
         Click(Tool(window, "reply"));
         Assert.False(window.HasUnsentForm);
 
-        window.Form.FindChild<UITextBox>("Subject")!.Text = "Re: Trade at noon";
+        window.Form.FindChild<UITextBox>("subject")!.Text = "Re: Trade at noon";
 
         Assert.True(window.HasUnsentForm);
     }
@@ -979,7 +979,7 @@ public sealed class MailWindowTests : IDisposable
         window.OpenWithDraft("Journal", new string('a', PostComposePane.BODY_MAX_LENGTH + 5));
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
 
         hud.Windows.Close(HudWindows.Mail);
         hud.Windows.Open(HudWindows.Mail);
@@ -1022,13 +1022,13 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         Click(Tool(window, "send"));
         window.SendStarted();
 
         ShowInbox(window, selectFirst: false);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Sabrael";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Sabrael";
         window.Form.FindChild<UITextBox>("Body")!.Text = "A second mail.";
 
         //a list of another box comes before the answer: the new form waits for its box
@@ -1074,7 +1074,7 @@ public sealed class MailWindowTests : IDisposable
         Assert.True(window.ShowsList);
 
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         Click(Tool(window, "send"));
         window.SendStarted();
 
@@ -1100,7 +1100,7 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         window.Form.FindChild<UITextBox>("Body")!.Text = "Meet me at the docks.";
         Click(Tool(window, "send"));
         window.SendStarted();
@@ -1125,7 +1125,7 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         Click(Tool(window, "send"));
         window.SendStarted();
 
@@ -1262,13 +1262,13 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Bobb";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Bobb";
 
         hud.Windows.Close(HudWindows.Mail);
         hud.Windows.Open(HudWindows.Mail);
         window.ShowPostList(0, "Mail", [Entry(1)], isMail: true, allowHighlight: false);
 
-        var party = window.Form.FindChild<UITextBox>("Party")!;
+        var party = window.Form.FindChild<UITextBox>("party")!;
         Assert.Equal("Bobb", party.Text);
         Assert.False(party.IsReadOnly);
     }
@@ -1392,7 +1392,7 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         Click(Tool(window, "send"));
         window.SendStarted();
         Assert.False(Tool(window, "discard").Enabled);
@@ -1414,7 +1414,7 @@ public sealed class MailWindowTests : IDisposable
 
         //a second mail sends; the late refusal of the first keeps the first, and Send stays off for the second
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Sabrael";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Sabrael";
         Click(Tool(window, "send"));
         window.SendStarted();
 
@@ -1439,7 +1439,7 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         hud.Windows.Close(HudWindows.Mail);
 
         WorldServer = MEDENIA_SERVER;
@@ -1494,7 +1494,7 @@ public sealed class MailWindowTests : IDisposable
         window.ShowBoardIndex([(0, "Mail"), (3, "Temuair")]);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         window.ShowPostList(3, "Temuair", [Entry(7)], isMail: false, allowHighlight: false);
         Click(Tool(window, "new"));
         window.Form.FindChild<UITextBox>("Body")!.Text = "Go north.";
@@ -1539,13 +1539,13 @@ public sealed class MailWindowTests : IDisposable
         hud.Windows.Open(HudWindows.Mail);
         ShowInbox(window);
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         Click(Tool(window, "send"));
         window.SendStarted();
         Click(Tool(window, "cancel"));
 
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Sabrael";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Sabrael";
         Click(Tool(window, "send"));
         window.SendStarted();
         window.ShowPostList(3, "Temuair", [Entry(7)], isMail: false, allowHighlight: false);
@@ -1565,7 +1565,7 @@ public sealed class MailWindowTests : IDisposable
         ShowInbox(window);
         Click(Tool(window, "reply"));
         Click(Tool(window, "new"));
-        window.Form.FindChild<UITextBox>("Party")!.Text = "Kedian";
+        window.Form.FindChild<UITextBox>("party")!.Text = "Kedian";
         Click(Tool(window, "send"));
         window.SendStarted();
 

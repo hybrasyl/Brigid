@@ -93,7 +93,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
     public CastablePopupControl()
         : base("Castable", PANEL_W, PANEL_H, useTheme: true)
     {
-        Name = "CastablePopup";
+        Name = "castable";
 
         var content = ContentBounds;
         var pane = new Rectangle(content.X, content.Y + TAB_H + TAB_TO_PANE, content.Width, content.Height - TAB_H - TAB_TO_PANE);
@@ -111,6 +111,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
     {
         var strip = new TabStrip(TabTitles, TAB_W, ButtonTier.Normal, TAB_GAP)
         {
+            Name = "tabs",
             X = content.X,
             Y = content.Y
         };
@@ -125,6 +126,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
     {
         var content = new InputSlotPane
         {
+            Name = "chants",
             X = pane.X,
             Y = pane.Y,
             Width = pane.Width,
@@ -134,7 +136,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
         //the bar sits beside the boxes and is driven by the shared scroll model; it hides when every line fits.
         LineScrollBar = new ScrollBarControl
         {
-            Name = "ChantScrollBar",
+            Name = "chant_scroll",
             X = pane.Width - ScrollBarControl.DEFAULT_WIDTH,
             Y = 0,
             Height = VISIBLE_LINES * LINE_STRIDE
@@ -146,7 +148,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
         {
             TextInputs[i] = new UITextBox
             {
-                Name = $"ChantLine{i}",
+                Name = $"chant_{i}",
                 X = 0,
                 Y = i * LINE_STRIDE,
                 Width = boxWidth,
@@ -169,7 +171,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
         //the reason for a grey Save, on every HUD: one line under the six rows that show
         ReadOnlyNote = new UILabel
         {
-            Name = "ReadOnlyNote",
+            Name = "read_only_note",
             X = 0,
             Y = pane.Height - TextRenderer.CHAR_HEIGHT,
             Width = boxWidth,
@@ -213,7 +215,7 @@ public sealed class CastablePopupControl : CenteredModalPanel
 
     private CastableDetailsPane BuildDetailsPane(Rectangle pane)
     {
-        var content = new CastableDetailsPane(pane);
+        var content = new CastableDetailsPane(pane) { Name = "details" };
         TabPanes[(int)CastableTab.Details] = content;
         AddChild(content);
 

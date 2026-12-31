@@ -110,7 +110,7 @@ public sealed class BankShopPanel : FramePanel
 
     public BankShopPanel()
     {
-        Name = "BankShop";
+        Name = "bank_shop";
         Visible = false;
         Width = PANEL_WIDTH;
         Height = PANEL_HEIGHT;
@@ -120,6 +120,7 @@ public sealed class BankShopPanel : FramePanel
 
         TitleLabel = new UILabel
         {
+            Name = "title",
             X = 0,
             Y = (TITLE_H - TextRenderer.CHAR_HEIGHT) / 2,
             Width = PANEL_WIDTH,
@@ -139,6 +140,7 @@ public sealed class BankShopPanel : FramePanel
 
             var tab = new SelectableTab(string.Empty, TAB_W, ButtonTier.Large)
             {
+                Name = $"tab_{i}",
                 X = PADDING,
                 Y = ROWS_Y + i * ROW_H + (ROW_H - TAB_H) / 2,
                 Visible = false
@@ -160,6 +162,7 @@ public sealed class BankShopPanel : FramePanel
 
             var row = new ItemRow(ITEM_W)
             {
+                Name = $"row_{i}",
                 RowIndex = i,
                 X = ITEM_X,
                 Y = ROWS_Y + i * ROW_H,
@@ -179,6 +182,7 @@ public sealed class BankShopPanel : FramePanel
 
         TabPrevButton = new TextButton("<", 16, ButtonTier.Normal)
         {
+            Name = "tab_prev",
             X = PADDING,
             Y = btnY
         };
@@ -187,6 +191,7 @@ public sealed class BankShopPanel : FramePanel
 
         TabNextButton = new TextButton(">", 16, ButtonTier.Normal)
         {
+            Name = "tab_next",
             X = PADDING + 18,
             Y = btnY
         };
@@ -195,6 +200,7 @@ public sealed class BankShopPanel : FramePanel
 
         GoldLabel = new UILabel
         {
+            Name = "gold",
             X = PADDING + 40,
             Y = BOTTOM_Y + (BOTTOM_H - TextRenderer.CHAR_HEIGHT) / 2,
             Width = 150,
@@ -210,6 +216,7 @@ public sealed class BankShopPanel : FramePanel
 
         PageLabel = new UILabel
         {
+            Name = "page",
             X = itemPrevX - 76,
             Y = BOTTOM_Y + (BOTTOM_H - TextRenderer.CHAR_HEIGHT) / 2,
             Width = 72,
@@ -223,6 +230,7 @@ public sealed class BankShopPanel : FramePanel
 
         ItemPrevButton = new TextButton("<", 16, ButtonTier.Normal)
         {
+            Name = "page_prev",
             X = itemPrevX,
             Y = btnY
         };
@@ -232,6 +240,7 @@ public sealed class BankShopPanel : FramePanel
 
         ItemNextButton = new TextButton(">", 16, ButtonTier.Normal)
         {
+            Name = "page_next",
             X = itemNextX,
             Y = btnY
         };
@@ -240,6 +249,7 @@ public sealed class BankShopPanel : FramePanel
 
         OkButton = new TextButton("OK", okW, ButtonTier.Normal)
         {
+            Name = "ok",
             X = PANEL_WIDTH - PADDING - okW,
             Y = btnY
         };
@@ -629,6 +639,7 @@ public sealed class BankShopPanel : FramePanel
             //display-only children so the row stays the deepest hit-test target (reliable OnMouseLeave for the tooltip)
             IconImage = new UIImage
             {
+                Name = "icon",
                 X = 4,
                 Y = (ROW_H - ICON_SIZE) / 2,
                 Width = ICON_SIZE,
@@ -638,6 +649,7 @@ public sealed class BankShopPanel : FramePanel
 
             NameLabel = new UILabel
             {
+                Name = "name",
                 X = 4 + ICON_SIZE + 6,
                 Y = (ROW_H - TextRenderer.CHAR_HEIGHT) / 2,
                 Width = width - (4 + ICON_SIZE + 6) - COUNT_W - 4,
@@ -647,6 +659,7 @@ public sealed class BankShopPanel : FramePanel
 
             CountLabel = new UILabel
             {
+                Name = "count",
                 X = width - COUNT_W - 4,
                 Y = (ROW_H - TextRenderer.CHAR_HEIGHT) / 2,
                 Width = COUNT_W,

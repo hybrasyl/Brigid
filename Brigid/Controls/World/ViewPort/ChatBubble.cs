@@ -108,7 +108,7 @@ public sealed class ChatBubble : UIImage
             lines,
             textColor,
             bubbleWidth,
-            totalHeight);
+            totalHeight) { Name = "chat_bubble" };
     }
 
     public override void Draw(SpriteBatch spriteBatch)

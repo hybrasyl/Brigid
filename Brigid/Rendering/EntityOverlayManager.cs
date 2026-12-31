@@ -78,7 +78,7 @@ public sealed class EntityOverlayManager
         if (HealthBars.TryGetValue(entityId, out var existing))
             existing.Reset(healthPercent);
         else
-            HealthBars[entityId] = new HealthBar(entityId, healthPercent);
+            HealthBars[entityId] = new HealthBar(entityId, healthPercent) { Name = "health_bar" };
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ public sealed class EntityOverlayManager
 
             if (!GroupBoxes.TryGetValue(entity.Id, out var groupBox))
             {
-                groupBox = new GroupBox(entity.Id);
+                groupBox = new GroupBox(entity.Id) { Name = "group_box" };
                 GroupBoxes[entity.Id] = groupBox;
             }
 

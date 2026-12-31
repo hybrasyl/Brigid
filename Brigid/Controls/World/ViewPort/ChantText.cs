@@ -60,7 +60,7 @@ public sealed class ChantText : UIPanel
         var textAreaWidth = CHARS_PER_LINE * 6 + 2;
         var totalHeight = visualLines.Count * LINE_HEIGHT;
 
-        var overlay = new ChantText(entityId, textAreaWidth, totalHeight);
+        var overlay = new ChantText(entityId, textAreaWidth, totalHeight) { Name = "chant_text" };
 
         for (var i = 0; i < visualLines.Count; i++)
         {
@@ -69,7 +69,7 @@ public sealed class ChantText : UIPanel
 
             var label = new UILabel
             {
-                Name = $"Line{i}",
+                Name = $"line_{i}",
                 X = centered ? (textAreaWidth - lineWidth) / 2 : 0,
                 Y = i * LINE_HEIGHT,
                 Width = lineWidth,

@@ -258,7 +258,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
             MacroBoxes[i] = new UITextBox
             {
-                Name = $"Macro{i}",
+                Name = $"macro_{i}",
                 X = MACRO_LABEL_W + 4,
                 Y = rowY,
                 Width = bounds.Width - MACRO_LABEL_W - 4,
@@ -302,7 +302,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         {
             FriendCol1[i] = new UITextBox
             {
-                Name = $"Left{i}",
+                Name = $"friend_left_{i}",
                 X = 0,
                 Y = i * FRIEND_STRIDE,
                 Width = colWidth,
@@ -315,7 +315,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
             FriendCol2[i] = new UITextBox
             {
-                Name = $"Right{i}",
+                Name = $"friend_right_{i}",
                 X = colWidth + PANE_GAP,
                 Y = i * FRIEND_STRIDE,
                 Width = colWidth,

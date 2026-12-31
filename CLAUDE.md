@@ -32,7 +32,8 @@ Brigid.slnx (.NET 10.0, C# 14)
 ├── Brigid.Tests          — xunit regression tests
 ├── Brigid.Tests.SampleModule — a dev module for the loader tests (not referenced; copied)
 ├── Brigid.TestDriver     — the BRIG-184 test driver dev module (never published)
-└── Brigid.SmokeTests     — xunit smoke tests that start and drive the built client
+├── Brigid.SmokeTests     — xunit smoke tests that start and drive the built client
+└── Tools/Brigid.UiPrimitivesReport — the check of the control names and its report (never published)
 ```
 
 DALib (Dark Ages file format + networking support) comes from the pinned NuGet package (1.0.0-alpha3) by default. Build with `-p:UseLocalDALib=true` to use the sibling checkout at `../dalib` when co-developing DALib alongside Brigid. DALib models the retail/USDA wire format as ground truth; Hybrasyl protocol divergence lives in `Brigid.Networking/Definitions/HybrasylExtensions.cs`, never in DALib.
@@ -316,6 +317,7 @@ Per-frame processor that reads `InputBuffer` state and produces UI events. Key c
 
 ### UI Patterns
 - UI panels derive from `CenteredModalPanel` (a modal), `FramePanel` (a framed box) or `UIPanel` (a layout of its own). No panel reads a legacy control file: a retail place that a panel keeps is a constant in the code (`RetailHudRects`, `StatusBookLayout`, `RetailDialogueLayout`)
+- Give each control a `Name` (BRIG-79): lowercase letters, digits and `_`, the role of the control and not its text (`gold`, not `label3`), and unique in its parent. A repeated control has its index in the name (`$"row_{i}"`). The name comes from the initializer or from the constructor of the class; a helper that makes a control takes the name as a parameter. A layout override (BRIG-110) and the smoke tests address a control by its name, so do not change a name without a reason. `ControlNamesTests` reads the source through `Tools/Brigid.UiPrimitivesReport` (`ControlScan`: syntax only) and fails for a control with no name or with a bad one; a `//decorative:` comment on the statement excuses a control that nothing addresses. `dotnet run --project Tools/Brigid.UiPrimitivesReport` writes the list of all controls to `Scripts/output/ui-primitives.md`
 - Theme art: `TextButton`, `SelectableTab` and `CenteredModalPanel` draw the `ui_theme` pack's parts when `UIElement.IsThemed` is true, and keep their flat `DialogPalette` look for a role the pack does not supply. `UseTheme` is a `bool?`: null inherits from the parent, so one switch on a panel themes everything in it. A panel draws its own fill, border and `Background` in `UIPanel.DrawChrome`; a themed control overrides it and calls the base only when `UIElement.TryDrawThemePart` returns false. A control that must not fall back to its base's part (the wooden sign, which must not draw `frame.panel`) calls `UIPanel.DrawFlatChrome`, the fill and border only. Draw theme art only through `TryDrawThemePart` (its `shown` area clips a part that keeps its full size, as the fill of a meter does) and colours through `ThemeColor`, so the later per-control `ui_panels` layer has one place to go.
 - Popup panels use `Show()`/`Hide()` for visibility and are children of the WorldScreen Root panel
 - There is one HUD, `MainHudControl` (`WorldScreen.MainHud`), in one of its layouts (`HudLayoutSwitch`, BRIG-156). A camera offset comes from the world height of the HUD (`CameraPlacement`)
