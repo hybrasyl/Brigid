@@ -148,7 +148,8 @@ public sealed class SpellBook
             sprite,
             name,
             spellType,
-            prompt,
+            //Hybrasyl ends the prompt with a NUL, also an empty one
+            prompt?.TrimEnd('\0'),
             castLines,
             ChantLinesOf(chants));
         SlotChanged?.Invoke(slot);

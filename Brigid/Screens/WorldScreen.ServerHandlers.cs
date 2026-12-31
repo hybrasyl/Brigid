@@ -1468,8 +1468,8 @@ public sealed partial class WorldScreen
                 (false, true) => $"The Report window has a report that is not sent.\nPress OK to {action}, and the report is lost.",
                 (true, false) => $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.",
 
-                //the send went through while the question showed
-                _ => $"The report or the mail is sent now.\nPress OK to {action}."
+                //the player sent or cleared the text while the question showed
+                _ => $"No mail or report is lost now.\nPress OK to {action}."
             });
 
         var counting = closesClient ? "Exiting the game" : "Logging out";
