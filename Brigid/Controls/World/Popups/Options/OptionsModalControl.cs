@@ -86,7 +86,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private KeybindsTabControl KeybindsTab = null!;
 
-    private readonly int PaneX;
+    private int PaneX => ContentBounds.X + TAB_W + PANE_GAP;
 
     private OptionsTab Active = OptionsTab.Gameplay;
 
@@ -117,7 +117,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
     {
         ShownTabs = retailTabs ? RetailTabs : OtherTabs;
         var content = ContentBounds;
-        PaneX = content.X + TAB_W + PANE_GAP;
         var paneRect = new Rectangle(PaneX, content.Y, content.Right - PaneX, content.Height);
 
         Tabs = BuildTabColumn(content);
@@ -200,9 +199,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             bounds.Width,
             ROW_H,
             UiThemeChoices.Installed(),
-            ClientSettings.UiTheme,
-            UiThemeChoices.IsActive,
-            THEME_HINT)
+            ClientSettings.UiTheme)
         {
             Name = "theme",
             Y = DISPLAY_STRIDE,
@@ -210,7 +207,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             MaxListRows = (bounds.Height - DISPLAY_STRIDE) / ROW_H - 1
         };
 
-        theme.ThemeChosen += UiThemeChoices.Save;
+        theme.ThemeChosen += UiThemeChoices.Choose;
         pane.AddChild(theme);
 
         //the font row has the columns of the theme row
@@ -491,9 +488,6 @@ public sealed class OptionsModalControl : CenteredModalPanel
         SettingBaseNames[index] = name;
         RefreshLabel(index);
     }
-
-    /// <summary>The hint of the theme row: the choice applies at the next lobby (BRIG-218).</summary>
-    internal const string THEME_HINT = "Applies at the lobby";
 
     private void CycleFont() => FontButton.SetText(ClientChoices.CycleFont());
 

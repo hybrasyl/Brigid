@@ -39,6 +39,7 @@ public sealed class PrimitiveGallery : CenteredModalPanel
     private const int BOX_W = 140;
     private const int BOX_H = 70;
     private const int CHIP = 12;
+    private const int CHIP_GAP = 4;
     private const int CHIP_ROW = 16;
     private const int CHIP_COLUMN = 146;
     private const int STATUS_SIZE = 16;
@@ -49,8 +50,8 @@ public sealed class PrimitiveGallery : CenteredModalPanel
     private const int PROGRESS_GAP = 6;
 
 
-    //where each colour chip is drawn, in panel coordinates, in the order of ThemeRoles.Colours; with no theme colour, a chip shows the flat value of its role
-    private readonly Rectangle[] ChipRects;
+    //the label beside each colour chip, in the order of ThemeRoles.Colours; the chip draws at the left of its label, so it moves with it
+    private readonly UILabel[] ChipLabels = new UILabel[ThemeRoles.Colours.Length];
 
     private readonly DropDown DropDownSample;
 
@@ -267,23 +268,18 @@ public sealed class PrimitiveGallery : CenteredModalPanel
         //colour chips, two columns; a colour that the theme does not set says "flat"
         AddHeader(new UILabel { Name = "colours_header", Text = "Colours (the theme's, else the flat value)" }, bx, by);
         by += HEADER_H + 2;
-        ChipRects = new Rectangle[ThemeRoles.Colours.Length];
-
-        for (var i = 0; i < ThemeRoles.Colours.Length; i++)
-            ChipRects[i] = new Rectangle(bx + (i % 2) * CHIP_COLUMN, by + (i / 2) * CHIP_ROW + 1, CHIP, CHIP);
-
-        AddChipLabel(new UILabel { Name = "chip_text" }, 0);
-        AddChipLabel(new UILabel { Name = "chip_text_disabled" }, 1);
-        AddChipLabel(new UILabel { Name = "chip_text_selected" }, 2);
-        AddChipLabel(new UILabel { Name = "chip_text_title" }, 3);
-        AddChipLabel(new UILabel { Name = "chip_text_error" }, 4);
-        AddChipLabel(new UILabel { Name = "chip_divider" }, 5);
-        AddChipLabel(new UILabel { Name = "chip_border" }, 6);
-        AddChipLabel(new UILabel { Name = "chip_row_hover" }, 7);
-        AddChipLabel(new UILabel { Name = "chip_row_selected" }, 8);
-        AddChipLabel(new UILabel { Name = "chip_row_alternate" }, 9);
-        AddChipLabel(new UILabel { Name = "chip_input_text" }, 10);
-        AddChipLabel(new UILabel { Name = "chip_input_focus" }, 11);
+        AddChipLabel(new UILabel { Name = "chip_text" }, 0, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_text_disabled" }, 1, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_text_selected" }, 2, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_text_title" }, 3, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_text_error" }, 4, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_divider" }, 5, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_border" }, 6, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_row_hover" }, 7, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_row_selected" }, 8, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_row_alternate" }, 9, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_input_text" }, 10, bx, by);
+        AddChipLabel(new UILabel { Name = "chip_input_focus" }, 11, bx, by);
         by += (ThemeRoles.Colours.Length + 1) / 2 * CHIP_ROW + 8;
 
         //the social status icons: the theme's, else Brigid's own; an empty box has neither (the gallery reads no dat file)
@@ -460,19 +456,32 @@ public sealed class PrimitiveGallery : CenteredModalPanel
     }
 
     //a role name beside its colour chip, marked "flat" when the theme does not set the colour
-    private void AddChipLabel(UILabel label, int index)
+    private void AddChipLabel(UILabel label, int index, int x, int y)
     {
-        var chip = ChipRects[index];
-        var role = ThemeRoles.Colours[index];
-
-        label.Text = TryGetThemeColor(role, out _) ? role : $"{role} (flat)";
-        label.X = chip.Right + 4;
-        label.Y = chip.Y - 1;
+        label.X = x + (index % 2) * CHIP_COLUMN + CHIP + CHIP_GAP;
+        label.Y = y + (index / 2) * CHIP_ROW;
         label.Width = CHIP_COLUMN - CHIP - 8;
         label.Height = CHIP_ROW - 2;
         label.IsHitTestVisible = false;
         label.SetForegroundRole(ThemeRoles.Text);
+        ChipLabels[index] = label;
         AddChild(label);
+        ShowChipRole(index);
+    }
+
+    private void ShowChipRole(int index)
+    {
+        var role = ThemeRoles.Colours[index];
+        ChipLabels[index].Text = TryGetThemeColor(role, out _) ? role : $"{role} (flat)";
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        //the theme can change under the gallery (BRIG-226)
+        for (var i = 0; i < ChipLabels.Length; i++)
+            ShowChipRole(i);
+
+        base.Update(gameTime);
     }
 
     public override void Draw(SpriteBatch spriteBatch)
@@ -484,8 +493,8 @@ public sealed class PrimitiveGallery : CenteredModalPanel
 
         for (var i = 0; i < ThemeRoles.Colours.Length; i++)
         {
-            var chip = ChipRects[i];
-            var screen = new Rectangle(ScreenX + chip.X, ScreenY + chip.Y, chip.Width, chip.Height);
+            var label = ChipLabels[i];
+            var screen = new Rectangle(label.ScreenX - CHIP_GAP - CHIP, label.ScreenY + 1, CHIP, CHIP);
 
             DrawRectClipped(spriteBatch, screen, ThemeColor(ThemeRoles.Colours[i]));
             DrawBorderClipped(spriteBatch, screen, DialogPalette.Text);

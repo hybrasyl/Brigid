@@ -3,7 +3,6 @@ using System.IO.Compression;
 using System.Text;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
-using Brigid.Controls.World.Popups.Options;
 using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using Brigid.Systems;
@@ -15,8 +14,7 @@ namespace Brigid.Tests;
 
 /// <summary>
 ///     The theme choice in Options (BRIG-124): Automatic, each installed theme by its display name, and None. A choice is
-///     raised to the host, which saves it; it applies at the next lobby (BRIG-218), so the hint shows while the chosen theme
-///     is not the active one. The row grows with the open list, so the list draws and takes clicks.
+///     raised to the host, which applies it at once (BRIG-226). The row grows with the open list, so the list draws and takes clicks.
 /// </summary>
 [Collection("AssetPackRegistry")]
 public sealed class ThemePickerTests : IDisposable
@@ -54,9 +52,7 @@ public sealed class ThemePickerTests : IDisposable
             new AssetPackManifest { SchemaVersion = 1, PackId = packId, ContentType = "ui_theme", Priority = priority, Name = name }));
     }
 
-    private static ThemePicker NewPicker(string? stored, string? active = null)
-        => new(380, ROW_H, Entries, stored, value => string.Equals(value ?? "stone", active ?? "stone", StringComparison.OrdinalIgnoreCase),
-            OptionsModalControl.THEME_HINT);
+    private static ThemePicker NewPicker(string? stored) => new(380, ROW_H, Entries, stored);
 
     [Theory]
     [InlineData(null, 0)]
@@ -80,23 +76,6 @@ public sealed class ThemePickerTests : IDisposable
         picker.Choose(3);
 
         Assert.Equal(["wood", null, AssetPackRegistry.NO_UI_THEME], chosen);
-    }
-
-    [Fact]
-    public void TheHintShows_WhileTheChosenThemeIsNotTheActiveOne()
-    {
-        //stone is active, through Automatic or by its name
-        var picker = NewPicker(null);
-        Assert.False(picker.ShowsHint);
-
-        picker.Choose(2);
-        Assert.True(picker.ShowsHint);
-
-        picker.Choose(1);
-        Assert.False(picker.ShowsHint);
-
-        picker.Choose(3);
-        Assert.True(picker.ShowsHint);
     }
 
     [Fact]
@@ -164,21 +143,5 @@ public sealed class ThemePickerTests : IDisposable
         Assert.Null(AssetPackRegistry.GetUiThemePack());
         Assert.Null(AssetPackRegistry.ResolveUiTheme(AssetPackRegistry.NO_UI_THEME));
         Assert.Empty(warnings);
-    }
-
-    //the world's Options gives the hint that says when its choice applies (BRIG-218)
-    [Fact]
-    public void TheHintIsTheTextOfTheHost()
-        => Assert.Equal(OptionsModalControl.THEME_HINT, NewPicker(null).FindChild<UILabel>("hint")!.Text);
-
-    //a host whose choice applies at once gives no hint, and the picker shows none
-    [Fact]
-    public void APickerWithNoHintShowsNone()
-    {
-        var picker = new ThemePicker(380, ROW_H, Entries, null, value => value is null);
-
-        picker.Choose(2);
-
-        Assert.False(picker.ShowsHint);
     }
 }

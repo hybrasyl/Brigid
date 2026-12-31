@@ -7,8 +7,8 @@ namespace Brigid.Systems;
 /// <summary>
 ///     The theme choices that the player sees in Options (<c>ThemePicker</c>) and in the launcher: Automatic (the first
 ///     theme), each theme by its display name, and None (the flat look). A choice is stored in
-///     <see cref="ClientSettings.UiTheme" />, and each lobby applies it (<see cref="Apply" />). Free of UI types, so that
-///     the asset-free launcher can use it.
+///     <see cref="ClientSettings.UiTheme" />; the world applies it at once (<see cref="Choose" />), and each lobby applies the
+///     stored choice when it starts (<see cref="Apply" />). Free of UI types, so that the asset-free launcher can use it.
 /// </summary>
 public static class UiThemeChoices
 {
@@ -20,6 +20,17 @@ public static class UiThemeChoices
     {
         ClientSettings.UiTheme = value;
         ClientSettings.Save();
+    }
+
+    /// <summary>
+    ///     Saves <paramref name="value" /> and makes its theme the active theme: the choice in the world's Options (BRIG-226).
+    ///     The controls of the world stay, because they hold what the player does now; each one reads its parts and colours
+    ///     at each draw, and a panel that grows for its frame fits it again at its next update (<c>FramePanel.FitFrame</c>).
+    /// </summary>
+    public static void Choose(string? value)
+    {
+        Save(value);
+        Apply(value);
     }
 
     /// <summary>One entry: the stored value (null for Automatic) and the text that a list shows.</summary>
@@ -91,9 +102,8 @@ public static class UiThemeChoices
     public static bool IsActive(string? stored) => ReferenceEquals(AssetPackRegistry.ResolveUiTheme(stored), AssetPackRegistry.GetUiThemePack());
 
     /// <summary>
-    ///     Makes the theme of <paramref name="stored" /> the active theme (BRIG-218). True when the active theme changed, so
-    ///     that the caller builds its controls again; false when it is already active, and then the registry is not
-    ///     changed and logs nothing.
+    ///     Makes the theme of <paramref name="stored" /> the active theme (BRIG-218). True when the active theme
+    ///     changed; false when it is already active, and then the registry is not changed and logs nothing.
     /// </summary>
     public static bool Apply(string? stored)
     {

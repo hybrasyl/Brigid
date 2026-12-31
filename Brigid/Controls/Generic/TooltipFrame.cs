@@ -76,13 +76,17 @@ public class TooltipFrame : FramePanel
     protected bool HasLines => Lines.Count > 0;
 
     /// <summary>
-    ///     Sets the lines, and fits the frame to them. The same lines again change nothing, so a host can give its lines at
-    ///     each frame and the frame wraps them only when they change.
+    ///     Sets the lines, and fits the frame to them. The same lines again keep their wrap, so a host can give its lines at
+    ///     each frame.
     /// </summary>
     public void SetLines(IReadOnlyList<TooltipLine> lines)
     {
         if (ReferenceEquals(lines, Lines) || lines.SequenceEqual(Lines))
+        {
+            EnsureFitted();
+
             return;
+        }
 
         Lines = lines;
         Fit();
@@ -127,12 +131,12 @@ public class TooltipFrame : FramePanel
         (X, Y) = TooltipPlacement.CursorAnchored(mouseX, mouseY, Width, Height);
     }
 
-    //a new face or window size wraps the lines again, and a frame part that reads late with a wider border (BRIG-227) needs
-    //the new size: the same lines do not fit again on their own. a tooltip with no parent gets no update, so the callers
+    //a new face or window size wraps the lines again, and another frame (a new theme, BRIG-226, or a part that reads late,
+    //BRIG-227) needs the new size: the same lines do not fit again on their own. a tooltip with no parent gets no update, so the callers
     //check
     private void EnsureFitted()
     {
-        if (Fitted.Changed || !DrawsThemeFrame)
+        if (Fitted.Changed || NeedsNewInset)
             Fit();
     }
 

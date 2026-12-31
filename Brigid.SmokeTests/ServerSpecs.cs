@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using SkiaSharp;
 using Xunit;
 
 namespace Brigid.SmokeTests;
@@ -32,6 +34,9 @@ public sealed class ServerSpecs(SmokeServer server)
     private const string MOVABLE_INVENTORY = "movable_inventory";
     private const string PAUSE_MENU = "pausemenu";
     private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
+
+    //the one colour of the frame of the theme spec
+    private static readonly SKColor ThemeFrame = new(120, 30, 30);
 
     //the wait of a check that a key does not show or hide a control
     private static readonly TimeSpan Moment = TimeSpan.FromSeconds(2);
@@ -222,10 +227,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 foreach (var window in (string[]) ["pausemenu", "abilities_panel", "mail_panel", "inventory_panel", "details_panel"])
                     Assert.False(Assert.IsType<ControlInfo>(await app.FindAsync(window)).Shown, window);
 
-                //the list opens under the box, a row for each kind
-                var kind = await app.WaitForShownAsync("report_window/kind");
-                await app.ClickAsync("report_window/kind");
-                await app.ClickAtAsync(kind.X + 20, kind.Y + 2 * kind.Height + kind.Height / 2);
+                await app.ChooseAsync("report_window/kind", 1);
                 await app.WaitForHiddenAsync("report_window/fields/block");
                 Assert.Equal("qswag tests", (await app.FindAsync("report_window/fields/report_title"))?.Text);
 
@@ -589,6 +591,71 @@ public sealed class ServerSpecs(SmokeServer server)
                     lines => lines.Contains(prefix + typed[..240]),
                     "the whole chat line");
             });
+
+    /// <summary>
+    ///     BRIG-226: a theme choice in the world's Options applies at once. The open Options modal takes the frame of the new
+    ///     theme, and the connection and the open Inventory window stay. The theme of this spec has a frame of one colour,
+    ///     which a pixel of the window shows.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AThemeChoiceInTheWorldAppliesAtOnce()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("A");
+                var inventory = await app.WaitForShownAsync("inventory_panel");
+                await app.PressAsync("F4");
+                await app.WaitForShownAsync(OPTIONS);
+                await app.ClickAsync("options/categories/tab_1");
+                await WaitForThemedFrameAsync(app, true);
+
+                //the entries are Automatic, the theme and None; Automatic is the theme
+                await ChooseThemeAsync(app, 2);
+                await WaitForThemedFrameAsync(app, false);
+                Assert.Equal(inventory, await app.FindAsync("inventory_panel"));
+
+                await ChooseThemeAsync(app, 1);
+                await WaitForThemedFrameAsync(app, true);
+                Assert.Equal(inventory, await app.FindAsync("inventory_panel"));
+                Assert.Equal("World", (await app.StateAsync()).Connection);
+            },
+            addPacks: WriteTheme);
+
+    private static async Task ChooseThemeAsync(BrigidApp app, int entry)
+        => await app.ChooseAsync((await app.WaitForShownAsync("theme")).Path + "/choice", entry);
+
+    private static async Task WaitForThemedFrameAsync(BrigidApp app, bool themed)
+    {
+        var options = await app.WaitForShownAsync(OPTIONS);
+
+        await app.WaitForAsync(
+            async () =>
+            {
+                using var window = SKBitmap.Decode(await app.ScreenshotAsync());
+
+                return window.GetPixel((options.X + 3) * window.Width / 640, (options.Y + 3) * window.Height / 480);
+            },
+            pixel => pixel == ThemeFrame == themed,
+            themed ? "the frame of the theme" : "the flat frame");
+    }
+
+    private static void WriteTheme(string assets)
+    {
+        //48 by 48 px of ThemeFrame
+        const string FRAME = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOUlEQVR42u3OMQ0AAAgDsCmZTuTjgnA0qYBm2lciJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJHQXWjACVFsrgOlYAAAAAElFTkSuQmCC";
+        using var pack = ZipFile.Open(Path.Combine(assets, "smoke-theme.datf"), ZipArchiveMode.Create);
+        Write("_manifest.json", """{ "schema_version": 1, "pack_id": "smoke-theme", "pack_version": "1.0.0", "content_type": "ui_theme" }"""u8);
+        Write("theme.json", """{ "parts": { "frame.panel": { "file": "frame.png", "slice": [11, 11, 11, 11] } } }"""u8);
+        Write("frame.png", Convert.FromBase64String(FRAME));
+
+        void Write(string name, ReadOnlySpan<byte> bytes)
+        {
+            using var stream = pack.CreateEntry(name).Open();
+            stream.Write(bytes);
+        }
+    }
 
     /// <summary>
     ///     BRIG-220: the view button of the Inventory window changes the slots to the list, and the movable inventory shows

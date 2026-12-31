@@ -105,8 +105,8 @@ public sealed class ConfigPanelControl : FramePanel
         //look: the theme row is first in the section, so that its open list covers the rows below it
         AddHeader("look_header", "Look", x, ref y, width);
 
-        //a choice applies at once, so the row has no hint. The open list stays inside the panel with any number of themes
-        Theme = new ThemePicker(width, ROW_H, themes, null, UiThemeChoices.IsActive)
+        //the open list stays inside the panel with any number of themes
+        Theme = new ThemePicker(width, ROW_H, themes, null)
         {
             Name = "theme",
             X = x,
