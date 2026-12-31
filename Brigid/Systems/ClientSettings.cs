@@ -51,6 +51,10 @@ public static class ClientSettings
     //legacy key.
     public static bool VaultIconView { get; set; }
 
+    //the view of the Inventory window and the movable inventory of the new HUD (BRIG-220): true for the rows, false for the
+    //grid of slots. Not a legacy key.
+    public static bool InventoryListView { get; set; }
+
     //the group unit frames of the new HUD (BRIG-200): true when the player folded them to their buttons. Not a legacy key.
     public static bool GroupFramesFolded { get; set; }
 
@@ -338,6 +342,11 @@ public static class ClientSettings
 
                     break;
 
+                case "InventoryListView":
+                    InventoryListView = value == "1";
+
+                    break;
+
                 case "GroupFramesFolded":
                     GroupFramesFolded = value == "1";
 
@@ -409,6 +418,7 @@ public static class ClientSettings
 
             writer.WriteLine($"MovableInventoryOpen: {(MovableInventoryOpen ? 1 : 0)}");
             writer.WriteLine($"VaultIconView: {(VaultIconView ? 1 : 0)}");
+            writer.WriteLine($"InventoryListView: {(InventoryListView ? 1 : 0)}");
             writer.WriteLine($"GroupFramesFolded: {(GroupFramesFolded ? 1 : 0)}");
             writer.WriteLine($"ChatFocused: {(ChatFocused ? 1 : 0)}");
             writer.WriteLine($"RetailHudLayout: {RetailHudLayout}");

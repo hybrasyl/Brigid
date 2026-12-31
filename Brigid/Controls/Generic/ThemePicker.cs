@@ -19,8 +19,11 @@ namespace Brigid.Controls.Generic;
 /// </summary>
 public sealed class ThemePicker : UIPanel
 {
-    private const int LABEL_W = 56;
-    private const int CHOICE_W = 180;
+    /// <summary>The width of the label column, and the place of the drop-down.</summary>
+    internal const int LABEL_W = 56;
+
+    /// <summary>The width of the drop-down.</summary>
+    internal const int CHOICE_W = 180;
 
     private readonly UiThemeChoices.Entry[] Entries;
     private readonly UILabel Label;

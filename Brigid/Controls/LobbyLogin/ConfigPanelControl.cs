@@ -11,7 +11,7 @@ namespace Brigid.Controls.LobbyLogin;
 
 /// <summary>
 ///     The Config panel of the main menu (BRIG-218): the client's own settings, in a framed panel at the left of the menu.
-///     The sections are Look (the theme, the font, the toasts), Sound (three volumes), Window (the window size) and Start
+///     The sections are Look (the theme, the font with its preview, the toasts), Sound (three volumes), Window (the window size) and Start
 ///     (whether the launcher shows at each start). The data folder is only on the launcher, and the server-backed settings
 ///     stay in the world's Options, as they need a world connection.
 ///     <para>
@@ -125,7 +125,13 @@ public sealed class ConfigPanelControl : FramePanel
 
         ShowToasts = AddCheck("show_toasts", "Show toasts", x + FONT_W + TOAST_GAP, y, x + width);
         ShowToasts.CheckedChanged += show => ShowToastsChanged?.Invoke(show);
-        y += ROW_H + SECTION_GAP;
+        y += ROW_H + ROW_GAP;
+
+        var preview = FontPreview.Label(width);
+        preview.X = x;
+        preview.Y = y;
+        AddChild(preview);
+        y += preview.Height + SECTION_GAP;
 
         //sound: applied at once, as in the pause menu
         AddHeader("sound_header", "Sound", x, ref y, width);

@@ -314,7 +314,14 @@ public sealed partial class WorldScreen
             Game.Connection,
             Game.Connection.AislingId,
             player?.TileX ?? 0,
-            player?.TileY ?? 0);
+            player?.TileY ?? 0,
+            ShowSpellPrompt);
+    }
+
+    private void ShowSpellPrompt(SpellCast spell)
+    {
+        SpellPrompt.SetViewportBounds(MainHud.ViewportBounds);
+        SpellPrompt.ShowFor(spell);
     }
 
     /// <summary>
@@ -1078,6 +1085,16 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //ctrl+k while the debug overlay is up: a test prompt of a spell (BRIG-195). Hybrasyl sends no prompt spell yet
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.K, Ctrl: true })
+        {
+            //slot 0 holds no spell, so a confirm sends nothing
+            ShowSpellPrompt(new SpellCast(0, "Test Prompt", SpellType.Prompt, 0, [], "What will you write on the stone?"));
+            e.Handled = true;
+
+            return;
+        }
+
         //f3 — macro menu; the Macros tab shows on retail only (D-E4), so off retail the key does nothing until BRIG-235
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
@@ -1091,7 +1108,7 @@ public sealed partial class WorldScreen
         //f4 — settings
         if (Keybinds.Matches(e, CommandId.World_Settings))
         {
-            OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+            OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay);
             e.Handled = true;
 
             return;

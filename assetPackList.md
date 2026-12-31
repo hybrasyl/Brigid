@@ -241,7 +241,7 @@ For a dyeable item with a non-zero server color byte, the client replaces the ra
 
 ## `nation_badges`
 
-`Brigid.Data/AssetPacks/NationBadgePack.cs` — nation flag shown in the profile equipment tab.
+`Brigid.Data/AssetPacks/NationBadgePack.cs` — nation flag shown in the profile equipment tab and in the Nation tab of the Community window.
 
 ```csharp
 return ReadImage($"nation{nationId:D4}.png", out image);       // NationBadgePack.cs:30

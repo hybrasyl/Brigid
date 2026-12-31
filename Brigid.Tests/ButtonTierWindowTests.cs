@@ -152,10 +152,9 @@ public sealed class ButtonTierWindowTests : IDisposable
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
-    //only the Options modal has a height that is not a tier: its tab column and font button, and the three buttons of a key
-    //row. TabStrip makes the tabs of its own free-height strip
+    //only the icon tabs of the retail layouts have a height that is not a tier
     [Fact]
-    public void OnlyTheOptionsModalAndTheRetailTabs_HaveAFreeHeight()
+    public void OnlyTheRetailTabs_HaveAFreeHeight()
     {
         var root = SourceFolder();
         var callers = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
@@ -165,33 +164,21 @@ public sealed class ButtonTierWindowTests : IDisposable
             .OrderBy(file => file.Name)
             .ToList();
 
-        Assert.Equal([("KeybindsTabControl.cs", 3), ("OptionsModalControl.cs", 2), ("RetailHudControl.cs", 1), ("TabStrip.cs", 1)], callers);
+        Assert.Equal([("RetailHudControl.cs", 1)], callers);
     }
 
     //the font buttons name the active face, and the mode button of the Diary has two texts
     private static IEnumerable<string> TextsOf(UIElement box, UILabel label)
         => label.Text.StartsWith(ClientChoices.FontLabel(string.Empty), StringComparison.Ordinal)
             ? [ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName)]
-            : box.Name == DIARY_MODE
-                ? ["Note", "Journal"]
-                : [label.Text];
+            : box.Name switch
+            {
+                "font"     => [FontEngine.Instance.ActiveFontName],
+                DIARY_MODE => ["Note", "Journal"],
+                _          => [label.Text]
+            };
 
-    //the tab column and the font button of the Options modal, the buttons of a key row, and the icon tabs of the retail layouts
-    private static bool HasFreeHeight(UIElement box)
-    {
-        if (box is SelectableTab { IconRole: not null, Parent: RetailHudControl })
-            return true;
-
-        var inOptions = false;
-
-        for (var parent = box.Parent; parent is not null; parent = parent.Parent)
-            inOptions |= parent is OptionsModalControl;
-
-        return inOptions
-               && ((box is SelectableTab)
-                   || (box.Parent?.Name?.StartsWith("KeybindRow", StringComparison.Ordinal) ?? false)
-                   || ((UIPanel)box).Children.OfType<UILabel>().Single().Text.StartsWith(ClientChoices.FontLabel(string.Empty), StringComparison.Ordinal));
-    }
+    private static bool HasFreeHeight(UIElement box) => box is SelectableTab { IconRole: not null, Parent: RetailHudControl };
 
     private IEnumerable<(string Path, UIElement Box, UILabel Label)> Boxes()
         => from window in Windows
@@ -300,7 +287,7 @@ public sealed class ButtonTierWindowTests : IDisposable
 
         //the windows of the new HUD
         yield return Sized(new AbilitiesWindowControl(new SkillBook(), new SpellBook(), attributes, () => null));
-        yield return Sized(new CommunityWindowControl(new WorldList(), tooltip, hybrasyl: true, () => "Self", new SocialLists()));
+        yield return Sized(new CommunityWindowControl(new WorldList(), tooltip, hybrasyl: true, () => "Self", new SocialLists(), profile));
         yield return Sized(new DetailsWindowControl(profile, attributes, new ActivityLog(attributes, profile), tooltip));
         yield return Sized(new DiaryWindowControl(), large: true);
         yield return Sized(new GroupRecruitmentWindowControl(new GroupState()));
@@ -349,6 +336,7 @@ public sealed class ButtonTierWindowTests : IDisposable
         yield return new MarkdownView(Viewport);
         yield return new GoldAmountControl();
         yield return new ItemAmountControl();
+        yield return new SpellPromptControl();
         yield return new BoardsModalControl();
         yield return new CastablePopupControl();
         yield return new ChatTabEditorControl((_, _) => true);

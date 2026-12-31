@@ -1,10 +1,12 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Definitions;
 using Brigid.Networking;
 using Brigid.Rendering;
 using Brigid.Screens;
+using Brigid.Systems;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
@@ -19,7 +21,6 @@ namespace Brigid.Tests;
 public sealed class SpokenLineLengthTests : IDisposable
 {
     private const string NAME = "Angelique";
-    private const int WHISPER_MAX = 255;
     private readonly string OldName = WorldState.PlayerName;
 
     public SpokenLineLengthTests()
@@ -37,91 +38,113 @@ public sealed class SpokenLineLengthTests : IDisposable
         return (chat, chat.FindChild<UITextBox>("chat_text_box")!);
     }
 
-    [Theory]
-    [InlineData(": ")]
-    [InlineData("! ")]
-    public void AFullBoxLeavesRoomForTheNameThatTheServerAdds(string mark)
-    {
-        var (chat, box) = NewChat();
-
-        chat.Focus(NAME + mark, Color.White);
-
-        Assert.Equal(byte.MaxValue, (NAME + mark).Length + box.MaxLength);
-        chat.Unfocus();
-        Assert.Equal(WHISPER_MAX, box.MaxLength);
-    }
-
-    //the server sends a whisper in a longer field, so it keeps the full box
-    [Fact]
-    public void AWhisperKeepsTheFullBox()
-    {
-        var (chat, box) = NewChat();
-
-        chat.FocusWhisperTo("Kedian");
-
-        Assert.Equal(WHISPER_MAX, box.MaxLength);
-        chat.Unfocus();
-    }
-
     private static void Enter(ChatInputControl chat, bool isRepeat = false)
         => chat.OnKeyDown(new KeyDownEvent { Key = Keys.Enter, IsRepeat = isRepeat });
 
-    //Up gives a whisper of the history to a say. It stays whole, and Enter sends it only when the player made it shorter.
+    //one limit for each player and each chat, so a text of the history fits in every chat
     [Theory]
-    [InlineData(": ")]
-    [InlineData("! ")]
-    public void ALongTextFromTheHistoryStaysInTheBoxUntilItFits(string mark)
+    [InlineData($"{NAME}: ")]
+    [InlineData($"{NAME}! ")]
+    [InlineData("-> Kedian: ")]
+    public void EachChatTakes240Characters(string prompt)
+    {
+        var (chat, box) = NewChat();
+        var sent = new List<string>();
+        chat.MessageSent += sent.Add;
+        chat.ShoutSent += sent.Add;
+        chat.WhisperSent += (_, message) => sent.Add(message);
+        chat.MessageTooLong += _ => Assert.Fail("a full box fits the wire");
+        chat.Focus(prompt, Color.White);
+
+        for (var i = 0; i < 300; i++)
+            box.OnTextInput(new TextInputEvent { Character = 'a', Text = "a" });
+
+        Enter(chat);
+
+        Assert.Equal([new string('a', 240)], sent);
+        Assert.False(chat.IsFocused);
+    }
+
+    [Fact]
+    public void AFullMessageLeavesRoomForTheLongestName()
+        => Assert.True(WireText.MESSAGE_MAX <= WireText.SpokenMax(new string('N', 12)));
+
+    //the notice of the last text goes when another text takes its place
+    [Fact]
+    public void ATextThatTakesThePlaceOfAnother_IsRaised()
+    {
+        var (chat, _) = NewChat();
+        var replaced = 0;
+        chat.MessageReplaced += () => replaced++;
+        chat.Focus($"{NAME}: ", Color.White);
+        Assert.Equal(0, replaced);
+
+        chat.SetText("hello", 5);
+
+        Assert.Equal(1, replaced);
+        chat.Unfocus();
+    }
+
+    //each ellipsis goes as three characters, so this text fits the box and not the wire. It stays until the player makes it
+    //shorter
+    [Theory]
+    [InlineData($"{NAME}: ")]
+    [InlineData($"{NAME}! ")]
+    [InlineData("-> Kedian: ")]
+    public void AnEllipsisCountsAsThreeCharactersAtTheSend(string prompt)
     {
         var (chat, box) = NewChat();
         var sent = new List<string>();
         var excesses = new List<int>();
         chat.MessageSent += sent.Add;
         chat.ShoutSent += sent.Add;
+        chat.WhisperSent += (_, message) => sent.Add(message);
         chat.MessageTooLong += excesses.Add;
-        chat.Focus(NAME + mark, Color.White);
-        var fits = box.MaxLength;
-
-        chat.SetText(new string('a', WHISPER_MAX), WHISPER_MAX);
-        Enter(chat);
-        Enter(chat, isRepeat: true);
-
-        Assert.Equal(WHISPER_MAX, box.Text.Length);
-        Assert.Equal([WHISPER_MAX - fits], excesses);
-        Assert.Empty(sent);
-        Assert.True(chat.IsFocused);
-
-        chat.SetText(new string('a', fits), fits);
-        Enter(chat);
-
-        Assert.Equal([new string('a', fits)], sent);
-        Assert.False(chat.IsFocused);
-    }
-
-    //each ellipsis goes as three characters, so this text fits the box and not the wire
-    [Fact]
-    public void AnEllipsisCountsAsThreeCharactersAtTheSend()
-    {
-        var (chat, box) = NewChat();
-        var excess = 0;
-        chat.MessageTooLong += count => excess = count;
-        chat.MessageSent += _ => Assert.Fail("the message would lose its end");
-        chat.Focus($"{NAME}: ", Color.White);
-        var text = new string('a', 240) + "…END";
+        chat.Focus(prompt, Color.White);
+        var text = new string('a', 236) + "…END";
         Assert.Equal(box.MaxLength, text.Length);
 
         chat.SetText(text, text.Length);
         Enter(chat);
+        Enter(chat, isRepeat: true);
 
-        Assert.Equal(2, excess);
+        Assert.Equal([2], excesses);
         Assert.Equal(text, box.Text);
-        chat.Unfocus();
+        Assert.Empty(sent);
+        Assert.True(chat.IsFocused);
+
+        //the player holds Enter while the text changes to one that fits
+        chat.SetText(text[2..], 0);
+        Enter(chat, isRepeat: true);
+        Assert.Empty(sent);
+
+        Enter(chat);
+
+        Assert.Equal([text[2..]], sent);
+        Assert.False(chat.IsFocused);
     }
 
-    [Theory]
-    [InlineData(1, "Your message is too long by 1 character.")]
-    [InlineData(11, "Your message is too long by 11 characters.")]
-    public void TheNoticeGivesTheNumberOfCharacters(int excess, string notice)
-        => Assert.Equal(notice, WorldScreen.MessageTooLongNotice(excess));
+    [Fact]
+    public void TheNoticeFitsAToastInEachFace()
+    {
+        var notice = WorldScreen.MessageTooLongNotice(480);
+        Assert.Equal("Too long by 480. Each … counts as 3.", notice);
+
+        try
+        {
+            for (var face = 0; face < FontEngine.Instance.FontCount; face++)
+            {
+                FontEngine.Initialize(face);
+                using var toast = new ToastControl();
+                toast.Show(new ShownToast(new Toast(notice)));
+
+                Assert.Equal(notice, string.Join(' ', toast.LineTexts.Select(line => line.Trim())));
+            }
+        } finally
+        {
+            FontEngine.Initialize(0);
+        }
+    }
 
     //a retail box takes 55 characters from the keys, and a macro of the Tools tab has up to 63
     [Fact]

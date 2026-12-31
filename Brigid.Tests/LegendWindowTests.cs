@@ -47,7 +47,7 @@ public class LegendWindowTests : IDisposable
     private (LegendWindowControl Window, SelfProfile Profile, List<byte> Asked) NewWindow(params LegendMarkEntry[] marks)
     {
         var profile = new SelfProfile();
-        profile.Update("Wizard", "", "", "", "Mileth", marks.ToList());
+        profile.Update("Wizard", "", "", "", 4, "Mileth", marks.ToList());
         List<byte> asked = [];
         var window = new LegendWindowControl(
             profile,
@@ -155,11 +155,11 @@ public class LegendWindowTests : IDisposable
 
         Assert.True(window.EmptyShown);
 
-        profile.Update("Wizard", "", "", "", "Mileth", [Warrior]);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", [Warrior]);
 
         Assert.False(window.EmptyShown);
 
-        profile.Update("Wizard", "", "", "", "Mileth", []);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", []);
 
         Assert.True(window.EmptyShown);
     }
@@ -177,7 +177,7 @@ public class LegendWindowTests : IDisposable
         profile.SetProfileText("text");
         Assert.False(window.EmptyShown);
 
-        profile.Update("Wizard", "", "", "", "Mileth", []);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", []);
         Assert.True(window.EmptyShown);
     }
 
@@ -198,10 +198,10 @@ public class LegendWindowTests : IDisposable
         profile.SetProfileText("new text");
         Assert.Equal(scrolled, ScrollOf(window));
 
-        profile.Update("Wizard", "", "", "", "Mileth", marks.ToList());
+        profile.Update("Wizard", "", "", "", 4, "Mileth", marks.ToList());
         Assert.Equal(scrolled, ScrollOf(window));
 
-        profile.Update("Wizard", "", "", "", "Mileth", marks.Append(Warrior).ToList());
+        profile.Update("Wizard", "", "", "", 4, "Mileth", marks.Append(Warrior).ToList());
         Assert.Equal(0, ScrollOf(window));
         Assert.Equal(41, window.Marks.Count);
     }
@@ -221,7 +221,7 @@ public class LegendWindowTests : IDisposable
         var window = new LegendWindowControl(profile, _ => null);
         window.Dispose();
 
-        profile.Update("Wizard", "", "", "", "Mileth", [Warrior]);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", [Warrior]);
 
         Assert.Empty(window.Marks);
     }
