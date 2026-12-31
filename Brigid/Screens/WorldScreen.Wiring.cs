@@ -413,6 +413,7 @@ public sealed partial class WorldScreen
         public WorldRootPanel(WorldScreen screen) => Screen = screen;
 
         public override void OnKeyDown(KeyDownEvent e) => Screen.OnRootKeyDown(e);
+        public override void OnKeyUp(KeyUpEvent e) => Screen.StepPace.KeyReleased(e.Key);
         public override void OnMouseDown(MouseDownEvent e) => Screen.OnRootMouseDown(e);
         public override void OnClick(ClickEvent e) => Screen.OnRootClick(e);
         public override void OnMouseScroll(MouseScrollEvent e) => Screen.OnRootMouseScroll(e);
@@ -445,7 +446,7 @@ public sealed partial class WorldScreen
         retail.Bind(RetailButton.Legend, () => RequestStatusBook(StatusBookTab.Legend));
         retail.Bind(RetailButton.Map, ToggleTownMap, () => TownMapControl.Visible);
         retail.Bind(RetailButton.Group, OpenGroupWindow, () => GroupPanel.Visible);
-        retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings), () => OptionsModal.Visible);
+        retail.Bind(RetailButton.Settings, () => OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay), () => OptionsModal.Visible);
         retail.Bind(RetailButton.Screenshot, Game.RequestScreenshot);
         retail.Bind(RetailButton.Help, ToggleHelp, () => HotkeyHelp.Visible);
         retail.Bind(RetailButton.Mail, RequestBoardList);
@@ -465,12 +466,32 @@ public sealed partial class WorldScreen
         ChatTabEditor.Show(tab);
     }
 
+    private const string MESSAGE_TOO_LONG_SOURCE = "message_too_long";
+
+    //only an ellipsis makes a text of the box too long
+    internal static string MessageTooLongNotice(int excess) => $"Too long by {excess}. Each … counts as 3.";
+
     //the sends of a chat input; New and the retail layouts have one each
     private void WireChatInput(ChatInputControl input)
     {
         input.MessageSent += msg => Game.Connection.SendPublicMessage(msg);
         input.ShoutSent += msg => Game.Connection.SendShout(msg);
         input.WhisperSent += (target, msg) => Game.Connection.SendWhisper(target, msg);
+        //one notice shows at a time, with the newest count, and it goes when the player sends, leaves or replaces the message
+        input.MessageTooLong += excess =>
+        {
+            MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+            ShowToast(new Toast(MessageTooLongNotice(excess), MESSAGE_TOO_LONG_SOURCE));
+        };
+
+        input.MessageReplaced += () => MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+
+        input.FocusChanged += focused =>
+        {
+            if (!focused)
+                MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+        };
+
         //the classic F9 prompt changes the same list as the Ignore modal, so the client hides the name too (BRIG-154)
         input.IgnoreAdded += IgnoreAisling;
         input.IgnoreRemoved += UnignoreAisling;
@@ -660,6 +681,7 @@ public sealed partial class WorldScreen
         MovableInventory.CloseRequested += () => InventorySwitch.Close();
         MovableInventory.DockRequested += InventorySwitch.Dock;
         windows.PanelFor(HudWindows.Inventory).AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("Float")).Clicked += InventorySwitch.Float;
+        inventory.AddTitleButtons(windows.PanelFor(HudWindows.Inventory));
         InventorySwitch.Restore();
 
         //the Trade window (BRIG-199): it opens with an exchange and closes with it (OpenTradeWindow, CloseTradeWindow)
@@ -822,18 +844,20 @@ public sealed partial class WorldScreen
 
         windows.BindWindow(HudWindows.Menu, TogglePauseMenu, () => PauseMenu.Visible);
         WireMailWindow(windows);
-        //the Community window (BRIG-154): the Social tab asks for the list when it shows; Friends, Family and Ignore open
+        //the Community window (BRIG-154): the Social tab asks for the list when it shows, the Nation tab for the self profile; Friends, Family and Ignore open
         //their modals
         CommunityWindow = new CommunityWindowControl(
             WorldState.WorldList,
             MainHud.Tooltip,
             OnHybrasyl,
             () => WorldState.PlayerName,
-            WorldState.Social);
+            WorldState.Social,
+            WorldState.SelfProfile);
         CommunityWindow.FriendsRequested += OpenFriendsModal;
         CommunityWindow.FamilyRequested += OpenFamilyModal;
         CommunityWindow.IgnoreRequested += OpenIgnoreModal;
         CommunityWindow.ListRequested += Game.Connection.RequestWorldList;
+        CommunityWindow.ProfileRequested += Game.Connection.RequestSelfProfile;
         CommunityWindow.StatusChanged += SetSocialStatus;
         CommunityWindow.WhisperRequested += name => MainHud.ChatInput.FocusWhisperTo(name);
         CommunityWindow.PlayerMenuRequested += (name, x, y) => ShowPlayerMenu(PlayerTarget(name, AislingOnScreen(name)), x, y);
@@ -1078,6 +1102,17 @@ public sealed partial class WorldScreen
         window.ListRequested += OpenInventoryList;
         window.UnequipRequested += Game.Connection.Unequip;
         window.StockDropped += WithdrawFromVault;
+        window.ViewChanged += ShowInventoryAsList;
+        window.SetListView(ClientSettings.InventoryListView);
+    }
+
+    //the panel and the movable window are one inventory, so they show the same view
+    private void ShowInventoryAsList(bool listView)
+    {
+        InventoryWindow.SetListView(listView);
+        MovableInventoryContent.SetListView(listView);
+        ClientSettings.InventoryListView = listView;
+        ClientSettings.Save();
     }
 
     //a double click on an item of the inventory uses it, or offers it while the Merchant window shows its Sell tab, the
@@ -1379,6 +1414,8 @@ public sealed partial class WorldScreen
         MapLoading.CenterIn(viewport);
 
         PauseMenu.SetViewportBounds(viewport);
+        OptionsModal.SetViewportBounds(viewport);
+        KeybindCapture.SetViewportBounds(viewport);
         ReportWindow.SetViewportBounds(viewport);
         WorldList.SetViewportBounds(viewport);
 
@@ -1396,6 +1433,7 @@ public sealed partial class WorldScreen
         //a prompt over the exchange moves with it; a prompt for a drop stays in the viewport
         GoldDrop.SetViewportBounds(GoldDrop.ForExchange ? ExchangeBounds : viewport);
         NpcGold.SetViewportBounds(viewport);
+        SpellPrompt.SetViewportBounds(viewport);
         ItemAmount.SetViewportBounds(ExchangeBounds);
         GroupPanel.SetViewportBounds(viewport);
         GroupBoxViewer.SetViewportBounds(viewport);
@@ -1463,7 +1501,7 @@ public sealed partial class WorldScreen
         ReportWindow = new ReportWindowControl(
             new ReportDesk(ReportEffects.For(Game.Reports)),
             ReportFactsNow,
-            () => ScrubFacts.OfThisComputer(WorldState.PlayerName, GlobalSettings.LobbyHost));
+            () => ScrubFacts.OfThisComputer(GlobalSettings.LobbyHost));
         ReportWindow.SetViewportBounds(MainHud.ViewportBounds);
         ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
         ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));
@@ -1482,15 +1520,16 @@ public sealed partial class WorldScreen
             VersionInfo.Display,
             GlobalSettings.LobbyHost,
             GlobalSettings.LobbyPort,
+            Game.Connection.ServerName,
             MapFile is not null && WorldState.GetPlayerEntity() is { } player
-                ? new ReportPlace(CurrentMapId, CurrentMapName, player.TileX, player.TileY)
+                ? new ReportPlace((ushort)CurrentMapId, CurrentMapName, player.TileX, player.TileY)
                 : null);
     #endregion
 
     #region Options Dialog Wiring
     private void WireOptionsDialog()
     {
-        PauseMenu.OnSettings += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+        PauseMenu.OnSettings += () => OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay);
 
         PauseMenu.OnReport += OpenReport;
 

@@ -4,6 +4,7 @@ using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main.Windows;
@@ -15,10 +16,13 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     <see cref="ItemDragPayload" />; a drop of an item from another slot raises <see cref="SwapRequested" />. A slot past
 ///     the inventory size of today is dimmed and takes no item and no drop. A drop of another payload goes on to the window.
 ///     While the inventory is locked (<see cref="Locked" />) the slot shows dimmed, and a double click, a drag and a drop do
-///     nothing.
+///     nothing. In the list view (<see cref="ShowsAsRow" />, BRIG-220) the slot is a row with the icon at half size, the
+///     name and the count, as a <see cref="StockRow" />; each action stays the same.
 /// </summary>
 internal sealed class InventorySlotControl : HudItemSlotControl
 {
+    private readonly UILabel NameText;
+
     /// <param name="slot">The inventory slot, from 1.</param>
     /// <param name="usable">False for a slot past the inventory size of today.</param>
     public InventorySlotControl(byte slot, bool usable)
@@ -26,6 +30,9 @@ internal sealed class InventorySlotControl : HudItemSlotControl
     {
         Slot = slot;
         Name = $"slot_{slot}";
+        NameText = HudText.Label("name", ThemeRoles.Text);
+        NameText.Visible = false;
+        AddChild(NameText);
     }
 
     /// <summary>The inventory slot, from 1.</summary>
@@ -33,6 +40,15 @@ internal sealed class InventorySlotControl : HudItemSlotControl
 
     /// <summary>True while a compact waits for the server: the slot names an item that the player does not see there.</summary>
     public bool Locked { get; set; }
+
+    /// <summary>True for a row of the list view, false for a slot of the grid. Set it before the bounds.</summary>
+    public bool ShowsAsRow
+    {
+        get => NameText.Visible;
+        set => NameText.Visible = value;
+    }
+
+    internal string NameShown => ShowsAsRow ? NameText.Text : string.Empty;
 
     protected override string SlotRole => ThemeRoles.HudInventorySlot;
 
@@ -49,8 +65,10 @@ internal sealed class InventorySlotControl : HudItemSlotControl
 
     /// <summary>Shows the item <paramref name="icon" />, or an empty slot for null, with the count of a stack.</summary>
     /// <param name="count">The count to show; a count of 1 or less does not show.</param>
-    public void Show(IconTexture? icon, uint count)
+    /// <param name="name">The name of the item, which a row shows.</param>
+    public void Show(IconTexture? icon, uint count, string? name = null)
     {
+        NameText.Text = name ?? string.Empty;
         SetIcon(icon);
         ShowCount(Icon is not null ? count : 0);
     }
@@ -86,6 +104,30 @@ internal sealed class InventorySlotControl : HudItemSlotControl
             SwapRequested?.Invoke(item.Slot, Slot);
 
         e.Handled = true;
+    }
+
+    public override void SetBounds(Rectangle bounds)
+    {
+        base.SetBounds(bounds);
+        NameText.SetBounds(StockRow.NameIn(bounds.Width, bounds.Height));
+    }
+
+    protected override Rectangle CountIn(int width, int height) => ShowsAsRow ? StockRow.CountIn(width, height) : base.CountIn(width, height);
+
+    protected override void DrawFace(SpriteBatch spriteBatch, Rectangle bounds)
+    {
+        if (!ShowsAsRow)
+        {
+            base.DrawFace(spriteBatch, bounds);
+
+            return;
+        }
+
+        if (PointerOn)
+            DrawRectClipped(spriteBatch, bounds, ThemeColor(ThemeRoles.RowHover));
+
+        if (Icon is { } icon)
+            StockRow.DrawIcon(spriteBatch, icon, bounds);
     }
 
     protected override void OnPointer(bool entered) => PointerChanged?.Invoke(Slot, entered);

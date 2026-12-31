@@ -15,7 +15,7 @@ public interface IAbilityConnection
     /// <summary>Sends a skill use request.</summary>
     void UseSkill(byte slot);
 
-    /// <summary>Sends a spell use request, optionally carrying raw targeting bytes.</summary>
+    /// <summary>Sends a spell use request, with the bytes of a prompt spell after the slot.</summary>
     void UseSpell(byte slot, byte[]? argsData = null);
 
     /// <summary>Sends a targeted spell cast at a specific entity and position.</summary>

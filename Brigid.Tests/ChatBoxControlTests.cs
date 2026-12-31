@@ -270,6 +270,21 @@ public sealed class ChatBoxControlTests : IDisposable
         Assert.Equal(string.Empty, Newest().Text);
     }
 
+    //the log keeps 1000 messages, so a tab with few messages can lose the one that the bar shows
+    [Fact]
+    public void AMessageThatTheLogDropped_LeavesTheBar()
+    {
+        Log.Add(ChatChannel.System, "notice", Color.Orange);
+        Box.Select("System");
+        Box.SetCollapsed(true);
+        Assert.Equal("notice", Newest().Text);
+
+        while (Log.FirstSequence == 0)
+            Log.Add(ChatChannel.Say, "words", Color.White);
+
+        Assert.Equal(string.Empty, Newest().Text);
+    }
+
     //each face measures the message in its own width
     [Theory]
     [InlineData(0)]

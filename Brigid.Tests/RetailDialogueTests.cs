@@ -517,6 +517,142 @@ public sealed class RetailDialogueTests : IDisposable
         Assert.False(Control.Visible);
     }
 
+    private HudTextRow<NpcChoice>[] OptionRows => [.. Panel("options").Children.OfType<HudTextRow<NpcChoice>>().Where(row => row.Visible)];
+
+    private string FocusedOption => Assert.Single(OptionRows, row => row.IsSelected).TextShown;
+
+    private List<int> ShowMenu(int count)
+    {
+        ShowOptions([.. Enumerable.Range(1, count).Select(i => $"{i}")]);
+        var picks = new List<int>();
+        Control.OptionPicked += picks.Add;
+
+        return picks;
+    }
+
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Space)]
+    public void UpAndDownMoveTheOptionThatAKeyPicks(Keys pick)
+    {
+        var picks = ShowMenu(3);
+        Assert.Equal("1", FocusedOption);
+
+        Assert.True(Press(Keys.Down));
+        Press(Keys.Down);
+        Assert.True(Press(Keys.Up));
+        Assert.Equal("2", FocusedOption);
+        Assert.Empty(picks);
+
+        Press(pick);
+
+        Assert.Equal([1], picks);
+    }
+
+    [Fact]
+    public void TheOptionsWrapAtTheEndsAndStayInView()
+    {
+        const int COUNT = RetailDialogueLayout.OPTIONS_MAX_ROWS + 5;
+        ShowMenu(COUNT);
+
+        Press(Keys.Up);
+        Assert.Equal($"{COUNT}", FocusedOption);
+
+        Press(Keys.Down);
+        Assert.Equal("1", FocusedOption);
+        Assert.Equal("1", OptionRows[0].TextShown);
+
+        for (var i = 0; i < RetailDialogueLayout.OPTIONS_MAX_ROWS; i++)
+            Press(Keys.Down);
+
+        //the list scrolls by the one row that it needs
+        Assert.Equal($"{RetailDialogueLayout.OPTIONS_MAX_ROWS + 1}", FocusedOption);
+        Assert.Equal("2", OptionRows[0].TextShown);
+    }
+
+    //the player does not walk with the key either
+    [Fact]
+    public void TheArrowsDoNotMoveWhileAReplyWaits()
+    {
+        ShowMenu(3);
+        Dialogue.TryBeginReply();
+
+        Assert.True(Press(Keys.Down));
+        Assert.Equal("1", FocusedOption);
+    }
+
+    [Fact]
+    public void AnArrowHeldSinceTheMenuBeforeDoesNotMoveThroughTheNext()
+    {
+        ShowMenu(3);
+        Press(Keys.Down);
+        ShowMenu(3);
+        Assert.Equal("1", FocusedOption);
+
+        var repeat = new KeyDownEvent { Key = Keys.Down, IsRepeat = true };
+        Control.OnKeyDown(repeat);
+        Assert.True(repeat.Handled);
+        Assert.Equal("1", FocusedOption);
+
+        Press(Keys.Down);
+        Control.OnKeyDown(new KeyDownEvent { Key = Keys.Down, IsRepeat = true });
+        Assert.Equal("3", FocusedOption);
+    }
+
+    //Enter after a click whose reply got no answer picks the same option again
+    [Fact]
+    public void AClickMovesTheKeyFocus()
+    {
+        var picks = ShowMenu(3);
+
+        Click(OptionRows[2]);
+
+        Assert.Equal([2], picks);
+        Assert.Equal("3", FocusedOption);
+    }
+
+    [Fact]
+    public void TheArrowsGoOnToTheWorldWithNoOptionsOrWithAModifier()
+    {
+        ShowText();
+        Assert.False(Press(Keys.Down));
+
+        ShowMenu(3);
+        Assert.False(Press(Keys.Down, KeyModifiers.Shift));
+        Assert.Equal("1", FocusedOption);
+    }
+
+    //Space is the assail key, and the dialogue can come while the player holds it
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Space)]
+    public void AHeldKeyAnswersNothing(Keys key)
+    {
+        var answers = new List<string>();
+        Control.OptionPicked += _ => answers.Add("option");
+        Control.ShopItemPicked += answers.Add;
+        Control.NextRequested += () => answers.Add("next");
+        Control.CloseRequested += () => answers.Add("close");
+        var fromElsewhere = new KeyDownEvent { Key = key, IsRepeat = true, IsHeldFromElsewhere = true };
+
+        ShowText(next: true);
+        Control.OnKeyDown(fromElsewhere);
+        Assert.True(fromElsewhere.Handled);
+
+        ShowOptions("Yes", "No");
+        Control.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true });
+
+        //with no selection, Enter closes the shop
+        ShowShop();
+        Control.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true });
+        Assert.Empty(answers);
+
+        //a key that was pressed on the text turns its pages while the player holds it
+        ShowText(next: true);
+        Control.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true });
+        Assert.Equal(["next"], answers);
+    }
+
     [Fact]
     public void EscapeClosesOnce()
     {

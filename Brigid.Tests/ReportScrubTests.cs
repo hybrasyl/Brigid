@@ -1,3 +1,4 @@
+using System.Globalization;
 using Brigid.Systems.Reports;
 using Xunit;
 
@@ -7,7 +8,7 @@ namespace Brigid.Tests;
 // that the client writes in its log.
 public class ReportScrubTests
 {
-    private static readonly ScrubFacts Facts = new(@"C:\Users\tom smith", "tom smith", "Aoife", "qa.hybrasyl.com");
+    private static readonly ScrubFacts Facts = new(@"C:\Users\tom smith", "tom smith", ["Aoife"], "qa.hybrasyl.com");
 
     [Theory]
     [InlineData("mail tom.s+x@example.co.uk now", "mail <email> now")]
@@ -16,6 +17,10 @@ public class ReportScrubTests
     [InlineData("connect to [2001:db8::1234]:443 failed", "connect to [<ip>]:443 failed")]
     [InlineData("at 2001:0db8:85a3:0000:0000:8a2e:0370:7334.", "at <ip>.")]
     [InlineData("fe80::1c2:9aff%eth0 and fe80::1: refused", "<ip> and <ip>: refused")]
+    [InlineData("at fdab:cafe::beef.", "at <ip>.")]
+    [InlineData("[fe80::beef]:443", "[<ip>]:443")]
+    [InlineData("from ::ffff:cafe:babe now", "from <ip> now")]
+    [InlineData("at 2001:db8:0:1:2:3:4:: now", "at <ip> now")]
     [InlineData("from ::ffff:192.168.1.20", "from ::ffff:<ip>")]
     [InlineData(@"loaded E:\Dark Ages Dev\Repos\brigid\bin\SDL2.dll", "loaded …/SDL2.dll")]
     [InlineData(@"at A.B() in E:\Dark Ages Dev\Repos\brigid\A.cs:line 12", "at A.B() in …/A.cs:line 12")]
@@ -54,12 +59,13 @@ public class ReportScrubTests
     [InlineData("release 1.2.3 of 1.2.3.4.5")]
     [InlineData("12:34:56.789 a stall of 00:01:30 at 7:05:09")]
     [InlineData("Foo::Bar, A::B and a:b:c")]
+    [InlineData("Add::Bed and cafe::beef and fade:to:bed")]
     public void Keeps(string line) => Assert.Equal(line, ReportScrub.Scrub(line, Facts));
 
     [Fact]
     public void ANameThatIsAPartOfTheServerOrAnAddress_KeepsThem()
     {
-        var facts = new ScrubFacts(null, "hybrasyl", "email", "qa.hybrasyl.com");
+        var facts = new ScrubFacts(null, "hybrasyl", ["email"], "qa.hybrasyl.com");
 
         Assert.Equal(
             "qa.hybrasyl.com https://hybrasyl.com/x <user> <email> <character>",
@@ -68,22 +74,72 @@ public class ReportScrubTests
 
     [Fact]
     public void AShortName_Stays()
-        => Assert.Equal("al and bo", ReportScrub.Scrub("al and bo", new ScrubFacts(null, "al", "bo", null)));
+        => Assert.Equal("al and bo", ReportScrub.Scrub("al and bo", new ScrubFacts(null, "al", ["bo"], null)));
+
+    //the account name is not the name of the home folder
+    [Theory]
+    [InlineData(@"in D:\Tom Smith\Dark Ages now", @"in D:\<user>\Dark Ages now")]
+    [InlineData(@"in E:\old\Tom Smith\Dark Ages now", "in …/Dark Ages now")]
+    [InlineData("owner Tom Smith, tsmith", "owner <user>, <user>")]
+    public void TheNameOfTheHomeFolder_IsTakenOutOfOtherPaths(string line, string expected)
+        => Assert.Equal(expected, ReportScrub.Scrub(line, new ScrubFacts(@"C:\Users\Tom Smith\", "tsmith", [], null)));
+
+    //a journal of an earlier character can be in the last lines of the log
+    [Fact]
+    public void EachCharacterOfTheSession_IsTakenOut()
+        => Assert.Equal(
+            "'<character>12221530.txt' and <character>",
+            ReportScrub.Scrub("'Aoife12221530.txt' and Brannoc", new ScrubFacts(null, null, ["Brannoc", "Aoife", "character"], null)));
+
+    //the name of the folder is the start of the account name, or the account name is the start of the folder's
+    [Theory]
+    [InlineData(@"C:\Users\Alice", "Alice Smith")]
+    [InlineData(@"C:\Users\Alice Smith", "Alice")]
+    public void ANameThatIsAPartOfTheOther_LeavesNoRest(string home, string account)
+        => Assert.Equal(
+            @"in D:\<user>\Dark Ages now",
+            ReportScrub.Scrub(@"in D:\Alice Smith\Dark Ages now", new ScrubFacts(home, account, [], null)));
+
+    //in Turkish, i and I are two letters
+    [Fact]
+    public void ANameWithAnI_IsTakenOutInEachLanguage()
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+
+        try
+        {
+            Assert.Equal(
+                "<character>12221530.txt of <user> in <home>",
+                ReportScrub.Scrub(@"Ipek12221530.txt of INAN in D:\IRIS", new ScrubFacts(@"D:\iris", "inan", ["ipek"], null)));
+
+            //in Turkish, the small form of İ is i, and the large form of i is İ
+            Assert.Equal(
+                @"<character> of <user> in D:\<user>\Dark Ages and <home>",
+                ReportScrub.Scrub(@"İnan of ipek in D:\ipek\Dark Ages and D:\ırıs", new ScrubFacts(@"D:\IRIS", "İpek", ["inan"], null)));
+            Assert.Equal(
+                @"folder C:\Users\<user> is full",
+                ReportScrub.Scrub(@"folder C:\Users\ipek su is full", new ScrubFacts(null, "İpek Su", [], null)));
+        } finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
 
     [Fact]
     public void AHomeFolderInAnotherPlace_IsTakenOut()
-        => Assert.Equal("in <home> now", ReportScrub.Scrub(@"in D:\Me now", new ScrubFacts(@"D:\Me\", null, null, null)));
+        => Assert.Equal("in <home> now", ReportScrub.Scrub(@"in D:\Me now", new ScrubFacts(@"D:\Me\", null, [], null)));
 
     [Theory]
     [InlineData(@"C:\Users\Tom Smith", @"in C:\Users\Tom Smith now")]
     [InlineData(@"C:\Users\tsmith.CORP", @"in C:\Users\tsmith.CORP now")]
     [InlineData(@"D:\Profiles\Staff\Thomas Smith", @"in D:\Profiles\Staff\Thomas Smith now")]
     public void AHomeFolderThatIsNotTheAccountName_IsTakenOutWhole(string home, string line)
-        => Assert.Equal("in <home> now", ReportScrub.Scrub(line, new ScrubFacts(home, "tsmith", null, null)));
+        => Assert.Equal("in <home> now", ReportScrub.Scrub(line, new ScrubFacts(home, "tsmith", [], null)));
 
     [Fact]
     public void ANameWithRegexCharacters_IsPlainText()
-        => Assert.Equal("a.cd <user>", ReportScrub.Scrub("a.cd a+cd", new ScrubFacts(null, "a+cd", null, null)));
+        => Assert.Equal("a.cd <user>", ReportScrub.Scrub("a.cd a+cd", new ScrubFacts(null, "a+cd", [], null)));
 
     //the last two lines are no path, so a rule with two ways to read a part would try each way
     [Theory]

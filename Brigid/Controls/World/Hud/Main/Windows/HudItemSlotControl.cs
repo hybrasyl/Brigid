@@ -138,8 +138,11 @@ internal abstract class HudItemSlotControl : UIPanel
     {
         base.SetBounds(bounds);
         PlaceKey(bounds.Width);
-        CountText?.SetBounds(new Rectangle(0, bounds.Height - COUNT_HEIGHT, bounds.Width - 1, COUNT_HEIGHT));
+        CountText?.SetBounds(CountIn(bounds.Width, bounds.Height));
     }
+
+    /// <summary>The place of the count in a slot of this size: by default the bottom right.</summary>
+    protected virtual Rectangle CountIn(int width, int height) => new(0, height - COUNT_HEIGHT, width - 1, COUNT_HEIGHT);
 
     /// <summary>True for a drag that this slot takes: the slot shows the drop border while the drag is over it.</summary>
     protected abstract bool TakesDrop(object? payload);
@@ -210,13 +213,7 @@ internal abstract class HudItemSlotControl : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        DrawSlotBox(spriteBatch, bounds, SlotRole, FallbackSlotRole);
-
-        if (Icon is { } icon)
-            DrawTexture(spriteBatch, icon.Texture, icon.PositionIn(bounds), Color.White);
-        else
-            DrawEmpty(spriteBatch, bounds);
-
+        DrawFace(spriteBatch, bounds);
         DrawOverIcon(spriteBatch, bounds);
 
         //the dim goes over the icon and the outline, so a slot that takes nothing, or a gone hotbar entry, reads as dimmed
@@ -225,5 +222,16 @@ internal abstract class HudItemSlotControl : UIPanel
 
         if (IsDropTarget)
             DrawBorderClipped(spriteBatch, bounds, ThemeColor(ThemeRoles.TextSelected));
+    }
+
+    /// <summary>Draws the slot under the dim and the drop border: by default the box with the icon, or the empty art.</summary>
+    protected virtual void DrawFace(SpriteBatch spriteBatch, Rectangle bounds)
+    {
+        DrawSlotBox(spriteBatch, bounds, SlotRole, FallbackSlotRole);
+
+        if (Icon is { } icon)
+            DrawTexture(spriteBatch, icon.Texture, icon.PositionIn(bounds), Color.White);
+        else
+            DrawEmpty(spriteBatch, bounds);
     }
 }

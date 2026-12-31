@@ -35,8 +35,8 @@ public sealed class WireTextTests
         Assert.Equal(["€"], WireText.Unsendable("Kedian", "10 € and 5 €"));
         Assert.Equal(["\U0001F600", "€"], WireText.Unsendable("Hi \U0001F600 there", "10 €"));
 
-        Assert.Equal("\"€\" cannot be sent. Change it, then send again.", BoardText.UnsendableMessage(["€"]));
-        Assert.Contains("\"\U0001F600\" \"€\"", BoardText.UnsendableMessage(["\U0001F600", "€"]));
+        Assert.Equal("\"€\" cannot be sent. Change it, then send again.", WireText.UnsendableMessage(["€"]));
+        Assert.Contains("\"\U0001F600\" \"€\"", WireText.UnsendableMessage(["\U0001F600", "€"]));
     }
 
     //a full chat line with an ellipsis grew past the 255 bytes of a string8, and the codec threw on the game thread

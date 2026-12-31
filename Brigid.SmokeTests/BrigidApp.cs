@@ -106,12 +106,14 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>
     ///     Starts the server when it is not running, then a client, and runs <paramref name="body" />. On a failure, the
     ///     artifacts also have the server's log. <paramref name="environment" /> adds variables to those of the client.
+    ///     <paramref name="addPacks" /> gets the assets folder of the client before its start, and can write packs there.
     /// </summary>
     public static async Task RunAsync(
         SmokeServer? server,
         Func<BrigidApp, Task> body,
         [CallerMemberName] string testName = "",
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        Action<string>? addPacks = null)
     {
         //before the server: a bad data folder fails the test at once, not after a server start
         if (SmokeEnvironment.DataError is { } dataError)
@@ -120,7 +122,7 @@ public sealed partial class BrigidApp : IAsyncDisposable
         if (server is not null)
             await server.EnsureStartedAsync();
 
-        var app = await StartAsync(testName, environment);
+        var app = await StartAsync(testName, environment, addPacks);
 
         try
         {
@@ -148,7 +150,7 @@ public sealed partial class BrigidApp : IAsyncDisposable
         }
     }
 
-    private static async Task<BrigidApp> StartAsync(string testName, IReadOnlyDictionary<string, string>? environment)
+    private static async Task<BrigidApp> StartAsync(string testName, IReadOnlyDictionary<string, string>? environment, Action<string>? addPacks)
     {
         var (clientDll, driverDll) = SmokeEnvironment.BuildPaths();
 
@@ -161,6 +163,7 @@ public sealed partial class BrigidApp : IAsyncDisposable
         try
         {
             PrepareRoot(root, driverDll);
+            addPacks?.Invoke(Path.Combine(root, "assets"));
             app = new BrigidApp(root, CreateProcess(clientDll, root, environment, out var pipe));
             app.Client.OutputDataReceived += (_, e) => app.Record(e.Data);
             app.Client.ErrorDataReceived += (_, e) => app.Record(e.Data);
@@ -361,6 +364,17 @@ public sealed partial class BrigidApp : IAsyncDisposable
     public Task ClickAtAsync(int x, int y, string button = "left", params string[] mods)
         => SendAsync("click", new JsonObject { ["x"] = x, ["y"] = y, ["button"] = button, ["mods"] = Array(mods) });
 
+    /// <summary>Opens the drop-down at <paramref name="path" /> and picks its row <paramref name="entry" />, from 0.</summary>
+    public async Task ChooseAsync(string path, int entry)
+    {
+        var box = await WaitForShownAsync(path);
+        await ClickAsync(path);
+        await WaitForAsync(() => FindAsync(path), choice => choice?.Height > box.Height, $"the open list of {path}");
+
+        //the list opens under the box, with rows of its height
+        await ClickAtAsync(box.X + box.Width / 2, box.Y + box.Height * (entry + 1) + box.Height / 2);
+    }
+
     /// <summary>Drags with the left button from the virtual point <paramref name="from" /> to <paramref name="to" />.</summary>
     public Task DragAsync((int X, int Y) from, (int X, int Y) to)
         => SendAsync("click", new JsonObject { ["x"] = from.X, ["y"] = from.Y, ["toX"] = to.X, ["toY"] = to.Y });
@@ -393,9 +407,9 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>Types <paramref name="text" /> as text input.</summary>
     public Task TypeAsync(string text) => SendAsync("text", new JsonObject { ["text"] = text });
 
-    /// <summary>Holds the game thread for <paramref name="ms" /> after <paramref name="afterUpdates" /> updates: a stutter of the client.</summary>
-    public Task StallAsync(int afterUpdates, int ms)
-        => SendAsync("stall", new JsonObject { ["after"] = afterUpdates, ["ms"] = ms });
+    /// <summary>Holds the game thread for <paramref name="ms" /> when a step of the player has run for <paramref name="walkMs" />: a stutter of the client.</summary>
+    public Task StallAsync(int walkMs, int ms)
+        => SendAsync("stall", new JsonObject { ["walkMs"] = walkMs, ["ms"] = ms });
 
     /// <summary>The times of the packets with <paramref name="opcode" /> that the client sent, from its log, oldest first.</summary>
     public IReadOnlyList<TimeSpan> SentTimes(byte opcode)

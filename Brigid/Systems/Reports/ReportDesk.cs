@@ -45,15 +45,16 @@ internal sealed class ReportDesk(ReportEffects effects)
         => effects.Copy(string.Join("\n\n", new[] { draft.Kind == ReportKind.Bug ? "Bug report" : "Feedback", draft.Title.Trim(), draft.Text.Trim(), draft.Details.Trim() }.Where(part => part.Length > 0)));
 
     /// <summary>
-    ///     Starts a send. False, and nothing goes, while another send waits or when the draft is not complete. A second try
-    ///     of the same report keeps its id, so the server stores a report one time when only its answer was lost.
+    ///     Starts a send. False, and nothing goes, while another send waits or when the draft is not complete or too long.
+    ///     A second try of the same report keeps its id, so the server stores a report one time when only its answer was
+    ///     lost. A report with any change is another report: the server would answer for the text that it has.
     /// </summary>
     public bool Send(ReportDraft draft)
     {
-        if (IsSending || !draft.IsComplete)
+        if (IsSending || !draft.IsComplete || !Report.Fits(draft))
             return false;
 
-        if (LastSent?.SaysTheSameAs(draft) != true)
+        if (LastSent != draft)
             LastId = Guid.NewGuid();
 
         LastSent = draft;

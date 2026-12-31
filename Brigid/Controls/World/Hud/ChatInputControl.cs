@@ -1,6 +1,8 @@
 #region
+using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Data.Models;
+using Brigid.Networking;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -29,8 +31,7 @@ public sealed class ChatInputControl : UIPanel
 
     //retail (Kru) Dark Ages caps the say/shout/whisper input field at 55 characters (empirically verified against the
     //retail client — a flat cap, independent of the "Name: " echo prefix / player-name length). On those servers we
-    //hold that limit so we don't emit messages a retail client can't enter; other servers keep the 255-byte string8
-    //wire max. Only the cap changes — the editing/history behavior is identical. Gated on GlobalSettings.IsCursed
+    //hold that limit so we don't emit messages a retail client can't enter; other servers take WireText.MESSAGE_MAX. Only the cap changes — the editing/history behavior is identical. Gated on GlobalSettings.IsCursed
     //(host ends in kru.com).
     private const int RETAIL_MESSAGE_LENGTH = 55;
 
@@ -69,7 +70,7 @@ public sealed class ChatInputControl : UIPanel
         Y = rect.Y;
         Width = rect.Width;
         Height = rect.Height;
-        MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : 255;
+        MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : WireText.MESSAGE_MAX;
 
         PrefixLabel = new UILabel
         {
@@ -125,6 +126,8 @@ public sealed class ChatInputControl : UIPanel
     public event IgnoreAddedHandler? IgnoreAdded;
     public event IgnoreRemovedHandler? IgnoreRemoved;
     public event IgnoreListRequestedHandler? IgnoreListRequested;
+    public event MessageTooLongHandler? MessageTooLong;
+    public event MessageReplacedHandler? MessageReplaced;
     public event FocusChangedHandler? FocusChanged;
 
     //--- layout ---
@@ -219,6 +222,8 @@ public sealed class ChatInputControl : UIPanel
         }
 
         Mode = mode;
+
+        TextBox.MaxLength = MessageMaxLength;
         MessageHistoryIndex = -1;
         DraftMessage = string.Empty;
         UpdateLayout(prefix, color);
@@ -285,6 +290,7 @@ public sealed class ChatInputControl : UIPanel
             RestoreFromPrompt();
 
         Mode = ChatMode.None;
+        TextBox.MaxLength = MessageMaxLength;
         WhisperTarget = null;
         TextBox.IsReadOnly = false;
         TextBox.IsFocused = false;
@@ -302,12 +308,14 @@ public sealed class ChatInputControl : UIPanel
 
     public void SetText(string text, int cursorPosition)
     {
+        //the text goes in whole, also when it is longer than the box takes from the keys: a retail macro
         TextBox.Text = text;
-        TextBox.CursorPosition = cursorPosition;
+        TextBox.CursorPosition = Math.Min(cursorPosition, TextBox.Text.Length);
         TextBox.ClearSelection();
 
         //message-history swap replaced the contents wholesale — drop undo so Ctrl+Z can't resurrect a prior draft
         TextBox.ResetUndoHistory();
+        MessageReplaced?.Invoke();
     }
 
     private void RestoreFromPrompt()
@@ -401,7 +409,10 @@ public sealed class ChatInputControl : UIPanel
     {
         if (e.Key == Keys.Enter)
         {
-            HandleEnter();
+            //a held Enter acts once: a repeat would send the next text of the box
+            if (!e.IsRepeat)
+                HandleEnter();
+
             e.Handled = true;
 
             return;
@@ -414,9 +425,29 @@ public sealed class ChatInputControl : UIPanel
         }
     }
 
+    //a message that the wire would cut stays in the box, so the player loses no letter of it
+    private bool IsTooLong(string message)
+    {
+        if (Mode is not (ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage))
+            return false;
+
+        //a text that fits the box can still be too long: an ellipsis goes as three characters
+        var excess = WireText.ToWire(message)!.Length - WireText.MESSAGE_MAX;
+
+        if (excess <= 0)
+            return false;
+
+        MessageTooLong?.Invoke(excess);
+
+        return true;
+    }
+
     private void HandleEnter()
     {
         var message = TextBox.Text.Trim();
+
+        if (IsTooLong(message))
+            return;
 
         switch (Mode)
         {

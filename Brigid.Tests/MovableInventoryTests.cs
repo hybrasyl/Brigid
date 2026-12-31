@@ -203,7 +203,7 @@ public class MovableInventoryTests : IDisposable
     {
         var size = MainHudLayout.MovableInventorySize;
         var layout = MainHudLayout.MovableInventoryIn(size.X, size.Y);
-        Rectangle[] titleRow = [layout.QuestItems, layout.Currency, layout.Compact, layout.Home, layout.End];
+        Rectangle[] titleRow = [layout.QuestItems, layout.Currency, layout.View, layout.Compact, layout.Home, layout.End];
         Rectangle[] bottomLine = [layout.WeightIcon, layout.Weight, layout.Gold, layout.GoldBag];
 
         Assert.True(layout.QuestItems.X >= 2 * HudFloatingWindow.TITLE_BUTTON_SIZE, "Q is over the window's X or dock button");
@@ -232,10 +232,10 @@ public class MovableInventoryTests : IDisposable
         Owned.Add(window);
         var title = Child<UILabel>(window, "title");
         var left = window.ContentBounds.X + content.CurrencyButton.X + content.CurrencyButton.Width;
-        var right = window.ContentBounds.X + content.CompactButton.X;
+        var right = window.ContentBounds.X + content.ViewButton!.X;
 
         Assert.True(title.X >= left, "the title reaches the coin button");
-        Assert.True(title.X + title.Width <= right, "the title reaches C");
+        Assert.True(title.X + title.Width <= right, "the title reaches the view button");
         Assert.Equal(window.Width - title.X - title.Width, title.X);
     }
 
@@ -247,7 +247,7 @@ public class MovableInventoryTests : IDisposable
         Assert.All(content.SlotControls.Take(32), slot => Assert.True(slot.Visible));
         Assert.All(content.SlotControls.Skip(32), slot => Assert.False(slot.Visible));
         Assert.Equal(new Rectangle(0, 18, 32, 32), new Rectangle(content.SlotControls[0].X, content.SlotControls[0].Y, 32, 32));
-        Assert.NotNull(content.RowScrollBar);
+        Assert.True(content.RowScrollBar.Visible);
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public class MovableInventoryTests : IDisposable
         Assert.False(turn.Handled);
         Assert.False(content.HomeButton.Enabled);
         Assert.False(content.EndButton.Enabled);
-        Assert.Null(content.RowScrollBar);
+        Assert.False(content.RowScrollBar.Visible);
     }
 
     // the slim scroll bar

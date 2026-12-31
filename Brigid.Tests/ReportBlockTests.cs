@@ -7,7 +7,7 @@ namespace Brigid.Tests;
 
 public sealed class ReportBlockTests : IDisposable
 {
-    private static readonly ScrubFacts Facts = new(null, null, "Aoife", "qa.hybrasyl.com");
+    private static readonly ScrubFacts Facts = new(null, null, ["Aoife"], "qa.hybrasyl.com");
     private readonly string Folder = Directory.CreateTempSubdirectory("brigid-report-").FullName;
 
     public void Dispose() => Directory.Delete(Folder, true);
@@ -17,12 +17,12 @@ public sealed class ReportBlockTests : IDisposable
     [Fact]
     public void TheBlock_HasTheFacts_AndNoName()
     {
-        var block = ReportBlock.Of(new ReportFacts("1.0.0-rc1", "qa.hybrasyl.com", 2610, new ReportPlace(137, "Aoife's Home", 4, 3)), Facts);
+        var block = ReportBlock.Of(new ReportFacts("1.0.0-rc1", "qa.hybrasyl.com", 2610, "Aoife's World", new ReportPlace(137, "Aoife's Home", 4, 3)), Facts);
         var lines = block.Split('\n');
 
         Assert.Equal("App: Brigid 1.0.0-rc1", lines[0]);
         Assert.StartsWith("System: ", lines[1]);
-        Assert.Equal("Server: qa.hybrasyl.com:2610", lines[2]);
+        Assert.Equal("Server: qa.hybrasyl.com:2610 (<character>'s World)", lines[2]);
         Assert.Equal("Map: <character>'s Home (137) at 4, 3", lines[3]);
     }
 
@@ -33,7 +33,7 @@ public sealed class ReportBlockTests : IDisposable
     public void AServerThatIsAnAddress_DoesNotShow(string host)
         => Assert.Contains(
             "\nServer: <ip>:2610\nMap: none",
-            ReportBlock.Of(new ReportFacts("1.0.0", host, 2610, null), Facts with { ServerHost = host }));
+            ReportBlock.Of(new ReportFacts("1.0.0", host, 2610, string.Empty, null), Facts with { ServerHost = host }));
 
     [Fact]
     public void TheLog_GoesAndComesBack_WithNoChangeToTheTextAboveIt()

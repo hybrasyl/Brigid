@@ -16,8 +16,8 @@ using WorldListModel = Brigid.ViewModel.WorldList;
 namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
-///     The Community window of the new HUD (BRIG-154, D46): a compact panel with the Social, Guild and Conquest tabs, in
-///     place of the Aisling list (<c>WorldListControl</c>), which the retail layouts keep.
+///     The Community window of the new HUD (BRIG-154, D46): a compact panel with the Social, Guild, Nation and Conquest
+///     tabs, in place of the Aisling list (<c>WorldListControl</c>), which the retail layouts keep.
 ///     <para>
 ///         The Social tab has the Friends, Family and Ignore buttons, the social status (a drop-down with the status icons),
 ///         the filter row (the class, a level range, CL and Apply) and the world list. A row shows the status icon, the
@@ -28,14 +28,16 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 ///     </para>
 ///     <para>
 ///         The Guild tab shows "Not yet implemented." until BRIG-197; the Conquest tab is disabled. The window asks for the
-///         list (<see cref="ListRequested" />) when it opens and when the Social tab shows.
+///         list (<see cref="ListRequested" />) when it opens and when the Social tab shows, and for the self profile
+///         (<see cref="ProfileRequested" />) when the Nation tab (<see cref="NationPageControl" />) shows.
 ///     </para>
 /// </summary>
 internal sealed class CommunityWindowControl : HudWindowContent
 {
     public const int SOCIAL = 0;
     public const int GUILD = 1;
-    public const int CONQUEST = 2;
+    public const int NATION = 2;
+    public const int CONQUEST = 3;
 
     private const string NOT_YET = "Not yet implemented.";
 
@@ -45,6 +47,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
     private readonly bool Hybrasyl;
     private readonly TabStrip Tabs;
     private readonly UIPanel SocialPage;
+    private readonly NationPageControl NationPage;
     private readonly UILabel PageText;
     private readonly TextButton[] PageButtons;
     private readonly DropDown StatusBox;
@@ -64,7 +67,8 @@ internal sealed class CommunityWindowControl : HudWindowContent
     /// <param name="hybrasyl">True on a Hybrasyl server, which names the Priest and Monk paths Archon and Animist.</param>
     /// <param name="playerName">The player's name: the player's own row opens no player menu.</param>
     /// <param name="social">The player's friends and family, which colour the names.</param>
-    public CommunityWindowControl(WorldListModel source, HudTooltip tooltip, bool hybrasyl, Func<string> playerName, SocialLists social)
+    /// <param name="profile">The player's own profile, which has the nation.</param>
+    public CommunityWindowControl(WorldListModel source, HudTooltip tooltip, bool hybrasyl, Func<string> playerName, SocialLists social, SelfProfile profile)
     {
         Name = "community_window";
         Source = source;
@@ -73,7 +77,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
         PlayerName = playerName;
         Hybrasyl = hybrasyl;
 
-        Tabs = new TabStrip(["Social", "Guild", "Conquest"], MainHudLayout.COMMUNITY_TAB_WIDTH, ButtonTier.Normal, MainHudLayout.COMMUNITY_GAP) { Name = "tabs" };
+        Tabs = new TabStrip(["Social", "Guild", "Nation", "Conquest"], MainHudLayout.COMMUNITY_TAB_WIDTH, ButtonTier.Normal, MainHudLayout.COMMUNITY_TAB_GAP) { Name = "tabs" };
         Tabs.SetTabEnabled(CONQUEST, false);
         Tabs.TabClicked += ShowTab;
         AddChild(Tabs);
@@ -84,6 +88,9 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
         SocialPage = new UIPanel { Name = "social", IsPassThrough = true };
         AddChild(SocialPage);
+
+        NationPage = new NationPageControl(profile, hybrasyl);
+        AddChild(NationPage);
 
         PageButtons =
         [
@@ -149,6 +156,9 @@ internal sealed class CommunityWindowControl : HudWindowContent
     /// <summary>The window needs the list from the server: it opened, or the Social tab showed.</summary>
     public event Action? ListRequested;
 
+    /// <summary>The Nation tab showed: the window needs the self profile from the server.</summary>
+    public event Action? ProfileRequested;
+
     /// <summary>The filter that the list shows.</summary>
     public CommunityFilter Filter { get; private set; } = CommunityFilter.None;
 
@@ -211,6 +221,8 @@ internal sealed class CommunityWindowControl : HudWindowContent
         Place(Tabs, layout.Tabs);
         PageText.SetBounds(layout.Page);
         SocialPage.SetBounds(new Rectangle(0, 0, width, height));
+        NationPage.SetBounds(new Rectangle(0, 0, width, height));
+        NationPage.Place(layout.Nation);
 
         for (var i = 0; i < PageButtons.Length; i++)
             PageButtons[i].SetBounds(layout.Buttons[i]);
@@ -244,12 +256,16 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
     private void ShowTab(int index)
     {
+        var changed = Tabs.SelectedIndex != index;
         Tabs.SetSelected(index);
         SocialPage.Visible = index == SOCIAL;
-        PageText.Visible = index != SOCIAL;
+        NationPage.Visible = index == NATION;
+        PageText.Visible = index == GUILD;
 
         if (index == SOCIAL)
             ListRequested?.Invoke();
+        else if ((index == NATION) && changed)
+            ProfileRequested?.Invoke();
     }
 
     private TextButton PageButton(string name, string text, Action onClick)

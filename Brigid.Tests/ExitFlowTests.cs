@@ -37,7 +37,7 @@ public sealed class ExitFlowTests
         Assert.Equal(ExitStep.None, Flow.Tick(ExitFlow.CONFIRM_SECONDS * 3, redirecting: false));
         Assert.True(Flow.IsConfirming);
 
-        var (title, text) = WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk);
+        var (title, text) = WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk, losesMail: true, losesReport: false);
         Assert.Equal("Log Out", title);
         Assert.Equal("The Mail window has a form that is not sent.\nPress OK to log out, and the form is lost.", text);
 
@@ -46,6 +46,19 @@ public sealed class ExitFlowTests
         Assert.True(Flow.IsAwaitingLogout);
     }
 
+    [Theory]
+    [InlineData(false, "The Report window has a report that is not sent.\nPress OK to exit, and the report is lost.")]
+    [InlineData(true, "A mail and a report are not sent.\nPress OK to exit, and both are lost.")]
+    public void TheConfirmationNamesTheReportThatIsLost(bool losesMail, string expected)
+        => Assert.Equal(expected, WorldScreen.ExitConfirmationText(true, 10, waitsForOk: true, losesMail, losesReport: true).Text);
+
+    //the text went while the question showed: the player sent it or cleared it, so the question names no send
+    [Fact]
+    public void TheConfirmationSaysThatNothingIsLost_WhenTheTextIsGone()
+        => Assert.Equal(
+            "No mail or report is lost now.\nPress OK to exit.",
+            WorldScreen.ExitConfirmationText(true, 10, waitsForOk: true, losesMail: false, losesReport: false).Text);
+
     //a Cancel ends the wait, and the next exit with no form confirms by itself again
     [Fact]
     public void AfterACancelTheNextExitConfirmsByItself()
@@ -53,7 +66,7 @@ public sealed class ExitFlowTests
         Flow.Begin(true, waitsForOk: true);
         Assert.Equal(
             ("Exit Game", "The Mail window has a form that is not sent.\nPress OK to exit, and the form is lost."),
-            WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk));
+            WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk, losesMail: true, losesReport: false));
         Flow.Cancel();
         Assert.False(Flow.WaitsForOk);
 
@@ -61,8 +74,8 @@ public sealed class ExitFlowTests
 
         Assert.Equal(
             ("Log Out", $"Logging out in {(int)ExitFlow.CONFIRM_SECONDS} s.\nPress OK to log out now."),
-            WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk));
-        Assert.Equal(("Exit Game", "Exiting the game in 3 s.\nPress OK to exit now."), WorldScreen.ExitConfirmationText(true, 3, false));
+            WorldScreen.ExitConfirmationText(Flow.ClosesClient, Flow.ConfirmSecondsLeft, Flow.WaitsForOk, losesMail: false, losesReport: false));
+        Assert.Equal(("Exit Game", "Exiting the game in 3 s.\nPress OK to exit now."), WorldScreen.ExitConfirmationText(true, 3, false, losesMail: false, losesReport: false));
         Assert.Equal(ExitStep.Confirm, Flow.Tick(ExitFlow.CONFIRM_SECONDS, redirecting: false));
     }
 
@@ -84,6 +97,21 @@ public sealed class ExitFlowTests
         Flow.Begin(false);
         Assert.True(Flow.Confirm(() => ++saves > 1));
         Assert.True(Flow.IsAwaitingLogout);
+    }
+
+    //the player starts a report while the time runs
+    [Fact]
+    public void ATextThatStartsInTheCountdownStopsIt()
+    {
+        Flow.WaitForOk();
+        Assert.False(Flow.WaitsForOk);
+
+        Flow.Begin(false);
+        Flow.Tick(ExitFlow.CONFIRM_SECONDS / 2, redirecting: false);
+        Flow.WaitForOk();
+
+        Assert.Equal(ExitStep.None, Flow.Tick(ExitFlow.CONFIRM_SECONDS, redirecting: false));
+        Assert.True(Flow.IsConfirming);
     }
 
     //a second exit while the confirmation is open can make it wait; it never ends a wait

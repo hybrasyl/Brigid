@@ -154,6 +154,18 @@ internal sealed class ToastQueue
             shown.Phase = ToastPhase.Falling;
     }
 
+    /// <summary>Closes each toast of <paramref name="source" /> that shows, and removes those that wait.</summary>
+    public void CloseAll(string source)
+    {
+        foreach (var shown in ShownList)
+            if (shown.Toast.Source == source)
+                shown.Phase = ToastPhase.Falling;
+
+        for (var count = Waiting.Count; count > 0; count--)
+            if (Waiting.Dequeue() is var toast && (toast.Source != source))
+                Waiting.Enqueue(toast);
+    }
+
     /// <summary>Removes every toast, also the toasts that wait.</summary>
     public void Clear()
     {

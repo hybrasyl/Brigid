@@ -2,6 +2,7 @@ using Brigid.Collections;
 using Brigid.Networking;
 using Brigid.Networking.Definitions;
 using DALib.Networking.Packets.Server;
+using Brigid.Systems.Reports;
 using Xunit;
 
 namespace Brigid.Tests;
@@ -41,6 +42,30 @@ public sealed class WorldEntryStateTests : IDisposable
 
         Assert.Null(WorldState.Inventory.GetSlot(3).Name);
         Assert.Equal("Other", WorldState.PlayerName);
+    }
+
+    //a report takes the names of the characters out of the log, which can still have the last one after a login (BRIG-245)
+    [Fact]
+    public void TheNamesOfTheSession_StayAfterALogin()
+    {
+        using var manager = new ConnectionManager();
+        WorldState.SubscribeTo(manager);
+
+        foreach (var name in (string[]) ["Aoife", "Brannoc"])
+        {
+            manager.SetStateForTests(ConnectionState.Login);
+            manager.Login(name, "password");
+        }
+
+        WorldState.ResetAll();
+
+        Assert.Contains("Aoife", WorldState.CharacterNames);
+        Assert.Contains("Brannoc", WorldState.CharacterNames);
+        Assert.DoesNotContain(string.Empty, WorldState.CharacterNames);
+
+        //the scrub of a report takes each of them out. The account of this computer can have one of these names
+        var facts = ScrubFacts.OfThisComputer(null) with { HomeFolder = null, AccountName = null };
+        Assert.Equal("<character> and <character>", ReportScrub.Scrub("Aoife and Brannoc", facts));
     }
 
     //BRIG-224: a board list that came after the board window closed has no session to close, so its boards stayed over

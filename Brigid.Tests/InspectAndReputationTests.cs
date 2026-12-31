@@ -204,7 +204,7 @@ public sealed class InspectAndReputationTests : IDisposable
         var ownMark = new LegendMarkEntry("Joined the Order", Color.White);
         var hidden = new LegendMarkEntry("A secret", Color.Transparent);
         var own = new SelfProfile();
-        own.Update("Priest", "", "", "", "Mileth", [ownMark, hidden]);
+        own.Update("Priest", "", "", "", 4, "Mileth", [ownMark, hidden]);
         var legend = new LegendWindowControl(own, _ => null);
         Owned.Add(legend);
         Assert.Equal([ownMark, hidden], legend.Marks);

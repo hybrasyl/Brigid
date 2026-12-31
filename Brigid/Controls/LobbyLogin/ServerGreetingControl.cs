@@ -131,8 +131,8 @@ public sealed class ServerGreetingControl : CenteredModalPanel
     {
         switch (e.Key)
         {
-            //Alt+Enter changes the window size; it must not answer the greeting. An Enter held from before the greeting
-            //opened must not answer it either
+            //Alt+Enter changes the window size; it must not answer the greeting. A held Enter answers one
+            //time
             case Keys.Enter when !e.Alt:
                 if (!e.IsRepeat)
                     Focus.Press();

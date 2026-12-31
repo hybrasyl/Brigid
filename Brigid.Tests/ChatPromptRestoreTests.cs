@@ -17,7 +17,7 @@ namespace Brigid.Tests;
 [Collection("UITextBoxFocus")]
 public class ChatPromptRestoreTests
 {
-    private const int CHAT_MAX_LENGTH = 255;
+    private const int CHAT_MAX_LENGTH = 240;
     private const int PROMPT_MAX_LENGTH = 12;
     private static readonly Color ChatBackground = new(0, 0, 0, 160);
 

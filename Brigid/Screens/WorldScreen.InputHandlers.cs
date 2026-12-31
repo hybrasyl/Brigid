@@ -309,7 +309,14 @@ public sealed partial class WorldScreen
             Game.Connection,
             Game.Connection.AislingId,
             player?.TileX ?? 0,
-            player?.TileY ?? 0);
+            player?.TileY ?? 0,
+            ShowSpellPrompt);
+    }
+
+    private void ShowSpellPrompt(SpellCast spell)
+    {
+        SpellPrompt.SetViewportBounds(MainHud.ViewportBounds);
+        SpellPrompt.ShowFor(spell);
     }
 
     /// <summary>
@@ -393,7 +400,7 @@ public sealed partial class WorldScreen
             return;
 
         //a queued step would wait for the end of the emote
-        QueuedWalkDirection = null;
+        StepPace.DropQueued();
         Game.Connection.SendEmote(emote);
     }
 
@@ -1071,6 +1078,16 @@ public sealed partial class WorldScreen
             return;
         }
 
+        //ctrl+k while the debug overlay is up: a test prompt of a spell (BRIG-195). Hybrasyl sends no prompt spell yet
+        if (Controls.Generic.DebugOverlay.IsActive && e is { Key: Keys.K, Ctrl: true })
+        {
+            //slot 0 holds no spell, so a confirm sends nothing
+            ShowSpellPrompt(new SpellCast(0, "Test Prompt", SpellType.Prompt, 0, [], "What will you write on the stone?"));
+            e.Handled = true;
+
+            return;
+        }
+
         //f3 — macro menu; the Macros tab shows on retail only (D-E4), so off retail the key does nothing until BRIG-235
         if (Keybinds.Matches(e, CommandId.World_MacroMenu))
         {
@@ -1084,7 +1101,7 @@ public sealed partial class WorldScreen
         //f4 — settings
         if (Keybinds.Matches(e, CommandId.World_Settings))
         {
-            OptionsModal.Show(OptionsModalControl.OptionsTab.Settings);
+            OptionsModal.Show(OptionsModalControl.OptionsTab.Gameplay);
             e.Handled = true;
 
             return;
@@ -1243,14 +1260,14 @@ public sealed partial class WorldScreen
         //player movement — arrow keys and zxcv, resolved from the registry (arrow = primary, zxcv = secondary).
         //keydown-driven, not polled: Matches maps the keystroke to a direction and the turn/walk/queue logic
         //below is unchanged. Exact-chord like the other WorldHud commands, so a modifier+key no longer walks.
-        Direction? direction =
+        Direction? moveKey =
             Keybinds.Matches(e, CommandId.Move_Up) ? Direction.Up
             : Keybinds.Matches(e, CommandId.Move_Right) ? Direction.Right
             : Keybinds.Matches(e, CommandId.Move_Down) ? Direction.Down
             : Keybinds.Matches(e, CommandId.Move_Left) ? Direction.Left
             : null;
 
-        if (direction.HasValue)
+        if (moveKey is { } direction)
         {
             //any movement intent dismisses the door context menu. a press outside the menu closes it in
             //WorldScreen.Update; this path catches keyboard movement that the open menu does not take (with no text box
@@ -1265,19 +1282,19 @@ public sealed partial class WorldScreen
             {
                 //a turn or a walk invalidates any direction queued from a prior walk — the queue must not override what the
                 //user just pressed. a press that does nothing keeps the queued step.
-                switch (StepPace.KeyActionFor(player, direction.Value))
+                switch (StepPace.KeyActionFor(player, direction))
                 {
                     case StepKeyAction.Turn:
-                        Face(player, direction.Value);
+                        Face(player, direction);
 
                         break;
                     case StepKeyAction.Walk:
-                        QueuedWalkDirection = null;
-                        PredictAndWalk(player, direction.Value);
+                        StepPace.DropQueued();
+                        PredictAndWalk(player, direction);
 
                         break;
                     case StepKeyAction.Queue:
-                        QueuedWalkDirection = direction.Value;
+                        StepPace.Queue(direction, e);
 
                         break;
                 }
@@ -1612,10 +1629,7 @@ public sealed partial class WorldScreen
             }
 
             if (IsPursuitTarget(entity, Game.Connection.AislingId))
-            {
-                QueuedWalkDirection = null;
                 Pathfinding.SetEntityTarget(entity.Id);
-            }
 
             PendingDoubleClickEntityId = null;
             e.Handled = true;
@@ -1828,10 +1842,16 @@ public sealed partial class WorldScreen
         //single click: check for entity at hitbox first, then tile interaction
         var entity = GetEntityAtScreen(mouseX, mouseY);
 
+        //a click on an NPC, a door or a sign is newer than the queued step, which would walk the player away from it
         if (entity?.Type is ClientEntityType.Creature)
+        {
+            StepPace.DropQueued();
             NpcSteps.ClickEntity(entity.Id);
-        else if (TileHasForeground(tileX, tileY))
+        } else if (TileHasForeground(tileX, tileY))
+        {
+            StepPace.DropQueued();
             ClickForegroundTile(tileX, tileY);
+        }
     }
 
     /// <summary>
@@ -1917,7 +1937,7 @@ public sealed partial class WorldScreen
         //don't pathfind to current position
         if ((tileX == player.TileX) && (tileY == player.TileY))
         {
-            QueuedWalkDirection = null;
+            StepPace.DropQueued();
             Pathfinding.Clear();
 
             return;
@@ -1929,7 +1949,7 @@ public sealed partial class WorldScreen
             return;
 
         //single right-click — pathfind to ground tile
-        QueuedWalkDirection = null;
+        StepPace.DropQueued();
         Pathfinding.Clear();
         PathfindToTile(player, tileX, tileY);
     }
@@ -2093,7 +2113,7 @@ public sealed partial class WorldScreen
     //a turn is newer than the queued step, so the queue must not turn the player back
     private void Face(WorldEntity player, Direction direction)
     {
-        QueuedWalkDirection = null;
+        StepPace.DropQueued();
 
         if (player.Direction == direction)
             return;

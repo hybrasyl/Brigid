@@ -208,7 +208,7 @@ public sealed class StatusBookTests : IDisposable
         Book.Show();
         Items.SetSlot(EquipmentSlot.Weapon, 12, DisplayColor.Default, "Dirk", 100, 40);
         Profile.SetName("Bran");
-        Profile.Update("Rogue", "Thieves", "Boss", "Sly", "Rucesion", [Mark], 4);
+        Profile.Update("Rogue", "Thieves", "Boss", "Sly", 4, "Rucesion", [Mark]);
         Profile.SetProfileText("Hide.");
         Attributes.Update(new AttributesPacket { Primary = new PrimaryAttributes { Str = 3, Int = 4, Wis = 5, Con = 6, Dex = 7 } });
         Book.ShowStatus(SocialStatus.NeedGroup);

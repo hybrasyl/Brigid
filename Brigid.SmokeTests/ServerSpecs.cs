@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using SkiaSharp;
 using Xunit;
 
 namespace Brigid.SmokeTests;
@@ -17,18 +19,28 @@ public sealed class ServerSpecs(SmokeServer server)
 
     //a step takes 456 ms; the log writes whole milliseconds at the send
     private const double MIN_STEP_GAP_MS = 450;
+
+    //the stutter spec: the stall, and the time of the step at which it starts
+    private const int STALL_MS = 600;
+    private const int STALL_AT_MS = 300;
     private const string MAIN_HUD = "main_hud";
     private const string NEW_LAYOUT = "main_hud/new_layout";
     private const string RETAIL_LAYOUT = "main_hud/retail_layout";
     private const string CHAT_BOX = "main_hud/new_layout/chat_box";
     private const string OPTIONS = "options";
     private const string DETAILS_WINDOW = "details_window";
+    private const string INVENTORY_PANEL = "inventory_panel";
+    private const string INVENTORY_WINDOW = "inventory_window";
+    private const string MOVABLE_INVENTORY = "movable_inventory";
     private const string PAUSE_MENU = "pausemenu";
 
     //the windows of the retail layouts
     private static readonly string[] RetailWindows = ["status_book", "other_profile", "npc_dialogue", "social_status", "town_map_popup", "hotkey_help"];
 
     private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
+
+    //the one colour of the frame of the theme spec
+    private static readonly SKColor ThemeFrame = new(120, 30, 30);
 
     //the wait of a check that a key does not show or hide a control
     private static readonly TimeSpan Moment = TimeSpan.FromSeconds(2);
@@ -45,6 +57,46 @@ public sealed class ServerSpecs(SmokeServer server)
                 var state = await app.StateAsync();
                 Assert.Equal((SmokeServer.START_X, SmokeServer.START_Y), (state.PlayerX, state.PlayerY));
             });
+
+    /// <summary>
+    ///     BRIG-231: Settings of the pause menu opens Options on Gameplay, a category button shows its category, the font button
+    ///     shows the next face, a click on a key section folds it, and the modal has the centre of the pause menu, which is the centre of the world.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task ThePauseMenuOpensTheOptionsCategories()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("Q");
+                var menu = await app.WaitForShownAsync(PAUSE_MENU);
+                await app.ClickAsync("pausemenu/settings");
+                var options = await app.WaitForShownAsync(OPTIONS);
+                await app.WaitForShownAsync("options/gameplay");
+                Assert.Equal(CentreOf(menu), CentreOf(options));
+
+                await app.ClickAsync("options/categories/tab_1");
+                await app.WaitForShownAsync("options/display");
+                await app.WaitForHiddenAsync("options/gameplay");
+
+                var face = (await app.WaitForShownAsync("options/display/font")).Text;
+                await app.ClickAsync("options/display/font");
+                await app.WaitForAsync(() => app.FindAsync("options/display/font"), font => font?.Text != face, "the next font face");
+
+                //the third category off retail is Keybinds
+                await app.ClickAsync("options/categories/tab_2");
+                await app.WaitForShownAsync("options/keybinds");
+
+                //a click on the first section header folds it, so the next header is in the second row
+                var section = await app.WaitForShownAsync("options/keybinds/list/KeybindRow0/header");
+                await app.ClickAtAsync(section.X + 40, section.Y + section.Height / 2);
+                await app.WaitForShownAsync("options/keybinds/list/KeybindRow1/header");
+                await app.ClickAsync("options/close");
+                await app.WaitForHiddenAsync(OPTIONS);
+            });
+
+    private static (int X, int Y) CentreOf(ControlInfo control) => (control.X + control.Width / 2, control.Y + control.Height / 2);
 
     /// <summary>Spec 3: an arrow key moves the player one tile.</summary>
     [ServerSmokeFact]
@@ -78,6 +130,77 @@ public sealed class ServerSpecs(SmokeServer server)
             });
 
     /// <summary>
+    ///     Up and Down in the Dialogue window (BRIG-219), through its test puzzle, because the start room has no NPC: they move
+    ///     the option, scroll the list and do not walk the player, and Enter answers.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheArrowKeysMoveThroughTheOptionsAndNotThePlayer()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                const string DIALOGUE = "dialogue";
+
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("F11");
+                await app.PressAsync("P", "ctrl");
+                await app.WaitForShownAsync(DIALOGUE);
+                await app.PressAsync("F11");
+                Assert.False((await app.FindAsync("dialogue/ok"))!.Enabled);
+
+                //the list shows five of the eight options, and Up goes to the last one
+                await app.PressAsync("Up");
+                Assert.Equal("Stone 8", (await app.FindAsync("dialogue/options/option_4"))!.Text);
+                Assert.True((await app.FindAsync("dialogue/ok"))!.Enabled);
+
+                await app.PressAsync("Down");
+                await app.PressAsync("Down");
+                Assert.Equal("Stone 1", (await app.FindAsync("dialogue/options/option_0"))!.Text);
+
+                await app.PressAsync("Enter");
+                await app.WaitForHiddenAsync(DIALOGUE);
+
+                //the same key walks when the window is closed, so it did not walk before
+                var state = await app.StepAsync("Down", 0, 1);
+                Assert.Equal((SmokeServer.START_X, SmokeServer.START_Y + 1), (state.PlayerX, state.PlayerY));
+            });
+
+    /// <summary>
+    ///     The prompt of a spell (BRIG-195), through its test key, because the server sends no prompt spell yet. The key does
+    ///     not type into the field, a text with the letters of HUD keys opens nothing, a letter that cannot be sent keeps the
+    ///     prompt, and Enter closes it.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheSpellPromptTakesAText()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                const string PROMPT = "spellprompt";
+                const string TEXT = "spellprompt/field/text";
+
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("F11");
+                await app.PressAsync("K", "ctrl");
+                await app.WaitForShownAsync(PROMPT);
+                await app.PressAsync("F11");
+
+                await app.TypeAsync("sag");
+                await app.PressAsync("Q");
+                Assert.Equal("sag", (await app.FindAsync(TEXT))!.Text);
+                Assert.False((await app.FindAsync(PAUSE_MENU))!.Shown);
+
+                await app.TypeAsync("\u6F22");
+                await app.PressAsync("Enter");
+                Assert.True((await app.FindAsync(PROMPT))!.Shown);
+
+                await app.PressAsync("Back");
+                await app.PressAsync("Enter");
+                await app.WaitForHiddenAsync(PROMPT);
+                Assert.Equal("World", (await app.StateAsync()).Connection);
+            });
+
+    /// <summary>
     ///     The Report window (BRIG-229) opens from the pause menu and from Help. A title with the letters of HUD keys goes in
     ///     the title and opens nothing, a change of the kind keeps it, and the report goes to a small server of this spec.
     /// </summary>
@@ -108,10 +231,7 @@ public sealed class ServerSpecs(SmokeServer server)
                 foreach (var window in (string[]) ["pausemenu", "abilities_panel", "mail_panel", "inventory_panel", "details_panel"])
                     Assert.False(Assert.IsType<ControlInfo>(await app.FindAsync(window)).Shown, window);
 
-                //the list opens under the box, a row for each kind
-                var kind = await app.WaitForShownAsync("report_window/kind");
-                await app.ClickAsync("report_window/kind");
-                await app.ClickAtAsync(kind.X + 20, kind.Y + 2 * kind.Height + kind.Height / 2);
+                await app.ChooseAsync("report_window/kind", 1);
                 await app.WaitForHiddenAsync("report_window/fields/block");
                 Assert.Equal("qswag tests", (await app.FindAsync("report_window/fields/report_title"))?.Text);
 
@@ -404,6 +524,28 @@ public sealed class ServerSpecs(SmokeServer server)
             });
 
     /// <summary>
+    ///     Spec 14 (BRIG-221): the Nation tab of the Community window shows the name of the nation that the server sends.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheNationTabShowsTheNationOfTheCharacter()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.WaitForShownAsync(MAIN_HUD);
+                await app.PressAsync("E");
+                var window = (await app.WaitForShownAsync("community_window")).Path;
+                await app.ClickAsync($"{window}/tabs/tab_2");
+
+                await app.WaitForAsync(
+                    () => app.FindAsync($"{window}/nation/nation_name"),
+                    name => name is { Shown: true, Text.Length: > 0 },
+                    "the name of the nation");
+                Assert.True(await app.FindAsync($"{window}/nation/emblem_box/emblem") is { Shown: true });
+            });
+
+    /// <summary>
     ///     Spec 12 (BRIG-239): a stutter in the middle of a route. The game catches up with a burst of updates, and the
     ///     next step still waits for the time of a step, so the server takes each step and the route goes to its end.
     /// </summary>
@@ -415,15 +557,19 @@ public sealed class ServerSpecs(SmokeServer server)
             {
                 await app.EnterWorldAsNewCharacterAsync();
                 await app.ClickTileAsync(WARP_X, WARP_Y, "right");
-                await app.WaitForAsync(app.StateAsync, state => state.PlayerX == SmokeServer.START_X + 1, "the first step of the route");
 
-                //the stutter starts late in the first step, so the burst ends that step and runs most of the second one
-                await app.StallAsync(afterUpdates: 18, ms: 600);
+                //the stutter starts late in a step, so the burst ends that step and runs most of the next one
+                await app.StallAsync(walkMs: STALL_AT_MS, ms: STALL_MS);
                 await app.WaitForMapAsync(CORRIDOR_MAP_ID);
 
                 var walks = app.SentTimes(WALK_OPCODE);
                 Assert.Equal(3, walks.Count);
-                Assert.All(walks.Zip(walks.Skip(1), (first, second) => (second - first).TotalMilliseconds), gap => Assert.InRange(gap, MIN_STEP_GAP_MS, 5000));
+
+                var gaps = walks.Zip(walks.Skip(1), (first, second) => (second - first).TotalMilliseconds).ToArray();
+                Assert.All(gaps, gap => Assert.InRange(gap, MIN_STEP_GAP_MS, 5000));
+
+                //a stall in the last step has no step after it, and would test nothing
+                Assert.Contains(gaps, gap => gap >= STALL_AT_MS + STALL_MS);
             });
 
     /// <summary>
@@ -538,6 +684,123 @@ public sealed class ServerSpecs(SmokeServer server)
                 }
             },
             environment: SmokeFlows.RetailLayouts);
+
+    /// <summary>
+    ///     BRIG-244: a chat line that fills the box comes back from the server with the name and all of its text. The server
+    ///     puts the name before the text in one field of 255 bytes.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AFullChatLineComesBackWhole()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                var character = await app.EnterWorldAsNewCharacterAsync();
+                var prefix = $"{character.Name}: ";
+                var typed = string.Concat(Enumerable.Range(100, 100).Select(number => $"{number}-"));
+
+                await app.PressAsync("Enter");
+                await app.TypeAsync(typed);
+                await app.PressAsync("Enter");
+
+                await app.WaitForAsync(
+                    app.ChatAsync,
+                    lines => lines.Contains(prefix + typed[..240]),
+                    "the whole chat line");
+            });
+
+    /// <summary>
+    ///     BRIG-226: a theme choice in the world's Options applies at once. The open Options modal takes the frame of the new
+    ///     theme, and the connection and the open Inventory window stay. The theme of this spec has a frame of one colour,
+    ///     which a pixel of the window shows.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AThemeChoiceInTheWorldAppliesAtOnce()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("A");
+                var inventory = await app.WaitForShownAsync("inventory_panel");
+                await app.PressAsync("F4");
+                await app.WaitForShownAsync(OPTIONS);
+                await app.ClickAsync("options/categories/tab_1");
+                await WaitForThemedFrameAsync(app, true);
+
+                //the entries are Automatic, the theme and None; Automatic is the theme
+                await ChooseThemeAsync(app, 2);
+                await WaitForThemedFrameAsync(app, false);
+                Assert.Equal(inventory, await app.FindAsync("inventory_panel"));
+
+                await ChooseThemeAsync(app, 1);
+                await WaitForThemedFrameAsync(app, true);
+                Assert.Equal(inventory, await app.FindAsync("inventory_panel"));
+                Assert.Equal("World", (await app.StateAsync()).Connection);
+            },
+            addPacks: WriteTheme);
+
+    private static async Task ChooseThemeAsync(BrigidApp app, int entry)
+        => await app.ChooseAsync((await app.WaitForShownAsync("theme")).Path + "/choice", entry);
+
+    private static async Task WaitForThemedFrameAsync(BrigidApp app, bool themed)
+    {
+        var options = await app.WaitForShownAsync(OPTIONS);
+
+        await app.WaitForAsync(
+            async () =>
+            {
+                using var window = SKBitmap.Decode(await app.ScreenshotAsync());
+
+                return window.GetPixel((options.X + 3) * window.Width / 640, (options.Y + 3) * window.Height / 480);
+            },
+            pixel => pixel == ThemeFrame == themed,
+            themed ? "the frame of the theme" : "the flat frame");
+    }
+
+    private static void WriteTheme(string assets)
+    {
+        //48 by 48 px of ThemeFrame
+        const string FRAME = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOUlEQVR42u3OMQ0AAAgDsCmZTuTjgnA0qYBm2lciJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJHQXWjACVFsrgOlYAAAAAElFTkSuQmCC";
+        using var pack = ZipFile.Open(Path.Combine(assets, "smoke-theme.datf"), ZipArchiveMode.Create);
+        Write("_manifest.json", """{ "schema_version": 1, "pack_id": "smoke-theme", "pack_version": "1.0.0", "content_type": "ui_theme" }"""u8);
+        Write("theme.json", """{ "parts": { "frame.panel": { "file": "frame.png", "slice": [11, 11, 11, 11] } } }"""u8);
+        Write("frame.png", Convert.FromBase64String(FRAME));
+
+        void Write(string name, ReadOnlySpan<byte> bytes)
+        {
+            using var stream = pack.CreateEntry(name).Open();
+            stream.Write(bytes);
+        }
+    }
+
+    /// <summary>
+    ///     BRIG-220: the view button of the Inventory window changes the slots to the list, and the movable inventory shows
+    ///     the same view. A new character has no items, so the list says so.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheInventoryShowsAsAListInBothOfItsForms()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("A");
+                var panel = (await app.WaitForShownAsync(INVENTORY_PANEL)).Path;
+                var items = (await app.WaitForShownAsync(INVENTORY_WINDOW)).Path;
+                await app.WaitForShownAsync($"{items}/slot_1");
+
+                await app.ClickAsync($"{panel}/view");
+                await app.WaitForShownAsync($"{items}/empty_hint");
+                await app.WaitForHiddenAsync($"{items}/slot_1");
+
+                await app.ClickAsync($"{panel}/float");
+                var movable = (await app.WaitForShownAsync(MOVABLE_INVENTORY)).Path;
+                await app.WaitForShownAsync($"{movable}/empty_hint");
+
+                await app.ClickAsync($"{movable}/view");
+                await app.WaitForShownAsync($"{movable}/slot_1");
+            });
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);
 }
