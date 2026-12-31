@@ -450,7 +450,7 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 await app.WaitForAsync(
                     app.ChatAsync,
-                    lines => lines.Contains(prefix + typed[..(byte.MaxValue - prefix.Length)]),
+                    lines => lines.Contains(prefix + typed[..240]),
                     "the whole chat line");
             });
 
