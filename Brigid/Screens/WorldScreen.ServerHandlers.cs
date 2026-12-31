@@ -940,7 +940,7 @@ public sealed partial class WorldScreen
 
         //the Details window and the status book read the profile from state, and the activity log reads its marks (BRIG-151)
         var nationName = DataContext.MetaFiles.GetNationName(args.NationFlag);
-        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, nationName, marks, args.NationFlag);
+        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, args.NationFlag, nationName, marks);
 
         //ability metadata (skills/spells from sclass file)
         var abilityMetadata = DataContext.MetaFiles.GetAbilityMetadata(args.Class);
@@ -1320,7 +1320,10 @@ public sealed partial class WorldScreen
         DataContext.MetaFiles.ClearCaches();
         DataContext.MetaFiles.BuildItemIndex();
 
-        //the self profile can come before the sync ends, so the events are read again from the new files
+        //the self profile can come before the sync ends, so the nation name and the events are read again from the new files
+        if (WorldState.SelfProfile is { HasProfile: true } profile)
+            profile.SetNationName(DataContext.MetaFiles.GetNationName(profile.NationId));
+
         WorldState.Events.SetEntries(DataContext.MetaFiles.GetEventMetadata());
     }
 
@@ -1390,8 +1393,8 @@ public sealed partial class WorldScreen
                 (false, true) => $"The Report window has a report that is not sent.\nPress OK to {action}, and the report is lost.",
                 (true, false) => $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.",
 
-                //the send went through while the question showed
-                _ => $"The report or the mail is sent now.\nPress OK to {action}."
+                //the player sent or cleared the text while the question showed
+                _ => $"No mail or report is lost now.\nPress OK to {action}."
             });
 
         var counting = closesClient ? "Exiting the game" : "Logging out";

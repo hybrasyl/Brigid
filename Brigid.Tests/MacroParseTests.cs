@@ -8,11 +8,11 @@ namespace Brigid.Tests;
 public class MacroParseTests
 {
     [Fact]
-    public void ParseMacros_EmptyFile_GivesTenEmptySlots()
+    public void ParseMacros_EmptyFile_GivesTwelveEmptySlots()
     {
         var macros = LocalPlayerSettingsRepository.ParseMacros([]);
 
-        Assert.Equal(10, macros.Length);
+        Assert.Equal(12, macros.Length);
         Assert.All(macros, m => Assert.Equal(string.Empty, m));
     }
 
@@ -40,9 +40,21 @@ public class MacroParseTests
             string.Empty,
             "a:b:c",
             "\"",
+            "the 0 key",
+            "the - key",
             "last"
         ];
 
         Assert.Equal(macros, LocalPlayerSettingsRepository.ParseMacros(LocalPlayerSettingsRepository.FormatMacros(macros)));
+    }
+
+    //BRIG-231: the retail client reads the first ten lines, in the order of the keys, and no line after them
+    [Fact]
+    public void FormatMacros_PutsTheTwoNewSlotsAfterTheTenOfRetail()
+    {
+        var lines = LocalPlayerSettingsRepository.FormatMacros(["a", "b"]);
+
+        Assert.Equal(["Macro1: \"a\"", "Macro2: \"b\""], lines[..2]);
+        Assert.Equal(["Macro0: \"\"", "Macro-: \"\"", "Macro=: \"\""], lines[9..]);
     }
 }

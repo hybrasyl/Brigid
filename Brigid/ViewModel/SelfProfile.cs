@@ -79,9 +79,9 @@ public sealed class SelfProfile
         string guildName,
         string guildRank,
         string title,
+        byte nationId,
         string nationName,
-        IReadOnlyList<LegendMarkEntry> legendMarks,
-        byte nationId = 0)
+        IReadOnlyList<LegendMarkEntry> legendMarks)
     {
         var marksChanged = !HasProfile || !LegendMarks.SequenceEqual(legendMarks);
 
@@ -89,14 +89,24 @@ public sealed class SelfProfile
         GuildName = guildName.Trim();
         GuildRank = guildRank.Trim();
         Title = title.Trim();
-        NationName = nationName;
         NationId = nationId;
+        NationName = nationName;
         LegendMarks = [.. legendMarks];
         HasProfile = true;
         Changed?.Invoke();
 
         if (marksChanged)
             LegendMarksChanged?.Invoke();
+    }
+
+    /// <summary>Sets the name of the nation again: the profile can come before the file with the names.</summary>
+    public void SetNationName(string name)
+    {
+        if (NationName == name)
+            return;
+
+        NationName = name;
+        Changed?.Invoke();
     }
 
     /// <summary>Sets the portrait file; returns false, with no change, for the same bytes.</summary>
@@ -131,8 +141,8 @@ public sealed class SelfProfile
         GuildName = string.Empty;
         GuildRank = string.Empty;
         Title = string.Empty;
-        NationName = string.Empty;
         NationId = 0;
+        NationName = string.Empty;
         LegendMarks = [];
         HasProfile = false;
         Portrait = [];

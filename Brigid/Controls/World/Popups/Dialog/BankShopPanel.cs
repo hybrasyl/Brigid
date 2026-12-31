@@ -69,8 +69,6 @@ public sealed class BankShopPanel : FramePanel
     private readonly ItemRow[] Rows;
     private readonly SelectableTab[] Tabs;
 
-    //how far a themed frame moved the content in from where the constants place it
-    private readonly int ContentOffset;
     private readonly UILabel TitleLabel;
     private readonly UILabel GoldLabel;
     private readonly UILabel PageLabel;
@@ -248,7 +246,7 @@ public sealed class BankShopPanel : FramePanel
         OkButton.Clicked += Confirm;
         AddChild(OkButton);
 
-        ContentOffset = GrowAroundContent(PADDING);
+        GrowAroundContent(PADDING);
         X = (ChaosGame.VIRTUAL_WIDTH - Width) / 2;
         Y = (ChaosGame.VIRTUAL_HEIGHT - Height) / 2;
     }

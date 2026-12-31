@@ -159,8 +159,8 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     /// <inheritdoc />
     public void LoadContent(GraphicsDevice graphicsDevice)
     {
-        //each lobby applies the saved theme before it builds its controls, so a choice in the world's Options shows at
-        //the lobby, and a choice in the lobby shows after its rebuild (BRIG-218)
+        //each lobby applies the saved theme before it builds its controls, so a choice in the lobby shows after its
+        //rebuild (BRIG-218)
         UiThemeChoices.Apply(ClientSettings.UiTheme);
 
         //the display face of the theme too, before the first draw of the new controls

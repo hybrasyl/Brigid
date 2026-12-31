@@ -127,12 +127,10 @@ internal sealed class CastableDetailsPane : UIPanel
         AbilityMetadataEntry? entry = null;
         WorldState.AbilityMetadata?.TryGet(name, isSpell, out entry);
 
-        //the text view takes a colour with each text, so the pane reads the theme colour when it binds; the pane has its
-        //themed parent from its constructor
         if (string.IsNullOrWhiteSpace(entry?.Description))
-            Description.SetText("No metadata available for this ability.", ThemeColor(ThemeRoles.TextDisabled));
+            Description.SetText("No metadata available for this ability.", ThemeRoles.TextDisabled);
         else
-            Description.SetText(entry.Description, ThemeColor(ThemeRoles.Text));
+            Description.SetText(entry.Description, ThemeRoles.Text);
     }
 
     /// <summary>

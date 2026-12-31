@@ -169,6 +169,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //shown when a merchant/bank ShowItems list arrives empty (e.g. withdrawing from an empty bank) instead of a blank pane
     private OkPopupMessageControl EmptyMerchantPopup = null!;
     private ItemAmountControl ItemAmount = null!;
+    private SpellPromptControl SpellPrompt = null!;
 
     private ChaosGame Game = null!;
     private GoldAmountControl GoldDrop = null!;
@@ -416,9 +417,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //the hotbar saves for the character at each change; UnloadContent detaches it from the static WorldState (BRIG-146)
         WorldState.Hotbar.Changed += SaveHotbar;
 
-        //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD
-        //(-1). No SetViewportBounds call: it keeps the default full-window viewport and centers on the window
-        //rather than the play-area viewport.
+        //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD (-1)
         OptionsModal = new OptionsModalControl(retailTabs: GlobalSettings.IsCursed)
         {
             Name = "options",
@@ -541,7 +540,13 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 (byte)amount);
         };
 
-        //ZIndex 10 = the top modal tier, and no SetViewportBounds — like the Options modal it centers on the
+        SpellPrompt = new SpellPromptControl
+        {
+            ZIndex = 2
+        };
+        SpellPrompt.OnConfirm += (spell, args) => CastingSystem.CastWithArgs(spell, args, Game.Connection);
+
+        //ZIndex 10 = the top modal tier, and no SetViewportBounds: it centers on the
         //window rather than the play area, which is smaller than the modal.
         BoardsModal = new BoardsModalControl
         {
@@ -691,8 +696,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         OtherProfile.GroupRequested += AskToGroup;
 
-        //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
-        //popup put itself. ZIndex 12 keeps it above the modal tier (10) and the confirm popups
+        //no SetViewportBounds: it centers on the window, matching where the legacy chant
+        //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
         //(11) — it is opened by right-clicking a HUD slot, which stays reachable while a modal is up.
         CastablePopup = new CastablePopupControl
         {
@@ -765,6 +770,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(GoldDrop);
         Root.AddChild(NpcGold);
         Root.AddChild(ItemAmount);
+        Root.AddChild(SpellPrompt);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
         Root.AddChild(DiaryConfirm);

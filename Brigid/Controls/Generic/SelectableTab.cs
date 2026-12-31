@@ -82,7 +82,7 @@ public sealed class SelectableTab : UIPanel
     public SelectableTab(string text, int width, ButtonTier tier)
         : this(text, width, tier.Height, tier.TextSize) { }
 
-    /// <summary>A tab with a height that is not a tier, for <see cref="TabStrip.WithFreeHeight" /> and the icon tabs of the retail layouts only.</summary>
+    /// <summary>A tab with a height that is not a tier, for the icon tabs of the retail layouts only.</summary>
     internal static SelectableTab WithFreeHeight(string name, string text, int width, int height)
         => new(text, width, height, TextSize.Normal) { Name = name };
 

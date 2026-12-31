@@ -113,7 +113,7 @@ These are the content types:
 
 [assetPackList.md](assetPackList.md) gives the entry names, the manifest fields and the rules of each type.
 
-A `ui_theme` pack is different from the other types: only one theme is active at a time. Select the theme in the launcher, or in Config on the main menu, where it applies at once. In the world, Options → Settings saves a theme that applies at the next return to the main menu.
+A `ui_theme` pack is different from the other types: only one theme is active at a time. Select the theme in the launcher, or in Config on the main menu, where it applies at once. In the world, Options → Settings → Theme also applies at once.
 
 ## Default keys
 

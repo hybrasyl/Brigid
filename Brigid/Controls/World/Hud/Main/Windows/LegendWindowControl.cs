@@ -193,7 +193,12 @@ internal sealed class LegendMarkRow : UIPanel
         var mark = slot.Item;
         Icon.Texture = iconOf(mark.Icon);
         Text.Text = mark.Text;
-        Text.ForegroundColor = mark.IsHidden ? ThemeColor(ThemeRoles.TextDisabled) : mark.Color;
+
+        if (mark.IsHidden)
+            Text.SetForegroundRole(ThemeRoles.TextDisabled);
+        else
+            Text.ForegroundColor = mark.Color;
+
         Visible = true;
     }
 }

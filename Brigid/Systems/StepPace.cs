@@ -37,8 +37,9 @@ internal sealed class StepPace(TimeProvider? clock = null)
     private long? LastStep;
     private float LastStepMs;
 
-    //the key whose repeat queued the step: its release takes the step back
+    //the key whose repeat queued the step, with its modifiers: the release of one of them takes the step back
     private Keys? HeldKey;
+    private KeyModifiers HeldModifiers;
 
     /// <summary>The direction of the step that a key queued, or null.</summary>
     public Direction? Queued { get; private set; }
@@ -71,20 +72,32 @@ internal sealed class StepPace(TimeProvider? clock = null)
     {
         Queued = direction;
         HeldKey = e.IsRepeat ? e.Key : null;
+        HeldModifiers = e.IsRepeat ? e.Modifiers : KeyModifiers.None;
     }
 
     /// <summary>The player released <paramref name="key" />.</summary>
     public void KeyReleased(Keys key)
     {
-        if (HeldKey == key)
+        if ((HeldKey == key) || ((HeldModifiers & ModifierOf(key)) != 0))
             DropQueued();
     }
+
+    private static KeyModifiers ModifierOf(Keys key)
+        => key switch
+        {
+            Keys.LeftShift or Keys.RightShift     => KeyModifiers.Shift,
+            Keys.LeftControl or Keys.RightControl => KeyModifiers.Ctrl,
+            Keys.LeftAlt or Keys.RightAlt         => KeyModifiers.Alt,
+            Keys.LeftWindows or Keys.RightWindows => KeyModifiers.Meta,
+            _                                     => KeyModifiers.None
+        };
 
     /// <summary>Drops the queued step: the player did something newer.</summary>
     public void DropQueued()
     {
         Queued = null;
         HeldKey = null;
+        HeldModifiers = KeyModifiers.None;
     }
 
     /// <summary>
