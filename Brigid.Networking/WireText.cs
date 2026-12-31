@@ -106,4 +106,10 @@ public static class WireText
 
         return letters;
     }
+
+    /// <summary>The message of a send that has letters that the wire cannot send: each letter, once.</summary>
+    public static string UnsendableMessage(IReadOnlyList<string> letters)
+        => letters.Count == 1
+            ? $"\"{letters[0]}\" cannot be sent. Change it, then send again."
+            : $"These letters cannot be sent: {string.Join(" ", letters.Select(letter => $"\"{letter}\""))}. Change them, then send again.";
 }
