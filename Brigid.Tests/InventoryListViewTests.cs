@@ -221,6 +221,66 @@ public class InventoryListViewTests : IDisposable
         Assert.Equal(place, RowOf(window, 5).Y);
     }
 
+    //a hotbar key uses the item too, and the server can take it
+    [Fact]
+    public void TheRowUnderThePointerStaysWhateverTookItsItem()
+    {
+        var (window, items) = NewList();
+        RowOf(window, 5).OnMouseEnter();
+
+        items.ClearSlot(5);
+        window.Update(new GameTime());
+        window.Update(new GameTime());
+
+        Assert.Equal([2, 5, 40], ShownSlots(window));
+
+        RowOf(window, 5).OnMouseLeave();
+        window.Update(new GameTime());
+
+        Assert.Equal([2, 40], ShownSlots(window));
+    }
+
+    //an item above would push the held row down, and the row above it would come under the pointer
+    [Fact]
+    public void AHeldRowKeepsItsPlaceWhileItemsComeAndGo()
+    {
+        var (window, items) = NewList();
+        var place = RowOf(window, 5).Y;
+        RowOf(window, 5).OnMouseEnter();
+        items.ClearSlot(5);
+        window.Update(new GameTime());
+
+        Put(items, 3, "Bread");
+        Put(items, 7, "Cheese");
+        items.ClearSlot(2);
+        items.ClearSlot(40);
+        window.Update(new GameTime());
+
+        Assert.Equal([2, 5, 7, 40], ShownSlots(window));
+        Assert.Equal(place, RowOf(window, 5).Y);
+        Assert.Equal((byte)5, window.HoveredSlot);
+
+        RowOf(window, 5).OnMouseLeave();
+        window.Update(new GameTime());
+
+        Assert.Equal([3, 7], ShownSlots(window));
+    }
+
+    //the grid places every slot, and the list that comes back holds nothing
+    [Fact]
+    public void AChangeOfTheViewEndsAHeldRow()
+    {
+        var (window, items) = NewList();
+        RowOf(window, 5).OnMouseEnter();
+        items.ClearSlot(5);
+        window.Update(new GameTime());
+
+        window.SetListView(false);
+        window.SetListView(true);
+
+        Assert.Equal([2, 40], ShownSlots(window));
+    }
+
     [Fact]
     public void AShorterListScrollsBackToItsEnd()
     {

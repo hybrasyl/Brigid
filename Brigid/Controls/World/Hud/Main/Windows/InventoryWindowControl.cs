@@ -52,8 +52,11 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly List<InventorySlotControl> Placed = [];
     private bool PlacedIsStale;
 
-    //the slot of the last double click: its row stays while the pointer is on it, also when its last item went, so the next
-    //clicks of a player who uses a stack fast do not use the item of the row below
+    //the row that keeps its place now (RowToHold)
+    private byte? HeldSlot;
+
+    //the slot of the last double click: its row keeps its place while the pointer is on it, so the next clicks of a player who
+    //uses a stack fast are on the same item
     private byte? UsedSlot;
     private InventoryLayout? Layout;
     private bool ShownLocked;
@@ -261,6 +264,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
             slot.ShowsAsRow = listView;
 
         ShowViewButton();
+        HeldSlot = null;
         BuildPlaced();
         Rows.ScrollToStart();
     }
@@ -290,11 +294,27 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private void BuildPlaced()
     {
         PlacedIsStale = false;
+        var shown = (ListView ? Slots.Where(slot => (slot.Slot <= Inventory.MAX_SLOTS) && HasRow(slot)) : Slots).ToArray();
         Placed.Clear();
-        Placed.AddRange(ListView ? Slots.Where(slot => (slot.Slot <= Inventory.MAX_SLOTS) && Items.GetSlot(slot.Slot).IsOccupied) : Slots);
+        Placed.AddRange(shown);
         ApplyMetrics();
         PlaceSlots();
     }
+
+    //while a row is held, no row above it comes or goes, and no row below it goes, so it keeps its place
+    private bool HasRow(InventorySlotControl slot)
+    {
+        var occupied = Items.GetSlot(slot.Slot).IsOccupied;
+
+        return HeldSlot is not { } held ? occupied : Placed.Contains(slot) || (occupied && (slot.Slot > held));
+    }
+
+    //the row under the pointer whose item went, by any way, or that the player used: with it gone, the next click would use
+    //the item of the row below
+    private byte? RowToHold()
+        => ListView && HoveredSlot is { } hovered && Placed.Contains(Slots[hovered - 1]) && ((hovered == UsedSlot) || !Items.GetSlot(hovered).IsOccupied)
+            ? hovered
+            : null;
 
     private void ApplyMetrics()
     {
@@ -477,7 +497,13 @@ internal sealed class InventoryWindowControl : HudWindowContent
         if (UsedSlot != HoveredSlot)
             UsedSlot = null;
 
-        if (PlacedIsStale && UsedSlot is null)
+        if (RowToHold() is var held && (held != HeldSlot))
+        {
+            HeldSlot = held;
+            PlacedIsStale = true;
+        }
+
+        if (PlacedIsStale)
             BuildPlaced();
 
         base.Update(gameTime);

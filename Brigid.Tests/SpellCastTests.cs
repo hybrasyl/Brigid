@@ -170,6 +170,36 @@ public class SpellCastTests
     }
 }
 
+/// <summary>BRIG-245: a spell that left its slot casts nothing, so it does not stop the chant of another spell.</summary>
+public class GoneSpellCastTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASpellThatLeftItsSlot_KeepsTheChantThatRuns(bool prompt)
+    {
+        using var connection = new ConnectionManager();
+        var book = new SpellBook();
+        book.SetSlot(1, 1, "ard ioc", SpellType.Targeted, null, 3);
+        book.SetSlot(2, 1, "sgrios", prompt ? SpellType.Prompt : SpellType.Targeted, null, 2);
+        var casting = new CastingSystem(book);
+        var gone = SpellCast.Of(2, book.GetSlot(2))!;
+        casting.BeginTargeting(SpellCast.Of(1, book.GetSlot(1))!);
+        casting.SelectTarget(5, 1, 1, connection);
+        book.ClearSlot(2);
+
+        if (prompt)
+            casting.CastWithArgs(gone, [1], connection);
+        else
+        {
+            casting.BeginTargeting(gone);
+            casting.SelectTarget(5, 1, 1, connection);
+        }
+
+        Assert.Equal("ard ioc", casting.ChantingSpell?.AbilityName);
+    }
+}
+
 /// <summary>BRIG-187: the castable popup and the chant file read the books, and an edited chant goes to the book.</summary>
 [Collection("WorldState")]
 public class BookChantTests : IDisposable

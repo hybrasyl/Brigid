@@ -32,6 +32,7 @@ public sealed class ServerSpecs(SmokeServer server)
     private const string INVENTORY_PANEL = "inventory_panel";
     private const string INVENTORY_WINDOW = "inventory_window";
     private const string MOVABLE_INVENTORY = "movable_inventory";
+    private const string MOVABLE_WINDOW = "movable_inventory_window";
     private const string PAUSE_MENU = "pausemenu";
     private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
 
@@ -78,7 +79,7 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 var face = (await app.WaitForShownAsync("options/display/font")).Text;
                 await app.ClickAsync("options/display/font");
-                await app.WaitForAsync(() => app.FindAsync("options/display/font"), font => font?.Text != face, "the next font face");
+                await app.WaitForAsync(() => app.FindAsync("options/display/font"), font => font is { Shown: true, Text: { } text } && (text != face), "the next font face");
 
                 //the third category off retail is Keybinds
                 await app.ClickAsync("options/categories/tab_2");
@@ -155,6 +156,7 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 await app.PressAsync("Enter");
                 await app.WaitForHiddenAsync(DIALOGUE);
+                Assert.Contains(app.OutputLines, line => line.EndsWith("[puzzle] option 2", StringComparison.Ordinal));
 
                 //the same key walks when the window is closed, so it did not walk before
                 var state = await app.StepAsync("Down", 0, 1);
@@ -536,7 +538,7 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 await app.WaitForAsync(
                     () => app.FindAsync($"{window}/nation/nation_name"),
-                    name => name is { Shown: true, Text.Length: > 0 },
+                    name => name is { Shown: true, Text: "Mileth" },
                     "the name of the nation");
                 Assert.True(await app.FindAsync($"{window}/nation/emblem_box/emblem") is { Shown: true });
             });
@@ -683,6 +685,11 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 await app.ClickAsync($"{movable}/view");
                 await app.WaitForShownAsync($"{movable}/slot_1");
+
+                //the panel has the view of the window
+                await app.ClickAsync($"{(await app.WaitForShownAsync(MOVABLE_WINDOW)).Path}/dock");
+                await app.WaitForHiddenAsync($"{movable}/slot_1");
+                await app.WaitForShownAsync($"{items}/slot_1");
             });
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);

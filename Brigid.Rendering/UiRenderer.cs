@@ -196,7 +196,7 @@ public sealed class UiRenderer : IDisposable
         IEqualityComparer<TKey>? comparer = null) where TKey : notnull
         => new(
             read,
-            fallback,
+            key => LoadLegacy(key, fallback),
             static art => Release(art.Texture),
             replaced: static (_, art) =>
             {
@@ -204,6 +204,21 @@ public sealed class UiRenderer : IDisposable
                     LeaveAtlas(art.Texture);
             },
             comparer: comparer);
+
+    //the cache keeps no result of a load that throws, and a window can ask at each update. So a damaged file gives no image
+    //and one line in the log
+    internal static TArt? LoadLegacy<TKey, TArt>(TKey key, Func<TKey, TArt?> load) where TArt : class
+    {
+        try
+        {
+            return load(key);
+        } catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            DataDiagnostics.Log?.Invoke($"[ui] the legacy image {key} did not load: {ex.GetType().Name}: {ex.Message}");
+
+            return null;
+        }
+    }
 
     private static void Release(CachedTexture2D texture)
     {

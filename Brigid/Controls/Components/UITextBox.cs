@@ -195,6 +195,15 @@ public class UITextBox : UIElement
     public int MaxLength { get; set; } = 12;
 
     /// <summary>
+    ///     The most characters that a paste makes the text, for a host that checks the length itself and tells the player;
+    ///     null for <see cref="MaxLength" />, which cuts the paste. The keys never type past <see cref="MaxLength" />.
+    /// </summary>
+    public int? PasteMaxLength { get; set; }
+
+    /// <summary>A <see cref="PasteMaxLength" /> for a short text: a paste goes in whole, and the host says how much is too long.</summary>
+    public const int WHOLE_PASTE = 2000;
+
+    /// <summary>
     ///     When true, the box takes only the digits 0 to 9: a typed character that is not a digit does nothing, and a paste
     ///     keeps only its digits. Text that code sets is not filtered.
     /// </summary>
@@ -1033,7 +1042,7 @@ public class UITextBox : UIElement
 
         //truncate to maxlength with the room of the selection; the cut keeps a surrogate pair whole. A paste that inserts
         //nothing (an emoji with room for one char) keeps the selection
-        clipText = TextCut.To(clipText, Math.Max(MaxLength - Text.Length + SelectionLength, 0));
+        clipText = TextCut.To(clipText, Math.Max((PasteMaxLength ?? MaxLength) - Text.Length + SelectionLength, 0));
 
         if (clipText.Length == 0)
             return;

@@ -534,9 +534,12 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 (byte)amount);
         };
 
+        //the top modal tier, and Root gets it after the Options: a click on the hotbar shows it over them. The popups that
+        //interrupt (a group invite, a lost connection, the exit) come after it, so they show over it
         SpellPrompt = new SpellPromptControl
         {
-            ZIndex = 2
+            ZIndex = 10,
+            IsOnCooldown = spell => CastingSystem.Book.IsOnCooldown(spell.Slot)
         };
         SpellPrompt.OnConfirm += (spell, args) => CastingSystem.CastWithArgs(spell, args, Game.Connection);
 

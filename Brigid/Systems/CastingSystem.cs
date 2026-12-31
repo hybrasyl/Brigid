@@ -126,11 +126,12 @@ public sealed class CastingSystem
         if (Book.IsOnCooldown(selected.Slot))
             return false;
 
-        //new spell overrides the current chant whether 0-line or multi-line
-        CancelChant();
-
+        //a spell that left its slot casts nothing, so a chant that runs goes on
         if (LinesOf(selected) is not { } lines)
             return false;
+
+        //new spell overrides the current chant whether 0-line or multi-line
+        CancelChant();
 
         if (lines == 0)
         {

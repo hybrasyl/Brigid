@@ -89,8 +89,9 @@ public sealed partial class WorldScreen
             ShowToast(new Toast(notice));
 
         //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server), the state objects of LeaveServer, and an editable paper (its slot names an item
-        //of the old server, so its save would write to another item)
+        //timer would confirm to no server), the state objects of LeaveServer, an editable paper (its slot names an item
+        //of the old server, so its save would write to another item), and a spell prompt (its slot names a spell of the old
+        //server)
         if (!inWorld)
         {
             if (ExitFlow.IsConfirming)
@@ -100,6 +101,8 @@ public sealed partial class WorldScreen
 
             if (Notepad.IsEditable)
                 Notepad.Discard();
+
+            SpellPrompt.Hide();
         }
 
         //a mail or a report that the player starts while the time runs would be lost too

@@ -43,17 +43,17 @@ public sealed class SpokenLineLengthTests : IDisposable
 
     //one limit for each player and each chat, so a text of the history fits in every chat
     [Theory]
-    [InlineData($"{NAME}: ")]
-    [InlineData($"{NAME}! ")]
-    [InlineData("-> Kedian: ")]
-    public void EachChatTakes240Characters(string prompt)
+    [InlineData($"{NAME}: ", "say")]
+    [InlineData($"{NAME}! ", "shout")]
+    [InlineData("-> Kedian: ", "whisper Kedian")]
+    public void EachChatTakes240Characters(string prompt, string kind)
     {
         var (chat, box) = NewChat();
         var sent = new List<string>();
-        chat.MessageSent += sent.Add;
-        chat.ShoutSent += sent.Add;
-        chat.WhisperSent += (_, message) => sent.Add(message);
-        chat.MessageTooLong += _ => Assert.Fail("a full box fits the wire");
+        chat.MessageSent += message => sent.Add("say " + message);
+        chat.ShoutSent += message => sent.Add("shout " + message);
+        chat.WhisperSent += (name, message) => sent.Add($"whisper {name} {message}");
+        chat.MessageTooLong += (_, _) => Assert.Fail("a full box fits the wire");
         chat.Focus(prompt, Color.White);
 
         for (var i = 0; i < 300; i++)
@@ -61,7 +61,7 @@ public sealed class SpokenLineLengthTests : IDisposable
 
         Enter(chat);
 
-        Assert.Equal([new string('a', 240)], sent);
+        Assert.Equal([$"{kind} {new string('a', 240)}"], sent);
         Assert.False(chat.IsFocused);
     }
 
@@ -99,7 +99,7 @@ public sealed class SpokenLineLengthTests : IDisposable
         chat.MessageSent += sent.Add;
         chat.ShoutSent += sent.Add;
         chat.WhisperSent += (_, message) => sent.Add(message);
-        chat.MessageTooLong += excesses.Add;
+        chat.MessageTooLong += (excess, _) => excesses.Add(excess);
         chat.Focus(prompt, Color.White);
         var text = new string('a', 236) + "…END";
         Assert.Equal(box.MaxLength, text.Length);
@@ -124,10 +124,106 @@ public sealed class SpokenLineLengthTests : IDisposable
         Assert.False(chat.IsFocused);
     }
 
+    private static void Paste(UITextBox box, string text)
+    {
+        TestClipboard.Instance.Text = text;
+        box.OnKeyDown(new KeyDownEvent { Key = Keys.V, Modifiers = KeyModifiers.Ctrl | KeyModifiers.Meta });
+    }
+
+    //a paste lost its end with no notice: the box cut it before Enter trimmed it
+    [Theory]
+    [InlineData($"{NAME}: ")]
+    [InlineData($"{NAME}! ")]
+    [InlineData("-> Kedian: ")]
+    public void APasteIntoAMessageIsNotCut(string prompt)
+    {
+        var (chat, box) = NewChat();
+        var sent = new List<string>();
+        var refused = new List<(int, bool)>();
+        chat.MessageSent += sent.Add;
+        chat.ShoutSent += sent.Add;
+        chat.WhisperSent += (_, message) => sent.Add(message);
+        chat.MessageTooLong += (excess, hasEllipsis) => refused.Add((excess, hasEllipsis));
+        chat.Focus(prompt, Color.White);
+        var text = new string('a', 237) + "END";
+
+        //spaces at both ends do not count, because Enter trims them
+        Paste(box, $"  {text}  ");
+        Enter(chat);
+        Assert.Equal([text], sent);
+
+        chat.Focus(prompt, Color.White);
+        Paste(box, text + "1234");
+        Enter(chat);
+
+        Assert.Equal([(4, false)], refused);
+        Assert.Equal(text + "1234", box.Text);
+        Assert.Single(sent);
+
+        //the keys add nothing to a text that is too long
+        box.OnTextInput(new TextInputEvent { Character = '5', Text = "5" });
+        Assert.Equal(text + "1234", box.Text);
+        chat.Unfocus();
+    }
+
+    //the box of a name and of a count still cuts, because nothing checks its length later
+    [Fact]
+    public void APasteIntoAPromptIsCut()
+    {
+        var (chat, box) = NewChat();
+        chat.Focus($"{NAME}: ", Color.White);
+        chat.ShowPrompt(string.Empty, 5, _ => { });
+
+        Paste(box, "123456789");
+
+        Assert.Equal("12345", box.Text);
+        chat.Unfocus();
+    }
+
+    //the notice of a refused message stayed after an edit that made the message fit
+    [Fact]
+    public void AnEditThatMakesTheMessageFit_EndsItsNotice()
+    {
+        var (chat, box) = NewChat();
+        var shown = new ToastQueue();
+        WorldScreen.WireTooLongNotice(chat, shown, shown.Add);
+        chat.Focus($"{NAME}: ", Color.White);
+        Paste(box, new string('a', 243));
+        Enter(chat);
+        Assert.Equal("Too long by 3.", Assert.Single(shown.Shown).Toast.Text);
+
+        box.OnKeyDown(new KeyDownEvent { Key = Keys.Back });
+        chat.Update(new GameTime());
+        Assert.DoesNotContain(shown.Shown, toast => toast.Phase == ToastPhase.Falling);
+
+        box.SelectAll();
+        Paste(box, "hello");
+        chat.Update(new GameTime());
+        Assert.All(shown.Shown, toast => Assert.Equal(ToastPhase.Falling, toast.Phase));
+        chat.Unfocus();
+    }
+
+    //a text of the history takes the place of the message, and so does a macro
+    [Fact]
+    public void AReplacedMessage_EndsItsNotice()
+    {
+        var (chat, box) = NewChat();
+        var shown = new ToastQueue();
+        WorldScreen.WireTooLongNotice(chat, shown, shown.Add);
+        chat.Focus($"{NAME}: ", Color.White);
+        Paste(box, new string('a', 243));
+        Enter(chat);
+
+        chat.SetText("hello", 5);
+
+        Assert.All(shown.Shown, toast => Assert.Equal(ToastPhase.Falling, toast.Phase));
+        chat.Unfocus();
+    }
+
     [Fact]
     public void TheNoticeFitsAToastInEachFace()
     {
-        var notice = WorldScreen.MessageTooLongNotice(480);
+        var notice = WireText.TooLongMessage(480, true);
         Assert.Equal("Too long by 480. Each … counts as 3.", notice);
 
         try

@@ -107,6 +107,16 @@ public static class WireText
         return letters;
     }
 
+    /// <summary>
+    ///     How many characters <paramref name="text" /> is past <paramref name="max" /> on the wire, where an ellipsis goes as
+    ///     three characters; 0 or less when it fits.
+    /// </summary>
+    public static int ExcessOf(string text, int max) => ToWire(text)!.Length - max;
+
+    /// <summary>The message of a send that is <paramref name="excess" /> characters too long.</summary>
+    public static string TooLongMessage(int excess, bool hasEllipsis)
+        => hasEllipsis ? $"Too long by {excess}. Each … counts as 3." : $"Too long by {excess}.";
+
     /// <summary>The message of a send that has letters that the wire cannot send: each letter, once.</summary>
     public static string UnsendableMessage(IReadOnlyList<string> letters)
         => letters.Count == 1

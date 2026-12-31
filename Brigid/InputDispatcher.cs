@@ -942,6 +942,7 @@ public sealed class InputDispatcher : IDisposable
                 Click.ScreenY = mouseY;
                 Click.Button = button;
                 Click.Modifiers = modifiers;
+                Click.IsRebound = BindingOf(clicked) != CapturedBinding;
                 DispatchBubble(clicked, Click);
 
                 //doubleclick synthesis: two clicks of the same button on the same element, which shows the same entry.

@@ -1469,7 +1469,7 @@ public sealed partial class WorldScreen
                 (true, false) => $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.",
 
                 //the player sent or cleared the text while the question showed
-                _ => $"No mail or report is lost now.\nPress OK to {action}."
+                _ => $"Press OK to {action}."
             });
 
         var counting = closesClient ? "Exiting the game" : "Logging out";

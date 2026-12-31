@@ -84,8 +84,8 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
     private IReadOnlyList<DialogueChoice> Choices = [];
     private DialoguePuzzle? Puzzle;
 
-    //an arrow key went down since these options came, so its repeats move too
-    private bool ArrowPressed;
+    //the arrow keys that went down since these options came: only their repeats move the focus
+    private readonly HashSet<Keys> ArrowsPressed = [];
 
     public DialogueWindowControl(NpcDialogue dialogue)
         : base(string.Empty, WIDTH, HEIGHT, ModalFrame.TitleRow)
@@ -197,7 +197,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         Options.Visible = options;
         Options.SetItems(Choices);
         Options.SetSelectedIndex(0);
-        ArrowPressed = false;
+        ArrowsPressed.Clear();
 
         Prompt.Visible = prompt;
         Prompt.Show(Dialogue.PromptTop, Dialogue.PromptBottom, Dialogue.PromptLength);
@@ -244,7 +244,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
         Options.Visible = true;
         Options.SetItems(Choices);
         Options.SetSelectedIndex(-1);
-        ArrowPressed = false;
+        ArrowsPressed.Clear();
 
         Prompt.Visible = false;
         ProtectedPrompt.Visible = false;
@@ -341,12 +341,13 @@ internal sealed class DialogueWindowControl : CenteredModalPanel
             return;
         }
 
-        if (e.Key is Keys.Up or Keys.Down && !e.Ctrl && !e.Alt && !e.Meta && Options.Visible && (Choices.Count > 0))
+        if (e.Key is Keys.Up or Keys.Down && (e.Modifiers == KeyModifiers.None) && Options.Visible && (Choices.Count > 0))
         {
             //a key that was down before these options came does not move through them
-            ArrowPressed |= !e.IsRepeat;
+            if (!e.IsRepeat)
+                ArrowsPressed.Add(e.Key);
 
-            if (ArrowPressed && !e.IsHeldFromElsewhere)
+            if (ArrowsPressed.Contains(e.Key) && !e.IsHeldFromElsewhere)
                 MoveOption(e.Key == Keys.Up ? -1 : 1);
 
             e.Handled = true;
