@@ -81,8 +81,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueVi
     private IReadOnlyList<DialogueChoice> Choices = [];
     private DialoguePuzzle? Puzzle;
 
-    //an arrow key went down since these options came, so its repeats move too
-    private bool ArrowPressed;
+    private readonly OptionArrows Arrows = new();
 
     public DialogueWindowControl(NpcDialogue dialogue)
         : base(string.Empty, WIDTH, HEIGHT, ModalFrame.TitleRow)
@@ -194,7 +193,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueVi
         Options.Visible = options;
         Options.SetItems(Choices);
         Options.SetSelectedIndex(0);
-        ArrowPressed = false;
+        Arrows.Reset();
 
         Prompt.Visible = prompt;
         Prompt.Show(Dialogue.PromptTop, Dialogue.PromptBottom, Dialogue.PromptLength);
@@ -241,7 +240,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueVi
         Options.Visible = true;
         Options.SetItems(Choices);
         Options.SetSelectedIndex(-1);
-        ArrowPressed = false;
+        Arrows.Reset();
 
         Prompt.Visible = false;
         ProtectedPrompt.Visible = false;
@@ -337,13 +336,10 @@ internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueVi
             return;
         }
 
-        if (e.Key is Keys.Up or Keys.Down && !e.Ctrl && !e.Alt && !e.Meta && Options.Visible && (Choices.Count > 0))
+        if (Options.Visible && (Choices.Count > 0) && Arrows.StepOf(e) is { } step)
         {
-            //a key that was down before these options came does not move through them
-            ArrowPressed |= !e.IsRepeat;
-
-            if (ArrowPressed && !e.IsHeldFromElsewhere)
-                MoveOption(e.Key == Keys.Up ? -1 : 1);
+            if (step != 0)
+                MoveOption(step);
 
             e.Handled = true;
 
@@ -462,8 +458,7 @@ internal sealed class DialogueWindowControl : CenteredModalPanel, INpcDialogueVi
         if (!TakesOption)
             return;
 
-        var from = (Options.SelectedIndex < 0) && (step < 0) ? 0 : Options.SelectedIndex;
-        var index = (from + step + Choices.Count) % Choices.Count;
+        var index = OptionArrows.Move(Options.SelectedIndex, step, Choices.Count);
         Options.SetSelectedIndex(index);
         Options.EnsureVisible(index);
 

@@ -847,6 +847,20 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(1, OptionList.SelectedIndex);
     }
 
+    //the player presses the other arrow while the first one is still down
+    [Fact]
+    public void APressOfOneArrowDoesNotLetTheRepeatsOfTheOtherIn()
+    {
+        ShowMenu("1", "2", "3", "4");
+
+        Press(Keys.Down);
+        Assert.True(Press(Keys.Up, repeat: true).Handled);
+        Assert.Equal(1, OptionList.SelectedIndex);
+
+        Press(Keys.Down, repeat: true);
+        Assert.Equal(2, OptionList.SelectedIndex);
+    }
+
     [Fact]
     public void TheArrowsGoOnWithNoOptionsOrWithAModifier()
     {

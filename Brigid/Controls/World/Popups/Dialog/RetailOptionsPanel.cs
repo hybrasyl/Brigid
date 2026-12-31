@@ -12,7 +12,8 @@ namespace Brigid.Controls.World.Popups.Dialog;
 
 /// <summary>
 ///     The options of the retail NPC dialogue: a row for each option, in a frame that fits them. A click on a row picks it.
-///     More options than the screen holds scroll.
+///     One row has the key focus and shows as selected: Enter picks it, and Up and Down move it. More options than the
+///     screen holds scroll.
 /// </summary>
 internal sealed class RetailOptionsPanel : FramePanel
 {
@@ -34,7 +35,7 @@ internal sealed class RetailOptionsPanel : FramePanel
             var place = RetailDialogueLayout.OptionAt(i, Width);
             var index = i;
             var row = new HudTextRow<NpcChoice>(place.Width, place.Height) { Name = $"option_{i}" };
-            row.Clicked += _ => Picked?.Invoke(Model.Offset + index);
+            row.Clicked += _ => Click(Model.Offset + index);
             Rows[i] = row;
             AddChild(row);
         }
@@ -47,10 +48,14 @@ internal sealed class RetailOptionsPanel : FramePanel
     /// <summary>The player picked the option of this index, from 0.</summary>
     public event Action<int>? Picked;
 
+    /// <summary>The option with the key focus, from 0.</summary>
+    public int Focused { get; private set; }
+
     /// <summary>Shows <paramref name="choices" /> from the first one.</summary>
     public void Show(IReadOnlyList<NpcChoice> choices)
     {
         Choices = choices;
+        Focused = 0;
         Fit();
         Model.ScrollToStart();
         Visible = choices.Count > 0;
@@ -70,6 +75,28 @@ internal sealed class RetailOptionsPanel : FramePanel
     }
 
     public void Wheel(int delta) => Model.WheelNotch(delta);
+
+    /// <summary>Moves the key focus by one option, with a wrap at the ends, and scrolls it into view.</summary>
+    public void MoveFocus(int step)
+    {
+        if (Choices.Count == 0)
+            return;
+
+        Focused = OptionArrows.Move(Focused, step, Choices.Count);
+        Model.ScrollTo(Math.Clamp(Model.Offset, Focused - Rows.Length + 1, Focused));
+        Bind();
+    }
+
+    private void Click(int index)
+    {
+        if (!Dimmed)
+        {
+            Focused = index;
+            Bind();
+        }
+
+        Picked?.Invoke(index);
+    }
 
     private void Fit()
     {
@@ -91,7 +118,7 @@ internal sealed class RetailOptionsPanel : FramePanel
         for (var i = 0; i < Rows.Length; i++)
         {
             var choice = Model.Offset + i < Choices.Count ? Choices[Model.Offset + i] : null;
-            Rows[i].Bind(choice, choice?.Text ?? string.Empty, selected: false, Dimmed);
+            Rows[i].Bind(choice, choice?.Text ?? string.Empty, selected: Model.Offset + i == Focused, Dimmed);
         }
     }
 }

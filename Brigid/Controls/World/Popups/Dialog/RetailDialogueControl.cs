@@ -26,8 +26,8 @@ namespace Brigid.Controls.World.Popups.Dialog;
 ///     world screen sends the reply. A list of the NPC's items shows in the <see cref="BankShopPanel" /> alone.
 ///     <para>
 ///         While a reply waits (<see cref="NpcDialogue.Waiting" />), the buttons and the options take nothing but Close.
-///         Escape and Close close the dialogue. Enter and Space pick the first option, the selected entry of a list
-///         (with no selection they do nothing) or the selected item of the shop (with no selection they close it), else go
+///         Escape and Close close the dialogue. Up and Down move the key focus through the options (BRIG-219), and
+///         Enter and Space pick the option with it, the selected entry of a list (with no selection they do nothing) or the selected item of the shop (with no selection they close it), else go
 ///         to the next page, else close a text; Enter is OK in an entry, and Tab goes between its fields. Top shows only for a menu, as on retail. The control is as
 ///         large as the screen, so a click beside its parts does not reach the world.
 ///     </para>
@@ -51,6 +51,7 @@ internal sealed class RetailDialogueControl : UIPanel, INpcDialogueView, INpcPor
     private readonly FramePanel PortraitBox = new() { Name = "portrait_box" };
     private readonly NpcPortraitView Portrait = new() { Name = "portrait", IsHitTestVisible = false };
     private readonly RetailOptionsPanel Options = new();
+    private readonly OptionArrows Arrows = new();
     private readonly RetailListPanel List = new();
     private readonly RetailEntryPanel Entry = new();
     private readonly BankShopPanel Shop = new();
@@ -183,6 +184,7 @@ internal sealed class RetailDialogueControl : UIPanel, INpcDialogueView, INpcPor
         {
             case NpcDialogueState.Options:
                 Options.Show(Dialogue.Choices);
+                Arrows.Reset();
 
                 break;
             case NpcDialogueState.List:
@@ -300,6 +302,17 @@ internal sealed class RetailDialogueControl : UIPanel, INpcDialogueView, INpcPor
             return;
         }
 
+        //an arrow over the options never walks, also while a reply waits
+        if (Options.Visible && Arrows.StepOf(e) is { } step)
+        {
+            if (step != 0)
+                IfNothingWaits(() => Options.MoveFocus(step));
+
+            e.Handled = true;
+
+            return;
+        }
+
         //Alt+Enter changes the window size
         var enter = (e.Key == Keys.Enter) && !e.Alt;
 
@@ -336,7 +349,7 @@ internal sealed class RetailDialogueControl : UIPanel, INpcDialogueView, INpcPor
 
                 break;
             case NpcDialogueState.Options when Options.Visible:
-                IfNothingWaits(() => OptionPicked?.Invoke(0));
+                IfNothingWaits(() => OptionPicked?.Invoke(Options.Focused));
 
                 break;
             case NpcDialogueState.Text or NpcDialogueState.Options:
