@@ -2,6 +2,7 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Data;
 using Brigid.Data.Repositories;
 using Brigid.Rendering;
@@ -54,7 +55,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private const int MACRO_COUNT = LocalPlayerSettingsRepository.MACRO_COUNT;
     private const int MACRO_MAX_LENGTH = 63;
-    private const int MACRO_LABEL_W = 18;
+    private const int MACRO_LABEL_W = 28;
     private const int MACRO_STRIDE = 24;
     private const int FRIEND_ROWS = 10;
     private const int FRIEND_MAX_LENGTH = 12;
@@ -281,7 +282,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         KeysNamed.Mark();
 
         for (var i = 0; i < MACRO_COUNT; i++)
-            MacroKeys[i].Text = KeybindCatalog.NumberKeyLabelOf(i);
+            HudText.ShowSlotKey(MacroKeys[i], i);
     }
 
     public override void Update(GameTime gameTime)

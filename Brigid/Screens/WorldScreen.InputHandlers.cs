@@ -385,12 +385,10 @@ public sealed partial class WorldScreen
 
     private bool HandleEmoteHotkey(KeyDownEvent e)
     {
-        if (EmoteKeys.Of(e.Key, e.Ctrl, e.Alt) is not { } emote)
+        if (EmoteKeys.Of(e) is not { } emote)
             return false;
 
-        //past this point the keystroke is unambiguously an emote attempt — consume it
-        //regardless of whether the emote actually fires, so it doesn't fall through to
-        //HandleSlotHotkey and trigger an item/skill slot use as an unintended fallback.
+        //the key is an emote, also when the player cannot emote now: it does not go on to a slot or a step on the same key
         e.Handled = true;
         PlayEmote(emote);
 
@@ -409,19 +407,7 @@ public sealed partial class WorldScreen
         Game.Connection.SendEmote(emote);
     }
 
-    /// <summary>True for the first press of a slot key; false for a repeat of the OS while the player holds the key.</summary>
-    internal static bool UsesSlot(KeyDownEvent e) => !e.IsRepeat;
-
-    /// <summary>
-    ///     The slot of a number key, from 0, or null. On the new HUD it is a slot of the hotbar (BRIG-146, D4), and a key with
-    ///     a modifier is not a slot key: Ctrl and Alt are emotes, Shift+1 is Shout, Cmd is the macOS primary modifier, and
-    ///     Shift with the other keys is free for the page keys of a later card. On a retail layout it is a slot of the tab
-    ///     that shows, with any modifier, as before.
-    /// </summary>
-    internal static int? SlotHotkeyOf(KeyDownEvent e, bool onNewHud)
-        => (!onNewHud || (e.Modifiers == KeyModifiers.None)) && (Keybinds.NumberRowIndexOf(e.Key) is >= 0 and var index) ? index : null;
-
-    /// <summary>What a number key uses on a tab of a retail layout: an inventory slot, a skill or spell slot, or a chat macro.</summary>
+    /// <summary>What a slot key uses on a tab of a retail layout: an inventory slot, a skill or spell slot, or a chat macro.</summary>
     internal enum TabSlotKind
     {
         Item,
@@ -431,8 +417,8 @@ public sealed partial class WorldScreen
     }
 
     /// <summary>
-    ///     What the number key of <paramref name="slot" /> (from 1) uses on <paramref name="tab" /> of a retail layout, or null
-    ///     for a tab whose slots the number keys do not use. The book slots are those of <see cref="RetailAbilityPage" />.
+    ///     What the key of <paramref name="slot" /> (from 1) uses on <paramref name="tab" /> of a retail layout, or null
+    ///     for a tab whose slots the keys do not use. The book slots are those of <see cref="RetailAbilityPage" />.
     /// </summary>
     internal static (TabSlotKind Kind, byte Slot)? TabSlotUseOf(HudTab tab, int slot)
         => tab switch
@@ -442,17 +428,17 @@ public sealed partial class WorldScreen
             _ => RetailAbilityPage.SlotOfKey(tab, slot - 1) is { } use ? (use.IsSpell ? TabSlotKind.Spell : TabSlotKind.Skill, use.Slot) : null
         };
 
-    //the number keys: on the new HUD the hotbar, also an empty slot (BRIG-146); on a retail layout the slots of the
-    //tab that shows. A held key uses its slot once: a potion is not drunk at each repeat of the OS. The repeat is
-    //consumed where the press is used, and goes on where the press goes on
+    //the slot keys: on the new HUD the hotbar, also an empty slot (BRIG-146); on a retail layout the slots of the tab that
+    //shows, and the key goes on when the tab has none. A held key uses its slot once: a potion is not drunk at each repeat of
+    //the OS. The repeat is consumed where the press is used, so it does not walk the player when a step has the same key
     private bool HandleSlotHotkey(KeyDownEvent e)
     {
-        if (SlotHotkeyOf(e, ShowsNewLayout) is not { } index)
+        if (Keybinds.SlotOf(e) is not { } index)
             return false;
 
         if (ShowsNewLayout)
         {
-            if (UsesSlot(e))
+            if (!e.IsRepeat)
                 MainHud.HotbarStrip.Use(index);
 
             e.Handled = true;
@@ -467,7 +453,7 @@ public sealed partial class WorldScreen
 
         e.Handled = true;
 
-        if (!UsesSlot(e))
+        if (e.IsRepeat)
             return true;
 
         switch (kind)
@@ -508,7 +494,7 @@ public sealed partial class WorldScreen
             UseBookSlot(row.IsSpell, slot);
     }
 
-    //a click or a number key on a hotbar entry: the entry as a click on its book or inventory slot (BRIG-146); a gone
+    //a click or the key of a hotbar entry: the entry as a click on its book or inventory slot (BRIG-146); a gone
     //entry does nothing
     private void UseHotbarEntry(HotbarEntry entry)
     {
@@ -1242,11 +1228,11 @@ public sealed partial class WorldScreen
             return;
         }
 
-        //emote hotkeys: ctrl/alt/ctrl+alt + number row
+        //emote hotkeys (ctrl, alt and ctrl+alt with the number row by default)
         if (HandleEmoteHotkey(e))
             return;
 
-        //slot hotkeys: 1-9, 0, -, =
+        //slot hotkeys (1-9, 0, - and = by default)
         if (HandleSlotHotkey(e))
             return;
 

@@ -1,6 +1,7 @@
 using Brigid.Controls.Components;
 using Brigid.Definitions;
 using Brigid.Screens;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
 
@@ -22,7 +23,8 @@ public sealed class SlotKeyRepeatTests
         {
             Repeats.Add(e.IsRepeat);
 
-            if ((WorldScreen.SlotHotkeyOf(e, true) is not null) && WorldScreen.UsesSlot(e))
+            //as the slot handler of the world screen
+            if ((Keybinds.SlotOf(e) is not null) && !e.IsRepeat)
                 Uses++;
         }
     }

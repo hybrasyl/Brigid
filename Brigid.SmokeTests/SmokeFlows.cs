@@ -181,6 +181,21 @@ public static class SmokeFlows
         await app.WaitForShownAsync("login/account/name");
     }
 
+    /// <summary>Clicks Keybinds in the open Options, the third category off retail.</summary>
+    public static async Task OpenKeybindsAsync(this BrigidApp app)
+    {
+        await app.ClickAsync("options/categories/tab_2");
+        await app.WaitForShownAsync("options/keybinds");
+    }
+
+    /// <summary>Folds the key section whose header is in <paramref name="row" /> of the list, so the next header comes into the next row.</summary>
+    public static async Task FoldKeySectionAsync(this BrigidApp app, int row)
+    {
+        var header = await app.WaitForShownAsync($"options/keybinds/list/KeybindRow{row}/header");
+        await app.ClickAtAsync(header.X + 40, header.Y + header.Height / 2);
+        await app.WaitForShownAsync($"options/keybinds/list/KeybindRow{row + 1}/header");
+    }
+
     /// <summary>Clicks a text box and types <paramref name="text" /> in place of its text (a refused login keeps the name).</summary>
     public static async Task FillAsync(this BrigidApp app, string path, string text)
     {

@@ -16,6 +16,7 @@ public sealed class ServerSpecs(SmokeServer server)
     private const int WARP_X = 6;
     private const int WARP_Y = 4;
     private const byte WALK_OPCODE = 0x06;
+    private const byte EMOTE_OPCODE = 0x1D;
 
     //a step takes 456 ms; the log writes whole milliseconds at the send
     private const double MIN_STEP_GAP_MS = 450;
@@ -80,16 +81,64 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.ClickAsync("options/display/font");
                 await app.WaitForAsync(() => app.FindAsync("options/display/font"), font => font?.Text != face, "the next font face");
 
-                //the third category off retail is Keybinds
-                await app.ClickAsync("options/categories/tab_2");
-                await app.WaitForShownAsync("options/keybinds");
-
-                //a click on the first section header folds it, so the next header is in the second row
-                var section = await app.WaitForShownAsync("options/keybinds/list/KeybindRow0/header");
-                await app.ClickAtAsync(section.X + 40, section.Y + section.Height / 2);
-                await app.WaitForShownAsync("options/keybinds/list/KeybindRow1/header");
+                await app.OpenKeybindsAsync();
+                await app.FoldKeySectionAsync(0);
                 await app.ClickAsync("options/close");
                 await app.WaitForHiddenAsync(OPTIONS);
+            });
+
+    /// <summary>
+    ///     BRIG-42: a slot key and an emote key that the player changes in the Keybinds category. The hotbar shows the new key
+    ///     at once, the new key plays the emote, and the old key does not.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task AChangedSlotKeyAndEmoteKeyWorkAtOnce()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                const string HOTBAR_KEY = "main_hud/new_layout/hotbar/slot_0/key";
+
+                await app.EnterWorldAsNewCharacterAsync();
+                Assert.Equal("1", (await app.WaitForShownAsync(HOTBAR_KEY)).Text);
+
+                await app.PressAsync("F4");
+                await app.WaitForShownAsync(OPTIONS);
+                await app.OpenKeybindsAsync();
+
+                //the slots are the fourth section: with the three before it folded, slot 1 is under its header
+                await FoldAsync(0, 3);
+                await ChangeAsync(4, "U");
+                Assert.Equal("U", (await app.FindAsync(HOTBAR_KEY))!.Text);
+
+                //the emotes are the seventh section, and Smile is the first of them
+                await FoldAsync(3, 6);
+                await ChangeAsync(7, "I");
+                await app.ClickAsync("options/close");
+                await app.WaitForHiddenAsync(OPTIONS);
+
+                await app.PressAsync("I");
+                await app.WaitForAsync(() => Task.FromResult(app.SentTimes(EMOTE_OPCODE)), sent => sent.Count == 1, "the emote of the new key");
+                await app.PressAsync("D1", "ctrl");
+                Assert.Null(await app.TryWaitForAsync(() => Task.FromResult(app.SentTimes(EMOTE_OPCODE)), sent => sent.Count > 1, Moment));
+
+                async Task FoldAsync(int first, int end)
+                {
+                    for (var row = first; row < end; row++)
+                        await app.FoldKeySectionAsync(row);
+                }
+
+                async Task ChangeAsync(int row, string key)
+                {
+                    var button = $"options/keybinds/list/KeybindRow{row}/primary";
+                    await app.ClickAsync(button);
+                    await app.WaitForShownAsync("keybind_capture");
+                    await app.PressAsync(key);
+                    await app.WaitForAsync(() => app.FindAsync("keybind_capture/status"), status => status?.Text == "OK", $"{key} to be free");
+                    await app.ClickAsync("keybind_capture/set");
+                    await app.WaitForHiddenAsync("keybind_capture");
+                    await app.WaitForAsync(() => app.FindAsync(button), changed => changed?.Text == key, $"the row to show {key}");
+                }
             });
 
     private static (int X, int Y) CentreOf(ControlInfo control) => (control.X + control.Width / 2, control.Y + control.Height / 2);

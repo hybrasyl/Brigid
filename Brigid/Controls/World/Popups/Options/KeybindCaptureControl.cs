@@ -38,6 +38,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
     public KeybindCaptureControl() : base("Rebind Key", PANEL_W, PANEL_H, useTheme: true)
     {
+        Name = "keybind_capture";
         var content = ContentBounds;
 
         PromptLabel = new UILabel
@@ -55,6 +56,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         CapturedLabel = new UILabel
         {
+            Name = "captured",
             X = content.X,
             Y = content.Y + content.Height / 2 - TextRenderer.CHAR_HEIGHT / 2,
             Width = content.Width,
@@ -68,6 +70,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         StatusLabel = new UILabel
         {
+            Name = "status",
             X = content.X,
             Y = content.Bottom - TextRenderer.CHAR_HEIGHT - 2,
             Width = content.Width,
@@ -78,7 +81,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
         };
         AddChild(StatusLabel);
 
-        SetButton = AddBottomBarButton("Set", SET_W, ApplyCapture);
+        SetButton = AddBottomBarButton("Set", SET_W, ApplyCapture, "set");
     }
 
     //the base parameterless Show() would reveal the modal with stale Command/Slot/Captured; capture is always
@@ -150,8 +153,7 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         //soft warnings — the bind is allowed but flagged, so a green "OK" never hides a live collision:
         //  · a key that a text command takes from the player's typing, in every text field, or
-        //  · a conflict (another command fires on the same keystroke), or
-        //  · a number-row key that the slot/emote hotkeys contest in some HUD states.
+        //  · a conflict (another command fires on the same keystroke).
         var warnings = new List<string>();
 
         if ((context == KeybindContext.TextEditing) && chord.TypesText)
@@ -161,9 +163,6 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         if (conflicts.Count > 0)
             warnings.Add($"Also used by: {string.Join(", ", conflicts.Select(id => KeybindCatalog.Entry(id)?.DisplayName ?? id.ToString()))}");
-
-        if (Keybinds.UsesContestedNumberRow(context, chord))
-            warnings.Add("May be overridden by slot/emote hotkeys");
 
         if (warnings.Count > 0)
         {

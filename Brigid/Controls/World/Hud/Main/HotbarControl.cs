@@ -24,7 +24,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     A drop of an ability from the Abilities window or of an item from the Inventory window sets the entry of a slot,
 ///     in place of the entry there. A drag of a slot to another slot swaps the two entries; a drop of a slot on the hotbar
 ///     but not on a slot keeps it; a drag of a slot that ends anywhere else clears it, and does nothing more. A left click
-///     uses the entry, as its number key does, and a right click on an ability asks for its castable popup. The arrows and
+///     uses the entry, as its key does, and a right click on an ability asks for its castable popup. The arrows and
 ///     the wheel change the page; the page wraps. The tooltip shows the name and the key.
 /// </remarks>
 internal sealed class HotbarControl : UIPanel
@@ -90,7 +90,7 @@ internal sealed class HotbarControl : UIPanel
         Refresh();
     }
 
-    /// <summary>A click or a number key on an entry: the world screen uses it.</summary>
+    /// <summary>A click or the key of an entry: the world screen uses it.</summary>
     public event Action<HotbarEntry>? UseRequested;
 
     /// <summary>A right click on an ability: the world screen opens its castable popup.</summary>
@@ -220,7 +220,8 @@ internal sealed class HotbarControl : UIPanel
         if ((entry.Kind == HotbarKind.Item) && Model.StateOf(entry).IsGone)
             lines.Add(TooltipLine.Themed("None in the inventory", ThemeRoles.TextDisabled));
 
-        lines.Add(TooltipLine.Themed($"Key: {KeybindCatalog.NumberKeyLabelOf(index)}", ThemeRoles.TextDisabled));
+        if (HudTooltip.KeyLine(Keybinds.SlotCommands[index]) is { } key)
+            lines.Add(key);
 
         return lines;
     }

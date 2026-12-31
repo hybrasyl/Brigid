@@ -14,7 +14,7 @@ namespace Brigid.Controls.World.Hud.Main.Windows;
 /// <summary>
 ///     The base of a slot of the new HUD that shows an icon (the Inventory slot of BRIG-150, the Equipment slot of BRIG-151,
 ///     the hotbar slot of BRIG-146) and of the retail layouts (the ability slots of BRIG-156): the slot part (else a dark box with a border), the icon or the empty-slot art of the
-///     subclass, the count of a stack for a subclass that shows one, the number key of a slot that has one, what the subclass draws over the icon
+///     subclass, the count of a stack for a subclass that shows one, the key of a slot that has one, what the subclass draws over the icon
 ///     (<see cref="DrawOverIcon" />), the dim (<see cref="Dimmed" />, by default a slot that takes nothing), and the border
 ///     of a drop target while a drag that the slot takes is over it. By default a single click does nothing and does not reach the world under the slot; a left drag of an icon carries the
 ///     payload of the subclass, and a subclass with no payload starts no drag. The icon is a cached texture of <see cref="UiRenderer" />; the slot does not own it.
@@ -64,7 +64,7 @@ internal abstract class HudItemSlotControl : UIPanel
     /// <summary>The count that the slot shows, or an empty string.</summary>
     internal string CountShown => CountText?.Text ?? string.Empty;
 
-    /// <summary>The number key that the slot shows, or an empty string.</summary>
+    /// <summary>The key that the slot shows, or an empty string.</summary>
     internal string KeyShown => KeyText?.Text ?? string.Empty;
 
     /// <summary>The place of the key label, in the slot.</summary>
@@ -103,7 +103,7 @@ internal abstract class HudItemSlotControl : UIPanel
         CountText.Text = count > 1 ? count.ToString(CultureInfo.InvariantCulture) : string.Empty;
     }
 
-    /// <summary>Shows the number key of <paramref name="index" /> (<see cref="KeybindCatalog.NumberKeyLabelOf" />) at the top left.</summary>
+    /// <summary>Shows the key of slot <paramref name="index" /> (<see cref="HudText.ShowSlotKey" />) at the top left.</summary>
     internal void ShowKey(int index)
     {
         KeyIndex = index;
@@ -115,11 +115,11 @@ internal abstract class HudItemSlotControl : UIPanel
             PlaceKey(Width);
         }
 
-        KeyText.Text = KeybindCatalog.NumberKeyLabelOf(index);
+        HudText.ShowSlotKey(KeyText, index);
         KeysNamed.Mark();
     }
 
-    /// <summary>Names the key again after a change of the keyboard layout.</summary>
+    /// <summary>Names the key again after a change of the keyboard layout or of the key.</summary>
     protected void RefreshKey()
     {
         if (KeyText is not null && KeysNamed.Changed)
