@@ -3,6 +3,7 @@ using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Data;
+using Brigid.Data.Repositories;
 using Brigid.Rendering;
 using Brigid.Systems;
 using Brigid.Systems.Keybinds;
@@ -14,25 +15,25 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Brigid.Controls.World.Popups.Options;
 
 /// <summary>
-///     The tabbed Options modal (Settings | Macros | Friends | Keybinds), built on
-///     <see cref="CenteredModalPanel" /> with a <see cref="TabStrip" /> column. The first three tabs
-///     re-home the legacy prefab panels (SettingsControl/MacrosListControl/FriendsListControl) onto one
-///     primitive modal; the Keybinds tab (<see cref="KeybindsTabControl" />) is the new rebinder.
+///     The Options modal (BRIG-231), a title-row <see cref="CenteredModalPanel" /> centred in the world: a column of category
+///     buttons at the left (Gameplay | Display | Macros | Friends | Keybinds), and the selected category at the right.
 ///     <list type="bullet">
-///         <item>Settings toggles auto-apply through <see cref="UserOptions" /> (server toggles route to the
-///         server, client toggles persist) exactly as before; the font row cycles the UI face.</item>
-///         <item>Macros and Friends edits <b>auto-commit</b> when their tab is left or the modal closes — the
-///         legacy OK/Cancel (save/discard) split is replaced by lossless auto-save (both persist locally).</item>
+///         <item>Gameplay: the 13 server and client settings. A toggle applies at once through <see cref="UserOptions" />
+///         (a server setting changes when the server answers).</item>
+///         <item>Display: the toasts, the theme and the font, with a preview of the font.</item>
+///         <item>Macros and Friends: the legacy lists of the retail client. They commit when the player leaves their
+///         category or closes the modal; there is no discard.</item>
+///         <item>Keybinds: <see cref="KeybindsTabControl" />.</item>
 ///     </list>
-///     Settings/Friends server/host coordination is exposed via <see cref="SettingsRequested" /> (request option
-///     data on show), <see cref="FriendsCommitted" /> (the host saves + mirrors the friend list),
-///     <see cref="MacrosCommitted" /> (the host saves the macros). The modal reads and writes no character file itself.
+///     The modal reads and writes no character file, and sends nothing: the host does it on <see cref="SettingsRequested" />,
+///     <see cref="FriendsCommitted" /> and <see cref="MacrosCommitted" />.
 /// </summary>
 public sealed class OptionsModalControl : CenteredModalPanel
 {
     public enum OptionsTab
     {
-        Settings,
+        Gameplay,
+        Display,
         Macros,
         Friends,
         Keybinds
@@ -42,38 +43,39 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private const int PANEL_H = 320;
 
     private const int TAB_W = 84;
-    private const int TAB_H = 26;
-    private const int TAB_GAP = 4;
+    private const int TAB_GAP = 6;
     private const int PANE_GAP = 10;
 
-    private const int SETTING_ROW_H = 18;
+    private const int ROW_H = ButtonTiers.NORMAL;
+
     //the space between a setting box and its label
     private const int SETTING_LABEL_GAP = 6;
-    private const int TOAST_GAP = 12;
+    private const int DISPLAY_STRIDE = ROW_H + 4;
 
-    private const int MACRO_COUNT = 10;
+    private const int MACRO_COUNT = LocalPlayerSettingsRepository.MACRO_COUNT;
     private const int MACRO_MAX_LENGTH = 63;
-    private const int MACRO_LABEL_W = 16;
+    private const int MACRO_LABEL_W = 18;
+    private const int MACRO_STRIDE = 24;
     private const int FRIEND_ROWS = 10;
     private const int FRIEND_MAX_LENGTH = 12;
-    private const int ROW_STRIDE = 22;
+    private const int FRIEND_STRIDE = 23;
     private const int BOX_HEIGHT = 20;
 
-    private static readonly OptionsTab[] RetailTabs =
-        [OptionsTab.Settings, OptionsTab.Macros, OptionsTab.Friends, OptionsTab.Keybinds];
+    private static readonly OptionsTab[] RetailTabs = Enum.GetValues<OptionsTab>();
 
     //the legacy macros and friend list are the retail client's (BRIG-156 D-E4)
-    private static readonly OptionsTab[] OtherTabs = [OptionsTab.Settings, OptionsTab.Keybinds];
+    private static readonly OptionsTab[] OtherTabs = [OptionsTab.Gameplay, OptionsTab.Display, OptionsTab.Keybinds];
 
     private readonly OptionsTab[] ShownTabs;
     private readonly TabStrip Tabs;
-    private readonly UIPanel[] TabPanes = new UIPanel[4];
+    private readonly UIPanel[] TabPanes = new UIPanel[Enum.GetValues<OptionsTab>().Length];
 
     private readonly LabeledCheckBox[] SettingChecks = new LabeledCheckBox[UserOptions.SETTING_COUNT];
     private readonly string[] SettingBaseNames = new string[UserOptions.SETTING_COUNT];
     private TextButton FontButton = null!;
-    private ThemePicker ThemeChoice = null!;
 
+    private readonly KeyLabelStamp KeysNamed = new();
+    private readonly UILabel[] MacroKeys = new UILabel[MACRO_COUNT];
     private readonly UITextBox[] MacroBoxes = new UITextBox[MACRO_COUNT];
 
     private readonly UITextBox[] FriendCol1 = new UITextBox[FRIEND_ROWS];
@@ -84,11 +86,11 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private KeybindsTabControl KeybindsTab = null!;
 
-    private int PaneX;
+    private readonly int PaneX;
 
-    private OptionsTab Active = OptionsTab.Settings;
+    private OptionsTab Active = OptionsTab.Gameplay;
 
-    /// <summary>Raised when the Settings tab is shown, so the host can request fresh option data from the server.</summary>
+    /// <summary>Raised when Gameplay is shown, so the host can request fresh option data from the server.</summary>
     public event Action? SettingsRequested;
 
     /// <summary>Raised when the Friends tab is committed (tab-left/close), so the host can save + mirror the list.</summary>
@@ -111,7 +113,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     /// <param name="retailTabs">Shows the Macros and Friends tabs, the legacy lists of the retail client (BRIG-156 D-E4).</param>
     public OptionsModalControl(bool retailTabs)
-        : base("Options", PANEL_W, PANEL_H, useTheme: true)
+        : base("Options", PANEL_W, PANEL_H, ModalFrame.TitleRow)
     {
         ShownTabs = retailTabs ? RetailTabs : OtherTabs;
         var content = ContentBounds;
@@ -119,27 +121,30 @@ public sealed class OptionsModalControl : CenteredModalPanel
         var paneRect = new Rectangle(PaneX, content.Y, content.Right - PaneX, content.Height);
 
         Tabs = BuildTabColumn(content);
-        BuildSettingsPane(paneRect);
+        BuildGameplayPane(paneRect);
+        BuildDisplayPane(paneRect);
         BuildMacrosPane(paneRect);
         BuildFriendsPane(paneRect);
         BuildKeybindsPane(paneRect);
 
         Options.SettingChanged += OnSettingChanged;
 
-        SelectTabInternal(OptionsTab.Settings);
+        SelectTabInternal(OptionsTab.Gameplay);
     }
 
     private TabStrip BuildTabColumn(Rectangle content)
     {
-        var strip = TabStrip.WithFreeHeight(
+        var strip = new TabStrip(
             ShownTabs.Select(tab => tab.ToString()).ToArray(),
             TAB_W,
-            TAB_H,
+            ButtonTier.Large,
             TAB_GAP,
-            TabOrientation.Vertical);
-
-        strip.X = content.X;
-        strip.Y = content.Y;
+            TabOrientation.Vertical)
+        {
+            Name = "categories",
+            X = content.X,
+            Y = content.Y
+        };
 
         strip.TabClicked += index => SelectTab(ShownTabs[index]);
         AddChild(strip);
@@ -147,106 +152,119 @@ public sealed class OptionsModalControl : CenteredModalPanel
         return strip;
     }
 
-    private void BuildSettingsPane(Rectangle pane)
+    //puts the pane of a category in its place
+    private T AddPane<T>(OptionsTab tab, T pane, Rectangle bounds) where T : UIPanel
     {
-        var content = new UIPanel { X = pane.X, Y = pane.Y, Width = pane.Width, Height = pane.Height };
+        pane.SetBounds(bounds);
+        TabPanes[(int)tab] = pane;
+        AddChild(pane);
 
-        //the theme row is first, so that its open list covers the setting rows below it and stays inside the pane
-        ThemeChoice = new ThemePicker(
-            pane.Width,
-            CheckBox.DEFAULT_SIZE,
+        return pane;
+    }
+
+    private void BuildGameplayPane(Rectangle bounds)
+    {
+        var pane = AddPane(OptionsTab.Gameplay, new UIPanel { Name = "gameplay" }, bounds);
+
+        for (var i = 0; i < UserOptions.SETTING_COUNT; i++)
+        {
+            var index = i;
+            var check = new LabeledCheckBox(string.Empty, bounds.Width, ROW_H, SETTING_LABEL_GAP) { Name = $"setting_{i}", Y = i * ROW_H };
+            check.CheckedChanged += _ => ToggleSetting(index);
+            SettingChecks[i] = check;
+            pane.AddChild(check);
+
+            //client-local settings draw their text from msg.tbl (see RefreshLabel); only server settings need a
+            //name pushed in later via SetSettingName.
+            check.Checked = Options[i];
+            RefreshLabel(i);
+        }
+    }
+
+    private void BuildDisplayPane(Rectangle bounds)
+    {
+        var pane = AddPane(OptionsTab.Display, new UIPanel { Name = "display" }, bounds);
+
+        //the toasts of the new HUD (BRIG-162)
+        var toasts = new LabeledCheckBox("Show toasts", bounds.Width, ROW_H, SETTING_LABEL_GAP)
+        {
+            Name = "show_toasts",
+            Checked = ClientSettings.ShowToasts
+        };
+
+        toasts.CheckedChanged += ClientChoices.SetShowToasts;
+        pane.AddChild(toasts);
+
+        //the open list covers the rows below it and stays inside the pane
+        var theme = new ThemePicker(
+            bounds.Width,
+            ROW_H,
             UiThemeChoices.Installed(),
             ClientSettings.UiTheme,
             UiThemeChoices.IsActive,
             THEME_HINT)
         {
             Name = "theme",
-            X = 0,
-            Y = 0,
+            Y = DISPLAY_STRIDE,
             ZIndex = 1,
-            MaxListRows = pane.Height / CheckBox.DEFAULT_SIZE - 1
+            MaxListRows = (bounds.Height - DISPLAY_STRIDE) / ROW_H - 1
         };
 
-        ThemeChoice.ThemeChosen += UiThemeChoices.Save;
-        content.AddChild(ThemeChoice);
+        theme.ThemeChosen += UiThemeChoices.Save;
+        pane.AddChild(theme);
 
-        for (var i = 0; i < UserOptions.SETTING_COUNT; i++)
+        //the font row has the columns of the theme row
+        var fontLabel = ThemedText.Label("font_label", ThemeRoles.Text);
+        fontLabel.Text = "Font";
+        fontLabel.CentersCapitals = true;
+        fontLabel.SetBounds(new Rectangle(0, 2 * DISPLAY_STRIDE, ThemePicker.LABEL_W, ROW_H));
+        pane.AddChild(fontLabel);
+
+        FontButton = new TextButton(FontEngine.Instance.ActiveFontName, ThemePicker.CHOICE_W, ButtonTier.Normal)
         {
-            var index = i;
-            var rowY = (i + 1) * SETTING_ROW_H;
+            Name = "font",
+            X = ThemePicker.LABEL_W,
+            Y = 2 * DISPLAY_STRIDE
+        };
 
-            var check = new LabeledCheckBox(string.Empty, pane.Width, CheckBox.DEFAULT_SIZE, SETTING_LABEL_GAP)
-            {
-                Name = $"setting_{i}",
-                X = 0,
-                Y = rowY
-            };
-
-            check.CheckedChanged += _ => ToggleSetting(index);
-            SettingChecks[i] = check;
-            content.AddChild(check);
-        }
-
-        FontButton = TextButton.WithFreeHeight(ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName), 220, 16);
-        FontButton.Y = (UserOptions.SETTING_COUNT + 1) * SETTING_ROW_H + 2;
         FontButton.Clicked += CycleFont;
-        content.AddChild(FontButton);
+        pane.AddChild(FontButton);
 
-        //the toasts of the new HUD (BRIG-162), beside the font button: the setting rows fill the pane above it
-        var toastX = FontButton.Width + TOAST_GAP;
-
-        var toastCheck = new LabeledCheckBox("Show toasts", pane.Width - toastX, CheckBox.DEFAULT_SIZE, SETTING_LABEL_GAP)
-        {
-            Name = "show_toasts",
-            X = toastX,
-            Y = FontButton.Y + (FontButton.Height - CheckBox.DEFAULT_SIZE) / 2,
-            Checked = ClientSettings.ShowToasts
-        };
-
-        toastCheck.CheckedChanged += ClientChoices.SetShowToasts;
-        content.AddChild(toastCheck);
-
-        //client-local settings draw their text from msg.tbl (see RefreshLabel); only server settings need a
-        //name pushed in later via SetSettingName.
-        for (var i = 0; i < UserOptions.SETTING_COUNT; i++)
-        {
-            SettingChecks[i].Checked = Options[i];
-            RefreshLabel(i);
-        }
-
-        TabPanes[0] = content;
-        AddChild(content);
+        var preview = FontPreview.Label(bounds.Width);
+        preview.Y = 3 * DISPLAY_STRIDE;
+        pane.AddChild(preview);
     }
 
-    private void BuildMacrosPane(Rectangle pane)
+    private void BuildMacrosPane(Rectangle bounds)
     {
-        var content = new InputSlotPane { X = pane.X, Y = pane.Y, Width = pane.Width, Height = pane.Height };
+        var pane = AddPane(OptionsTab.Macros, new InputSlotPane { Name = "macros" }, bounds);
 
         for (var i = 0; i < MACRO_COUNT; i++)
         {
-            var rowY = i * ROW_STRIDE;
+            var rowY = i * MACRO_STRIDE;
 
-            //the leading number is the slot's chat-window shortcut key: 1-9 for the first nine, 0 for the tenth.
+            //the key of the slot on the chat tabs of a retail layout
             var number = new UILabel
             {
+                Name = $"key_{i}",
                 X = 0,
                 Y = rowY,
                 Width = MACRO_LABEL_W,
                 Height = BOX_HEIGHT,
-                Text = i < 9 ? (i + 1).ToString() : "0",
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false
             };
             number.SetForegroundRole(ThemeRoles.TextSelected);
-            content.AddChild(number);
+            pane.AddChild(number);
+            MacroKeys[i] = number;
 
             MacroBoxes[i] = new UITextBox
             {
                 Name = $"Macro{i}",
                 X = MACRO_LABEL_W + 4,
                 Y = rowY,
-                Width = pane.Width - MACRO_LABEL_W - 4,
+                Width = bounds.Width - MACRO_LABEL_W - 4,
                 Height = BOX_HEIGHT,
                 MaxLength = MACRO_MAX_LENGTH,
                 FocusedBackgroundColor = DialogPalette.InputFocus,
@@ -255,17 +273,33 @@ public sealed class OptionsModalControl : CenteredModalPanel
             };
 
             MacroBoxes[i].SetForegroundRole(ThemeRoles.InputText);
-            content.AddChild(MacroBoxes[i]);
+            pane.AddChild(MacroBoxes[i]);
         }
 
-        TabPanes[1] = content;
-        AddChild(content);
+        NameMacroKeys();
     }
 
-    private void BuildFriendsPane(Rectangle pane)
+    private void NameMacroKeys()
     {
-        var content = new InputSlotPane { X = pane.X, Y = pane.Y, Width = pane.Width, Height = pane.Height };
-        var colWidth = (pane.Width - PANE_GAP) / 2;
+        KeysNamed.Mark();
+
+        for (var i = 0; i < MACRO_COUNT; i++)
+            MacroKeys[i].Text = KeybindCatalog.NumberKeyLabelOf(i);
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        //a change of the keyboard layout names the keys again
+        if (KeysNamed.Changed)
+            NameMacroKeys();
+
+        base.Update(gameTime);
+    }
+
+    private void BuildFriendsPane(Rectangle bounds)
+    {
+        var pane = AddPane(OptionsTab.Friends, new InputSlotPane { Name = "friends" }, bounds);
+        var colWidth = (bounds.Width - PANE_GAP) / 2;
 
         for (var i = 0; i < FRIEND_ROWS; i++)
         {
@@ -273,7 +307,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             {
                 Name = $"Left{i}",
                 X = 0,
-                Y = i * ROW_STRIDE,
+                Y = i * FRIEND_STRIDE,
                 Width = colWidth,
                 Height = BOX_HEIGHT,
                 MaxLength = FRIEND_MAX_LENGTH,
@@ -286,7 +320,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             {
                 Name = $"Right{i}",
                 X = colWidth + PANE_GAP,
-                Y = i * ROW_STRIDE,
+                Y = i * FRIEND_STRIDE,
                 Width = colWidth,
                 Height = BOX_HEIGHT,
                 MaxLength = FRIEND_MAX_LENGTH,
@@ -297,22 +331,17 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
             FriendCol1[i].SetForegroundRole(ThemeRoles.InputText);
             FriendCol2[i].SetForegroundRole(ThemeRoles.InputText);
-            content.AddChild(FriendCol1[i]);
-            content.AddChild(FriendCol2[i]);
+            pane.AddChild(FriendCol1[i]);
+            pane.AddChild(FriendCol2[i]);
         }
-
-        TabPanes[2] = content;
-        AddChild(content);
     }
 
-    private void BuildKeybindsPane(Rectangle pane)
+    private void BuildKeybindsPane(Rectangle bounds)
     {
-        KeybindsTab = new KeybindsTabControl(pane);
+        KeybindsTab = AddPane(OptionsTab.Keybinds, new KeybindsTabControl(bounds) { Name = "keybinds" }, bounds);
         KeybindsTab.ChordActivated += (id, slot) => KeybindRebindRequested?.Invoke(id, slot);
         KeybindsTab.ResetActivated += id => KeybindResetRequested?.Invoke(id);
         KeybindsTab.ResetAllActivated += () => KeybindResetAllRequested?.Invoke();
-        TabPanes[3] = KeybindsTab;
-        AddChild(KeybindsTab);
     }
 
     /// <summary>Repaints the Keybinds tab (call after the host commits a rebind or reset).</summary>
@@ -340,7 +369,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         for (var i = 0; i < TabPanes.Length; i++)
             TabPanes[i].Visible = i == (int)tab;
 
-        if (tab == OptionsTab.Settings)
+        if (tab == OptionsTab.Gameplay)
             SettingsRequested?.Invoke();
         else if (tab == OptionsTab.Friends)
             //populate eagerly (not just in Draw) so a commit that happens before the first Draw — e.g.
@@ -388,7 +417,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         base.Show();
     }
 
-    public override void Show() => Show(OptionsTab.Settings);
+    public override void Show() => Show(OptionsTab.Gameplay);
 
     public override void Hide()
     {
@@ -466,7 +495,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
     /// <summary>The hint of the theme row: the choice applies at the next lobby (BRIG-218).</summary>
     internal const string THEME_HINT = "Applies at the lobby";
 
-    private void CycleFont() => FontButton.SetText(ClientChoices.FontLabel(ClientChoices.CycleFont()));
+    private void CycleFont() => FontButton.SetText(ClientChoices.CycleFont());
 
     // ── macros ──
 

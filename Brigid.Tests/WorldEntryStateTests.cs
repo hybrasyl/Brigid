@@ -63,8 +63,9 @@ public sealed class WorldEntryStateTests : IDisposable
         Assert.Contains("Brannoc", WorldState.CharacterNames);
         Assert.DoesNotContain(string.Empty, WorldState.CharacterNames);
 
-        //the scrub of a report takes each of them out
-        Assert.Equal("<character> and <character>", ReportScrub.Scrub("Aoife and Brannoc", ScrubFacts.OfThisComputer(null)));
+        //the scrub of a report takes each of them out. The account of this computer can have one of these names
+        var facts = ScrubFacts.OfThisComputer(null) with { HomeFolder = null, AccountName = null };
+        Assert.Equal("<character> and <character>", ReportScrub.Scrub("Aoife and Brannoc", facts));
     }
 
     //BRIG-224: a board list that came after the board window closed has no session to close, so its boards stayed over

@@ -42,18 +42,28 @@ public class BorderedLabel : UILabel
     /// <summary>True when the label shows the pressed look: the host's selection.</summary>
     public bool Selected { get; set; }
 
+    /// <summary>
+    ///     True while the keys of the host act on the label: the hover look and a border in the colour of selected text, as a
+    ///     button with the keyboard focus (<see cref="ButtonBase.HasKeyFocus" />).
+    /// </summary>
+    public bool HasKeyFocus { get; set; }
+
+    private bool ShowsHoverLook => Hovered || HasKeyFocus;
+
     //the state, in the order of the button parts: disabled, then pressed, then hover
     internal string StateRole
         => !Enabled ? ThemeRoles.ButtonDisabled
             : Selected ? ThemeRoles.ButtonPressed
-            : Hovered ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
+            : ShowsHoverLook ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
 
     //the flat look of the state; a drawn theme part replaces it
     protected internal override Color? DrawnBackgroundColor
-        => PartDrawn ? null : DialogPalette.ButtonFill(Enabled && Selected, Enabled && Hovered);
+        => PartDrawn ? null : DialogPalette.ButtonFill(Enabled && Selected, Enabled && ShowsHoverLook);
 
     protected internal override Color? DrawnBorderColor
-        => PartDrawn ? null : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
+        => HasKeyFocus && Enabled ? ThemeColor(ThemeRoles.TextSelected)
+            : PartDrawn ? null
+            : Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider);
 
     /// <summary>Enables or disables the label; a disabled label shows the disabled text and part.</summary>
     public void SetEnabled(bool value)

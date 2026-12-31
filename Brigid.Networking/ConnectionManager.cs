@@ -1601,7 +1601,7 @@ public sealed class ConnectionManager : IDisposable, IAbilityConnection
     public void UseSkill(byte slot) => SendIfWorld(new Cli.UseSkillPacket { Slot = slot });
 
     /// <summary>
-    ///     Sends a spell use request, optionally carrying raw targeting bytes.
+    ///     Sends a spell use request, with the bytes of a prompt spell after the slot.
     /// </summary>
     public void UseSpell(byte slot, byte[]? argsData = null)
         => SendIfWorld(

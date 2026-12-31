@@ -461,7 +461,7 @@ _nmacro.txt
     _nbtn.epf/.spf       — OK/Cancel button frames
 
 _nsett.txt
-  Class:    (retired) — replaced by OptionsModalControl's Settings tab
+  Class:    (retired) — replaced by OptionsModalControl's Gameplay category
   File:     Controls/World/Popups/Options/OptionsModalControl.cs (primitive, no prefab)
   Purpose:  Settings dialog (F4) — 8 toggle checkboxes, OK/Cancel
   Images referenced by controls:
@@ -686,7 +686,7 @@ _nemots.spf
   Palette:    Embedded
 
 _nsettb.spf
-  Loaded by:  (retired with SettingsControl — the Settings tab is primitive)
+  Loaded by:  (retired with SettingsControl — the Gameplay category is primitive)
   Purpose:    Settings toggle button frames — 8 settings x 2 states (checked/unchecked)
   Palette:    Embedded
 
