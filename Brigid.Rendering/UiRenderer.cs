@@ -475,9 +475,9 @@ public sealed class UiRenderer : IDisposable
     ///     Returns a cached nation badge texture for the given nation ID. Tries the modern .datf nation-badge pack
     ///     first, then the <c>ui_sprite_overrides</c> frame, and falls back to frame (<c>nationId - 1</c>) of the legacy
     ///     <c>_nui_nat.spf</c>. Callers assign the result to a <see cref="UIImage" />; the image scales to fit its placed
-    ///     bounds regardless of source dimensions.
+    ///     bounds regardless of source dimensions. Null when no pack and no frame has the nation, as for 0 (BRIG-221).
     /// </summary>
-    public Texture2D GetNationBadge(byte nationId) => Nations.Get(nationId)?.Texture ?? MissingTexture;
+    public Texture2D? GetNationBadge(byte nationId) => Nations.Get(nationId)?.Texture;
 
     /// <summary>
     ///     Returns a cached legend-mark icon texture for the given icon ID. Tries the modern <c>.datf</c>

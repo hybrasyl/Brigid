@@ -22,19 +22,19 @@ public sealed class SelfProfileMarksTests
         profile.LegendMarksChanged += () => raised++;
 
         //the first profile raises it, also with no marks: the activity log reads its start
-        profile.Update("Wizard", "", "", "", "", []);
+        profile.Update("Wizard", "", "", "", 0, "", []);
         Assert.Equal(1, raised);
 
         //a new list with the same marks, the name and the text do not
-        profile.Update("Wizard", "Guild", "", "", "", []);
+        profile.Update("Wizard", "Guild", "", "", 0, "", []);
         profile.SetName("Angelique");
         profile.SetProfileText("Hi.");
         Assert.Equal(1, raised);
 
-        profile.Update("Wizard", "", "", "", "", [Mark("Born")]);
+        profile.Update("Wizard", "", "", "", 0, "", [Mark("Born")]);
         Assert.Equal(2, raised);
 
-        profile.Update("Wizard", "", "", "", "", [Mark("Born")]);
+        profile.Update("Wizard", "", "", "", 0, "", [Mark("Born")]);
         Assert.Equal(2, raised);
 
         //a logout forgets the marks and the profile
