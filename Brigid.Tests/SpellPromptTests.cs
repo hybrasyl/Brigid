@@ -4,6 +4,7 @@ using Brigid.Controls.World.Popups;
 using Brigid.Definitions;
 using Brigid.Networking;
 using Brigid.Rendering;
+using Brigid.Screens;
 using Brigid.Systems;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
@@ -68,12 +69,12 @@ public class SpellPromptTests
 {
     private readonly SpellPromptControl Prompt;
     private readonly List<string> Sent = [];
-    private bool OnCooldown;
+    private CastBlock Block;
 
     public SpellPromptTests()
     {
         FontEngine.Initialize(0);
-        Prompt = new SpellPromptControl { IsOnCooldown = _ => OnCooldown };
+        Prompt = new SpellPromptControl(_ => Block);
         Prompt.SetViewportBounds(new Rectangle(0, 0, 640, 347));
         Prompt.OnConfirm += (spell, args) => Sent.Add($"{spell.Slot} {Convert.ToHexString(args)}");
     }
@@ -91,7 +92,7 @@ public class SpellPromptTests
     private void Press(Keys key) => Prompt.OnKeyDown(new KeyDownEvent { Key = key });
 
     [Fact]
-    public void EveryChildHasAUniqueName() => UiAssert.NamedTree(new SpellPromptControl());
+    public void EveryChildHasAUniqueName() => UiAssert.NamedTree(Prompt);
 
     [Fact]
     public void ThePromptShowsTheSpellAndItsQuestionAndSendsTheText()
@@ -140,21 +141,28 @@ public class SpellPromptTests
         Assert.True(Prompt.Height > height);
     }
 
-    //the cooldown can start while the player types: the text was lost
-    [Fact]
-    public void ACooldownKeepsTheText()
+    //the cooldown can start, or the spell can leave its slot, while the player types: the text was lost
+    [Theory]
+    [InlineData(CastBlock.Cooldown, SpellPromptControl.COOLDOWN_NOTICE)]
+    [InlineData(CastBlock.Gone, SpellPromptControl.GONE_NOTICE)]
+    public void ASpellThatCannotCastKeepsTheText(CastBlock block, string notice)
     {
         Prompt.ShowFor(Spell(SpellType.Prompt, "Which one?"));
         Type("one");
-        OnCooldown = true;
+        Block = block;
         Press(Keys.Enter);
 
         Assert.True(Prompt.Visible);
         Assert.Empty(Sent);
         Assert.Equal("one", Prompt.Field.Text);
-        Assert.EndsWith(SpellPromptControl.COOLDOWN_NOTICE, Prompt.PromptText);
+        Assert.EndsWith(notice, Prompt.PromptText);
 
-        OnCooldown = false;
+        //the player still holds Enter when the cooldown ends
+        Block = CastBlock.None;
+        Prompt.OnKeyDown(new KeyDownEvent { Key = Keys.Enter, IsRepeat = true });
+        Assert.True(Prompt.Visible);
+        Assert.Empty(Sent);
+
         Press(Keys.Enter);
 
         Assert.False(Prompt.Visible);
@@ -178,14 +186,24 @@ public class SpellPromptTests
     public void APasteGoesInWhole_AndEnterSaysHowMuchIsTooLong()
     {
         Prompt.ShowFor(Spell(SpellType.Prompt, "Which one?"));
-        TestClipboard.Instance.SetText(new string('a', SpellArgs.MAX_TEXT + 7));
-        Prompt.Field.OnKeyDown(new KeyDownEvent { Key = Keys.V, Modifiers = KeyModifiers.Ctrl | KeyModifiers.Meta });
+        TestClipboard.PasteInto(Prompt.Field, new string('a', SpellArgs.MAX_TEXT + 7));
         Press(Keys.Enter);
 
         Assert.True(Prompt.Visible);
         Assert.Empty(Sent);
         Assert.Equal(SpellArgs.MAX_TEXT + 7, Prompt.Field.Text.Length);
         Assert.EndsWith("Too long by 7.", Prompt.PromptText);
+    }
+
+    //a paste past the limit of the box is cut, so the count is not the whole of it
+    [Fact]
+    public void ACutPasteSaysThatMoreIsGone()
+    {
+        Prompt.ShowFor(Spell(SpellType.Prompt, "Which one?"));
+        TestClipboard.PasteInto(Prompt.Field, new string('a', 3000));
+        Press(Keys.Enter);
+
+        Assert.EndsWith($"Too long by {UITextBox.WHOLE_PASTE - SpellArgs.MAX_TEXT}+.", Prompt.PromptText);
     }
 
     //the server gets a color code as it is

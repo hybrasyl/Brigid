@@ -200,8 +200,14 @@ public class UITextBox : UIElement
     /// </summary>
     public int? PasteMaxLength { get; set; }
 
-    /// <summary>A <see cref="PasteMaxLength" /> for a short text: a paste goes in whole, and the host says how much is too long.</summary>
+    /// <summary>
+    ///     A <see cref="PasteMaxLength" /> for a short text: a paste goes in whole, and the host says how much is too long. A
+    ///     longer paste is cut here, and <see cref="IsPasteFull" /> tells it.
+    /// </summary>
     public const int WHOLE_PASTE = 2000;
+
+    /// <summary>True when the text has the length at which a paste is cut, so more of the paste can be gone.</summary>
+    public bool IsPasteFull => PasteMaxLength is { } max && (Text.Length >= max - 1);
 
     /// <summary>
     ///     When true, the box takes only the digits 0 to 9: a typed character that is not a digit does nothing, and a paste

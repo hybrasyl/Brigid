@@ -150,6 +150,123 @@ public class InventoryListViewTests : IDisposable
         Assert.Equal(30, ShownSlots(window)[^1]);
     }
 
+    //the two halves of a move can come in two updates
+    [Fact]
+    public void AMoveInTwoUpdatesKeepsTheScrollPosition()
+    {
+        var (window, items) = NewList(InventoryForm.Window, 20);
+        Click(window.EndButton);
+        var offset = window.FirstRowShown;
+
+        items.ClearSlot(20);
+        window.Update(new GameTime());
+        Assert.Equal(offset - 1, window.FirstRowShown);
+
+        Put(items, 30, "Item 20");
+        window.Update(new GameTime());
+        Assert.Equal(offset, window.FirstRowShown);
+
+        //a scroll of the player between the two is the place that stays
+        items.ClearSlot(30);
+        window.Update(new GameTime());
+        window.OnMouseScroll(new MouseScrollEvent { Delta = 1 });
+        Put(items, 31, "Item 20");
+        window.Update(new GameTime());
+        Assert.Equal(offset - 2, window.FirstRowShown);
+    }
+
+    //another item, and the same item long after, are no second half of a move: the list does not scroll by itself
+    [Theory]
+    [InlineData("Item 30", 0)]
+    [InlineData("Item 20", 3)]
+    public void AnItemThatIsNoMoveDoesNotScrollTheList(string name, int seconds)
+    {
+        var (window, items) = NewList(InventoryForm.Window, 20);
+        Click(window.EndButton);
+        items.ClearSlot(20);
+        window.Update(new GameTime());
+        var offset = window.FirstRowShown;
+
+        window.Update(new GameTime(TimeSpan.Zero, TimeSpan.FromSeconds(seconds)));
+        Put(items, 30, name);
+        window.Update(new GameTime());
+
+        Assert.Equal(offset, window.FirstRowShown);
+    }
+
+    //a swap of two items is the end of a move with no new row, so the next new item is no part of it
+    [Fact]
+    public void ANewItemAfterASwapDoesNotScrollTheList()
+    {
+        var (window, items) = NewList(InventoryForm.Window, 20);
+        Click(window.EndButton);
+        items.ClearSlot(20);
+        window.Update(new GameTime());
+        var offset = window.FirstRowShown;
+
+        Put(items, 1, "Item 2");
+        Put(items, 2, "Item 1");
+        window.Update(new GameTime());
+        Put(items, 30, "Item 30");
+        window.Update(new GameTime());
+
+        Assert.Equal(offset, window.FirstRowShown);
+    }
+
+    //the place of the grid is not a place of the list
+    [Fact]
+    public void ANewViewStaysAtItsStartWhenAnItemComes()
+    {
+        var (window, items) = NewList(InventoryForm.Window, 3);
+        window.SetListView(false);
+        Click(window.EndButton);
+        Assert.NotEqual(0, window.FirstRowShown);
+
+        window.SetListView(true);
+
+        for (byte slot = 4; slot <= 20; slot++)
+            Put(items, slot, $"Item {slot}");
+
+        window.Update(new GameTime());
+        Assert.Equal(0, window.FirstRowShown);
+    }
+
+    //a click on an empty slot and a click after an item came into it are no double click, in the list and in the grid
+    [Fact]
+    public void ASlotThatShowsAnotherItemIsMarkedRebound()
+    {
+        var (window, items) = NewList();
+        var slot = RowOf(window, 5);
+        var version = slot.BindVersion;
+
+        Put(items, 5, "Sword", 2);
+        Assert.Equal(version, slot.BindVersion);
+
+        //the server takes the item out and puts it back between two updates
+        items.ClearSlot(5);
+        Put(items, 5, "Sword");
+        Assert.Equal(version, slot.BindVersion);
+
+        items.ClearSlot(5);
+        Put(items, 5, "Bread");
+        Assert.True(slot.BindVersion > version);
+    }
+
+    [Fact]
+    public void AnItemInASlotThatShowedEmptyIsMarkedRebound()
+    {
+        var (window, items) = NewList();
+        window.SetListView(false);
+        var slot = RowOf(window, 5);
+        items.ClearSlot(5);
+        window.Update(new GameTime());
+        var empty = slot.BindVersion;
+
+        Put(items, 5, "Sword");
+
+        Assert.True(slot.BindVersion > empty);
+    }
+
     //a hide ends the hover of a slot, so a change of another item must not hide the row under the pointer
     [Fact]
     public void ARowThatStaysKeepsItsHover()

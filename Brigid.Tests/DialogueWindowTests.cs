@@ -1054,9 +1054,12 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Empty(picks);
     }
 
-    //a new menu that comes during the click: its first option is not the option that the player pressed
-    [Fact]
-    public void ANewMenuDuringAClickPicksNothing()
+    //a new menu that comes during the click: its first option is not the option that the player pressed, also when it has
+    //the same text
+    [Theory]
+    [InlineData("Buy", "Sell")]
+    [InlineData("Yes", "No")]
+    public void ANewMenuDuringAClickPicksNothing(string first, string second)
     {
         var picks = new List<int>();
         Window.OptionPicked += picks.Add;
@@ -1064,13 +1067,14 @@ public sealed class DialogueWindowTests : IDisposable
 
         using (dispatcher)
         {
-            Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Buy", "Sell"] }));
+            Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = [first, second] }));
             dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
         }
 
         Assert.Empty(picks);
 
-        //the next click picks as before
+        //the next click, after a draw, picks as before
+        OptionList.BindRowsNow();
         using var next = new InputDispatcher(registerAsInstance: false);
         next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
         next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);

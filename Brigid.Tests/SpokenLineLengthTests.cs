@@ -53,7 +53,7 @@ public sealed class SpokenLineLengthTests : IDisposable
         chat.MessageSent += message => sent.Add("say " + message);
         chat.ShoutSent += message => sent.Add("shout " + message);
         chat.WhisperSent += (name, message) => sent.Add($"whisper {name} {message}");
-        chat.MessageTooLong += (_, _) => Assert.Fail("a full box fits the wire");
+        chat.MessageTooLong += (_, _, _) => Assert.Fail("a full box fits the wire");
         chat.Focus(prompt, Color.White);
 
         for (var i = 0; i < 300; i++)
@@ -99,7 +99,7 @@ public sealed class SpokenLineLengthTests : IDisposable
         chat.MessageSent += sent.Add;
         chat.ShoutSent += sent.Add;
         chat.WhisperSent += (_, message) => sent.Add(message);
-        chat.MessageTooLong += (excess, _) => excesses.Add(excess);
+        chat.MessageTooLong += (excess, _, _) => excesses.Add(excess);
         chat.Focus(prompt, Color.White);
         var text = new string('a', 236) + "…END";
         Assert.Equal(box.MaxLength, text.Length);
@@ -124,12 +124,6 @@ public sealed class SpokenLineLengthTests : IDisposable
         Assert.False(chat.IsFocused);
     }
 
-    private static void Paste(UITextBox box, string text)
-    {
-        TestClipboard.Instance.Text = text;
-        box.OnKeyDown(new KeyDownEvent { Key = Keys.V, Modifiers = KeyModifiers.Ctrl | KeyModifiers.Meta });
-    }
-
     //a paste lost its end with no notice: the box cut it before Enter trimmed it
     [Theory]
     [InlineData($"{NAME}: ")]
@@ -143,17 +137,17 @@ public sealed class SpokenLineLengthTests : IDisposable
         chat.MessageSent += sent.Add;
         chat.ShoutSent += sent.Add;
         chat.WhisperSent += (_, message) => sent.Add(message);
-        chat.MessageTooLong += (excess, hasEllipsis) => refused.Add((excess, hasEllipsis));
+        chat.MessageTooLong += (excess, hasEllipsis, _) => refused.Add((excess, hasEllipsis));
         chat.Focus(prompt, Color.White);
         var text = new string('a', 237) + "END";
 
         //spaces at both ends do not count, because Enter trims them
-        Paste(box, $"  {text}  ");
+        TestClipboard.PasteInto(box, $"  {text}  ");
         Enter(chat);
         Assert.Equal([text], sent);
 
         chat.Focus(prompt, Color.White);
-        Paste(box, text + "1234");
+        TestClipboard.PasteInto(box, text + "1234");
         Enter(chat);
 
         Assert.Equal([(4, false)], refused);
@@ -174,7 +168,7 @@ public sealed class SpokenLineLengthTests : IDisposable
         chat.Focus($"{NAME}: ", Color.White);
         chat.ShowPrompt(string.Empty, 5, _ => { });
 
-        Paste(box, "123456789");
+        TestClipboard.PasteInto(box, "123456789");
 
         Assert.Equal("12345", box.Text);
         chat.Unfocus();
@@ -188,7 +182,7 @@ public sealed class SpokenLineLengthTests : IDisposable
         var shown = new ToastQueue();
         WorldScreen.WireTooLongNotice(chat, shown, shown.Add);
         chat.Focus($"{NAME}: ", Color.White);
-        Paste(box, new string('a', 243));
+        TestClipboard.PasteInto(box, new string('a', 243));
         Enter(chat);
         Assert.Equal("Too long by 3.", Assert.Single(shown.Shown).Toast.Text);
 
@@ -197,7 +191,7 @@ public sealed class SpokenLineLengthTests : IDisposable
         Assert.DoesNotContain(shown.Shown, toast => toast.Phase == ToastPhase.Falling);
 
         box.SelectAll();
-        Paste(box, "hello");
+        TestClipboard.PasteInto(box, "hello");
         chat.Update(new GameTime());
         Assert.All(shown.Shown, toast => Assert.Equal(ToastPhase.Falling, toast.Phase));
         chat.Unfocus();
@@ -211,7 +205,7 @@ public sealed class SpokenLineLengthTests : IDisposable
         var shown = new ToastQueue();
         WorldScreen.WireTooLongNotice(chat, shown, shown.Add);
         chat.Focus($"{NAME}: ", Color.White);
-        Paste(box, new string('a', 243));
+        TestClipboard.PasteInto(box, new string('a', 243));
         Enter(chat);
 
         chat.SetText("hello", 5);
@@ -223,8 +217,8 @@ public sealed class SpokenLineLengthTests : IDisposable
     [Fact]
     public void TheNoticeFitsAToastInEachFace()
     {
-        var notice = WireText.TooLongMessage(480, true);
-        Assert.Equal("Too long by 480. Each … counts as 3.", notice);
+        var notice = WireText.TooLongMessage(1760, true, isCut: true);
+        Assert.Equal("Too long by 1760+. Each … counts as 3.", notice);
 
         try
         {

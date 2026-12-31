@@ -461,10 +461,10 @@ public sealed partial class WorldScreen
     /// </summary>
     internal static void WireTooLongNotice(ChatInputControl input, ToastQueue shown, Action<Toast> showToast)
     {
-        input.MessageTooLong += (excess, hasEllipsis) =>
+        input.MessageTooLong += (excess, hasEllipsis, isCut) =>
         {
             shown.CloseAll(MESSAGE_TOO_LONG_SOURCE);
-            showToast(new Toast(WireText.TooLongMessage(excess, hasEllipsis), MESSAGE_TOO_LONG_SOURCE));
+            showToast(new Toast(WireText.TooLongMessage(excess, hasEllipsis, isCut), MESSAGE_TOO_LONG_SOURCE));
         };
 
         input.MessageReplaced += () => shown.CloseAll(MESSAGE_TOO_LONG_SOURCE);
@@ -1482,18 +1482,13 @@ public sealed partial class WorldScreen
             new ReportDesk(ReportEffects.For(Game.Reports)),
             ReportFactsNow,
             () => ScrubFacts.OfThisComputer(GlobalSettings.LobbyHost));
+        ReportWindow.ZIndex = PauseMenu.ZIndex;
         ReportWindow.SetViewportBounds(MainHud.ViewportBounds);
         ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
         ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));
     }
 
-    //in the world a click still reaches the HUD and an NPC, so a popup that opens later draws over the window. A dialogue
-    //that shows already is under it
-    private void OpenReport()
-    {
-        ReportWindow.ZIndex = DialogueWindow.Visible || NpcSession.Visible ? 1 : PauseMenu.ZIndex;
-        ReportWindow.Open();
-    }
+    private void OpenReport() => ReportWindow.Open();
 
     private ReportFacts ReportFactsNow()
         => new(

@@ -113,9 +113,12 @@ public static class WireText
     /// </summary>
     public static int ExcessOf(string text, int max) => ToWire(text)!.Length - max;
 
-    /// <summary>The message of a send that is <paramref name="excess" /> characters too long.</summary>
-    public static string TooLongMessage(int excess, bool hasEllipsis)
-        => hasEllipsis ? $"Too long by {excess}. Each … counts as 3." : $"Too long by {excess}.";
+    /// <summary>
+    ///     The message of a send that is <paramref name="excess" /> characters too long, or more when the box cut the paste
+    ///     (<paramref name="isCut" />).
+    /// </summary>
+    public static string TooLongMessage(int excess, bool hasEllipsis, bool isCut)
+        => $"Too long by {excess}{(isCut ? "+" : string.Empty)}.{(hasEllipsis ? " Each … counts as 3." : string.Empty)}";
 
     /// <summary>The message of a send that has letters that the wire cannot send: each letter, once.</summary>
     public static string UnsendableMessage(IReadOnlyList<string> letters)

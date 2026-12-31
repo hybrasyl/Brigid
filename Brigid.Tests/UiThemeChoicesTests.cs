@@ -73,6 +73,9 @@ public sealed class UiThemeChoicesTests : IDisposable
 
             Assert.Equal("wood", ClientSettings.UiTheme);
             Assert.Equal("wood", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
+
+            //the title face is set already, in the same frame
+            ThemeArt.EnsureThemeFonts(_ => throw new InvalidOperationException("the choice did not set the title face"));
         } finally
         {
             UiThemeChoices.Save(before);

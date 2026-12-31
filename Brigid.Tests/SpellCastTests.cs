@@ -82,6 +82,23 @@ public class SpellCastTests
         Assert.Equal(string.Empty, spell.ChantAt(2));
     }
 
+    //the cooldown is the one of the slot: another spell can have taken it
+    [Fact]
+    public void ASpellThatLeftASlotOnCooldownIsGone()
+    {
+        var book = BookWith((3, Spell(SpellType.Prompt, 0)));
+        var casting = new CastingSystem(book);
+        var spell = SpellCast.Of(3, book.GetSlot(3))!;
+        Assert.Equal(CastBlock.None, casting.BlockOf(spell));
+
+        book.SetCooldown(3, 5);
+        Assert.Equal(CastBlock.Cooldown, casting.BlockOf(spell));
+
+        Put(book, 3, Spell(SpellType.Prompt, 0) with { Name = "sgrios (Lev:1/50)" });
+        book.SetCooldown(3, 5);
+        Assert.Equal(CastBlock.Gone, casting.BlockOf(spell));
+    }
+
     [Fact]
     public void ALinePastTheKeptLinesHasNoChant()
     {

@@ -455,7 +455,7 @@ public sealed class ChatInputControl : UIPanel
             return false;
 
         RefusedMessage = TextBox.Text;
-        MessageTooLong?.Invoke(excess, message.Contains('…'));
+        MessageTooLong?.Invoke(excess, message.Contains('…'), TextBox.IsPasteFull);
 
         return true;
     }

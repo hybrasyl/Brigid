@@ -156,7 +156,10 @@ public sealed class ServerSpecs(SmokeServer server)
 
                 await app.PressAsync("Enter");
                 await app.WaitForHiddenAsync(DIALOGUE);
-                Assert.Contains(app.OutputLines, line => line.EndsWith("[puzzle] option 2", StringComparison.Ordinal));
+                await app.WaitForAsync(
+                    () => Task.FromResult(app.OutputLines),
+                    lines => lines.Any(line => line.EndsWith("[puzzle] option 2", StringComparison.Ordinal)),
+                    "the answer of the puzzle in the log");
 
                 //the same key walks when the window is closed, so it did not walk before
                 var state = await app.StepAsync("Down", 0, 1);
@@ -196,6 +199,24 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.PressAsync("Enter");
                 await app.WaitForHiddenAsync(PROMPT);
                 Assert.Equal("World", (await app.StateAsync()).Connection);
+            });
+
+    /// <summary>A chat message that is too long on the wire (BRIG-244) stays in the box, and a toast says how much is too long.</summary>
+    [ServerSmokeFact]
+    public Task AMessageThatIsTooLongShowsAToast()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("Enter");
+                await app.TypeAsync(new string('a', 239) + "\u2026");
+                await app.PressAsync("Enter");
+
+                await app.WaitForAsync(
+                    async () => await app.FindAsync($"{NEW_LAYOUT}/toasts/toast_1/line_1"),
+                    line => line is { Shown: true, Text: { } text } && text.StartsWith("Too long by 2.", StringComparison.Ordinal),
+                    "the toast of the message that is too long");
             });
 
     /// <summary>

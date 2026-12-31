@@ -207,13 +207,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
             MaxListRows = (bounds.Height - DISPLAY_STRIDE) / ROW_H - 1
         };
 
-        theme.ThemeChosen += value =>
-        {
-            UiThemeChoices.Choose(value);
-
-            //the title face in the same frame as the rest of the theme
-            ThemeArt.EnsureThemeFonts();
-        };
+        theme.ThemeChosen += UiThemeChoices.Choose;
         pane.AddChild(theme);
 
         //the font row has the columns of the theme row

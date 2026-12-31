@@ -207,7 +207,7 @@ public sealed class UiRenderer : IDisposable
 
     //the cache keeps no result of a load that throws, and a window can ask at each update. So a damaged file gives no image
     //and one line in the log
-    internal static TArt? LoadLegacy<TKey, TArt>(TKey key, Func<TKey, TArt?> load) where TArt : class
+    internal static T? LoadLegacy<TKey, T>(TKey key, Func<TKey, T?> load)
     {
         try
         {
@@ -216,7 +216,7 @@ public sealed class UiRenderer : IDisposable
         {
             DataDiagnostics.Log?.Invoke($"[ui] the legacy image {key} did not load: {ex.GetType().Name}: {ex.Message}");
 
-            return null;
+            return default;
         }
     }
 
@@ -342,7 +342,7 @@ public sealed class UiRenderer : IDisposable
     public int GetEpfFrameCount(string fileName)
     {
         if (!EpfFrameCounts.TryGetValue(fileName, out var count))
-            EpfFrameCounts[fileName] = count = DataContext.UserControls.GetEpfFrameCount(fileName);
+            EpfFrameCounts[fileName] = count = LoadLegacy(fileName, static file => DataContext.UserControls.GetEpfFrameCount(file));
 
         return count;
     }
@@ -433,7 +433,7 @@ public sealed class UiRenderer : IDisposable
         if (Cache.TryGetValue(key, out var cached))
             return cached;
 
-        using var image = DataContext.UserControls.GetNationalEpfImage(fileName, frameIndex);
+        using var image = LoadLegacy((fileName, frameIndex), static at => DataContext.UserControls.GetNationalEpfImage(at.fileName, at.frameIndex));
 
         if (image is null)
             return MissingTexture;
@@ -454,7 +454,7 @@ public sealed class UiRenderer : IDisposable
         if (Cache.TryGetValue(key, out var cached))
             return cached;
 
-        using var image = DataContext.UserControls.GetNationalSpfImage(fileName, frameIndex);
+        using var image = LoadLegacy((fileName, frameIndex), static at => DataContext.UserControls.GetNationalSpfImage(at.fileName, at.frameIndex));
 
         if (image is null)
             return MissingTexture;

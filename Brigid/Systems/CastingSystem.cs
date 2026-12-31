@@ -5,6 +5,18 @@ using Brigid.ViewModel;
 
 namespace Brigid.Systems;
 
+/// <summary>Why a spell cannot cast now.</summary>
+public enum CastBlock
+{
+    None,
+
+    /// <summary>Its cooldown runs.</summary>
+    Cooldown,
+
+    /// <summary>Its slot is empty or holds another spell.</summary>
+    Gone
+}
+
 /// <summary>
 ///     Tracks the state of the spell casting pipeline: target selection (cast mode) and chant line sequencing.
 /// </summary>
@@ -24,6 +36,15 @@ public sealed class CastingSystem
     //the cast lines of a spell now; null when its slot holds another spell now: the cast stops, so it does not cast the
     //other spell
     private byte? LinesOf(SpellCast spell) => Book.CastLinesOf(spell.Slot, spell.AbilityName);
+
+    /// <summary>
+    ///     Why <paramref name="spell" /> cannot cast now: its slot does not hold it now, or its cooldown runs. The cooldown is
+    ///     the one of the slot, so it says nothing about a spell that left it.
+    /// </summary>
+    public CastBlock BlockOf(SpellCast spell)
+        => LinesOf(spell) is null            ? CastBlock.Gone
+            : Book.IsOnCooldown(spell.Slot) ? CastBlock.Cooldown
+                                              : CastBlock.None;
 
     private float ElapsedMs;
     private int LineIndex;
@@ -122,12 +143,9 @@ public sealed class CastingSystem
     //casts at once, or starts the chant; sendCast sends the cast packet
     private bool Start(SpellCast selected, Action<IAbilityConnection> sendCast, IAbilityConnection connection)
     {
-        //the cooldown can start while the spell waits for its target or its text; a chant that runs then goes on
-        if (Book.IsOnCooldown(selected.Slot))
-            return false;
-
-        //a spell that left its slot casts nothing, so a chant that runs goes on
-        if (LinesOf(selected) is not { } lines)
+        //the cooldown can start, or the spell can leave its slot, while it waits for its target or its text; a chant that
+        //runs then goes on
+        if ((BlockOf(selected) != CastBlock.None) || (LinesOf(selected) is not { } lines))
             return false;
 
         //new spell overrides the current chant whether 0-line or multi-line
