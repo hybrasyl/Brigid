@@ -13,6 +13,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
     private readonly bool SavedOpen = ClientSettings.MovableInventoryOpen;
     private readonly (int X, int Y)? SavedPlace = ClientSettings.MovableInventoryPlace;
     private readonly bool SavedVaultView = ClientSettings.VaultIconView;
+    private readonly bool SavedInventoryView = ClientSettings.InventoryListView;
     private readonly bool SavedFramesFolded = ClientSettings.GroupFramesFolded;
 
     public MovableInventorySettingsTests() => Directory.CreateDirectory(Root);
@@ -22,6 +23,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
         ClientSettings.MovableInventoryOpen = SavedOpen;
         ClientSettings.MovableInventoryPlace = SavedPlace;
         ClientSettings.VaultIconView = SavedVaultView;
+        ClientSettings.InventoryListView = SavedInventoryView;
         ClientSettings.GroupFramesFolded = SavedFramesFolded;
         Directory.Delete(Root, true);
     }
@@ -40,6 +42,22 @@ public sealed class MovableInventorySettingsTests : IDisposable
         ClientSettings.Load(path);
 
         Assert.Equal(iconView, ClientSettings.VaultIconView);
+    }
+
+    //BRIG-220: the view of the inventory comes back as the player left it
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheInventoryViewComesBackFromTheFile(bool listView)
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.InventoryListView = listView;
+        ClientSettings.Save(path);
+        ClientSettings.InventoryListView = !listView;
+
+        ClientSettings.Load(path);
+
+        Assert.Equal(listView, ClientSettings.InventoryListView);
     }
 
     //BRIG-200: the group unit frames come back folded or open, as the player left them

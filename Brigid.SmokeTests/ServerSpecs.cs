@@ -27,6 +27,9 @@ public sealed class ServerSpecs(SmokeServer server)
     private const string CHAT_BOX = "main_hud/new_layout/chat_box";
     private const string OPTIONS = "options";
     private const string DETAILS_WINDOW = "details_window";
+    private const string INVENTORY_PANEL = "inventory_panel";
+    private const string INVENTORY_WINDOW = "inventory_window";
+    private const string MOVABLE_INVENTORY = "movable_inventory";
     private const string PAUSE_MENU = "pausemenu";
     private const string PROFILE_NOT_SAVED = "Brigid did not save your profile text: profile.txt could not be read.";
 
@@ -563,6 +566,34 @@ public sealed class ServerSpecs(SmokeServer server)
                     app.ChatAsync,
                     lines => lines.Contains(prefix + typed[..240]),
                     "the whole chat line");
+            });
+
+    /// <summary>
+    ///     BRIG-220: the view button of the Inventory window changes the slots to the list, and the movable inventory shows
+    ///     the same view. A new character has no items, so the list says so.
+    /// </summary>
+    [ServerSmokeFact]
+    public Task TheInventoryShowsAsAListInBothOfItsForms()
+        => BrigidApp.RunAsync(
+            server,
+            async app =>
+            {
+                await app.EnterWorldAsNewCharacterAsync();
+                await app.PressAsync("A");
+                var panel = (await app.WaitForShownAsync(INVENTORY_PANEL)).Path;
+                var items = (await app.WaitForShownAsync(INVENTORY_WINDOW)).Path;
+                await app.WaitForShownAsync($"{items}/slot_1");
+
+                await app.ClickAsync($"{panel}/view");
+                await app.WaitForShownAsync($"{items}/empty_hint");
+                await app.WaitForHiddenAsync($"{items}/slot_1");
+
+                await app.ClickAsync($"{panel}/float");
+                var movable = (await app.WaitForShownAsync(MOVABLE_INVENTORY)).Path;
+                await app.WaitForShownAsync($"{movable}/empty_hint");
+
+                await app.ClickAsync($"{movable}/view");
+                await app.WaitForShownAsync($"{movable}/slot_1");
             });
 
     private static bool IsProfileNotSaved(string line) => line.StartsWith(PROFILE_NOT_SAVED, StringComparison.Ordinal);

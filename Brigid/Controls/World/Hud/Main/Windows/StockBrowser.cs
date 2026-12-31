@@ -478,8 +478,21 @@ internal sealed class StockRow : UIPanel
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);
-        NameText.SetBounds(new Rectangle(ICON + 3, 0, Math.Max(0, bounds.Width - ICON - 3 - COUNT_WIDTH), bounds.Height));
-        CountText.SetBounds(new Rectangle(bounds.Width - COUNT_WIDTH, 0, COUNT_WIDTH, bounds.Height));
+        NameText.SetBounds(NameIn(bounds.Width, bounds.Height));
+        CountText.SetBounds(CountIn(bounds.Width, bounds.Height));
+    }
+
+    /// <summary>The place of the name in an item row of this size.</summary>
+    internal static Rectangle NameIn(int width, int height) => new(ICON + 3, 0, Math.Max(0, width - ICON - 3 - COUNT_WIDTH), height);
+
+    /// <summary>The place of the count in an item row of this size.</summary>
+    internal static Rectangle CountIn(int width, int height) => new(width - COUNT_WIDTH, 0, COUNT_WIDTH, height);
+
+    /// <summary>Draws the icon of an item row at half size, at the left of the row at <paramref name="bounds" />.</summary>
+    internal static void DrawIcon(SpriteBatch spriteBatch, IconTexture icon, Rectangle bounds)
+    {
+        if (icon.Texture is { } texture)
+            spriteBatch.Draw(texture, new Rectangle(bounds.X + 1, bounds.Y, ICON, ICON), Color.White);
     }
 
     public override void OnDoubleClick(DoubleClickEvent e)
@@ -526,10 +539,8 @@ internal sealed class StockRow : UIPanel
     {
         base.Draw(spriteBatch);
 
-        if (!Visible || Entry?.Icon is not { } icon || icon.Texture is null)
-            return;
-
-        spriteBatch.Draw(icon.Texture, new Rectangle(ScreenX + 1, ScreenY, ICON, ICON), Color.White);
+        if (Visible && Entry?.Icon is { } icon)
+            DrawIcon(spriteBatch, icon, new Rectangle(ScreenX, ScreenY, Width, Height));
     }
 }
 
