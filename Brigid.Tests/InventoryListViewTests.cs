@@ -84,7 +84,7 @@ public class InventoryListViewTests : IDisposable
         Assert.True(new Rectangle(Point.Zero, size).Contains(layout.ScrollBar));
         Assert.True(layout.List.Contains(layout.RowAt(rows - 1)));
         Assert.True(layout.List.Right < layout.ScrollBar.X);
-        Assert.True(layout.Weight.IsEmpty || (layout.Weight.Y < layout.List.Y) || (layout.Weight.Y >= layout.List.Bottom));
+        Assert.True((layout.Line.WeightBox.Bottom <= layout.List.Y) || (layout.Line.WeightBox.Y >= layout.List.Bottom));
     }
 
     // the rows

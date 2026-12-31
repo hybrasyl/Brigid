@@ -103,6 +103,8 @@ public sealed class SelectableTab : UIPanel
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             CentersCapitals = true,
+            FontStyle = FontStyle.Button,
+            FitMargin = 0,
             ShrinkToFit = false,
             TextSize = textSize,
             IsHitTestVisible = false
@@ -154,12 +156,15 @@ public sealed class SelectableTab : UIPanel
             : IsSelected ? ThemeColor(ThemeRoles.TextSelected)
             : ThemeColor(ThemeRoles.Border);
 
+    /// <summary>The theme part of the face now. Internal for the tests.</summary>
+    internal string FaceRole
+        => !Enabled && ButtonLook.FadesDisabled(this) ? ThemeRoles.ButtonDisabled
+            : IsSelected ? ThemeRoles.TabSelected : ThemeRoles.TabNormal;
+
     //a selected tab with no tab.selected part uses tab.normal; with no theme the tab keeps its flat look
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        var role = IsSelected ? ThemeRoles.TabSelected : ThemeRoles.TabNormal;
-
-        if (TryDrawThemePart(spriteBatch, role, bounds, ThemeRoles.TabNormal))
+        if (TryDrawThemePart(spriteBatch, FaceRole, bounds, ThemeRoles.TabNormal))
             return;
 
         base.DrawChrome(spriteBatch, bounds);
@@ -188,6 +193,7 @@ public sealed class SelectableTab : UIPanel
             : IsMarked ? ThemeRoles.TextTitle
             : ThemeRoles.Text;
         Label.SetForegroundRole(LabelRole);
+        Label.OnButton = Icon.OnButton = ButtonFaceStates.Of(Enabled, IsSelected, hovered: false);
     }
 
     public override void OnMouseEnter() => Hovered?.Invoke();

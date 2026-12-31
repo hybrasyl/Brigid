@@ -149,7 +149,7 @@ internal static class MainHudLayout
     }
 
     //the Inventory window (BRIG-186, the wireframe of 2026-11-18), in the content of its panel: one row with Q and the
-    //coin button at the left, the weight icon and the weight, the gold and the gold bag, and C, H and E at the right; then
+    //currency button at the left, the icon of the weight and the box of the weight, the box of the gold and the gold bag, and C, H and E at the right; then
     //a grid of 8 by 8 slots of 32 px that fills the rest of the content, at the widest pitch that fits
     public const int INVENTORY_COLUMNS = 8;
     public const int INVENTORY_ROWS = 8;
@@ -159,16 +159,34 @@ internal static class MainHudLayout
     public const int ITEM_GRID_PITCH = 33;
     public const int INVENTORY_BUTTON_WIDTH = 18;
     public const int INVENTORY_BUTTON_HEIGHT = ButtonTiers.SMALL;
-    public const int INVENTORY_GOLD_BAG = 16;
-    public const int INVENTORY_ICON = 16;
     private const int INVENTORY_LINE = 16;
     private const int INVENTORY_LINE_GAP = 2;
     private const int INVENTORY_GRID_TOP = INVENTORY_LINE + INVENTORY_LINE_GAP;
     private const int INVENTORY_BUTTON_GAP = 2;
     private const int INVENTORY_GAP = 6;
-    private const int INVENTORY_TEXT_GAP = 2;
+
+    //the weight and the gold are each in a sunk box, with this space between its end and its text
+    private const int INVENTORY_BOX_PAD = 3;
+    private const int INVENTORY_BOX_GAP = 3;
     //the widest gold, 4,294,967,295, in the widest face at the largest scale is 84 px; the weight takes the rest
     public const int INVENTORY_GOLD_WIDTH = 84;
+
+    //the box of the gold at the right end, as wide as the widest gold, then the icon of the weight at the left end and its
+    //box in the space that is left
+    private static InventoryLine InventoryLineIn(int left, int right, int y)
+    {
+        var goldBox = new Rectangle(right - INVENTORY_GOLD_WIDTH - 2 * INVENTORY_BOX_PAD, y, INVENTORY_GOLD_WIDTH + 2 * INVENTORY_BOX_PAD, INVENTORY_LINE);
+        var weightIcon = new Rectangle(left, y + (INVENTORY_LINE - INVENTORY_BUTTON_HEIGHT) / 2, INVENTORY_BUTTON_WIDTH, INVENTORY_BUTTON_HEIGHT);
+        var weightLeft = weightIcon.Right + INVENTORY_BUTTON_GAP;
+        var weightBox = new Rectangle(weightLeft, y, Math.Max(0, goldBox.X - INVENTORY_BOX_GAP - weightLeft), INVENTORY_LINE);
+
+        return new InventoryLine(
+            weightIcon,
+            weightBox,
+            weightBox with { X = weightBox.X + INVENTORY_BOX_PAD, Width = Math.Max(0, weightBox.Width - 2 * INVENTORY_BOX_PAD) },
+            goldBox,
+            new Rectangle(goldBox.X + INVENTORY_BOX_PAD, y, INVENTORY_GOLD_WIDTH, INVENTORY_LINE));
+    }
 
     /// <summary>The parts of the Inventory window in a content of <paramref name="width" /> by <paramref name="height" />.</summary>
     public static InventoryLayout InventoryIn(int width, int height)
@@ -176,16 +194,13 @@ internal static class MainHudLayout
         var buttonY = (INVENTORY_LINE - INVENTORY_BUTTON_HEIGHT) / 2;
         var questItems = new Rectangle(0, buttonY, INVENTORY_BUTTON_WIDTH, INVENTORY_BUTTON_HEIGHT);
         var currency = questItems with { X = questItems.Right + INVENTORY_BUTTON_GAP };
-        var weightIcon = new Rectangle(currency.Right + INVENTORY_GAP, 0, INVENTORY_ICON, INVENTORY_ICON);
 
         var end = questItems with { X = width - INVENTORY_BUTTON_WIDTH };
         var home = end with { X = end.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
         var compact = home with { X = home.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
 
-        var goldBag = new Rectangle(compact.X - INVENTORY_GAP - INVENTORY_GOLD_BAG, 0, INVENTORY_GOLD_BAG, INVENTORY_GOLD_BAG);
-        var gold = new Rectangle(goldBag.X - INVENTORY_TEXT_GAP - INVENTORY_GOLD_WIDTH, 0, INVENTORY_GOLD_WIDTH, INVENTORY_LINE);
-        var weightX = weightIcon.Right + INVENTORY_TEXT_GAP;
-        var weight = new Rectangle(weightX, 0, Math.Max(0, gold.X - INVENTORY_GAP - weightX), INVENTORY_LINE);
+        var goldBag = compact with { X = compact.X - INVENTORY_BUTTON_GAP - INVENTORY_BUTTON_WIDTH };
+        var line = InventoryLineIn(currency.Right + INVENTORY_BOX_GAP, goldBag.X - INVENTORY_BUTTON_GAP, 0);
 
         //the grid is one gap narrower than its pitches: the last slot has no gap after it
         var gridHeight = height - INVENTORY_GRID_TOP;
@@ -196,7 +211,7 @@ internal static class MainHudLayout
         var gridLeft = Math.Max(0, (width - gridWidth) / 2);
 
         return new InventoryLayout(
-            questItems, currency, weightIcon, weight, gold, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch,
+            questItems, currency, line, goldBag, compact, home, end, gridLeft, INVENTORY_GRID_TOP, pitch,
             new Rectangle(width - MOVABLE_INVENTORY_SCROLL_WIDTH, INVENTORY_GRID_TOP, MOVABLE_INVENTORY_SCROLL_WIDTH, gridHeight),
             INVENTORY_ROWS,
             Rectangle.Empty,
@@ -373,7 +388,7 @@ internal static class MainHudLayout
     }
 
     //the movable inventory window (BRIG-186, the wireframe of 2026-11-18), in the inside of its frame, title row included:
-    //the window's X and dock button at the left end of the title row, then Q and the coin button, the title in the
+    //the window's X and dock button at the left end of the title row, then Q and the currency button, the title in the
     //middle, and the view button (BRIG-220), C, H and E at the right; a grid of 8 columns with 4 rows showing at a 33 px pitch, and the slim scroll bar
     //beside it; and a bottom line with the weight icon and the weight, the gold and the gold bag under the grid
     public const int MOVABLE_INVENTORY_ROWS_SHOWN = 4;
@@ -408,18 +423,17 @@ internal static class MainHudLayout
             MOVABLE_INVENTORY_GRID_HEIGHT);
 
         var lineY = height - INVENTORY_LINE;
-        var weightIcon = new Rectangle(0, lineY, INVENTORY_ICON, INVENTORY_ICON);
-        var goldBag = new Rectangle(MOVABLE_INVENTORY_GRID_WIDTH - INVENTORY_GOLD_BAG, lineY, INVENTORY_GOLD_BAG, INVENTORY_GOLD_BAG);
-        var gold = new Rectangle(goldBag.X - INVENTORY_TEXT_GAP - INVENTORY_GOLD_WIDTH, lineY, INVENTORY_GOLD_WIDTH, INVENTORY_LINE);
-        var weightX = weightIcon.Right + INVENTORY_TEXT_GAP;
-        var weight = new Rectangle(weightX, lineY, Math.Max(0, gold.X - INVENTORY_GAP - weightX), INVENTORY_LINE);
+        var goldBag = new Rectangle(
+            MOVABLE_INVENTORY_GRID_WIDTH - INVENTORY_BUTTON_WIDTH,
+            lineY + (INVENTORY_LINE - INVENTORY_BUTTON_HEIGHT) / 2,
+            INVENTORY_BUTTON_WIDTH,
+            INVENTORY_BUTTON_HEIGHT);
+        var line = InventoryLineIn(0, goldBag.X - INVENTORY_BUTTON_GAP, lineY);
 
         return new InventoryLayout(
             questItems,
             currency,
-            weightIcon,
-            weight,
-            gold,
+            line,
             goldBag,
             compact,
             home,
@@ -435,7 +449,7 @@ internal static class MainHudLayout
 
     /// <summary>
     ///     The space that the title of the movable inventory window keeps clear at each end of its title row: the widest
-    ///     end, the window's X and dock button with Q and the coin button at the left, or the view button, C, H and E at the right.
+    ///     end, the window's X and dock button with Q and the currency button at the left, or the view button, C, H and E at the right.
     /// </summary>
     public static int MovableInventoryTitleClear
     {
@@ -464,6 +478,8 @@ internal static class MainHudLayout
     private const int TRADE_GRID_HEIGHT = (TRADE_ROWS_SHOWN - 1) * TRADE_PITCH + INVENTORY_SLOT;
     private const int TRADE_COLUMN_WIDTH = TRADE_GRID_WIDTH + MOVABLE_INVENTORY_SCROLL_GAP + MOVABLE_INVENTORY_SCROLL_WIDTH;
     private const int TRADE_NAME_TOP = INVENTORY_GRID_TOP;
+    private const int TRADE_GOLD_ICON = 16;
+    private const int TRADE_TEXT_GAP = 2;
     private const int TRADE_GRID_TOP = TRADE_NAME_TOP + INVENTORY_LINE + INVENTORY_LINE_GAP;
     private const int TRADE_GOLD_TOP = TRADE_GRID_TOP + TRADE_GRID_HEIGHT + INVENTORY_LINE_GAP;
     private const int TRADE_BUTTON_TOP = TRADE_GOLD_TOP + INVENTORY_LINE + 2 * INVENTORY_LINE_GAP;
@@ -476,7 +492,7 @@ internal static class MainHudLayout
     public static TradeLayout TradeIn(int width, int height)
     {
         var goldButtonX = TRADE_GRID_WIDTH - TRADE_GOLD_BUTTON_WIDTH;
-        var mine = TradeColumnAt(0, goldButtonX - INVENTORY_TEXT_GAP);
+        var mine = TradeColumnAt(0, goldButtonX - TRADE_TEXT_GAP);
         var theirX = width - TRADE_COLUMN_WIDTH;
         var theirs = TradeColumnAt(theirX, theirX + TRADE_GRID_WIDTH);
         var buttonTop = height - TRADE_BUTTON_HEIGHT;
@@ -484,7 +500,7 @@ internal static class MainHudLayout
         var cancel = accept with { X = mine.Grid.Right - TRADE_BUTTON_WIDTH };
         var goldButton = new Rectangle(goldButtonX, TRADE_GOLD_TOP + (INVENTORY_LINE - TRADE_GOLD_BUTTON_HEIGHT) / 2, TRADE_GOLD_BUTTON_WIDTH, TRADE_GOLD_BUTTON_HEIGHT);
         var theirMark = new Rectangle(theirs.Grid.Right - TRADE_MARK, buttonTop + (TRADE_BUTTON_HEIGHT - TRADE_MARK) / 2, TRADE_MARK, TRADE_MARK);
-        var theirText = new Rectangle(theirs.Grid.X, buttonTop, theirMark.X - INVENTORY_TEXT_GAP - theirs.Grid.X, TRADE_BUTTON_HEIGHT);
+        var theirText = new Rectangle(theirs.Grid.X, buttonTop, theirMark.X - TRADE_TEXT_GAP - theirs.Grid.X, TRADE_BUTTON_HEIGHT);
 
         return new TradeLayout(mine, theirs, accept, cancel, goldButton, theirMark, theirText);
     }
@@ -505,8 +521,8 @@ internal static class MainHudLayout
     {
         var grid = new Rectangle(x, TRADE_GRID_TOP, TRADE_GRID_WIDTH, TRADE_GRID_HEIGHT);
         var bar = new Rectangle(grid.Right + MOVABLE_INVENTORY_SCROLL_GAP, TRADE_GRID_TOP, MOVABLE_INVENTORY_SCROLL_WIDTH, TRADE_GRID_HEIGHT);
-        var goldIcon = new Rectangle(x, TRADE_GOLD_TOP, INVENTORY_ICON, INVENTORY_ICON);
-        var gold = new Rectangle(goldIcon.Right + INVENTORY_TEXT_GAP, TRADE_GOLD_TOP, goldRight - goldIcon.Right - INVENTORY_TEXT_GAP, INVENTORY_LINE);
+        var goldIcon = new Rectangle(x, TRADE_GOLD_TOP, TRADE_GOLD_ICON, TRADE_GOLD_ICON);
+        var gold = new Rectangle(goldIcon.Right + TRADE_TEXT_GAP, TRADE_GOLD_TOP, goldRight - goldIcon.Right - TRADE_TEXT_GAP, INVENTORY_LINE);
 
         return new TradeColumnLayout(new Rectangle(x, TRADE_NAME_TOP, TRADE_GRID_WIDTH, INVENTORY_LINE), grid, bar, goldIcon, gold);
     }
@@ -1049,12 +1065,15 @@ internal static class MainHudLayout
     //the side of the player's icon on the plate: the head of the aisling, at its own pixel size
     private const int PLATE_ICON = 17;
 
-    //the parts of the player plate, in the plate: the icon at the left, then two lines, the name over the level and class
+    //the parts of the player plate, in the plate: the icon at the left, then two lines, the name over the level and class.
+    //The lines stay clear of the border at the top and the bottom; the second one has the tiny text size
     private const int PLATE_PAD = 3;
+    private const int PLATE_LINE_TOP = 2;
+    private const int PLATE_DETAIL_HEIGHT = 11;
     private const int PLATE_TEXT_LEFT = PLATE_PAD + PLATE_ICON + 4;
     public static readonly Rectangle PlateIcon = new(PLATE_PAD, (PlayerPlate.Height - PLATE_ICON) / 2, PLATE_ICON, PLATE_ICON);
-    public static readonly Rectangle PlateName = new(PLATE_TEXT_LEFT, 0, PlayerPlate.Width - PLATE_TEXT_LEFT - PLATE_PAD, PlayerPlate.Height / 2);
-    public static readonly Rectangle PlateDetail = PlateName with { Y = PlayerPlate.Height / 2 };
+    public static readonly Rectangle PlateName = new(PLATE_TEXT_LEFT, PLATE_LINE_TOP, PlayerPlate.Width - PLATE_TEXT_LEFT - PLATE_PAD, TextRenderer.CHAR_HEIGHT);
+    public static readonly Rectangle PlateDetail = PlateName with { Y = PlateName.Bottom - 2, Height = PLATE_DETAIL_HEIGHT };
 
     /// <summary>The row of window buttons, right-aligned; the space at its left is for the pet plate (BRIG-4).</summary>
     public static readonly Rectangle WindowButtons = new(260, BottomArea.Top + 70, World.Right - 260, 24);
@@ -1409,6 +1428,9 @@ internal sealed record TradeColumnLayout(Rectangle Name, Rectangle Grid, Rectang
 /// <summary>The parts of the Vault window in its content (<see cref="MainHudLayout.VaultIn" />).</summary>
 internal sealed record VaultLayout(Rectangle Filter, Rectangle Gold, StockBrowserParts Browser);
 
+/// <summary>The weight and the gold of the Inventory window: a sunk box for each with its text, and the icon of the weight.</summary>
+internal sealed record InventoryLine(Rectangle WeightIcon, Rectangle WeightBox, Rectangle Weight, Rectangle GoldBox, Rectangle Gold);
+
 /// <summary>The parts of the Inventory window in its content (<see cref="MainHudLayout.InventoryIn" />).</summary>
 /// <param name="ScrollBar">The scroll bar; the grid of the panel shows every row and has none.</param>
 /// <param name="View">The view button of the movable window; empty for the panel, which has it in its title row.</param>
@@ -1416,9 +1438,7 @@ internal sealed record VaultLayout(Rectangle Filter, Rectangle Gold, StockBrowse
 internal sealed record InventoryLayout(
     Rectangle QuestItems,
     Rectangle Currency,
-    Rectangle WeightIcon,
-    Rectangle Weight,
-    Rectangle Gold,
+    InventoryLine Line,
     Rectangle GoldBag,
     Rectangle Compact,
     Rectangle Home,

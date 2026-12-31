@@ -484,7 +484,7 @@ public abstract class UIElement : IDisposable
     protected Color ThemeColor(string role) => ThemeColor(role, DialogPalette.ForRole(role));
 
     /// <summary>Gets the theme colour for <paramref name="role" />. False when the element is not themed or the theme has none.</summary>
-    protected bool TryGetThemeColor(string role, out Color color)
+    protected internal bool TryGetThemeColor(string role, out Color color)
     {
         color = default;
 

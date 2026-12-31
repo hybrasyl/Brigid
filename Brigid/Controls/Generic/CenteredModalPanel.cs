@@ -158,7 +158,7 @@ public abstract class CenteredModalPanel : FramePanel
             Text = title,
             IsHitTestVisible = false
         };
-        TitleLabel.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(TitleLabel);
         PlaceTitle();
         AddChild(TitleLabel);
 

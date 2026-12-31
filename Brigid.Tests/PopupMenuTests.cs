@@ -72,6 +72,30 @@ public sealed class PopupMenuTests : IDisposable
         Assert.True(longMenu.Width >= TextRenderer.MeasureWidth("a much longer entry than the legacy row holds") + 2 * 4);
     }
 
+    //the title has the button font, which can be wider than the font of the entries (BRIG-251)
+    [Fact]
+    public void TheMenuFitsALongTitleInEveryButtonFont()
+    {
+        const string TITLE = "WWWWMMMMWWWW with a long name";
+
+        try
+        {
+            Assert.All(FontEngine.ButtonFontNames, name =>
+            {
+                FontEngine.Instance.SetButtonFont(name);
+                var menu = new PopupMenu(1);
+                menu.Show(0, 0, TITLE, [("entry", static () => { })]);
+                var title = menu.Children.OfType<UILabel>().Single(label => label.Name == "title");
+                title.FitToWidth();
+
+                Assert.Equal(title.MeasureText(TITLE), title.FittedLine.Width);
+            });
+        } finally
+        {
+            FontEngine.Instance.SetButtonFont(null);
+        }
+    }
+
     [Fact]
     public void TheMenuStaysInTheViewport()
     {

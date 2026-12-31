@@ -33,6 +33,7 @@ public class BorderedLabel : UILabel
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Center;
         CentersCapitals = true;
+        FontStyle = FontStyle.Button;
         SetForegroundRole(ThemeRoles.Text);
     }
 
@@ -50,11 +51,7 @@ public class BorderedLabel : UILabel
 
     private bool ShowsHoverLook => Hovered || HasKeyFocus;
 
-    //the state, in the order of the button parts: disabled, then pressed, then hover
-    internal string StateRole
-        => !Enabled ? ThemeRoles.ButtonDisabled
-            : Selected ? ThemeRoles.ButtonPressed
-            : ShowsHoverLook ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
+    internal ButtonFaceState State => ButtonFaceStates.Of(Enabled, Selected, ShowsHoverLook);
 
     //the flat look of the state; a drawn theme part replaces it
     protected internal override Color? DrawnBackgroundColor
@@ -79,7 +76,8 @@ public class BorderedLabel : UILabel
 
         //the clip that the part draws in is the one that this frame's draw uses
         UpdateClipRect();
-        PartDrawn = TryDrawThemePart(spriteBatch, StateRole, new Rectangle(ScreenX, ScreenY, Width, Height), ThemeRoles.ButtonNormal);
+        OnButton = State;
+        PartDrawn = TryDrawThemePart(spriteBatch, State.PartRole, new Rectangle(ScreenX, ScreenY, Width, Height), ThemeRoles.ButtonNormal);
 
         base.Draw(spriteBatch);
     }

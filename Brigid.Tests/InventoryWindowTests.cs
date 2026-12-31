@@ -89,7 +89,7 @@ public class InventoryWindowTests : IDisposable
     public void TheRowUnderTheTitleHoldsTheButtonsTheWeightAndTheGoldInOrder()
     {
         var layout = MainHudLayout.InventoryIn(FLAT_WIDTH, FLAT_HEIGHT);
-        Rectangle[] row = [layout.QuestItems, layout.Currency, layout.WeightIcon, layout.Weight, layout.Gold, layout.GoldBag, layout.Compact, layout.Home, layout.End];
+        Rectangle[] row = [layout.QuestItems, layout.Currency, layout.Line.WeightIcon, layout.Line.WeightBox, layout.Line.GoldBox, layout.GoldBag, layout.Compact, layout.Home, layout.End];
 
         Assert.Equal(0, layout.QuestItems.X);
         Assert.Equal(FLAT_WIDTH, layout.End.Right);
@@ -121,8 +121,8 @@ public class InventoryWindowTests : IDisposable
                     var gold = engine.MeasureWidthExact(HudFormat.Number(uint.MaxValue), engine.UiSize, FontStyle.Regular, 0f);
                     var weight = engine.MeasureWidthExact(HudFormat.Weight(9999, 9999), engine.UiSize, FontStyle.Regular, 0f);
 
-                    Assert.True(gold <= layout.Gold.Width, $"{engine.ActiveFontName} at {scale}: the gold is {gold:F1} px");
-                    Assert.True(weight <= layout.Weight.Width, $"{engine.ActiveFontName} at {scale}: the weight is {weight:F1} px");
+                    Assert.True(gold <= layout.Line.Gold.Width, $"{engine.ActiveFontName} at {scale}: the gold is {gold:F1} px");
+                    Assert.True(weight <= layout.Line.Weight.Width, $"{engine.ActiveFontName} at {scale}: the weight is {weight:F1} px");
                 }
             }
         }
@@ -417,6 +417,19 @@ public class InventoryWindowTests : IDisposable
 
         Assert.Equal("42/120", window.WeightShown);
         Assert.Equal("1,234,567", window.GoldShown);
+    }
+
+    [Fact]
+    public void TheWeightIsInTheMiddleOfItsBoxAndTheGoldAtTheRight()
+    {
+        var (window, _, _) = NewWindow();
+        var line = MainHudLayout.InventoryIn(window.Width, window.Height).Line;
+        var weight = window.Children.OfType<UILabel>().Single(label => label.Name == "weight");
+        var gold = window.Children.OfType<UILabel>().Single(label => label.Name == "gold");
+
+        Assert.Equal(HorizontalAlignment.Center, weight.HorizontalAlignment);
+        Assert.Equal(line.WeightBox.Center.X, line.Weight.Center.X);
+        Assert.Equal(HorizontalAlignment.Right, gold.HorizontalAlignment);
     }
 
     private MainHudControl NewHud()

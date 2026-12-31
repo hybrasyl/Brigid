@@ -83,6 +83,9 @@ public static class ThemeRoles
     //a slot of the Inventory window of the new HUD (BRIG-150)
     public const string HudInventorySlot = "hud.inventory.slot";
 
+    //the box of the weight and of the gold in that window (BRIG-251); a theme with no part for it draws its hud.box
+    public const string HudInventoryBox = "hud.inventory.box";
+
     //a slot of the Equipment window of the new HUD (BRIG-151); a theme with no part for it draws its inventory slot
     public const string HudEquipmentSlot = "hud.equipment.slot";
 
@@ -148,6 +151,9 @@ public static class ThemeRoles
 
     //the gold bag of the Inventory window of the new HUD (BRIG-150), which a drag drops or gives gold from
     public const string IconInventoryGoldBag = "icon.inventory.gold_bag";
+
+    //the button of that window that opens the currencies (BRIG-251): not a coin, which is the gold of the top bar
+    public const string IconInventoryCurrency = "icon.inventory.currency";
 
     //the button of a compact window panel of the new HUD that changes the sides of the compact panels (BRIG-150)
     public const string IconPanelSwapSides = "icon.panel.swap_sides";
@@ -228,8 +234,34 @@ public static class ThemeRoles
     public const string InputText = "input.text";
     public const string InputFocus = "input.focus";
 
+    //the colours of the text and the icons on a button or a tab, and of the other built-in icons (BRIG-251). Each is
+    //optional: ButtonLook has the colour that a control draws when the theme does not set it. A theme can also name an
+    //icon role (icon.window.mail) as a colour, for that icon alone.
+    public const string ButtonText = "button.text";
+    public const string TextEdge = "text.edge";
+    public const string ButtonTextEdge = "button.text.edge";
+    public const string ButtonTextPressed = "button.text.pressed";
+    public const string ButtonTextDisabled = "button.text.disabled";
+    public const string ButtonIcon = "button.icon";
+    public const string ButtonIconFill = "button.icon.fill";
+    public const string ButtonIconFillHover = "button.icon.fill.hover";
+    public const string ButtonIconFillPressed = "button.icon.fill.pressed";
+    public const string ButtonIconEdge = "button.icon.edge";
+    public const string Icon = "icon";
+
     //fonts
     public const string TitleFont = "title";
+    public const string ButtonFont = "button";
+
+    /// <summary>
+    ///     The optional colours of the icons, of the edge round a text, and of the text on a button (BRIG-251). The gallery
+    ///     has no chips for them, because they have no flat value: its texts, buttons and tabs draw in them.
+    /// </summary>
+    public static readonly string[] ButtonColours =
+    [
+        TextEdge, ButtonText, ButtonTextEdge, ButtonTextPressed, ButtonTextDisabled, ButtonIcon, ButtonIconFill,
+        ButtonIconFillHover, ButtonIconFillPressed, ButtonIconEdge, Icon
+    ];
 
     /// <summary>The colour roles, in the order that the primitive gallery shows them.</summary>
     public static readonly string[] Colours =
@@ -253,7 +285,7 @@ public static class ThemeRoles
     public static readonly string[] HudEffects = [HudEffectBar, HudEffectSlot];
 
     /// <summary>The parts of the Inventory window of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] HudInventory = [HudInventorySlot];
+    public static readonly string[] HudInventory = [HudInventorySlot, HudInventoryBox];
 
     /// <summary>The parts of the Equipment window of the new HUD (BRIG-151), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] HudEquipment = [HudEquipmentSlot];
@@ -310,7 +342,7 @@ public static class ThemeRoles
     public static readonly string[] ChatIcons = [IconChatHide, IconChatShow, IconChatAdd, IconChatMaximize, IconChatEmotes, IconChatJournal, IconChatWindowed];
 
     /// <summary>The icons of the Inventory window of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
-    public static readonly string[] InventoryIcons = [IconInventoryGoldBag];
+    public static readonly string[] InventoryIcons = [IconInventoryGoldBag, IconInventoryCurrency];
 
     /// <summary>The icons of the window panels of the new HUD (BRIG-150), which the HUD shows, not the primitive gallery.</summary>
     public static readonly string[] PanelIcons =

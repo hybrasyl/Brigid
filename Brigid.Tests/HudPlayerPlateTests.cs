@@ -231,6 +231,20 @@ public class HudPlayerPlateTests : IDisposable
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), detail.DrawnForegroundColor);
     }
 
+    //the second line is tiny, so both lines stay clear of the border of a theme
+    [Fact]
+    public void TheSecondLineIsTinyAndTheLinesStayInTheBorder()
+    {
+        var plate = NewHud(new PlayerAttributes()).Plate;
+        var name = plate.FindChild<UILabel>("name")!;
+        var detail = plate.FindChild<UILabel>("detail")!;
+
+        Assert.Equal(TextSize.Tiny, detail.TextSize);
+        Assert.Equal(TextSize.Normal, name.TextSize);
+        Assert.True(name.Y >= 1);
+        Assert.True(detail.Y + detail.Height <= plate.Height - 1);
+    }
+
     [Fact]
     public void ThePlateHasItsPlaceAndTakesTheMouse()
     {

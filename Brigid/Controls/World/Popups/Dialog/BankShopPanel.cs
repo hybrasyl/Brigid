@@ -124,7 +124,7 @@ public sealed class BankShopPanel : FramePanel
             HorizontalAlignment = HorizontalAlignment.Center,
             IsHitTestVisible = false
         };
-        TitleLabel.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(TitleLabel);
         AddChild(TitleLabel);
 
         //category tab strip (vertical, aligned 1:1 with the item rows)

@@ -22,8 +22,11 @@ public class UILabel : UIElement
 
     private readonly TextElement TextElement = new();
 
-    /// <summary>The width of <paramref name="text" /> at the size and spacing that the label draws at.</summary>
-    internal int MeasureText(string text) => TextElement.Measure(text);
+    /// <summary>
+    ///     The width of <paramref name="text" /> at the size and spacing of the label, before a fit to the width of the label
+    ///     (<see cref="FitMargin" />).
+    /// </summary>
+    internal int MeasureText(string text) => TextElement.MeasureUnfitted(text);
     private int CursorPosition;
     private int SelectionAnchor;
     private bool Dragging;
@@ -81,6 +84,10 @@ public class UILabel : UIElement
     /// </summary>
     public void SetForegroundRole(string role, Color fallback)
     {
+        //a button sets the role at each draw; the colour of the role is resolved at the draw
+        if ((ForegroundRole == role) && (SetColor == fallback))
+            return;
+
         ForegroundColor = fallback;
         ForegroundRole = role;
     }
@@ -91,14 +98,47 @@ public class UILabel : UIElement
     //the theme is known only at draw time, because a label takes it from its parent
     internal void ApplyForegroundRole()
     {
+        //a shadow is the edge of a text that has one
+        TextElement.EdgeColor = ShadowStyle == ShadowStyle.None ? ButtonLook.TextEdge(this, OnButton, ForegroundRole) : null;
+
         if (ForegroundRole is null)
             return;
 
-        var color = RoleColor(ForegroundRole, ForegroundColor);
+        var color = RoleColor(OnButton is { } face ? ButtonLook.TextRole(this, face, ForegroundRole) : ForegroundRole, ForegroundColor);
 
         if (color != TextElement.Color)
             Invalidate(TextElement.Text, color);
     }
+
+    /// <summary>
+    ///     The state of the button face under the text, or null for a text that is not on one. The label then takes the
+    ///     colours of the theme for a text on a button, and its edge (<see cref="ButtonLook" />).
+    /// </summary>
+    internal ButtonFaceState? OnButton { get; set; }
+
+    /// <summary>The colour of the edge that the last draw put round the text, for the tests.</summary>
+    internal Color? DrawnEdgeColor => TextElement.EdgeColor;
+
+    /// <summary>The face of the text: <see cref="Rendering.FontStyle.Button" /> for the label of a button or a tab.</summary>
+    public FontStyle FontStyle
+    {
+        get => TextElement.FontStyle;
+
+        set
+        {
+            if (TextElement.FontStyle == value)
+                return;
+
+            TextElement.FontStyle = value;
+            Invalidate(TextElement.Text, TextElement.Color);
+        }
+    }
+
+    /// <summary>
+    ///     Draws a line that is too wide for the label at a smaller size, for the text of a button: its letters keep their
+    ///     spacing. The value is the width in px that the line leaves free, for the rims of the button; null for no fit.
+    /// </summary>
+    public int? FitMargin { get; set; }
 
     /// <summary>
     ///     Vertical scroll offset in pixels for wrapped text content.
@@ -135,6 +175,12 @@ public class UILabel : UIElement
     ///     baseline of the field.
     /// </summary>
     public bool CentersCapitals { get; set; }
+
+    /// <summary>
+    ///     True for a text with no letters that go below the line, such as a number: with <see cref="CentersCapitals" />, it keeps no space for a descender, so it is in
+    ///     the middle of a low box too.
+    /// </summary>
+    public bool NoDescenders { get; set; }
 
     /// <summary>
     ///     When a single (non-wrapped) line overflows its box, shrink the whole text to fit instead of letting it
@@ -197,6 +243,7 @@ public class UILabel : UIElement
             return;
 
         ApplyForegroundRole();
+        FitToWidth();
 
         //empty labels still need a valid ClipRect so ContainsPoint hit-testing works.
         //ClipRect is otherwise only refreshed inside base.Draw, which the next early
@@ -213,8 +260,10 @@ public class UILabel : UIElement
         //re-measure if the UI font was cycled since this label last changed, so alignment uses live glyph widths
         TextElement.RefreshForFont();
 
-        var innerX = ScreenX + PaddingLeft;
-        var innerY = ScreenY + PaddingTop;
+        //a text on a pressed button moves with its face; the place in the box comes from the box, so it does not change
+        var press = OnButton is { } state ? ButtonLook.PressOffset(this, state) : 0;
+        var innerX = ScreenX + PaddingLeft + press;
+        var innerY = ScreenY + PaddingTop + press;
         var innerW = Width - PaddingLeft - PaddingRight;
         var innerH = Height - PaddingTop - PaddingBottom;
 
@@ -278,6 +327,29 @@ public class UILabel : UIElement
         }
     }
 
+    /// <summary>Fits the size of the text to the width of the label now (<see cref="FitMargin" />).</summary>
+    internal void FitToWidth()
+    {
+        var width = FitMargin is { } margin && !WordWrap ? Math.Max(1, Width - PaddingLeft - PaddingRight - margin) : 0;
+
+        if (TextElement.FitWidth == width)
+            return;
+
+        TextElement.FitWidth = width;
+        TextElement.Update(TextElement.Text, TextElement.Color);
+    }
+
+    /// <summary>The width and the size of the text after its fit, for the tests.</summary>
+    internal (int Width, int Size) FittedLine
+    {
+        get
+        {
+            TextElement.RefreshForFont();
+
+            return (TextElement.Measure(TextElement.Text), TextElement.DrawnSize);
+        }
+    }
+
     //the one place of a line that does not wrap. It centres TextElement.Height, the shadow margin included, so a shadowed
     //label does not move when it starts to shrink
     private float SingleLineY(int innerY, int innerH)
@@ -287,7 +359,7 @@ public class UILabel : UIElement
 
         var cellTop = (innerH - TextElement.Height) / 2;
 
-        return innerY + cellTop + (CentersCapitals ? FontEngine.Instance.CapitalShift(GlyphSize, cellTop, innerH) : 0f);
+        return innerY + cellTop + (CentersCapitals ? FontEngine.Instance.CapitalShift(GlyphSize, cellTop, innerH, FontStyle, !NoDescenders) : 0f);
     }
 
     private void DrawSingleLineWithSelection(SpriteBatch spriteBatch, int innerX, int innerY, int innerW, int innerH)

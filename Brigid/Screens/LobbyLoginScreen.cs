@@ -515,6 +515,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
         var config = Menu.Config;
 
         config.ThemeChosen += ChangeTheme;
+        config.ButtonFontChosen += ClientChoices.SetButtonFont;
         config.FontRequested += () => config.SetFont(ClientChoices.CycleFont());
         config.ShowToastsChanged += ClientChoices.SetShowToasts;
         config.SoundVolumeChanged += volume => ClientChoices.SetSoundVolume(Game.SoundSystem, volume);
@@ -530,6 +531,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
                 return;
 
             config.SetTheme(ClientSettings.UiTheme);
+            config.SetButtonFont(ClientSettings.ButtonFont);
             config.SetFont(FontEngine.Instance.ActiveFontName);
             config.SetShowToasts(ClientSettings.ShowToasts);
             config.SetVolumes(ClientSettings.SoundVolume, ClientSettings.MusicVolume, ClientSettings.AmbienceVolume);

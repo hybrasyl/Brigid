@@ -654,6 +654,7 @@ public sealed class ChaosGame : Game
         //LoadContent constructed FontEngine early (with the default face) so the launcher's frames have a non-null
         //Instance; now that ClientSettings is loaded, switch to the user's saved face before the lobby appears.
         FontEngine.Instance.SetActiveFont(ClientSettings.FontIndex);
+        FontEngine.Instance.SetButtonFont(ClientSettings.ButtonFont);
 
         //the data context, the screens and the dispatcher are ready here, and the first ScreenChanged is the lobby's
         DevModuleHost = DevModuleLoader.Load(this);

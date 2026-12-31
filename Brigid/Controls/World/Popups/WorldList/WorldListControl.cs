@@ -124,7 +124,7 @@ public sealed class WorldListControl : FramePanel
             Text = "Aislings",
             IsHitTestVisible = false
         };
-        titleLabel.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(titleLabel);
         AddChild(titleLabel);
 
         //── total readout ──

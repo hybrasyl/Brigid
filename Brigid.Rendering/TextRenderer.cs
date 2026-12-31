@@ -32,8 +32,9 @@ public static class TextRenderer
         bool colorCodesEnabled = true,
         float opacity = 1f,
         float characterSpacing = 0f,
-        int? size = null)
-        => DrawCore(spriteBatch, position, text, color, colorCodesEnabled, opacity, null, characterSpacing, size);
+        int? size = null,
+        FontStyle style = FontStyle.Regular)
+        => DrawCore(spriteBatch, position, text, color, colorCodesEnabled, opacity, null, characterSpacing, size, style);
 
     /// <summary>
     ///     Draws a single line in an explicit font style (e.g. <see cref="FontStyle.Bold" />) on the band-centered
@@ -57,8 +58,52 @@ public static class TextRenderer
         bool colorCodesEnabled = true,
         float opacity = 1f,
         float characterSpacing = 0f,
-        int? size = null)
-        => DrawCore(spriteBatch, position, text, color, colorCodesEnabled, opacity, clipRect, characterSpacing, size);
+        int? size = null,
+        FontStyle style = FontStyle.Regular)
+        => DrawCore(spriteBatch, position, text, color, colorCodesEnabled, opacity, clipRect, characterSpacing, size, style);
+
+    //the passes of an inset edge, in edge px from the glyph: a soft ring that sits a little low, then a ring next to the
+    //glyph. The passes lie over each other, so the ring is almost solid next to a stroke.
+    private static readonly (int X, int Y, float Opacity)[] InsetPasses =
+    [
+        (-2, -1, 0.2f), (2, -1, 0.2f), (-2, 2, 0.25f), (2, 2, 0.25f), (0, 3, 0.25f), (0, -2, 0.2f),
+        (-1, -1, 0.35f), (1, -1, 0.35f), (-1, 1, 0.35f), (1, 1, 0.35f),
+        (-1, 0, 0.6f), (1, 0, 0.6f), (0, -1, 0.6f), (0, 1, 0.6f)
+    ];
+
+    /// <summary>
+    ///     Draws the soft dark edge round a line of text that looks cut into its button (BRIG-251). Draw the text over it
+    ///     with the same arguments. The edge is one native pixel wide for each two of the pass scale, so it stays thin, and
+    ///     {=x} codes do not colour it.
+    /// </summary>
+    public static void DrawInsetEdge(
+        SpriteBatch spriteBatch,
+        Vector2 position,
+        string text,
+        Color edge,
+        Rectangle? clip,
+        bool colorCodesEnabled,
+        float opacity,
+        float characterSpacing,
+        int size,
+        FontStyle style)
+    {
+        if (colorCodesEnabled)
+            text = StripColorCodes(text);
+
+        var (scaleX, scaleY) = FontEngine.Instance.NativeScale;
+        var width = MathF.Max(1f, MathF.Round(MathF.Min(scaleX, scaleY) / 2f));
+
+        Span<GlyphPass> passes = stackalloc GlyphPass[InsetPasses.Length];
+
+        for (var i = 0; i < passes.Length; i++)
+        {
+            var pass = InsetPasses[i];
+            passes[i] = new GlyphPass(new Vector2(pass.X * width / scaleX, pass.Y * width / scaleY), edge * (pass.Opacity * opacity));
+        }
+
+        FontEngine.Instance.DrawLinePasses(spriteBatch, text, position, passes, clip, characterSpacing, style, size);
+    }
 
     /// <summary>
     ///     Draws a list of text lines top-to-bottom, each on its own row (<see cref="CHAR_HEIGHT" /> line height).
@@ -111,21 +156,22 @@ public static class TextRenderer
         bool colorCodesEnabled,
         float opacity,
         Rectangle? clip,
-        float characterSpacing = 0f,
-        int? size = null)
+        float characterSpacing,
+        int? size,
+        FontStyle style)
     {
         if (string.IsNullOrEmpty(text))
             return;
 
         var engine = FontEngine.Instance;
-        var px = size ?? FontEngine.Instance.UiSize;
+        var px = size ?? engine.SizeOf(TextSize.Normal, style);
         var cursorX = position.X;
         var y = position.Y;
         var activeColor = opacity < 1f ? color * opacity : color;
 
         if (!colorCodesEnabled)
         {
-            engine.DrawLine(spriteBatch, text, new Vector2(cursorX, y), activeColor, clip, characterSpacing, size: px);
+            engine.DrawLine(spriteBatch, text, new Vector2(cursorX, y), activeColor, clip, characterSpacing, style, px);
 
             return;
         }
@@ -140,8 +186,8 @@ public static class TextRenderer
             if (i > runStart)
             {
                 var run = text[runStart..i];
-                engine.DrawLine(spriteBatch, run, new Vector2(cursorX, y), activeColor, clip, characterSpacing, size: px);
-                cursorX += RunAdvance(engine, run, px, characterSpacing);
+                engine.DrawLine(spriteBatch, run, new Vector2(cursorX, y), activeColor, clip, characterSpacing, style, px);
+                cursorX += RunAdvance(engine, run, px, characterSpacing, style);
             }
 
             var codeColor = GetColorCode(text[i + 2])!.Value;
@@ -151,7 +197,7 @@ public static class TextRenderer
         }
 
         if (runStart < text.Length)
-            engine.DrawLine(spriteBatch, text[runStart..], new Vector2(cursorX, y), activeColor, clip, characterSpacing, size: px);
+            engine.DrawLine(spriteBatch, text[runStart..], new Vector2(cursorX, y), activeColor, clip, characterSpacing, style, px);
     }
     #endregion
 
@@ -277,16 +323,17 @@ public static class TextRenderer
         string text,
         int? size = null,
         float extraSpacing = 0f,
-        bool colorCodesEnabled = true)
+        bool colorCodesEnabled = true,
+        FontStyle style = FontStyle.Regular)
     {
         if (string.IsNullOrEmpty(text))
             return 0;
 
         var engine = FontEngine.Instance;
-        var px = size ?? FontEngine.Instance.UiSize;
+        var px = size ?? engine.SizeOf(TextSize.Normal, style);
 
         if (!colorCodesEnabled)
-            return (int)MathF.Round(RunAdvance(engine, text, px, extraSpacing));
+            return (int)MathF.Round(RunAdvance(engine, text, px, extraSpacing, style));
 
         var width = 0f;
         var runStart = 0;
@@ -297,25 +344,25 @@ public static class TextRenderer
                 continue;
 
             if (i > runStart)
-                width += RunAdvance(engine, text[runStart..i], px, extraSpacing);
+                width += RunAdvance(engine, text[runStart..i], px, extraSpacing, style);
 
             i += 2;
             runStart = i + 1;
         }
 
         if (runStart < text.Length)
-            width += RunAdvance(engine, text[runStart..], px, extraSpacing);
+            width += RunAdvance(engine, text[runStart..], px, extraSpacing, style);
 
         return (int)MathF.Round(width);
     }
 
     /// <summary>
     ///     How far the pen moves for one color run, drawn at <paramref name="extraSpacing" /> on top of the default
-    ///     tracking. The draw and <see cref="MeasureWidth(string, int?, float, bool)" /> both use it, so they cannot
+    ///     tracking. The draw and <see cref="MeasureWidth(string, int?, float, bool, FontStyle)" /> both use it, so they cannot
     ///     disagree.
     /// </summary>
-    private static float RunAdvance(FontEngine engine, string run, int px, float extraSpacing)
-        => engine.MeasureWidthExact(run, px, FontStyle.Regular, extraSpacing);
+    private static float RunAdvance(FontEngine engine, string run, int px, float extraSpacing, FontStyle style)
+        => engine.MeasureWidthExact(run, px, style, extraSpacing);
 
     /// <summary>
     ///     Pixel width of a single-run string in an explicit font style, matching the styled <see cref="DrawText(
@@ -323,7 +370,7 @@ public static class TextRenderer
     ///     wider than regular, so alignment must measure in the style it draws.
     /// </summary>
     public static int MeasureWidth(string text, FontStyle style)
-        => string.IsNullOrEmpty(text) ? 0 : FontEngine.Instance.MeasureWidth(text, FontEngine.Instance.UiSize, style);
+        => string.IsNullOrEmpty(text) ? 0 : FontEngine.Instance.MeasureWidth(text, FontEngine.Instance.SizeOf(TextSize.Normal, style), style);
 
     /// <summary>
     ///     <paramref name="text" /> when it fits <paramref name="width" />, else its longest start that fits with the

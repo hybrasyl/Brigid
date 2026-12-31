@@ -203,32 +203,42 @@ public sealed class OptionsModalControl : CenteredModalPanel
         {
             Name = "theme",
             Y = DISPLAY_STRIDE,
-            ZIndex = 1,
+            ZIndex = 2,
             MaxListRows = (bounds.Height - DISPLAY_STRIDE) / ROW_H - 1
         };
 
         theme.ThemeChosen += UiThemeChoices.Choose;
         pane.AddChild(theme);
 
+        var buttonFont = new ButtonFontPicker(bounds.Width, ClientSettings.ButtonFont)
+        {
+            Name = "button_font",
+            Y = 2 * DISPLAY_STRIDE,
+            ZIndex = 1
+        };
+
+        buttonFont.FontChosen += ClientChoices.SetButtonFont;
+        pane.AddChild(buttonFont);
+
         //the font row has the columns of the theme row
         var fontLabel = ThemedText.Label("font_label", ThemeRoles.Text);
         fontLabel.Text = "Font";
         fontLabel.CentersCapitals = true;
-        fontLabel.SetBounds(new Rectangle(0, 2 * DISPLAY_STRIDE, ThemePicker.LABEL_W, ROW_H));
+        fontLabel.SetBounds(new Rectangle(0, 3 * DISPLAY_STRIDE, ThemePicker.LABEL_W, ROW_H));
         pane.AddChild(fontLabel);
 
         FontButton = new TextButton(FontEngine.Instance.ActiveFontName, ThemePicker.CHOICE_W, ButtonTier.Normal)
         {
             Name = "font",
             X = ThemePicker.LABEL_W,
-            Y = 2 * DISPLAY_STRIDE
+            Y = 3 * DISPLAY_STRIDE
         };
 
         FontButton.Clicked += CycleFont;
         pane.AddChild(FontButton);
 
         var preview = FontPreview.Label(bounds.Width);
-        preview.Y = 3 * DISPLAY_STRIDE;
+        preview.Y = 4 * DISPLAY_STRIDE;
         pane.AddChild(preview);
     }
 

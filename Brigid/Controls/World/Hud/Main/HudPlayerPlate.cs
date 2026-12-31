@@ -11,7 +11,7 @@ namespace Brigid.Controls.World.Hud.Main;
 ///     The player plate of the new HUD (BRIG-148): a box in the <see cref="ThemeRoles.HudBox" /> part with the head of the
 ///     player's aisling at the left (<see cref="Rendering.AislingRenderer.RenderHead" />), and two lines: the name in the
 ///     title colour, and the level and the class, as "(41) - Priest". Before the class arrives (the self profile), the
-///     second line shows the level only. A left click raises <see cref="HudBox.Clicked" />.
+///     second line shows the level only. The second line has the tiny text size, so both are clear of a thick border. A left click raises <see cref="HudBox.Clicked" />.
 /// </summary>
 internal sealed class HudPlayerPlate : HudBox
 {
@@ -37,6 +37,7 @@ internal sealed class HudPlayerPlate : HudBox
 
         NameText = AddLabel("name", MainHudLayout.PlateName, HorizontalAlignment.Left, ThemeRoles.TextTitle);
         DetailText = AddLabel("detail", MainHudLayout.PlateDetail, HorizontalAlignment.Left);
+        DetailText.TextSize = TextSize.Tiny;
     }
 
     /// <summary>The name of the player.</summary>

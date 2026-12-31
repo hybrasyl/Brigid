@@ -20,7 +20,7 @@ namespace Brigid.Tests;
 /// <summary>
 ///     BRIG-150 phase 2: the header buttons, the gold bag and the lists of the Inventory window. C moves the items to the
 ///     first slots and a right click to the last slots, in their order, each move into an empty slot; H and E are disabled
-///     while the grid shows every slot; Q and the coin button ask for their lists; a drag of the gold bag carries the gold
+///     while the grid shows every slot; Q and the currency button ask for their lists; a drag of the gold bag carries the gold
 ///     payload; the list modal shows its title, its rows in short form with the full amount for the tooltip, and the line
 ///     of an empty list.
 /// </summary>
