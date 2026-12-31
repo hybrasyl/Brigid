@@ -16,6 +16,7 @@ internal sealed partial record ChildControl(string Owner, string Type, string? N
 
     public string? Problem
         => IsDecorative ? null
+            : Type == "new()" ? "has a type that the scan cannot read; write the type after new"
             : Name is null ? "has no Name; give it one, or put a //decorative: comment on its statement"
             : Name == UNREADABLE ? "has a name that the scan cannot read; give it as a string, a constant or a parameter"
             : GoodName().IsMatch(Name) ? null

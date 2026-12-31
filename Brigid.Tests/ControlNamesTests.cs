@@ -38,6 +38,11 @@ public sealed class ControlNamesTests
     [InlineData("void Make() { AddChild(new UILabel()); }")]
     [InlineData("UILabel[] Rows = [new()];")]
     [InlineData("void Make() { AddChild(new UILabel { Name = \"\" }); }")]
+    [InlineData("UILabel? Kept; UILabel Make() { return Kept ?? new() { X = 1 }; }")]
+    [InlineData("UILabel Title { get { return new(); } }")]
+    [InlineData("void Make() { UILabel One() { return new(); } }")]
+    [InlineData("UILabel[] Rows; void Make() { Rows[0] = new(); }")]
+    [InlineData("object Rows = new Dictionary<int, UILabel> { [1] = new() };")]
     public void AControlWithNoNameIsAProblem(string body)
     {
         var child = Assert.Single(Scan($"class Panel : UIPanel {{ {body} }}"));
@@ -137,6 +142,26 @@ public sealed class ControlNamesTests
         Assert.Equal(["ok"], NamesIn("void Make() { var id = \"ok\"; var a = new UILabel { Name = id }; }"));
         Assert.Equal(["*"], NamesIn("void Make(Window window) { var a = new UILabel { Name = window.Id }; }"));
     }
+
+    [Fact]
+    public void ANewWithNoKnownTypeIsAProblem()
+        => Assert.Contains("type that the scan cannot read", Assert.Single(Scan("class Panel : UIPanel { void Make() => Fill((w, i) => new() { Width = w }); }")).Problem);
+
+    [Fact]
+    public void AnEmptyListOfControlsIsNotAControl()
+        => Assert.Empty(Scan("class Panel : UIPanel { List<UILabel> Rows = new(); Dictionary<int, UILabel> ById = new(); }"));
+
+    //two classes can each have a constant with one name
+    [Fact]
+    public void AConstantComesFromTheClassThatUsesIt()
+        => Assert.Equal(
+            ["first", "Second", "first"],
+            Scan(
+                """
+                class First : UIPanel { public const string ID = "first"; UILabel A = new() { Name = ID }; }
+                class Second : UIPanel { const string ID = "Second"; UILabel A = new() { Name = ID }; UILabel B = new() { Name = First.ID }; }
+                """)
+                .Select(child => child.Name));
 
     //a record Row in one panel is not the control Row of another
     [Fact]

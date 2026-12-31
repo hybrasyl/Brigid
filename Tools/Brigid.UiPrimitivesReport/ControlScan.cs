@@ -33,7 +33,7 @@ internal sealed class ControlScan
         foreach (var field in nodes.OfType<FieldDeclarationSyntax>().Where(field => field.Modifiers.Any(SyntaxKind.ConstKeyword)))
             foreach (var one in field.Declaration.Variables)
                 if (one.Initializer?.Value is LiteralExpressionSyntax { Token.Value: string text })
-                    Constants.TryAdd(one.Identifier.Text, text);
+                    Constants.TryAdd($"{OwnerOf(field)}.{one.Identifier.Text}", text);
 
         Calls = nodes.OfType<InvocationExpressionSyntax>()
                      .ToLookup(
@@ -60,9 +60,14 @@ internal sealed class ControlScan
                                 .Where(one => one.Class is not null)
                                 .ToLookup(one => one.Class!, one => (one.Arguments ?? SyntaxFactory.ArgumentList(), one.At));
 
+        //a new() with no known type can be a control, so it fails too
+        foreach (var creation in nodes.OfType<ImplicitObjectCreationExpressionSyntax>().Where(creation => TargetType(creation) is null))
+            Add(creation, "new()", null, creation);
+
         foreach (var (creation, made) in creations)
             if (IsOrInherits(made!, "UIElement"))
-                Add(creation, made!);
+                foreach (var (name, at) in NamesOf(creation, made!).Distinct())
+                    Add(creation, made!, name, at);
     }
 
     /// <summary>Reads the source of the client in the repo at <paramref name="root" />.</summary>
@@ -75,18 +80,15 @@ internal sealed class ControlScan
 
     public static IReadOnlyList<ChildControl> Run(IEnumerable<(string Path, string Text)> sources) => new ControlScan(sources).Found;
 
-    private void Add(BaseObjectCreationExpressionSyntax creation, string made)
-    {
-        foreach (var (name, at) in NamesOf(creation, made).Distinct())
-            Found.Add(
-                new ChildControl(
-                    OwnerOf(at),
-                    made,
-                    name,
-                    (name is null) && IsDecorative(creation),
-                    at.SyntaxTree.FilePath,
-                    at.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
-    }
+    private void Add(BaseObjectCreationExpressionSyntax creation, string made, string? name, SyntaxNode at)
+        => Found.Add(
+            new ChildControl(
+                OwnerOf(at),
+                made,
+                name,
+                (name is null) && IsDecorative(creation),
+                at.SyntaxTree.FilePath,
+                at.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
 
     private List<NameAt> NamesOf(BaseObjectCreationExpressionSyntax creation, string made)
     {
@@ -174,7 +176,7 @@ internal sealed class ControlScan
             case ConditionalExpressionSyntax choice:
                 return [.. Read(choice.WhenTrue, at, depth), .. Read(choice.WhenFalse, at, depth)];
 
-            case IdentifierNameSyntax or MemberAccessExpressionSyntax when Constants.TryGetValue(expression.ToString().Split('.')[^1], out var constant):
+            case IdentifierNameSyntax or MemberAccessExpressionSyntax when ConstantOf(expression, at) is { } constant:
                 return [(constant, at)];
 
             case LiteralExpressionSyntax literal when literal.IsKind(SyntaxKind.NullLiteralExpression):
@@ -199,6 +201,23 @@ internal sealed class ControlScan
         }
 
         return [(ChildControl.UNREADABLE, at)];
+    }
+
+    //a constant of the class in the expression, else of a class around the node or of a base class of one
+    private string? ConstantOf(ExpressionSyntax expression, SyntaxNode at)
+    {
+        var name = expression is MemberAccessExpressionSyntax member ? member.Name.Identifier.Text : expression.ToString();
+
+        var owners = expression is MemberAccessExpressionSyntax { Expression: var of }
+            ? [ClassOf(of.ToString().Split('.')[^1], at)]
+            : at.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Select(string? (type) => KeyOf(type));
+
+        foreach (var owner in owners)
+            for (var type = owner; type is not null; type = BaseOf(type))
+                if (Constants.TryGetValue($"{type}.{name}", out var text))
+                    return text;
+
+        return null;
     }
 
     private static ExpressionSyntax? LocalOf(IdentifierNameSyntax name, SyntaxNode at)
@@ -288,7 +307,7 @@ internal sealed class ControlScan
 
     private static string? TypeOf(BaseObjectCreationExpressionSyntax creation)
         => creation is ObjectCreationExpressionSyntax written
-            ? written.Type is GenericNameSyntax generic ? generic.Identifier.Text : SimpleName(written.Type)
+            ? SimpleName(written.Type)
             : TargetType(creation) is { } type ? SimpleName(type) : null;
 
     //the type of a new() is the type of the variable, the property, the member or the method that it goes to
@@ -297,19 +316,42 @@ internal sealed class ControlScan
         {
             EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax variable } } => variable.Type,
             EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax property } => property.Type,
-            ExpressionElementSyntax { Parent: CollectionExpressionSyntax list } => TargetType(list),
-            InitializerExpressionSyntax { Parent: ArrayCreationExpressionSyntax array } => array.Type,
-            ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax method } => method.ReturnType,
-            ArrowExpressionClauseSyntax { Parent: PropertyDeclarationSyntax property } => property.Type,
-            ReturnStatementSyntax back => back.FirstAncestorOrSelf<MethodDeclarationSyntax>()?.ReturnType,
-            ConditionalExpressionSyntax choice => TargetType(choice),
+            ExpressionElementSyntax { Parent: CollectionExpressionSyntax list } => ElementOf(TargetType(list)),
+            InitializerExpressionSyntax { Parent: ArrayCreationExpressionSyntax array } => array.Type.ElementType,
+            InitializerExpressionSyntax { Parent: ObjectCreationExpressionSyntax list } => ElementOf(list.Type),
+            ArrowExpressionClauseSyntax or ReturnStatementSyntax => ReturnType(creation.Parent),
+            ConditionalExpressionSyntax or ParenthesizedExpressionSyntax or BinaryExpressionSyntax => TargetType(creation.Parent),
+            AssignmentExpressionSyntax { Left: ImplicitElementAccessSyntax, Parent.Parent: ObjectCreationExpressionSyntax map } => ElementOf(map.Type),
+            AssignmentExpressionSyntax { Left: ElementAccessExpressionSyntax item } => ElementOf(MemberType(item.Expression, creation)),
             AssignmentExpressionSyntax { Left: var left } => MemberType(left, creation),
+            _ => null
+        };
+
+    private static TypeSyntax? ReturnType(SyntaxNode body)
+        => body.Ancestors()
+               .Select(
+                   around => around switch
+                   {
+                       MethodDeclarationSyntax method => method.ReturnType,
+                       LocalFunctionStatementSyntax local => local.ReturnType,
+                       PropertyDeclarationSyntax property => property.Type,
+                       _ => null
+                   })
+               .FirstOrDefault(type => type is not null);
+
+    //of a list, an array or the values of a dictionary
+    private static TypeSyntax? ElementOf(TypeSyntax? type)
+        => type switch
+        {
+            NullableTypeSyntax nullable => ElementOf(nullable.ElementType),
+            ArrayTypeSyntax array => array.ElementType,
+            GenericNameSyntax { TypeArgumentList.Arguments: var arguments } => arguments[^1],
             _ => null
         };
 
     private static TypeSyntax? MemberType(ExpressionSyntax target, SyntaxNode at)
     {
-        var name = target is ElementAccessExpressionSyntax item ? item.Expression.ToString() : target.ToString();
+        var name = target.ToString();
 
         return at.Ancestors()
                  .OfType<TypeDeclarationSyntax>()
@@ -324,14 +366,11 @@ internal sealed class ControlScan
                  .FirstOrDefault(type => type is not null);
     }
 
-    //the type of an array or a list is the type of its elements
     private static string SimpleName(TypeSyntax type)
         => type switch
         {
             NullableTypeSyntax nullable => SimpleName(nullable.ElementType),
-            ArrayTypeSyntax array => SimpleName(array.ElementType),
             QualifiedNameSyntax name => SimpleName(name.Right),
-            GenericNameSyntax { Identifier.Text: "List" or "IReadOnlyList" } list => SimpleName(list.TypeArgumentList.Arguments[0]),
             SimpleNameSyntax name => name.Identifier.Text,
             _ => type.ToString()
         };
