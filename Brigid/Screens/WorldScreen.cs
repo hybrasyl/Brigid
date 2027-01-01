@@ -534,10 +534,10 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 (byte)amount);
         };
 
-        SpellPrompt = new SpellPromptControl
-        {
-            ZIndex = 2
-        };
+        //the top modal tier, and Root gets it after the Options: a click on the hotbar shows it over them. The popups that
+        //interrupt (a group invite, a lost connection, the exit) come after it, so they show over it. Slot 0 is the test
+        //prompt, which no book holds
+        SpellPrompt = new SpellPromptControl(spell => spell.Slot == 0 ? CastBlock.None : CastingSystem.BlockOf(spell)) { ZIndex = 10 };
         SpellPrompt.OnConfirm += (spell, args) => CastingSystem.CastWithArgs(spell, args, Game.Connection);
 
         //ZIndex 10 = the top modal tier, and no SetViewportBounds: it centers on the
@@ -666,10 +666,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         SocialStatusPicker.OnStatusSelected += SetSocialStatus;
 
-        TextPopup = new TextPopupControl
-        {
-            ZIndex = 2
-        };
+        TextPopup = new TextPopupControl { ZIndex = 2 };
         TextPopup.SetViewportBounds(viewport);
 
         MarkdownNotice = new MarkdownView(viewport)
@@ -678,10 +675,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
 
         //the server's papers have their own modal, so a text window or its close does not take the place of a paper
-        Notepad = new PaperControl
-        {
-            ZIndex = 2
-        };
+        Notepad = new PaperControl { ZIndex = 2 };
+
         Notepad.SetViewportBounds(viewport);
         Notepad.OnSave += (slot, text) => Game.Connection.SendSetNotepad(slot, text);
 

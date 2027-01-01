@@ -58,7 +58,24 @@ public sealed class ChatInputControl : UIPanel
     private int WhisperHistoryIndex;
     private string? WhisperTarget;
 
-    public ChatMode Mode { get; private set; }
+    public ChatMode Mode
+    {
+        get;
+
+        private set
+        {
+            field = value;
+
+            //a retail box keeps its cut: Enter does not check its 55 characters, because a macro can have more
+            TextBox.PasteMaxLength = IsMessage && !GlobalSettings.IsCursed ? UITextBox.WHOLE_PASTE : null;
+        }
+    }
+
+    private bool IsMessage => Mode is ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage;
+
+    //the message that Enter refused; the notice goes when the player makes it fit
+    private string? RefusedMessage;
+
     public bool IsFocused => TextBox.IsFocused;
 
     /// <summary>A chat input at <paramref name="rect" />, in the coordinates of its parent.</summary>
@@ -428,18 +445,36 @@ public sealed class ChatInputControl : UIPanel
     //a message that the wire would cut stays in the box, so the player loses no letter of it
     private bool IsTooLong(string message)
     {
-        if (Mode is not (ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage))
+        if (!IsMessage)
             return false;
 
-        //a text that fits the box can still be too long: an ellipsis goes as three characters
-        var excess = WireText.ToWire(message)!.Length - WireText.MESSAGE_MAX;
+        //a paste can be longer than the box takes, and an ellipsis goes as three characters
+        var excess = WireText.ExcessOf(message, WireText.MESSAGE_MAX);
 
         if (excess <= 0)
             return false;
 
-        MessageTooLong?.Invoke(excess);
+        RefusedMessage = TextBox.Text;
+        MessageTooLong?.Invoke(excess, message.Contains('…'), TextBox.IsPasteFull);
 
         return true;
+    }
+
+    //an edit that makes the refused message fit ends its notice
+    private void CheckRefusedMessage()
+    {
+        if ((RefusedMessage is null) || (RefusedMessage == TextBox.Text))
+            return;
+
+        if (WireText.ExcessOf(TextBox.Text.Trim(), WireText.MESSAGE_MAX) > 0)
+        {
+            RefusedMessage = TextBox.Text;
+
+            return;
+        }
+
+        RefusedMessage = null;
+        MessageReplaced?.Invoke();
     }
 
     private void HandleEnter()
@@ -576,6 +611,7 @@ public sealed class ChatInputControl : UIPanel
         base.Update(gameTime);
 
         ApplyTextStyle();
+        CheckRefusedMessage();
 
         //self-heal a focus desync: the bar renders active (Mode set) but the box lost focus without
         //going through Unfocus. The bar is hit-invisible while unfocused (by design — idle clicks
