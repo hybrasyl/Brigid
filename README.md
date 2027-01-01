@@ -126,7 +126,7 @@ You can change each of these keys in Options → Keybinds.
 | Q | Pause menu |
 | W, E, R, T, Y | Boards, world list, social status, town map, group |
 | Tab | Tab map. Page Up and Page Down zoom it. |
-| 1 to 0, -, = | Use the slot of the current panel |
+| 1 to 0, -, = | Use the slots of the hotbar, or of the current panel on a retail layout |
 | Space | Assail |
 | Enter | Chat |
 | Shift+1, Shift+' | Shout, whisper |

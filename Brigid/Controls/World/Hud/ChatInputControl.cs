@@ -120,6 +120,7 @@ public sealed class ChatInputControl : UIPanel
             FocusedBackgroundColor = FocusedBackground
         };
 
+        TextBox.LineKeyPressed += CycleHistory;
         AddChild(TextBox);
 
         //register the chat textbox so popups don't tear keyboard focus away while typing.
@@ -625,27 +626,14 @@ public sealed class ChatInputControl : UIPanel
             else
                 TextBox.IsFocused = true;
         }
+    }
 
-        if (!IsFocused)
-            return;
-
-        switch (Mode)
-        {
-            case ChatMode.WhisperName:
-                if (InputBuffer.WasKeyPressed(Keys.Up))
-                    CycleWhisperTarget(1);
-                else if (InputBuffer.WasKeyPressed(Keys.Down))
-                    CycleWhisperTarget(-1);
-
-                break;
-
-            case ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage:
-                if (InputBuffer.WasKeyPressed(Keys.Up))
-                    CycleMessageHistory(1);
-                else if (InputBuffer.WasKeyPressed(Keys.Down))
-                    CycleMessageHistory(-1);
-
-                break;
-        }
+    //Up and Down that the box itself took: the key that opened the chat, for example a macro on Up, is not one of them
+    private void CycleHistory(int direction)
+    {
+        if (Mode == ChatMode.WhisperName)
+            CycleWhisperTarget(direction);
+        else if (Mode is ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage)
+            CycleMessageHistory(direction);
     }
 }

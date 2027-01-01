@@ -1019,6 +1019,12 @@ public class UITextBox : UIElement
     public event TextBoxFocusHandler? OnFocused;
 
     /// <summary>
+    ///     A press of Up (1) or Down (-1) in a box of one line, after the caret moved to the start or the end. Not a repeat:
+    ///     the press of a held key can be the one that gave the box its focus.
+    /// </summary>
+    public event Action<int>? LineKeyPressed;
+
+    /// <summary>
     ///     Removes the line breaks from pasted text for a single-line box. For a multi-line box, changes each \r\n and each
     ///     lone \r to the one \n that Enter inserts.
     /// </summary>
@@ -1356,7 +1362,12 @@ public class UITextBox : UIElement
                     } else
                         MoveCursor(0, shift);
                 } else
+                {
                     MoveCursor(0, shift);
+
+                    if (!e.IsRepeat)
+                        LineKeyPressed?.Invoke(1);
+                }
 
                 e.Handled = true;
 
@@ -1379,7 +1390,12 @@ public class UITextBox : UIElement
                     } else
                         MoveCursor(Text.Length, shift);
                 } else
+                {
                     MoveCursor(Text.Length, shift);
+
+                    if (!e.IsRepeat)
+                        LineKeyPressed?.Invoke(-1);
+                }
 
                 e.Handled = true;
 
