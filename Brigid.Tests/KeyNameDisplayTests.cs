@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Brigid.Tests;
 
-// An open display that names keys names them again when the player changes the keyboard layout (BRIG-83).
+// An open display that names keys names them again when the player changes the keyboard layout (BRIG-83) or a key (BRIG-42).
 [Collection("FontEngine")]
 public sealed class KeyNameDisplayTests : IDisposable
 {
@@ -27,6 +27,7 @@ public sealed class KeyNameDisplayTests : IDisposable
     public void Dispose()
     {
         KeyLabels.SetLayoutForTests(null);
+        Keybinds.ResetAll();
 
         foreach (var owned in Owned)
             owned.Dispose();
@@ -56,11 +57,11 @@ public sealed class KeyNameDisplayTests : IDisposable
     private static List<string> TextsOf(UIElement element)
         => All(element).OfType<UILabel>().Where(label => label.Visible).Select(label => label.Text).ToList();
 
-    [Fact]
-    public void TheEmoteMenuNamesItsKeysAgain()
+    //the Emotes menu on its first group, Ctrl
+    private EmoteMenu OpenCtrlEmotes(out UIPanel anchor)
     {
         var root = Own(new UIPanel { Name = "root", Width = 640, Height = 480 });
-        var anchor = new UIPanel { Name = "anchor", X = 100, Y = 400, Width = 20, Height = 16 };
+        anchor = new UIPanel { Name = "anchor", X = 100, Y = 400, Width = 20, Height = 16 };
         var menu = new EmoteMenu();
         root.AddChild(anchor);
         root.AddChild(menu);
@@ -68,6 +69,29 @@ public sealed class KeyNameDisplayTests : IDisposable
         menu.ShowGroups(anchor, _ => { });
         menu.OnKeyDown(new KeyDownEvent { Key = Keys.Down });
         menu.OnKeyDown(new KeyDownEvent { Key = Keys.Enter });
+
+        return menu;
+    }
+
+    [Fact]
+    public void TheEmoteMenuShowsAChangedKey()
+    {
+        var menu = OpenCtrlEmotes(out _);
+        Assert.Contains("Smile   Ctrl+1", TextsOf(menu));
+
+        Keybinds.SetBinding(CommandId.Emote_Smile, new KeyChord(Keys.U));
+        Keybinds.SetBinding(CommandId.Emote_Cry, new KeyChord(Keys.None));
+        menu.Update(new GameTime());
+
+        Assert.Contains("Smile   U", TextsOf(menu));
+        Assert.Contains("Cry", TextsOf(menu));
+        menu.Hide();
+    }
+
+    [Fact]
+    public void TheEmoteMenuNamesItsKeysAgain()
+    {
+        var menu = OpenCtrlEmotes(out var anchor);
         Assert.Contains(TextsOf(menu), text => text.EndsWith("Ctrl+-", StringComparison.Ordinal));
 
         menu.OnKeyDown(new KeyDownEvent { Key = Keys.Down });

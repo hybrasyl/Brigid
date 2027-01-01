@@ -11,6 +11,7 @@ using Brigid.Networking;
 using Brigid.Networking.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems;
+using Brigid.Systems.Keybinds;
 using Brigid.Utilities;
 using Chaos.DarkAges.Definitions;
 using DALib.Cryptography;
@@ -1384,7 +1385,7 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
                 return;
 
             //alt+enter — cycle window size
-            if ((e.Key == Keys.Enter) && e.Modifiers.HasFlag(KeyModifiers.Alt))
+            if (Keybinds.Matches(e, CommandId.World_CycleWindowSize))
             {
                 Screen.ShowWindowSize(ClientChoices.CycleWindowSize(Screen.Game));
                 e.Handled = true;

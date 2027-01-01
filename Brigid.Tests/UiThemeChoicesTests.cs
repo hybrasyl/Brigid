@@ -59,6 +59,29 @@ public sealed class UiThemeChoicesTests : IDisposable
         Assert.True(UiThemeChoices.IsActive(AssetPackRegistry.NO_UI_THEME));
     }
 
+    //the world's Options saves the choice and applies it in one call
+    [Fact]
+    public void ChooseAlsoAppliesTheTheme()
+    {
+        RegisterTheme("wood", 100);
+        RegisterTheme("stone", 200);
+        var before = ClientSettings.UiTheme;
+
+        try
+        {
+            UiThemeChoices.Choose("wood");
+
+            Assert.Equal("wood", ClientSettings.UiTheme);
+            Assert.Equal("wood", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
+
+            //the title face is set already, in the same frame
+            ThemeArt.EnsureThemeFonts(_ => throw new InvalidOperationException("the choice did not set the title face"));
+        } finally
+        {
+            UiThemeChoices.Save(before);
+        }
+    }
+
     //Automatic and the first theme are the same look, so a step from either goes to the second theme, then to None, then
     //back to Automatic
     [Fact]

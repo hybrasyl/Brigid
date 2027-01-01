@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
 using Brigid.Rendering;
 #endregion
@@ -73,5 +74,16 @@ internal static class HudText
         box.SetForegroundRole(ThemeRoles.InputText);
 
         return box;
+    }
+
+    //a longer key name draws in the small text, so that it stays in its slot
+    private const int MAX_NORMAL_SLOT_KEY = 3;
+
+    /// <summary>Shows the key of slot <paramref name="index" /> (<see cref="KeybindCatalog.ShortKeyText" />) in <paramref name="label" />.</summary>
+    public static void ShowSlotKey(UILabel label, int index)
+    {
+        var key = KeybindCatalog.ShortKeyText(Keybinds.SlotCommands[index]);
+        label.TextSize = key.Length > MAX_NORMAL_SLOT_KEY ? TextSize.Small : TextSize.Normal;
+        label.Text = key;
     }
 }

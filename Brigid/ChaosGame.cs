@@ -947,7 +947,7 @@ public sealed class ChaosGame : Game
 
         //f11 — toggle debug overlay (handled globally before screen update); shift+f11 opens the dev menu instead while
         //dev modules are on
-        if (InputBuffer.WasKeyPressed(Keys.F11))
+        if (InputBuffer.WasKeyPressed(Keybinds.DEBUG_OVERLAY_KEY))
         {
             if (DevModuleHost is not null && (InputBuffer.IsKeyHeld(Keys.LeftShift) || InputBuffer.IsKeyHeld(Keys.RightShift)))
                 DevMenuControl.Toggle(Screens.ActiveScreen?.Root, DevModuleLoader.Modules, DevModuleHost.Log);
@@ -981,7 +981,7 @@ public sealed class ChaosGame : Game
         }
 
         //f12 — screenshot
-        if (InputBuffer.WasKeyPressed(Keys.F12))
+        if (InputBuffer.WasKeyPressed(Keybinds.SCREENSHOT_KEY))
             RequestScreenshot();
 
         DebugOverlay.Update(gameTime);

@@ -50,7 +50,7 @@ public sealed class KeybindRepeatTests
 
     //the commands that repeat; a new command does not repeat unless it is added here
     [Fact]
-    public void TheRepeatingCommandsAreMovementAssailScrollsAndText()
+    public void TheRepeatingCommandsAreMovementAssailScrollsSlotsEmotesAndText()
     {
         CommandId[] expected =
         [
@@ -58,7 +58,7 @@ public sealed class KeybindRepeatTests
             CommandId.Editor_SelectAll, CommandId.Editor_LineStart, CommandId.Editor_LineEnd, CommandId.Read_Copy, CommandId.Read_SelectAll,
             CommandId.World_Assail, CommandId.World_TabMapZoomIn, CommandId.World_TabMapZoomOut, CommandId.World_PickupItem,
             CommandId.World_ChatScrollUp, CommandId.World_ChatScrollDown, CommandId.Move_Up, CommandId.Move_Down, CommandId.Move_Left,
-            CommandId.Move_Right
+            CommandId.Move_Right, .. Keybinds.SlotCommands, .. EmoteKeys.All.Select(static emote => emote.Id)
         ];
 
         var repeating = Keybinds.Defaults.Where(pair => pair.Value.Repeats).Select(pair => pair.Key).Order().ToArray();

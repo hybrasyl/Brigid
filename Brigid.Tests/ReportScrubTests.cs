@@ -100,6 +100,13 @@ public class ReportScrubTests
             @"in D:\<user>\Dark Ages now",
             ReportScrub.Scrub(@"in D:\Alice Smith\Dark Ages now", new ScrubFacts(home, account, [], null)));
 
+    //the home folder has the first word of the account name, and the path has the whole name
+    [Fact]
+    public void AFolderWithTheWholeAccountName_LeavesNoWordOfIt()
+        => Assert.Equal(
+            "in <home> and <home> now",
+            ReportScrub.Scrub(@"in C:\Users\Alice Smith and C:\Users\Alice now", new ScrubFacts(@"C:\Users\Alice", "Alice Smith", [], null)));
+
     //in Turkish, i and I are two letters
     [Fact]
     public void ANameWithAnI_IsTakenOutInEachLanguage()
@@ -120,6 +127,9 @@ public class ReportScrubTests
             Assert.Equal(
                 @"folder C:\Users\<user> is full",
                 ReportScrub.Scrub(@"folder C:\Users\ipek su is full", new ScrubFacts(null, "İpek Su", [], null)));
+            Assert.Equal(
+                "folder <home> is full",
+                ReportScrub.Scrub(@"folder C:\Users\ipek su is full", new ScrubFacts(@"C:\Users\ipek", "İpek Su", [], null)));
         } finally
         {
             CultureInfo.CurrentCulture = before;
