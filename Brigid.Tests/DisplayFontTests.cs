@@ -23,7 +23,7 @@ public class DisplayFontTests
     [InlineData(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, false)]
     [InlineData(new byte[] { 0x00, 0x01, 0x00 }, false)]
     public void HasFontSignature_ChecksTheFirstFourBytes(byte[] bytes, bool expected)
-        => Assert.Equal(expected, FontEngine.HasFontSignature(bytes));
+        => Assert.Equal(expected, FontFileCheck.HasFontSignature(bytes));
 
     [Fact]
     public void Display_UsesItsOwnFace()

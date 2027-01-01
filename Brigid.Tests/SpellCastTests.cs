@@ -82,6 +82,23 @@ public class SpellCastTests
         Assert.Equal(string.Empty, spell.ChantAt(2));
     }
 
+    //the cooldown is the one of the slot: another spell can have taken it
+    [Fact]
+    public void ASpellThatLeftASlotOnCooldownIsGone()
+    {
+        var book = BookWith((3, Spell(SpellType.Prompt, 0)));
+        var casting = new CastingSystem(book);
+        var spell = SpellCast.Of(3, book.GetSlot(3))!;
+        Assert.Equal(CastBlock.None, casting.BlockOf(spell));
+
+        book.SetCooldown(3, 5);
+        Assert.Equal(CastBlock.Cooldown, casting.BlockOf(spell));
+
+        Put(book, 3, Spell(SpellType.Prompt, 0) with { Name = "sgrios (Lev:1/50)" });
+        book.SetCooldown(3, 5);
+        Assert.Equal(CastBlock.Gone, casting.BlockOf(spell));
+    }
+
     [Fact]
     public void ALinePastTheKeptLinesHasNoChant()
     {
@@ -167,6 +184,36 @@ public class SpellCastTests
 
         casting.SelectTarget(6, 2, 2, connection);
         Assert.Same(next, casting.ChantingSpell);
+    }
+}
+
+/// <summary>BRIG-245: a spell that left its slot casts nothing, so it does not stop the chant of another spell.</summary>
+public class GoneSpellCastTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASpellThatLeftItsSlot_KeepsTheChantThatRuns(bool prompt)
+    {
+        using var connection = new ConnectionManager();
+        var book = new SpellBook();
+        book.SetSlot(1, 1, "ard ioc", SpellType.Targeted, null, 3);
+        book.SetSlot(2, 1, "sgrios", prompt ? SpellType.Prompt : SpellType.Targeted, null, 2);
+        var casting = new CastingSystem(book);
+        var gone = SpellCast.Of(2, book.GetSlot(2))!;
+        casting.BeginTargeting(SpellCast.Of(1, book.GetSlot(1))!);
+        casting.SelectTarget(5, 1, 1, connection);
+        book.ClearSlot(2);
+
+        if (prompt)
+            casting.CastWithArgs(gone, [1], connection);
+        else
+        {
+            casting.BeginTargeting(gone);
+            casting.SelectTarget(5, 1, 1, connection);
+        }
+
+        Assert.Equal("ard ioc", casting.ChantingSpell?.AbilityName);
     }
 }
 

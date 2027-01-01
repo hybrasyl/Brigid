@@ -125,7 +125,7 @@ internal sealed class RetailAbilityGrid : UIPanel
     private void Point(RetailAbilitySlotControl slot, bool entered)
     {
         if (entered && slot.Ability.Name is not null)
-            Tooltip.ShowAbove(slot, () => slot.Ability.Name is { } name ? [TooltipLine.Themed(name, ThemeRoles.Text)] : []);
+            Tooltip.ShowAbove(slot, () => slot.Ability.Name is { } name ? HudTooltip.LinesOf(name, slot.KeyLine) : []);
         else
             Tooltip.HideFor(slot);
     }

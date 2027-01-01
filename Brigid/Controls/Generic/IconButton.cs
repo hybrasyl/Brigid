@@ -86,7 +86,7 @@ public sealed class IconButton : ButtonBase
         if (!Enabled)
             return;
 
-        if (e.Button == MouseButton.Left)
+        if ((e.Button == MouseButton.Left) && !e.IsRebound)
             PerformClick();
         else if (e.Button == MouseButton.Right)
             RightClicked?.Invoke();

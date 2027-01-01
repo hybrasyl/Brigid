@@ -463,6 +463,51 @@ public sealed class RetailHudControlTests : IDisposable
         Assert.Null(Drag(slot));
     }
 
+    //a slot of the first row has a key, and the short form on the slot can be unclear, so its tooltip has the full key
+    [Theory]
+    [InlineData("skills_tab", 1, true)]
+    [InlineData("skills_tab", 12, false)]
+    [InlineData("tool_skills", 1, false)]
+    public void TheTooltipOfASlotHasItsFullKey(string name, int index, bool hasKey)
+    {
+        var grid = Hud.Area.GridOf(name);
+        var slot = grid.SlotList[index];
+        Skills.SetSlot(slot.Slot, 5, "Assail");
+        Update(grid);
+
+        slot.OnMouseEnter();
+
+        Assert.Contains("Assail", Tooltip.WrappedText);
+        Assert.Equal(hasKey, Tooltip.WrappedText.Contains("Key: 2"));
+    }
+
+    [Fact]
+    public void OnlyTheFirstTwelveSlotsOfTheInventoryHaveAKeyLine()
+    {
+        using var inventory = new RetailInventoryTab(Items, (_, _) => FakeIcon);
+
+        Assert.Equal("Key: =", inventory.SlotAt(12).KeyLine?.Text);
+        Assert.Null(inventory.SlotAt(13).KeyLine);
+    }
+
+    //two clicks across a change of the item are no double click, which would use the new item
+    [Fact]
+    public void AnInventorySlotThatShowsAnotherItemIsMarkedRebound()
+    {
+        Items.SetSlot(3, 1, DisplayColor.Default, "Apple", false, 1, 0, 0);
+        using var inventory = new RetailInventoryTab(Items, (_, _) => FakeIcon);
+        inventory.Refresh();
+        var slot = inventory.Children.OfType<InventorySlotControl>().First(slot => slot.Slot == 3);
+        var version = slot.BindVersion;
+
+        inventory.Refresh();
+        Assert.Equal(version, slot.BindVersion);
+
+        Items.SetSlot(3, 1, DisplayColor.Default, "Bread", false, 1, 0, 0);
+        inventory.Refresh();
+        Assert.True(slot.BindVersion > version);
+    }
+
     [Fact]
     public void TheInventoryTakesUseDragAndDropAndShowsTheGoldInItsLastCell()
     {

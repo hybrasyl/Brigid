@@ -29,7 +29,7 @@ public static class TownMapMarker
         if (UiRenderer.Instance is not { } renderer)
             return null;
 
-        var frames = new Texture2D[DataContext.UserControls.GetNationalEpfFrameCount(FILE)];
+        var frames = new Texture2D[UiRenderer.LoadLegacy(FILE, static file => DataContext.UserControls.GetNationalEpfFrameCount(file))];
 
         for (var i = 0; i < frames.Length; i++)
             frames[i] = renderer.GetNationalEpfTexture(FILE, i);

@@ -104,7 +104,15 @@ internal sealed class HudTooltip : TooltipFrame
 
     /// <summary>A button tooltip of a text and the key of <paramref name="command" />, as the window buttons show them.</summary>
     public static Func<IReadOnlyList<TooltipLine>> WithKey(Func<string> text, CommandId command)
-        => () => KeyLine(command) is { } key ? [TooltipLine.Themed(text(), ThemeRoles.Text), key] : [TooltipLine.Themed(text(), ThemeRoles.Text)];
+        => () => LinesOf(text(), KeyLine(command));
+
+    /// <summary>A text and the line of its key, which is null for no key.</summary>
+    public static IReadOnlyList<TooltipLine> LinesOf(string text, TooltipLine? key)
+    {
+        var line = TooltipLine.Themed(text, ThemeRoles.Text);
+
+        return key is { } keyLine ? [line, keyLine] : [line];
+    }
 
     /// <summary>The pointer that a tooltip at the pointer follows; the input buffer's, or a test's.</summary>
     internal Func<int> PointerX { get; set; } = () => InputBuffer.MouseX;

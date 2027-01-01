@@ -23,20 +23,6 @@ public class TextBoxSurrogateTests
 
     private static void Key(UITextBox box, Keys key) => box.OnKeyDown(new KeyDownEvent { Key = key });
 
-    private static void Paste(UITextBox box, string text)
-    {
-        var clipboard = TestClipboard.Instance.Text;
-        TestClipboard.Instance.Text = text;
-
-        try
-        {
-            box.OnKeyDown(new KeyDownEvent { Key = Keys.V, Modifiers = KeyModifiers.Ctrl | KeyModifiers.Meta });
-        } finally
-        {
-            TestClipboard.Instance.Text = clipboard;
-        }
-    }
-
     [Fact]
     public void BackspaceAndDeleteRemoveAWholeEmoji()
     {
@@ -62,7 +48,7 @@ public class TextBoxSurrogateTests
         var box = NewBox(maxLength: 2);
         box.Text = string.Empty;
 
-        Paste(box, "a" + EMOJI);
+        TestClipboard.PasteInto(box, "a" + EMOJI);
 
         Assert.Equal("a", box.Text);
     }
@@ -101,7 +87,7 @@ public class TextBoxSurrogateTests
 
         Assert.Equal("a", box.Text);
 
-        Paste(box, EMOJI);
+        TestClipboard.PasteInto(box, EMOJI);
 
         Assert.Equal("a", box.Text);
         Assert.Equal("a", box.SelectedText);
@@ -115,7 +101,7 @@ public class TextBoxSurrogateTests
         box.Text = "ab";
         box.SelectAll();
 
-        Paste(box, "xyz");
+        TestClipboard.PasteInto(box, "xyz");
 
         Assert.Equal("xy", box.Text);
     }

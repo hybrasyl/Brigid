@@ -64,6 +64,9 @@ public abstract class UIElement : IDisposable
     /// <summary>Records that the element shows another entry now. See <see cref="BindVersion" />.</summary>
     public void MarkRebound() => BindVersion++;
 
+    /// <summary>The element that a click at a point is on: a list whose rows pass their clicks to it gives the row there.</summary>
+    internal virtual UIElement ClickedAt(int screenX, int screenY) => this;
+
     /// <summary>
     ///     Whether this element draws the art and colours of the installed <c>ui_theme</c> pack. Null (the default) takes
     ///     the value from the parent, so one switch on a panel themes everything in it; true or false here overrides the

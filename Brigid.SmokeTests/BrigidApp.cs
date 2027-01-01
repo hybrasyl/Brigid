@@ -344,6 +344,9 @@ public sealed partial class BrigidApp : IAsyncDisposable
     /// <summary>Types <paramref name="text" /> as text input.</summary>
     public Task TypeAsync(string text) => SendAsync("text", new JsonObject { ["text"] = text });
 
+    /// <summary>Drops the file at <paramref name="path" /> on the window, as from the desktop.</summary>
+    public Task DropAsync(string path) => SendAsync("drop", new JsonObject { ["path"] = path });
+
     /// <summary>Holds the game thread for <paramref name="ms" /> when a step of the player has run for <paramref name="walkMs" />: a stutter of the client.</summary>
     public Task StallAsync(int walkMs, int ms)
         => SendAsync("stall", new JsonObject { ["walkMs"] = walkMs, ["ms"] = ms });

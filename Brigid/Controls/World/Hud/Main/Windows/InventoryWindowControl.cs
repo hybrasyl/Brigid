@@ -53,8 +53,21 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly List<InventorySlotControl> Placed = [];
     private bool PlacedIsStale;
 
-    //the slot of the last double click: its row stays while the pointer is on it, also when its last item went, so the next
-    //clicks of a player who uses a stack fast do not use the item of the row below
+    //the first row that showed before a shorter list moved it, and the row that it moved to
+    private (int Wanted, int Now)? Shortened;
+
+    //the items that went out of a slot, and whether one of them came into a slot since the last update: the second half of a
+    //move. An item that does not come back in MOVE_WAIT_MS is gone (the time that InventorySwaps waits for a swap)
+    private const double MOVE_WAIT_MS = 2000;
+    private readonly List<string> Moving = [];
+    private double MovingMs;
+    private bool MoveEnded;
+
+    //the row that keeps its place now (RowToHold)
+    private byte? HeldSlot;
+
+    //the slot of the last double click: its row keeps its place while the pointer is on it, so the next clicks of a player who
+    //uses a stack fast are on the same item
     private byte? UsedSlot;
     private InventoryLayout? Layout;
     private bool ShownLocked;
@@ -266,8 +279,10 @@ internal sealed class InventoryWindowControl : HudWindowContent
             slot.ShowsAsRow = listView;
 
         ShowViewButton();
+        HeldSlot = null;
         BuildPlaced();
         Rows.ScrollToStart();
+        Shortened = null;
     }
 
     private Func<IReadOnlyList<TooltipLine>> ViewTooltip => ButtonTooltip.Text(() => ListView ? "Icon view" : "List view");
@@ -295,11 +310,39 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private void BuildPlaced()
     {
         PlacedIsStale = false;
+        var shown = (ListView ? Slots.Where(slot => (slot.Slot <= Inventory.MAX_SLOTS) && HasRow(slot)) : Slots).ToArray();
+        var isMove = MoveEnded || (shown.Length <= Placed.Count);
         Placed.Clear();
-        Placed.AddRange(ListView ? Slots.Where(slot => (slot.Slot <= Inventory.MAX_SLOTS) && Items.GetSlot(slot.Slot).IsOccupied) : Slots);
-        ApplyMetrics();
+        Placed.AddRange(shown);
+        ApplyMetricsInPlace(isMove);
         PlaceSlots();
     }
+
+    //a move can take the item out in one update and put it back in a later one. At the end of the list the first of them
+    //moves the rows, so the second moves them back, when the player did not scroll between them. Another new item does not
+    private void ApplyMetricsInPlace(bool isMove)
+    {
+        var before = Rows.Offset;
+        var wanted = isMove && Shortened is { } last && (last.Now == before) ? last.Wanted : before;
+        ApplyMetrics();
+        Rows.ScrollTo(wanted);
+        Shortened = Rows.Offset < wanted ? (wanted, Rows.Offset) : null;
+    }
+
+    //while a row is held, no row above it comes or goes, and no row below it goes, so it keeps its place
+    private bool HasRow(InventorySlotControl slot)
+    {
+        var occupied = Items.GetSlot(slot.Slot).IsOccupied;
+
+        return HeldSlot is not { } held ? occupied : Placed.Contains(slot) || (occupied && (slot.Slot > held));
+    }
+
+    //the row under the pointer whose item went, by any way, or that the player used: with it gone, the next click would use
+    //the item of the row below
+    private byte? RowToHold()
+        => ListView && HoveredSlot is { } hovered && Placed.Contains(Slots[hovered - 1]) && ((hovered == UsedSlot) || !Items.GetSlot(hovered).IsOccupied)
+            ? hovered
+            : null;
 
     private void ApplyMetrics()
     {
@@ -474,12 +517,28 @@ internal sealed class InventoryWindowControl : HudWindowContent
         if (slot is 0 or > Inventory.MAX_SLOTS)
             return;
 
+        var before = Slots[slot - 1].ItemName;
         ShowSlot(slot);
+        NoteMove(before, Slots[slot - 1].ItemName);
         PlacedIsStale |= ListView && (Placed.Contains(Slots[slot - 1]) != Items.GetSlot(slot).IsOccupied);
 
         //the tooltip follows the item under the pointer: a used or a new item changes it
         if (slot == HoveredSlot)
             RaiseHover();
+    }
+
+    private void NoteMove(string before, string now)
+    {
+        if (before == now)
+            return;
+
+        if (before.Length > 0)
+        {
+            Moving.Add(before);
+            MovingMs = 0;
+        }
+
+        MoveEnded |= Moving.Remove(now);
     }
 
     private void OnCleared()
@@ -500,9 +559,22 @@ internal sealed class InventoryWindowControl : HudWindowContent
         if (UsedSlot != HoveredSlot)
             UsedSlot = null;
 
-        if (PlacedIsStale && UsedSlot is null)
+        if (RowToHold() is var held && (held != HeldSlot))
+        {
+            HeldSlot = held;
+            PlacedIsStale = true;
+        }
+
+        MovingMs += gameTime.ElapsedGameTime.TotalMilliseconds;
+
+        if (MovingMs > MOVE_WAIT_MS)
+            Moving.Clear();
+
+        if (PlacedIsStale)
             BuildPlaced();
 
+        //a swap of two items ends a move with no build
+        MoveEnded = false;
         base.Update(gameTime);
     }
 

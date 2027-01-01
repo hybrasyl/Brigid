@@ -177,7 +177,9 @@ public sealed class TextButton : ButtonBase
         if (e.Button != MouseButton.Left)
             return;
 
-        PerformClick();
+        if (!e.IsRebound)
+            PerformClick();
+
         e.Handled = true;
     }
 }

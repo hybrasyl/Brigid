@@ -1,7 +1,3 @@
-#region
-using System.Diagnostics;
-#endregion
-
 namespace Brigid.Utilities;
 
 /// <summary>
@@ -44,7 +40,7 @@ public static class FolderPicker
             ? $" default location (POSIX file \"{Sanitize(initialDirectory)}\")"
             : string.Empty;
 
-        TryRun("osascript", ["-e", $"POSIX path of (choose folder with prompt \"{Sanitize(prompt)}\"{location})"], out var path);
+        DialogTool.TryRunAppleScript($"POSIX path of (choose folder with prompt \"{Sanitize(prompt)}\"{location})", out var path);
 
         return path;
     }
@@ -59,14 +55,14 @@ public static class FolderPicker
 
         //STA is required for Windows Forms dialogs; emit the selected path on stdout, nothing on cancel.
         var script =
-            "Add-Type -AssemblyName System.Windows.Forms; "
+            DialogTool.POWERSHELL_START
             + "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
             + $"$d.Description = '{Sanitize(prompt)}'; "
             + "$d.RootFolder = [System.Environment+SpecialFolder]::MyComputer; "
             + preselect
             + "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.SelectedPath) }";
 
-        TryRun("powershell", ["-NoProfile", "-STA", "-Command", script], out var path);
+        DialogTool.TryRun("powershell", ["-NoProfile", "-STA", "-Command", script], out var path);
 
         return path;
     }
@@ -78,63 +74,13 @@ public static class FolderPicker
         if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
             zenityArgs.Add($"--filename={initialDirectory.TrimEnd('/')}/");
 
-        //only fall through to kdialog when zenity is *absent* (TryRun returns false); a zenity cancel must not pop kdialog
-        if (TryRun("zenity", zenityArgs, out var path))
+        //only fall through to kdialog when zenity is absent or fails (TryRun returns false); a zenity cancel must not pop kdialog
+        if (DialogTool.TryRun("zenity", zenityArgs, out var path, DialogTool.LINUX_CANCEL))
             return path;
 
-        TryRun("kdialog", ["--getexistingdirectory", initialDirectory ?? "."], out var kdialogPath);
+        DialogTool.TryRun("kdialog", ["--getexistingdirectory", initialDirectory ?? "."], out var kdialogPath, DialogTool.LINUX_CANCEL);
 
         return kdialogPath;
-    }
-
-    /// <summary>
-    ///     Runs <paramref name="fileName" /> and captures stdout as a path. Returns <c>false</c> only when the process
-    ///     could not be started (tool missing) — so callers can try a fallback tool; returns <c>true</c> when it ran, with
-    ///     <paramref name="path" /> set to the trimmed output or <c>null</c> for a non-zero exit (cancel) or empty output.
-    /// </summary>
-    private static bool TryRun(string fileName, IReadOnlyList<string> arguments, out string? path)
-    {
-        path = null;
-
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = fileName,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-
-        foreach (var argument in arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        Process? process;
-
-        try
-        {
-            process = Process.Start(startInfo);
-        } catch
-        {
-            //tool not installed / cannot launch → let the caller try the next option
-            return false;
-        }
-
-        if (process is null)
-            return false;
-
-        using (process)
-        {
-            var output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-
-            if (process.ExitCode != 0)
-                return true; //ran, but the user cancelled — do not fall through to another tool
-
-            var trimmed = output.Trim();
-            path = string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
-
-            return true;
-        }
     }
 
     //strip the few characters that would break the embedded osascript/powershell string literal

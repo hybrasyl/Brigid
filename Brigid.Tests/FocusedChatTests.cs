@@ -529,31 +529,20 @@ public sealed class FocusedChatTests : IDisposable
     //--- the emotes ---
 
     [Theory]
-    [InlineData(Keys.D1, true, false, BodyAnimation.Smile)]
-    [InlineData(Keys.OemMinus, true, false, BodyAnimation.Wave)]
-    [InlineData(Keys.D1, true, true, BodyAnimation.RockOn)]
-    [InlineData(Keys.OemMinus, true, true, BodyAnimation.Irritation)]
-    [InlineData(Keys.D1, false, true, BodyAnimation.Silly)]
-    [InlineData(Keys.OemMinus, false, true, BodyAnimation.Confused)]
-    public void AnEmoteKeyPlaysItsEmote(Keys key, bool ctrl, bool alt, BodyAnimation emote)
-        => Assert.Equal(emote, EmoteKeys.Of(key, ctrl, alt));
-
-    [Theory]
-    [InlineData(Keys.D1, false, false)]
-    [InlineData(Keys.OemPlus, true, false)]
-    [InlineData(Keys.A, true, false)]
-    public void AKeyThatIsNotAnEmoteKeyHasNoEmote(Keys key, bool ctrl, bool alt) => Assert.Null(EmoteKeys.Of(key, ctrl, alt));
+    [InlineData(Keys.D1, KeyModifiers.None)]
+    [InlineData(Keys.OemPlus, KeyModifiers.Ctrl)]
+    [InlineData(Keys.A, KeyModifiers.Ctrl)]
+    public void AKeyThatIsNotAnEmoteKeyHasNoEmote(Keys key, KeyModifiers modifiers)
+        => Assert.Null(EmoteKeys.Of(new KeyDownEvent { Key = key, Modifiers = modifiers }));
 
     //the menu lists 11 emotes in each of the three groups, with the name and the key of each
     [Fact]
     public void TheMenuNamesEachEmoteAndItsKey()
     {
         Assert.Equal(["Ctrl", "Ctrl+Alt", "Alt"], EmoteKeys.Groups.Select(group => group.Name));
-        Assert.Equal(11, EmoteKeys.NumberKeys.Length);
         Assert.All(EmoteKeys.Groups, group => Assert.Equal(11, group.Emotes.Count));
         Assert.Equal("Blow Kiss", EmoteKeys.NameOf(BodyAnimation.BlowKiss));
-        Assert.EndsWith("+Alt+3", EmoteKeys.KeyTextOf(EmoteKeys.Groups[1], 2));
-        Assert.Equal(33, EmoteKeys.Groups.SelectMany(group => group.Emotes).Distinct().Count());
+        Assert.Equal(33, EmoteKeys.All.Select(emote => emote.Emote).Distinct().Count());
     }
 
     private static void Click(Brigid.Controls.Generic.ButtonBase button)

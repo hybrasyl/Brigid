@@ -194,6 +194,9 @@ public sealed class ChaosGame : Game
     /// <summary>The one sender of reports (BRIG-229). It lives as long as the client, so a logout does not cancel a send.</summary>
     internal ReportSender Reports { get; } = new();
 
+    /// <summary>The theme file that is in work (BRIG-133). It lives as long as the client, so a change of screen does not lose it.</summary>
+    internal ThemeInstalls ThemeInstalls { get; } = new();
+
     public static GraphicsDevice Device => TextureConverter.Device;
 
     public ChaosGame()
@@ -589,6 +592,7 @@ public sealed class ChaosGame : Game
         SetWindowIcon();
 
         Window.ClientSizeChanged += OnClientSizeChanged;
+        Window.FileDrop += OnFileDrop;
 
         //best-effort async release check; the start screen polls UpdateChecker.Available
         UpdateChecker.BeginCheck();
@@ -894,11 +898,26 @@ public sealed class ChaosGame : Game
         }
     }
 
+    private void OnFileDrop(object? sender, FileDropEventArgs e) => DropFiles(e.Files);
+
+    /// <summary>
+    ///     Installs the first theme file that the player dropped on the window. The launcher runs before the packs load, so
+    ///     a drop there does nothing. Internal for the test driver.
+    /// </summary>
+    internal void DropFiles(IReadOnlyList<string> files)
+    {
+        if (Screens?.ActiveScreen is not (LobbyLoginScreen or WorldScreen) || (files.Count == 0))
+            return;
+
+        ThemeInstalls.PrepareFile(files.FirstOrDefault(file => file.EndsWith(".datf", StringComparison.OrdinalIgnoreCase)) ?? files[0]);
+    }
+
     protected override void UnloadContent()
     {
         //before the screens: a module can hold panels on a screen root
         DevModuleLoader.UnloadAll();
         Window.ClientSizeChanged -= OnClientSizeChanged;
+        Window.FileDrop -= OnFileDrop;
         RenderTarget.Dispose();
         Screens.Dispose();
         Connection.Dispose();
@@ -929,7 +948,7 @@ public sealed class ChaosGame : Game
 
         //f11 — toggle debug overlay (handled globally before screen update); shift+f11 opens the dev menu instead while
         //dev modules are on
-        if (InputBuffer.WasKeyPressed(Keys.F11))
+        if (InputBuffer.WasKeyPressed(Keybinds.DEBUG_OVERLAY_KEY))
         {
             if (DevModuleHost is not null && (InputBuffer.IsKeyHeld(Keys.LeftShift) || InputBuffer.IsKeyHeld(Keys.RightShift)))
                 DevMenuControl.Toggle(Screens.ActiveScreen?.Root, DevModuleLoader.Modules, DevModuleHost.Log);
@@ -963,7 +982,7 @@ public sealed class ChaosGame : Game
         }
 
         //f12 — screenshot
-        if (InputBuffer.WasKeyPressed(Keys.F12))
+        if (InputBuffer.WasKeyPressed(Keybinds.SCREENSHOT_KEY))
             RequestScreenshot();
 
         DebugOverlay.Update(gameTime);
@@ -983,6 +1002,9 @@ public sealed class ChaosGame : Game
         //the theme title font, here in the update and not in a draw, on every screen: a font that could not be read is
         //read again after its retry time (BRIG-227), and a call with no change returns at once
         ThemeArt.EnsureThemeFonts();
+
+        if (ThemeInstalls.TakeDialogEnd())
+            RaiseWindow();
 
         Screens.Update(gameTime);
         SaveNotices.ShowOn(Screens.ActiveScreen);

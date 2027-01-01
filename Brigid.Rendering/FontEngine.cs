@@ -398,13 +398,6 @@ public sealed class FontEngine : ITextMeasurer
     //names the font in the log
     private FontChain? LoadThemeFont(byte[] fontBytes, string use)
     {
-        if (!HasFontSignature(fontBytes))
-        {
-            DataDiagnostics.Log?.Invoke($"[font] theme {use} font refused: the file has no TrueType or OpenType signature");
-
-            return null;
-        }
-
         //the parser reads the table directory through unsafe pointers, so a damaged file could read past the buffer and end
         //the process; the managed check refuses it first
         if (!FontFileCheck.TryValidate(fontBytes, out var problem))
@@ -465,17 +458,6 @@ public sealed class FontEngine : ITextMeasurer
             Face = chain is null ? null : new Face($"Theme {use}", chain, tracking, maxSize);
         }
     }
-
-    /// <summary>
-    ///     True when <paramref name="bytes" /> start with a TrueType, OpenType or font-collection signature. A cheap check
-    ///     before the parser, so a pack entry that is plainly not a font is refused without an exception.
-    /// </summary>
-    internal static bool HasFontSignature(ReadOnlySpan<byte> bytes)
-        => (bytes.Length >= 4)
-           && (bytes[..4].SequenceEqual((ReadOnlySpan<byte>)[0x00, 0x01, 0x00, 0x00])
-               || bytes[..4].SequenceEqual("true"u8)
-               || bytes[..4].SequenceEqual("OTTO"u8)
-               || bytes[..4].SequenceEqual("ttcf"u8));
 
     public static void Initialize(int initialFontIndex = 0) => Instance = new FontEngine(initialFontIndex);
 

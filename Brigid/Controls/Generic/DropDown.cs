@@ -50,8 +50,8 @@ public sealed class DropDown : UIPanel
     //the width of the bar of a list that scrolls, inside the list border
     private const int SCROLL_BAR_W = 3;
 
-    private readonly string[] Items;
-    private readonly bool[] DisabledItems;
+    private string[] Items;
+    private bool[] DisabledItems;
     private readonly int RowHeight;
     private readonly ScrollModel ListScroll = new();
 
@@ -106,6 +106,18 @@ public sealed class DropDown : UIPanel
         RowHeight = rowHeight;
         Width = width;
         Height = rowHeight;
+        SelectedIndex = Items.Length > 0 ? 0 : -1;
+    }
+
+    /// <summary>
+    ///     Replaces the entries: the list closes, every entry is enabled, and the first one is selected. Raises no
+    ///     <see cref="SelectionChanged" />.
+    /// </summary>
+    public void SetItems(IReadOnlyList<string> items)
+    {
+        Close();
+        Items = [.. items];
+        DisabledItems = new bool[Items.Length];
         SelectedIndex = Items.Length > 0 ? 0 : -1;
     }
 
