@@ -31,6 +31,9 @@ public static class UiThemeChoices
     {
         Save(value);
         Apply(value);
+
+        //the title face in the same frame as the rest of the theme
+        ThemeArt.EnsureThemeFonts();
     }
 
     /// <summary>One entry: the stored value (null for Automatic) and the text that a list shows.</summary>

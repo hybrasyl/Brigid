@@ -266,7 +266,7 @@ internal sealed class KeybindsTabControl : UIPanel
         //a command row has its own buttons, so only a click on a header is the row's
         public override void OnClick(ClickEvent e)
         {
-            if ((e.Button != MouseButton.Left) || (Section is not { } section))
+            if ((e.Button != MouseButton.Left) || (Section is not { } section) || e.IsRebound)
                 return;
 
             HeaderClicked?.Invoke(section);

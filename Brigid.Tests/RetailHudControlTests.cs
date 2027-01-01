@@ -490,6 +490,24 @@ public sealed class RetailHudControlTests : IDisposable
         Assert.Null(inventory.SlotAt(13).KeyLine);
     }
 
+    //two clicks across a change of the item are no double click, which would use the new item
+    [Fact]
+    public void AnInventorySlotThatShowsAnotherItemIsMarkedRebound()
+    {
+        Items.SetSlot(3, 1, DisplayColor.Default, "Apple", false, 1, 0, 0);
+        using var inventory = new RetailInventoryTab(Items, (_, _) => FakeIcon);
+        inventory.Refresh();
+        var slot = inventory.Children.OfType<InventorySlotControl>().First(slot => slot.Slot == 3);
+        var version = slot.BindVersion;
+
+        inventory.Refresh();
+        Assert.Equal(version, slot.BindVersion);
+
+        Items.SetSlot(3, 1, DisplayColor.Default, "Bread", false, 1, 0, 0);
+        inventory.Refresh();
+        Assert.True(slot.BindVersion > version);
+    }
+
     [Fact]
     public void TheInventoryTakesUseDragAndDropAndShowsTheGoldInItsLastCell()
     {

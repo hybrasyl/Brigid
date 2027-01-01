@@ -38,7 +38,7 @@ public sealed class VirtualizedListViewTests : IDisposable
         var list = new VirtualizedListView<int, Row>(
             bounds,
             ROW,
-            (width, index) => new Row { Name = $"row_{index}", Width = width, Height = ROW },
+            (width, index) => new Row { Name = $"row_{index}", Width = width, Height = ROW, IsHitTestVisible = false },
             (row, slot) => row.Shown = slot.Kind == VirtualRowKind.Item ? slot.Item : -1)
         {
             Selectable = true
@@ -51,6 +51,17 @@ public sealed class VirtualizedListViewTests : IDisposable
     }
 
     private static List<Row> Rows(VirtualizedListView<int, Row> list) => list.Children.OfType<Row>().ToList();
+
+    private static int Version(VirtualizedListView<int, Row> list, int x, int y) => list.ClickedAt(x, y).BindVersion;
+
+    //a press and a release at two points of the list, with what happens between them
+    private static void Click(InputDispatcher dispatcher, UIPanel list, int pressY, int releaseY, Action? between = null)
+    {
+        VaultWindowTests.SetClipRects(list);
+        dispatcher.DispatchMouseButton(list, 5, pressY, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
+        between?.Invoke();
+        dispatcher.DispatchMouseButton(list, 5, releaseY, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
+    }
 
     private static List<int> Shown(VirtualizedListView<int, Row> list)
     {
@@ -167,37 +178,121 @@ public sealed class VirtualizedListViewTests : IDisposable
         Assert.Equal(3, list.SelectedIndex);
     }
 
-    // BRIG-218: a row that shows another entry marks the list rebound, so two clicks across a scroll are no double click;
-    // a bind of the same entries marks nothing
+    // BRIG-218: a row that shows another entry is marked rebound, so two clicks across a scroll are no double click; a bind
+    // of the same entries marks nothing
     [Fact]
-    public void ARowThatShowsAnotherEntryMarksTheListRebound()
+    public void ARowThatShowsAnotherEntryIsMarkedRebound()
     {
         var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 20);
         list.BindRowsNow();
-        var version = list.BindVersion;
+        var version = Version(list, 5, 5);
 
         list.BindRowsNow();
-        Assert.Equal(version, list.BindVersion);
+        Assert.Equal(version, Version(list, 5, 5));
 
         list.ScrollTo(1);
         list.BindRowsNow();
-        Assert.True(list.BindVersion > version);
+        Assert.True(Version(list, 5, 5) > version);
     }
 
-    //a new item at the same index is another entry; the same items again are not
+    //a new item at the same index is another entry; the same items again are not, and the other rows keep their clicks
     [Fact]
-    public void ANewItemAtTheSameIndexMarksTheListRebound()
+    public void ANewItemAtTheSameIndexMarksItsRowOnly()
     {
         var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 3);
         list.BindRowsNow();
-        var version = list.BindVersion;
+        var version = Version(list, 5, 5);
+        var second = Version(list, 5, ROW + 5);
 
-        list.SetItems([0, 1, 2]);
+        list.SetItems([0, 1, 2], resetScroll: false);
         list.BindRowsNow();
-        Assert.Equal(version, list.BindVersion);
+        Assert.Equal(version, Version(list, 5, 5));
 
-        list.SetItems([99, 1, 2]);
+        list.SetItems([99, 1, 2], resetScroll: false);
         list.BindRowsNow();
-        Assert.True(list.BindVersion > version);
+        Assert.True(Version(list, 5, 5) > version);
+        Assert.Equal(second, Version(list, 5, ROW + 5));
+    }
+
+    //another row changes while the button is down: the click on this row counts. A change of this row takes the click
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(0, -1)]
+    public void OnlyAChangeOfThePressedRowTakesItsClick(int changed, int selected)
+    {
+        var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 3);
+        list.BindRowsNow();
+        int[] items = [0, 1, 2];
+        items[changed] = 99;
+
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        Click(dispatcher, list, 5, 5, () => list.SetItems(items, resetScroll: false));
+
+        Assert.Equal(selected, list.SelectedIndex);
+    }
+
+    //a reset is new content: the press was on the last content, also when the row has an equal item
+    [Fact]
+    public void NewContentDuringAClickPicksNothing()
+    {
+        var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 3);
+        list.BindRowsNow();
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+
+        Click(dispatcher, list, 5, 5, () => list.SetItems([0, 1, 2]));
+
+        Assert.Equal(-1, list.SelectedIndex);
+
+        Click(dispatcher, list, 5, 5);
+        Assert.Equal(0, list.SelectedIndex);
+    }
+
+    [Fact]
+    public void AReleaseOnAnotherRowPicksNothing()
+    {
+        var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 3);
+        list.BindRowsNow();
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+
+        Click(dispatcher, list, ROW - 1, ROW);
+
+        Assert.Equal(-1, list.SelectedIndex);
+
+        Click(dispatcher, list, 5, 5);
+        Assert.Equal(0, list.SelectedIndex);
+    }
+
+    //two quick clicks on two rows opened the second row
+    [Fact]
+    public void TwoClicksOnTwoRowsAreNoDoubleClick()
+    {
+        var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 3);
+        list.BindRowsNow();
+        var opened = new List<int>();
+        list.ItemActivated += opened.Add;
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+
+        Click(dispatcher, list, 5, 5);
+        Click(dispatcher, list, ROW + 5, ROW + 5);
+        Assert.Empty(opened);
+        Assert.Equal(1, list.SelectedIndex);
+
+        Click(dispatcher, list, ROW + 5, ROW + 5);
+        Assert.Equal([1], opened);
+    }
+
+    //a wheel turn and a press before the next draw: the screen still shows the old entry at the press, and the row has the
+    //new one at the release, so the click is on neither (Reset in Keybinds reset the wrong command)
+    [Fact]
+    public void ADrawBetweenThePressAndTheReleaseMarksTheRow()
+    {
+        var list = NewList(new Rectangle(0, 0, 100, 3 * ROW), 20);
+        list.BindRowsNow();
+
+        list.ScrollTo(1);
+        var pressed = Version(list, 5, 5);
+        list.BindRowsNow();
+
+        Assert.NotEqual(pressed, Version(list, 5, 5));
     }
 }

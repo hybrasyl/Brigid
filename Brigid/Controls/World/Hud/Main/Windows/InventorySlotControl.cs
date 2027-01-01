@@ -63,14 +63,38 @@ internal sealed class InventorySlotControl : HudItemSlotControl
     /// <summary>The pointer came on the slot (true) or went off it (false).</summary>
     public event Action<byte, bool>? PointerChanged;
 
+    //the last item that the slot had, and whether the slot was empty at an update since then
+    private string LastItem = string.Empty;
+    private bool ShowedEmpty;
+
+    /// <summary>The name of the item that shows, or an empty string for an empty slot.</summary>
+    public string ItemName => NameText.Text;
+
     /// <summary>Shows the item <paramref name="icon" />, or an empty slot for null, with the count of a stack.</summary>
     /// <param name="count">The count to show; a count of 1 or less does not show.</param>
     /// <param name="name">The name of the item, which a row shows.</param>
     public void Show(IconTexture? icon, uint count, string? name = null)
     {
         NameText.Text = name ?? string.Empty;
+
+        //another item in the slot, or an item in a slot that showed empty: a click before it and a click after it are no
+        //double click, which would use the item. The server can take an item out and put it back at once (a used stack),
+        //which is no other item
+        if ((ItemName.Length > 0) && ((ItemName != LastItem) || ShowedEmpty))
+        {
+            MarkRebound();
+            LastItem = ItemName;
+            ShowedEmpty = false;
+        }
+
         SetIcon(icon);
         ShowCount(Icon is not null ? count : 0);
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        ShowedEmpty |= ItemName.Length == 0;
+        base.Update(gameTime);
     }
 
     public override void OnDoubleClick(DoubleClickEvent e)
