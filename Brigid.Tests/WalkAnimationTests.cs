@@ -152,6 +152,28 @@ public class WalkAnimationTests
         Assert.True(Math.Abs(entity.VisualOffset.X) <= 56);
     }
 
+    //a walk packet that comes before the last glide ends must not make the entity twice as fast (retail sends batches)
+    [Theory]
+    [InlineData(28, 14, 400)]
+    [InlineData(42, 21, 480)]
+    [InlineData(56, 28, 533)]
+    [InlineData(14, 7, 400)]
+    public void GlideDurationOf_ALongerDistanceTakesMoreTime(int x, int y, int expectedMs)
+        => Assert.Equal(expectedMs, AnimationSystem.GlideDurationOf(new Vector2(x, -y), 400), 0);
+
+    [Fact]
+    public void StartWalk_TwoStepsAtOnceAreNotTwiceAsFast()
+    {
+        var entity = new WorldEntity { Type = ClientEntityType.Creature, SpriteId = 40 };
+        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 4);
+        AnimationSystem.StartWalk(entity, Direction.Right, isCreature: true, walkFrameOverride: 4);
+
+        //the time of one step: the entity went one step before, and now goes three quarters of the two steps
+        AnimationSystem.Advance(entity, 400);
+
+        Assert.Equal(14, Math.Abs(entity.VisualOffset.Y) + Math.Abs(entity.VisualOffset.X) / 2, 0);
+    }
+
     [Fact]
     public void StartWalk_AfterASnapTheWalkStartsAtItsOwnOffset()
     {

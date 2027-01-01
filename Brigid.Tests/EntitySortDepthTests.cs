@@ -73,6 +73,33 @@ public sealed class EntitySortDepthTests
     }
 
     [Fact]
+    public void AddOrUpdateAisling_ANewLookOnTheSameTileKeepsTheGlide()
+    {
+        try
+        {
+            WorldState.AddOrUpdateAisling(Display(WALKER, Body()));
+
+            var walker = WorldState.GetEntity(WALKER)!;
+            WorldState.HandleCreatureWalk(WALKER, walker.TileX, walker.TileY, Direction.Right);
+            AnimationSystem.Advance(walker, 200);
+
+            var drawn = walker.VisualOffset;
+            Assert.NotEqual(Microsoft.Xna.Framework.Vector2.Zero, drawn);
+
+            WorldState.AddOrUpdateAisling(Display(WALKER, Body(), walker.TileX, walker.TileY));
+
+            Assert.Equal(drawn, walker.VisualOffset);
+
+            //a packet that puts the aisling on another tile still snaps
+            WorldState.AddOrUpdateAisling(Display(WALKER, Body()));
+            Assert.Equal(Microsoft.Xna.Framework.Vector2.Zero, walker.VisualOffset);
+        } finally
+        {
+            WorldState.RemoveEntity(WALKER);
+        }
+    }
+
+    [Fact]
     public void GetSortedEntities_SortsAgainWhenAWalkEnds()
     {
         try

@@ -211,6 +211,7 @@ public static class WorldState
         SortVersion++;
 
         var wasCreatureSprite = entity.IsRenderedAsCreatureSprite;
+        var staysOnTile = IsOnTile(entity, args.X, args.Y);
 
         entity.Type = ClientEntityType.Aisling;
         entity.TileX = args.X;
@@ -295,12 +296,18 @@ public static class WorldState
         }
 
         AnimationSystem.CancelAllAnimations(entity);
-        AnimationSystem.SnapToTile(entity);
+
+        if (!staysOnTile)
+            AnimationSystem.SnapToTile(entity);
 
         //entering or leaving monster form changes the idle frames and interval, so the cycle starts again
         if (wasCreatureSprite != entity.IsRenderedAsCreatureSprite)
             AnimationSystem.ResetIdleCycle(entity);
     }
+
+    //a display packet for the tile that the entity is on gives a new look, not a new place: the glide to that tile goes
+    //on, because a snap there shows as a jump (BRIG-246). A new entity has no glide
+    private static bool IsOnTile(WorldEntity entity, int x, int y) => (entity.TileX == x) && (entity.TileY == y);
 
     /// <summary>
     ///     Adds or updates visible entities (creatures + ground items) from a batch packet.
@@ -317,6 +324,8 @@ public static class WorldState
                 };
                 Entities[obj.Id] = entity;
             }
+
+            var staysOnTile = IsOnTile(entity, obj.X, obj.Y);
 
             entity.TileX = obj.X;
             entity.TileY = obj.Y;
@@ -346,7 +355,9 @@ public static class WorldState
             }
 
             AnimationSystem.CancelAllAnimations(entity);
-            AnimationSystem.SnapToTile(entity);
+
+            if (!staysOnTile)
+                AnimationSystem.SnapToTile(entity);
         }
 
         SortVersion++;

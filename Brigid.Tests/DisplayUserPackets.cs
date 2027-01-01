@@ -5,13 +5,13 @@ namespace Brigid.Tests;
 // Builds 0x33 display packets for WorldState tests. Every field the packet requires gets a neutral value.
 internal static class DisplayUserPackets
 {
-    public static DisplayUserPacket Display(uint id, DisplayUserAppearance appearance)
+    public static DisplayUserPacket Display(uint id, DisplayUserAppearance appearance, int x = 1, int y = 1)
         => new()
         {
             Id = id,
             Appearance = appearance,
-            X = 1,
-            Y = 1,
+            X = (ushort)x,
+            Y = (ushort)y,
             Direction = default,
             Name = "Test",
             NameTagStyle = default

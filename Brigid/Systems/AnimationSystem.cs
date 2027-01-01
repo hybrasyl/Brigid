@@ -25,6 +25,11 @@ public static class AnimationSystem
     private const float MORPHED_AISLING_WALK_FRAME_MS = 75f;
     private const float MIN_WALK_DURATION_MS = 75f;
 
+    //the part of the distance that is left of the last walk by which a walk goes faster. A walk packet that comes before
+    //the last glide ends (retail sends them in batches) adds its step to that distance. At 1 the entity went two steps in
+    //the time of one, which shows as a sudden double speed; at 0 it stays behind for all of a long walk
+    private const float GLIDE_CATCH_UP = 0.5f;
+
     //the server's animationspeed value × 10 = total animation duration in ms.
     //smaller speed = faster animation (e.g. speed=25 → 250ms, speed=100 → 1000ms).
     private const float BODY_ANIM_SPEED_TO_MS = 10f;
@@ -99,7 +104,19 @@ public static class AnimationSystem
         entity.WalkStartOffset = snaps ? Vector2.Zero : GetWalkOffset(direction) + leftOfLastWalk;
         entity.VisualOffset = entity.WalkStartOffset;
         entity.GlideElapsedMs = 0;
-        entity.GlideDurationMs = snaps ? 0 : frameCount > 0 ? WalkDurationOf(entity) : NO_FRAME_WALK_MS;
+        entity.GlideDurationMs = snaps ? 0 : GlideDurationOf(entity.WalkStartOffset, frameCount > 0 ? WalkDurationOf(entity) : NO_FRAME_WALK_MS);
+    }
+
+    /// <summary>
+    ///     The time of a glide from <paramref name="startOffset" />: <paramref name="stepMs" /> for one step, and for a
+    ///     longer distance a time that makes the entity a little faster, not twice as fast.
+    /// </summary>
+    internal static float GlideDurationOf(Vector2 startOffset, float stepMs)
+    {
+        var steps = Math.Max(Math.Abs(startOffset.X) / DaLibConstants.HALF_TILE_WIDTH, Math.Abs(startOffset.Y) / DaLibConstants.HALF_TILE_HEIGHT);
+        var extra = Math.Max(0f, steps - 1f);
+
+        return stepMs * (1f + extra) / (1f + (GLIDE_CATCH_UP * extra));
     }
 
     /// <summary>
