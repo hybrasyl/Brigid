@@ -58,6 +58,8 @@ public sealed partial class WorldScreen
     internal static bool ExitGraceWaits(bool redirectInProgress, ConnectionOutcome outcome)
         => redirectInProgress || (outcome == ConnectionOutcome.DecideNextFrame);
 
+    private readonly StackLayers StackLayers = new();
+
     public void Update(GameTime gameTime)
     {
         var outcome = TakeConnectionOutcome(ref PendingConnectionEvent, RedirectInProgress, ExitFlow.IsAwaitingLogout, Game.Connection.Client.HasQueuedPackets);
@@ -81,6 +83,7 @@ public sealed partial class WorldScreen
         var inWorld = Game.Connection.State == ConnectionState.World;
 
         ReportWindow.TakeResult();
+        ThemeInstall.Update();
 
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
         //close that waited for it goes; out of the world the closes that wait do not go. The timeout of a pick
@@ -88,19 +91,12 @@ public sealed partial class WorldScreen
         if (NpcSteps.Tick(elapsedMs, inWorld) && Dialogue.TimeoutNotice is { } notice && DialogueWindow.Visible)
             ShowToast(new Toast(notice));
 
-        //a lost connection or a transfer ends what only the old world server can finish: an open exit confirmation (its
-        //timer would confirm to no server), the state objects of LeaveServer, and an editable paper (its slot names an item
-        //of the old server, so its save would write to another item)
         if (!inWorld)
-        {
-            if (ExitFlow.IsConfirming)
-                CancelExit();
+            LeaveWorldServer();
 
-            WorldState.LeaveServer();
-
-            if (Notepad.IsEditable)
-                Notepad.Discard();
-        }
+        //a mail or a report that the player starts while the time runs would be lost too
+        if (ExitFlow.IsConfirming && HoldsUnsentText(MailWindow, ReportWindow))
+            ExitFlow.WaitForOk();
 
         //the confirmation confirms by itself when its time ends. After the confirm, a logout goes through
         //HandleStateChanged; when the grace time ends with no logout, Exit to Menu leaves the player in the world, and
@@ -268,6 +264,10 @@ public sealed partial class WorldScreen
 
         Game.Dispatcher.ProcessInput(Root!, gameTime);
 
+        //the input can leave the world (OK on "Connection lost"): the unload reset the state that the rest of the update reads
+        if (Game.Screens.ActiveScreen != this)
+            return;
+
         //execute the queued walk after the walk animation: a turn at once, a step when the player can step again.
         //it comes after the input of the frame, because a key or a click is newer than the queued step and the route
         var movementHandled = false;
@@ -298,6 +298,8 @@ public sealed partial class WorldScreen
         //all movement has been processed at this point — sort once and publish the frame state.
         PopulateFrameState(newHoveredId);
 
+        //the packets and the input of the frame opened and closed their windows
+        StackLayers.Place(Game.Dispatcher.Stack, Root!);
         Root!.Update(gameTime);
     }
 

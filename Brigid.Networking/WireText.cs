@@ -16,6 +16,19 @@ public static class WireText
     /// <summary>The most characters of a string8 field: a chat line, a whisper, a chant and a board subject.</summary>
     public const int STRING8_MAX = byte.MaxValue;
 
+    /// <summary>
+    ///     The most characters of a chat message of a player, the same for each player and each chat (BRIG-244). It leaves
+    ///     room for the longest name, 12 letters, in <see cref="SpokenMax" />.
+    /// </summary>
+    public const int MESSAGE_MAX = 240;
+
+    /// <summary>
+    ///     The most characters of a say or a shout by <paramref name="name" />. The server sends the line to each player as
+    ///     "Name: text" or "Name! text" in one string8, so the name and its two marks take a part of the field. A longer line
+    ///     wraps the length byte of an older Hybrasyl server, which then shows only the name, and the current server drops it.
+    /// </summary>
+    public static int SpokenMax(string name) => STRING8_MAX - name.Length - 2;
+
     //the typographic marks that a pasted text often has, and the plain marks that the wire sends in their place
     private static readonly Dictionary<char, string> PlainMarks = new()
     {
@@ -93,4 +106,23 @@ public static class WireText
 
         return letters;
     }
+
+    /// <summary>
+    ///     How many characters <paramref name="text" /> is past <paramref name="max" /> on the wire, where an ellipsis goes as
+    ///     three characters; 0 or less when it fits.
+    /// </summary>
+    public static int ExcessOf(string text, int max) => ToWire(text)!.Length - max;
+
+    /// <summary>
+    ///     The message of a send that is <paramref name="excess" /> characters too long, or more when the box cut the paste
+    ///     (<paramref name="isCut" />).
+    /// </summary>
+    public static string TooLongMessage(int excess, bool hasEllipsis, bool isCut)
+        => $"Too long by {excess}{(isCut ? "+" : string.Empty)}.{(hasEllipsis ? " Each … counts as 3." : string.Empty)}";
+
+    /// <summary>The message of a send that has letters that the wire cannot send: each letter, once.</summary>
+    public static string UnsendableMessage(IReadOnlyList<string> letters)
+        => letters.Count == 1
+            ? $"\"{letters[0]}\" cannot be sent. Change it, then send again."
+            : $"These letters cannot be sent: {string.Join(" ", letters.Select(letter => $"\"{letter}\""))}. Change them, then send again.";
 }

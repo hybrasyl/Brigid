@@ -321,7 +321,7 @@ public class UILabel : UIElement
         if (selEnd < text.Length)
         {
             var postX = selStartX + selWidth;
-            DrawRun(spriteBatch, new Vector2(postX, drawY), text[selEnd..], TextElement.Color);
+            DrawRun(spriteBatch, new Vector2(postX, drawY), text[selEnd..], ColorAfter(text, selEnd));
         }
     }
 
@@ -368,7 +368,7 @@ public class UILabel : UIElement
                 if (hlEnd < lineText.Length)
                 {
                     var postX = hlX + hlWidth;
-                    DrawRun(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], TextElement.Color);
+                    DrawRun(spriteBatch, new Vector2(postX, lineY), lineText[hlEnd..], ColorAfter(lineText, hlEnd));
                 }
             } else if (lineText.Length > 0)
                 DrawRun(spriteBatch, new Vector2(lineX, lineY), lineText, TextElement.Color);
@@ -393,6 +393,10 @@ public class UILabel : UIElement
     }
 
     private string PlainText => TextElement.Text;
+
+    //the color of the text after a selection, which is drawn on its own; a wrapped line starts with the code that it continues
+    internal Color ColorAfter(string line, int index)
+        => ColorCodesEnabled ? TextRenderer.ColorAt(line, index, TextElement.Color) : TextElement.Color;
 
     //one place the element's size and spacing reach a draw. Every selection branch below bypasses TextElement.Draw
     //(it draws whole runs in one colour, these draw segments in two), so without this they silently render at the

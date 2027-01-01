@@ -174,6 +174,22 @@ public sealed class StepPaceTests
 
     private static KeyDownEvent RightKey(bool repeat) => new() { Key = Keys.Right, IsRepeat = repeat };
 
+    private void Release(Keys key, KeyModifiers stillDown = KeyModifiers.None)
+        => Pace.KeyReleased(new KeyUpEvent { Key = key, Modifiers = stillDown });
+
+    [Fact]
+    public void ARelease_OfOneShift_KeepsTheStepWhileTheOtherIsDown()
+    {
+        RestEarly();
+        Pace.Queue(Direction.Right, new KeyDownEvent { Key = Keys.D, Modifiers = KeyModifiers.Shift, IsRepeat = true });
+
+        Release(Keys.LeftShift, stillDown: KeyModifiers.Shift);
+        Assert.Equal(Direction.Right, Pace.Queued);
+
+        Release(Keys.RightShift);
+        Assert.Null(Pace.Queued);
+    }
+
     //the player held the key and stopped; the tap is a step that the player asked for
     [Theory]
     [InlineData(true)]
@@ -181,22 +197,52 @@ public sealed class StepPaceTests
     public void ARelease_TakesBackTheStepOfAHeldKeyOnly(bool repeat)
     {
         RestEarly();
-        Pace.Queue(Player, Direction.Right, RightKey(repeat));
+        Pace.Queue(Direction.Right, RightKey(repeat));
         Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: false, out _));
 
-        Pace.KeyReleased(Keys.Left);
+        Release(Keys.Left);
         Assert.Equal(Direction.Right, Pace.Queued);
 
-        Pace.KeyReleased(Keys.Right);
+        Release(Keys.Right);
         Clock.Ms = 456;
         Assert.Equal(repeat ? StepKeyAction.None : StepKeyAction.Walk, Pace.TakeQueued(Player, hasRoute: false, out _));
+    }
+
+    //a step can be on a key with Shift, and the player can release Shift first
+    [Theory]
+    [InlineData(true, Keys.LeftShift, true)]
+    [InlineData(true, Keys.RightShift, true)]
+    [InlineData(true, Keys.LeftControl, false)]
+    [InlineData(false, Keys.LeftShift, false)]
+    public void ARelease_OfTheModifierOfAHeldKey_TakesBackTheStep(bool repeat, Keys released, bool drops)
+    {
+        RestEarly();
+        Pace.Queue(Direction.Right, new KeyDownEvent { Key = Keys.D, Modifiers = KeyModifiers.Shift, IsRepeat = repeat });
+
+        Release(released);
+
+        Assert.Equal(drops ? null : Direction.Right, Pace.Queued);
+    }
+
+    //the last quarter of a walk queues too
+    [Fact]
+    public void ARelease_LateInAWalk_TakesBackTheStepOfTheHeldKey()
+    {
+        Walk();
+        Clock.Ms = 400;
+        Update();
+        Assert.Equal(StepKeyAction.Queue, Pace.KeyActionFor(Player, Direction.Right));
+        Pace.Queue(Direction.Right, RightKey(repeat: true));
+
+        Release(Keys.Right);
+        Assert.Null(Pace.Queued);
     }
 
     [Fact]
     public void AQueuedStep_GoesOnce_AndItsTurnGoesAtOnce()
     {
         RestEarly();
-        Pace.Queue(Player, Direction.Up, RightKey(repeat: false));
+        Pace.Queue(Direction.Up, RightKey(repeat: false));
 
         Assert.Equal(StepKeyAction.Turn, Pace.TakeQueued(Player, hasRoute: false, out var direction));
         Assert.Equal(Direction.Up, direction);
@@ -207,7 +253,7 @@ public sealed class StepPaceTests
     [Fact]
     public void ARoute_DropsTheQueuedStep()
     {
-        Pace.Queue(Player, Direction.Right, RightKey(repeat: false));
+        Pace.Queue(Direction.Right, RightKey(repeat: false));
 
         Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: true, out _));
         Assert.Null(Pace.Queued);

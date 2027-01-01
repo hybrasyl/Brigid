@@ -168,6 +168,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
     //shown when a merchant/bank ShowItems list arrives empty (e.g. withdrawing from an empty bank) instead of a blank pane
     private OkPopupMessageControl EmptyMerchantPopup = null!;
     private ItemAmountControl ItemAmount = null!;
+    private SpellPromptControl SpellPrompt = null!;
 
     private ChaosGame Game = null!;
     private GoldAmountControl GoldDrop = null!;
@@ -262,6 +263,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
     //true when the client explicitly requested its own profile — prevents unsolicited selfprofile packets from opening the panel
     private OptionsModalControl OptionsModal = null!;
+    private ThemeInstallFlow ThemeInstall = null!;
     private KeybindCaptureControl KeybindCapture = null!;
     private bool SelfProfileRequested;
     private StatusBookTab SelfProfileRequestedTab = StatusBookTab.Equipment;
@@ -414,14 +416,13 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         //the hotbar saves for the character at each change; UnloadContent detaches it from the static WorldState (BRIG-146)
         WorldState.Hotbar.Changed += SaveHotbar;
 
-        //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD
-        //(-1). No SetViewportBounds call: it keeps the default full-window viewport and centers on the window
-        //rather than the play-area viewport.
+        //ZIndex 10 = the top modal tier (matches the exit/disconnect popups), so it renders above the HUD (-1)
         OptionsModal = new OptionsModalControl(retailTabs: GlobalSettings.IsCursed)
         {
             Name = "options",
             ZIndex = 10
         };
+        ThemeInstall = new ThemeInstallFlow(Game.ThemeInstalls, OptionsModal.Theme, UiThemeChoices.Choose);
         OptionsModal.SettingsRequested += () => Game.Connection.SendOptionToggle(UserOption.Request);
         OptionsModal.FriendsCommitted += SavePlayerFriendList;
         OptionsModal.MacrosCommitted += SavePlayerMacros;
@@ -534,7 +535,13 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
                 (byte)amount);
         };
 
-        //ZIndex 10 = the top modal tier, and no SetViewportBounds — like the Options modal it centers on the
+        //the top modal tier, and Root gets it after the Options: a click on the hotbar shows it over them. The popups that
+        //interrupt (a group invite, a lost connection, the exit) come after it, so they show over it. Slot 0 is the test
+        //prompt, which no book holds
+        SpellPrompt = new SpellPromptControl(spell => spell.Slot == 0 ? CastBlock.None : CastingSystem.BlockOf(spell)) { ZIndex = 10 };
+        SpellPrompt.OnConfirm += (spell, args) => CastingSystem.CastWithArgs(spell, args, Game.Connection);
+
+        //ZIndex 10 = the top modal tier, and no SetViewportBounds: it centers on the
         //window rather than the play area, which is smaller than the modal.
         BoardsModal = new BoardsModalControl
         {
@@ -660,10 +667,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
 
         SocialStatusPicker.OnStatusSelected += SetSocialStatus;
 
-        TextPopup = new TextPopupControl
-        {
-            ZIndex = 2
-        };
+        TextPopup = new TextPopupControl { ZIndex = 2 };
         TextPopup.SetViewportBounds(viewport);
 
         MarkdownNotice = new MarkdownView(viewport)
@@ -672,10 +676,8 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
 
         //the server's papers have their own modal, so a text window or its close does not take the place of a paper
-        Notepad = new PaperControl
-        {
-            ZIndex = 2
-        };
+        Notepad = new PaperControl { ZIndex = 2 };
+
         Notepad.SetViewportBounds(viewport);
         Notepad.OnSave += (slot, text) => Game.Connection.SendSetNotepad(slot, text);
 
@@ -685,7 +687,7 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         };
         OtherProfile.OnGroupInviteRequested += AskToGroup;
 
-        //no SetViewportBounds: like the Options modal it centers on the window, matching where the legacy chant
+        //no SetViewportBounds: it centers on the window, matching where the legacy chant
         //popup put itself (CenterOnScreen). ZIndex 12 keeps it above the modal tier (10) and the confirm popups
         //(11) — it is opened by right-clicking a HUD slot, which stays reachable while a modal is up.
         CastablePopup = new CastablePopupControl
@@ -758,10 +760,12 @@ public sealed partial class WorldScreen : IScreen, ISaveNoticeHost
         Root.AddChild(GoldDrop);
         Root.AddChild(NpcGold);
         Root.AddChild(ItemAmount);
+        Root.AddChild(SpellPrompt);
         Root.AddChild(BoardsModal);
         Root.AddChild(DeleteConfirm);
         Root.AddChild(DiaryConfirm);
         Root.AddChild(DiaryNotice);
+        ThemeInstall.AddTo(Root, 11);
         Root.AddChild(BoardResponsePopup);
         Root.AddChild(ExchangeResultPopup);
         Root.AddChild(EmptyMerchantPopup);

@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Extensions;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
@@ -43,7 +44,7 @@ public sealed class InputDispatcher : IDisposable
     private UIElement? CapturedElement;
     //the bind version of the captured element at the press: a release on an element that binds again during the press is
     //on another entry
-    private int CapturedBinding;
+    private (UIElement? Entry, int Version) CapturedBinding;
     private Point MouseDownPosition;
     private MouseButton MouseDownButton;
 
@@ -51,7 +52,7 @@ public sealed class InputDispatcher : IDisposable
     private UIElement? LastClickTarget;
     private MouseButton LastClickButton;
     private float LastClickTime;
-    private int LastClickBinding;
+    private (UIElement? Entry, int Version) LastClickBinding;
 
     //drag state: the source gets the end of the drag; the element under the drag gets a leave when the pointer leaves it
     private bool DragActive;
@@ -341,6 +342,11 @@ public sealed class InputDispatcher : IDisposable
         var wasTop = index == (ControlStack.Count - 1);
         ControlStack.RemoveAt(index);
 
+        //a key that went down in the panel is a held one when the panel opens again
+        foreach (var (key, pressedOn) in PressedOn)
+            if (pressedOn == panel)
+                PressedOn.Remove(key);
+
         if (TextFocusKeepers.Remove(panel))
             return;
 
@@ -400,6 +406,9 @@ public sealed class InputDispatcher : IDisposable
     ///     The topmost panel on the control stack, or null if the stack is empty.
     /// </summary>
     public UIPanel? TopControl => ControlStack.Count > 0 ? ControlStack[^1] : null;
+
+    /// <summary>The panels on the control stack, the topmost last.</summary>
+    internal IReadOnlyList<UIPanel> Stack => ControlStack;
 
     /// <summary>
     ///     Number of panels on the control stack.
@@ -870,7 +879,7 @@ public sealed class InputDispatcher : IDisposable
 
             //set capture
             CapturedElement = target;
-            CapturedBinding = BindingOf(target);
+            CapturedBinding = BindingOf(target, mouseX, mouseY);
 
             MouseDownPosition = new Point(mouseX, mouseY);
             MouseDownButton = button;
@@ -937,6 +946,7 @@ public sealed class InputDispatcher : IDisposable
                 Click.ScreenY = mouseY;
                 Click.Button = button;
                 Click.Modifiers = modifiers;
+                Click.IsRebound = BindingOf(clicked, mouseX, mouseY) != CapturedBinding;
                 DispatchBubble(clicked, Click);
 
                 //doubleclick synthesis: two clicks of the same button on the same element, which shows the same entry.
@@ -944,7 +954,7 @@ public sealed class InputDispatcher : IDisposable
                 //down is not the first click on the entry that it shows at the release
                 if ((clicked == LastClickTarget)
                     && (button == LastClickButton)
-                    && (BindingOf(clicked) == LastClickBinding)
+                    && (BindingOf(clicked, mouseX, mouseY) == LastClickBinding)
                     && ((totalMs - LastClickTime) < DOUBLE_CLICK_MS))
                 {
                     DoubleClick.Reset();
@@ -966,15 +976,17 @@ public sealed class InputDispatcher : IDisposable
         }
     }
 
-    //the bind versions of the element and its parents: a click can land on a label in a list row, and the row binds
-    private static int BindingOf(UIElement element)
+    //what a click at the point is on: the element, or the row of a list that takes the clicks of its rows, and the bind
+    //versions of it and its parents, because a click can land on a label in a row, and the row binds
+    private static (UIElement? Entry, int Version) BindingOf(UIElement element, int screenX, int screenY)
     {
-        var sum = 0;
+        var entry = element.ClickedAt(screenX, screenY);
+        var version = 0;
 
-        for (UIElement? e = element; e is not null; e = e.Parent)
-            sum += e.BindVersion;
+        for (UIElement? e = entry; e is not null; e = e.Parent)
+            version += e.BindVersion;
 
-        return sum;
+        return (entry, version);
     }
 
     //── hit-test ──
@@ -1062,9 +1074,18 @@ public sealed class InputDispatcher : IDisposable
     /// </summary>
     internal void DispatchKeyboardEvent(UIPanel root, InputEvent e)
     {
-        //phase 0: global hotkeys — always delivered to root, bypass focus and stack
-        if (e is KeyDownEvent { Key: Keys.Enter, Alt: true })
+        //phase 0: alt+enter while it is the window size key — always delivered to root, bypasses focus and stack. Another
+        //command on a chord of alt and enter does not act while the player types. A repeat does nothing, so it does not
+        //send the text of the focused form
+        if (e is KeyDownEvent { Key: Keys.Enter, Alt: true } windowKey && Keybinds.IsChordOf(windowKey, CommandId.World_CycleWindowSize))
         {
+            if (windowKey.IsRepeat)
+            {
+                e.Handled = true;
+
+                return;
+            }
+
             DispatchSingle(root, e);
 
             if (e.Handled)

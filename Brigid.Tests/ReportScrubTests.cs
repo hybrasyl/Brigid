@@ -1,3 +1,4 @@
+using System.Globalization;
 using Brigid.Systems.Reports;
 using Xunit;
 
@@ -18,6 +19,7 @@ public class ReportScrubTests
     [InlineData("fe80::1c2:9aff%eth0 and fe80::1: refused", "<ip> and <ip>: refused")]
     [InlineData("at fdab:cafe::beef.", "at <ip>.")]
     [InlineData("[fe80::beef]:443", "[<ip>]:443")]
+    [InlineData("from ::ffff:cafe:babe now", "from <ip> now")]
     [InlineData("at 2001:db8:0:1:2:3:4:: now", "at <ip> now")]
     [InlineData("from ::ffff:192.168.1.20", "from ::ffff:<ip>")]
     [InlineData(@"loaded E:\Dark Ages Dev\Repos\brigid\bin\SDL2.dll", "loaded …/SDL2.dll")]
@@ -88,6 +90,51 @@ public class ReportScrubTests
         => Assert.Equal(
             "'<character>12221530.txt' and <character>",
             ReportScrub.Scrub("'Aoife12221530.txt' and Brannoc", new ScrubFacts(null, null, ["Brannoc", "Aoife", "character"], null)));
+
+    //the name of the folder is the start of the account name, or the account name is the start of the folder's
+    [Theory]
+    [InlineData(@"C:\Users\Alice", "Alice Smith")]
+    [InlineData(@"C:\Users\Alice Smith", "Alice")]
+    public void ANameThatIsAPartOfTheOther_LeavesNoRest(string home, string account)
+        => Assert.Equal(
+            @"in D:\<user>\Dark Ages now",
+            ReportScrub.Scrub(@"in D:\Alice Smith\Dark Ages now", new ScrubFacts(home, account, [], null)));
+
+    //the home folder has the first word of the account name, and the path has the whole name
+    [Fact]
+    public void AFolderWithTheWholeAccountName_LeavesNoWordOfIt()
+        => Assert.Equal(
+            "in <home> and <home> now",
+            ReportScrub.Scrub(@"in C:\Users\Alice Smith and C:\Users\Alice now", new ScrubFacts(@"C:\Users\Alice", "Alice Smith", [], null)));
+
+    //in Turkish, i and I are two letters
+    [Fact]
+    public void ANameWithAnI_IsTakenOutInEachLanguage()
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+
+        try
+        {
+            Assert.Equal(
+                "<character>12221530.txt of <user> in <home>",
+                ReportScrub.Scrub(@"Ipek12221530.txt of INAN in D:\IRIS", new ScrubFacts(@"D:\iris", "inan", ["ipek"], null)));
+
+            //in Turkish, the small form of İ is i, and the large form of i is İ
+            Assert.Equal(
+                @"<character> of <user> in D:\<user>\Dark Ages and <home>",
+                ReportScrub.Scrub(@"İnan of ipek in D:\ipek\Dark Ages and D:\ırıs", new ScrubFacts(@"D:\IRIS", "İpek", ["inan"], null)));
+            Assert.Equal(
+                @"folder C:\Users\<user> is full",
+                ReportScrub.Scrub(@"folder C:\Users\ipek su is full", new ScrubFacts(null, "İpek Su", [], null)));
+            Assert.Equal(
+                "folder <home> is full",
+                ReportScrub.Scrub(@"folder C:\Users\ipek su is full", new ScrubFacts(@"C:\Users\ipek", "İpek Su", [], null)));
+        } finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
 
     [Fact]
     public void AHomeFolderInAnotherPlace_IsTakenOut()

@@ -52,6 +52,8 @@ packs never scatter into the CWD.
 
 Scan is `AssetPackRegistry.EnumeratePackFiles(packDir)` — extension `.datf` only, in any case (`Wood.DATF` registers on Linux too), top level only, no recursion — sorted by file name (`InRegistrationOrder`, ordinal, case ignored), which is the registration order. The legacy migration below uses the same scan. A folder that exists but cannot be listed (no permission, a network drive that is gone) logs `cannot list the asset-pack folder '...', so the client starts with no packs: ...`, and the client starts with no packs; the main menu shows a "No Packs" alert that names the folder, once for each run of the client (BRIG-129).
 
+The folder `themes` in the assets folder holds the `ui_theme` packs that the player installs in the client (BRIG-133, `AppPaths.ThemesDir`). The registry registers it after the assets folder, takes only `ui_theme` packs from it, and ignores it when it is absent or cannot be listed. A launcher that manages the assets folder must leave this folder alone.
+
 ### Validation ladder
 
 Per file, in order; any failure skips **that pack only** and logs to `notice-debug.log` (through
@@ -61,6 +63,7 @@ Per file, in order; any failure skips **that pack only** and logs to `notice-deb
 | ----------------------------------------- | ------------------------------------------------------------------------ |
 | `ZipFile.OpenRead`                        | `failed to open pack {name}: {ExceptionType}: {message}`                 |
 | `_manifest.json` entry exists at ZIP root | `pack {name} is missing _manifest.json; skipping`                        |
+| `_manifest.json` is 1 MiB or smaller      | `pack {name} has a _manifest.json that is too large; skipping`           |
 | JSON deserializes non-null                | `pack {name} has empty or invalid manifest; skipping`                    |
 | `schema_version` present                  | `pack {name} has no schema_version; skipping`                            |
 | `schema_version >= 1`                     | `pack {name} declares schema_version=N which is not a valid version; skipping` |
@@ -70,6 +73,7 @@ Per file, in order; any failure skips **that pack only** and logs to `notice-deb
 | a `ui_theme` `pack_id` has only ASCII letters, digits, `-` and `_` (so `brigid.cfg` keeps it the same) | `pack {name} has pack_id '...', which a ui_theme cannot have (...); skipping` |
 | `pack_id` not already registered (any type, case ignored) | `pack {name} has pack_id '...', which the registered {type} pack '...' already has; skipping` |
 | `content_type` matches a factory key      | `pack {name} has unknown content_type='...'; skipping`                   |
+| in the `themes` folder: `content_type` is `ui_theme` | `pack {name} has content_type='...', and this folder takes only ui_theme; skipping` |
 
 `AssetPackRegistry.GetManifestRejection` makes the manifest checks. It accepts `schema_version` from 1 through `SUPPORTED_SCHEMA_VERSION` (currently `1`). It refuses an absent, zero or negative `schema_version`, and an absent or blank `pack_id`. Creidhne and Taliesin also refuse an absent or zero `schema_version` and an absent `pack_id`, but they accept a blank `pack_id`.
 
@@ -241,7 +245,7 @@ For a dyeable item with a non-zero server color byte, the client replaces the ra
 
 ## `nation_badges`
 
-`Brigid.Data/AssetPacks/NationBadgePack.cs` — nation flag shown in the profile equipment tab.
+`Brigid.Data/AssetPacks/NationBadgePack.cs` — nation flag shown in the profile equipment tab and in the Nation tab of the Community window.
 
 ```csharp
 return ReadImage($"nation{nationId:D4}.png", out image);       // NationBadgePack.cs:30
@@ -593,7 +597,7 @@ primitives (`TextButton`, `SelectableTab`, `CenteredModalPanel`). It does not re
 primitive with no theme part keeps its flat `DialogPalette` look. A control uses the theme only when
 `UIElement.UseTheme` is true on it or on the nearest parent that sets it.
 
-**One theme is active.** Several themes can be installed (`UiThemePacks`, in priority order, then by file name), but themes are alternatives, not layers. `GetUiThemePack()` returns the theme whose `pack_id` the player selected (`UiTheme:` in `brigid.cfg`, through `SelectUiTheme` at startup; case ignored), else the first theme ("Automatic"). `UiTheme: none` (`NO_UI_THEME`) makes no theme active, so the flat look shows with themes installed. A selected id that is not installed logs a warning and uses the first theme. A part, colour or font that the active theme does not have takes the flat look, never another theme's. `CoverageKeys` is empty, so two themes give no shared-key warning. The player chooses in the main menu's Config panel, in Options → Settings → Theme (`ThemePicker`), or in the launcher's Theme row: Automatic, each installed theme by its manifest `name` (else its `pack_id`), and None. A choice in the Config panel applies at once: the lobby is made again under the theme, and the lobby connection stays (BRIG-218). A choice in Options applies at the next lobby ("Applies at the lobby"). A choice in the launcher applies on Connect, because the packs load after it. Before the registry initializes, the launcher lists the themes with `ScanUiThemes`, which reads each manifest with the checks of registration and opens no pack for use.
+**One theme is active.** Several themes can be installed (`UiThemePacks`, in priority order, then by file name), but themes are alternatives, not layers. `GetUiThemePack()` returns the theme whose `pack_id` the player selected (`UiTheme:` in `brigid.cfg`, through `SelectUiTheme` at startup; case ignored), else the first theme ("Automatic"). `UiTheme: none` (`NO_UI_THEME`) makes no theme active, so the flat look shows with themes installed. A selected id that is not installed logs a warning and uses the first theme. A part, colour or font that the active theme does not have takes the flat look, never another theme's. `CoverageKeys` is empty, so two themes give no shared-key warning. The player chooses in the main menu's Config panel, in Options → Display → Theme (`ThemePicker`), or in the launcher's Theme row: Automatic, each installed theme by its manifest `name` (else its `pack_id`), and None. A choice in the Config panel applies at once: the lobby is made again under the theme, and the lobby connection stays (BRIG-218). A choice in Options applies at once too: the world and its open windows stay, and take the new parts, colours and title font (BRIG-226). A choice in the launcher applies on Connect, because the packs load after it. Before the registry initializes, the launcher lists the themes with `ScanUiThemes`, which reads each manifest with the checks of registration and opens no pack for use.
 
 `theme.json` at the ZIP root names each part, colour and font by **role**, not by panel or control,
 so every themed button gets the same `button.normal` art. Roles ignore case.
@@ -610,6 +614,10 @@ so every themed button gets the same `button.normal` art. Roles ignore case.
   "fonts": { "title": "title.ttf" }
 }
 ```
+
+**Install and remove in the client (BRIG-133).** + beside the theme list (Config on the main menu, Options → Display in the world) opens a file dialog, and a file dropped on the window goes the same way. `UiThemeInstaller` checks a copy of the file: at most 64 MiB, a manifest that registration accepts, `theme.json` that parses with no part, color or font that the client skips, each image that a part names decodes, and each font passes `FontFileCheck`. A `pack_id` that an installed pack of any type has is refused. The theme then goes into the `themes` folder as `{pack_id}.datf` and applies at once. A refused file changes nothing, and a message says why. - removes a theme that the player installed, and no other.
+
+**Limits.** `theme.json` has at most 1 MiB. An image of a theme has at most 4096 × 4096 pixels (an image of another pack type at most 8192 × 8192); a larger one counts as damaged. The images of a theme that the player installs have at most 256 Mi pixels together.
 
 - `density` — art pixels for each logical (640×480) pixel, from `0.25` to `16`. Default `1`.
 - `filter` — `linear` (default) or `nearest`: how a part is sampled where it is enlarged. Use
@@ -652,7 +660,7 @@ Manifest fields read: **none** beyond the common ones.
   data is `Missing`, as an absent entry is; a read failure is `Unreadable`, and the caller reads it again later. Nothing verifies PNG magic — any
   Skia-decodable format would in fact work despite the `.png` naming convention. Don't rely on that.
 - **Disposal.** The caller owns the returned `SKImage`. `AssetPack.Dispose()` disposes the
-  `ZipArchive`. The registry keeps every registered pack for the life of the process.
+  `ZipArchive`. The registry keeps every registered pack for the life of the process, except a theme that the player removes.
 - **Zip root.** Some Windows ZIP tools wrap contents in a folder named after the archive. If
   `_manifest.json` isn't at the top level immediately, the pack is skipped. Rebuild with contents at
   root.

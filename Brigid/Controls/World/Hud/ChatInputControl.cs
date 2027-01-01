@@ -1,6 +1,8 @@
 #region
+using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Data.Models;
+using Brigid.Networking;
 using Chaos.Extensions.Common;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -29,8 +31,7 @@ public sealed class ChatInputControl : UIPanel
 
     //retail (Kru) Dark Ages caps the say/shout/whisper input field at 55 characters (empirically verified against the
     //retail client — a flat cap, independent of the "Name: " echo prefix / player-name length). On those servers we
-    //hold that limit so we don't emit messages a retail client can't enter; other servers keep the 255-byte string8
-    //wire max. Only the cap changes — the editing/history behavior is identical. Gated on GlobalSettings.IsCursed
+    //hold that limit so we don't emit messages a retail client can't enter; other servers take WireText.MESSAGE_MAX. Only the cap changes — the editing/history behavior is identical. Gated on GlobalSettings.IsCursed
     //(host ends in kru.com).
     private const int RETAIL_MESSAGE_LENGTH = 55;
 
@@ -57,7 +58,24 @@ public sealed class ChatInputControl : UIPanel
     private int WhisperHistoryIndex;
     private string? WhisperTarget;
 
-    public ChatMode Mode { get; private set; }
+    public ChatMode Mode
+    {
+        get;
+
+        private set
+        {
+            field = value;
+
+            //a retail box keeps its cut: Enter does not check its 55 characters, because a macro can have more
+            TextBox.PasteMaxLength = IsMessage && !GlobalSettings.IsCursed ? UITextBox.WHOLE_PASTE : null;
+        }
+    }
+
+    private bool IsMessage => Mode is ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage;
+
+    //the message that Enter refused; the notice goes when the player makes it fit
+    private string? RefusedMessage;
+
     public bool IsFocused => TextBox.IsFocused;
 
     /// <summary>A chat input at <paramref name="rect" />, in the coordinates of its parent.</summary>
@@ -69,7 +87,7 @@ public sealed class ChatInputControl : UIPanel
         Y = rect.Y;
         Width = rect.Width;
         Height = rect.Height;
-        MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : 255;
+        MessageMaxLength = GlobalSettings.IsCursed ? RETAIL_MESSAGE_LENGTH : WireText.MESSAGE_MAX;
 
         PrefixLabel = new UILabel
         {
@@ -102,6 +120,7 @@ public sealed class ChatInputControl : UIPanel
             FocusedBackgroundColor = FocusedBackground
         };
 
+        TextBox.LineKeyPressed += CycleHistory;
         AddChild(TextBox);
 
         //register the chat textbox so popups don't tear keyboard focus away while typing.
@@ -125,6 +144,8 @@ public sealed class ChatInputControl : UIPanel
     public event IgnoreAddedHandler? IgnoreAdded;
     public event IgnoreRemovedHandler? IgnoreRemoved;
     public event IgnoreListRequestedHandler? IgnoreListRequested;
+    public event MessageTooLongHandler? MessageTooLong;
+    public event MessageReplacedHandler? MessageReplaced;
     public event FocusChangedHandler? FocusChanged;
 
     //--- layout ---
@@ -219,6 +240,8 @@ public sealed class ChatInputControl : UIPanel
         }
 
         Mode = mode;
+
+        TextBox.MaxLength = MessageMaxLength;
         MessageHistoryIndex = -1;
         DraftMessage = string.Empty;
         UpdateLayout(prefix, color);
@@ -285,6 +308,7 @@ public sealed class ChatInputControl : UIPanel
             RestoreFromPrompt();
 
         Mode = ChatMode.None;
+        TextBox.MaxLength = MessageMaxLength;
         WhisperTarget = null;
         TextBox.IsReadOnly = false;
         TextBox.IsFocused = false;
@@ -302,12 +326,14 @@ public sealed class ChatInputControl : UIPanel
 
     public void SetText(string text, int cursorPosition)
     {
+        //the text goes in whole, also when it is longer than the box takes from the keys: a retail macro
         TextBox.Text = text;
-        TextBox.CursorPosition = cursorPosition;
+        TextBox.CursorPosition = Math.Min(cursorPosition, TextBox.Text.Length);
         TextBox.ClearSelection();
 
         //message-history swap replaced the contents wholesale — drop undo so Ctrl+Z can't resurrect a prior draft
         TextBox.ResetUndoHistory();
+        MessageReplaced?.Invoke();
     }
 
     private void RestoreFromPrompt()
@@ -401,7 +427,10 @@ public sealed class ChatInputControl : UIPanel
     {
         if (e.Key == Keys.Enter)
         {
-            HandleEnter();
+            //a held Enter acts once: a repeat would send the next text of the box
+            if (!e.IsRepeat)
+                HandleEnter();
+
             e.Handled = true;
 
             return;
@@ -414,9 +443,47 @@ public sealed class ChatInputControl : UIPanel
         }
     }
 
+    //a message that the wire would cut stays in the box, so the player loses no letter of it
+    private bool IsTooLong(string message)
+    {
+        if (!IsMessage)
+            return false;
+
+        //a paste can be longer than the box takes, and an ellipsis goes as three characters
+        var excess = WireText.ExcessOf(message, WireText.MESSAGE_MAX);
+
+        if (excess <= 0)
+            return false;
+
+        RefusedMessage = TextBox.Text;
+        MessageTooLong?.Invoke(excess, message.Contains('…'), TextBox.IsPasteFull);
+
+        return true;
+    }
+
+    //an edit that makes the refused message fit ends its notice
+    private void CheckRefusedMessage()
+    {
+        if ((RefusedMessage is null) || (RefusedMessage == TextBox.Text))
+            return;
+
+        if (WireText.ExcessOf(TextBox.Text.Trim(), WireText.MESSAGE_MAX) > 0)
+        {
+            RefusedMessage = TextBox.Text;
+
+            return;
+        }
+
+        RefusedMessage = null;
+        MessageReplaced?.Invoke();
+    }
+
     private void HandleEnter()
     {
         var message = TextBox.Text.Trim();
+
+        if (IsTooLong(message))
+            return;
 
         switch (Mode)
         {
@@ -545,6 +612,7 @@ public sealed class ChatInputControl : UIPanel
         base.Update(gameTime);
 
         ApplyTextStyle();
+        CheckRefusedMessage();
 
         //self-heal a focus desync: the bar renders active (Mode set) but the box lost focus without
         //going through Unfocus. The bar is hit-invisible while unfocused (by design — idle clicks
@@ -558,27 +626,14 @@ public sealed class ChatInputControl : UIPanel
             else
                 TextBox.IsFocused = true;
         }
+    }
 
-        if (!IsFocused)
-            return;
-
-        switch (Mode)
-        {
-            case ChatMode.WhisperName:
-                if (InputBuffer.WasKeyPressed(Keys.Up))
-                    CycleWhisperTarget(1);
-                else if (InputBuffer.WasKeyPressed(Keys.Down))
-                    CycleWhisperTarget(-1);
-
-                break;
-
-            case ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage:
-                if (InputBuffer.WasKeyPressed(Keys.Up))
-                    CycleMessageHistory(1);
-                else if (InputBuffer.WasKeyPressed(Keys.Down))
-                    CycleMessageHistory(-1);
-
-                break;
-        }
+    //Up and Down that the box itself took: the key that opened the chat, for example a macro on Up, is not one of them
+    private void CycleHistory(int direction)
+    {
+        if (Mode == ChatMode.WhisperName)
+            CycleWhisperTarget(direction);
+        else if (Mode is ChatMode.Normal or ChatMode.Shout or ChatMode.WhisperMessage)
+            CycleMessageHistory(direction);
     }
 }

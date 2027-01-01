@@ -49,6 +49,22 @@ public sealed class ToastQueueTests
     }
 
     [Fact]
+    public void CloseAllTakesOnlyTheToastsOfItsSource()
+    {
+        var queue = new ToastQueue();
+
+        foreach (var (text, source) in new[] { ("one", "a"), ("two", "b"), ("three", "a"), ("four", "a"), ("five", "b"), ("six", "a") })
+            queue.Add(new Toast(text, source));
+
+        queue.CloseAll("a");
+        Assert.Equal(1, queue.WaitingCount);
+
+        queue.Advance(ToastQueue.MOTION_MS);
+
+        Assert.Equal(["five", "two"], Texts(queue));
+    }
+
+    [Fact]
     public void ANewToastRisesAtTheBottom_AndTheOthersMoveUpOnePlace()
     {
         var queue = new ToastQueue();

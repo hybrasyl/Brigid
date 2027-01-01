@@ -76,9 +76,6 @@ public sealed class WorldListControl : FramePanel
 
     private readonly SelectableTab[] Filters = new SelectableTab[TAB_COUNT];
 
-    //how far a themed frame moved the content in from where the constants place it
-    private readonly int ContentOffset;
-
     //per-filter counts are formatted + measured once per snapshot (in UpdateCounts), not per frame; DrawCounts is
     //then pure layout + colour. Both regular and bold widths are cached because the selected count is drawn bold and
     //bold glyphs are wider — the two must right-align to the same edge.
@@ -221,7 +218,7 @@ public sealed class WorldListControl : FramePanel
         closeButton.Clicked += Close;
         AddChild(closeButton);
 
-        ContentOffset = GrowAroundContent(PADDING);
+        GrowAroundContent(PADDING);
         X = (ChaosGame.VIRTUAL_WIDTH - Width) / 2;
         Y = (ChaosGame.VIRTUAL_HEIGHT - Height) / 2;
 

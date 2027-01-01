@@ -5,6 +5,7 @@ using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
+using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Models;
 using Brigid.Rendering;
@@ -46,7 +47,7 @@ public class LegendWindowTests : IDisposable
     private (LegendWindowControl Window, SelfProfile Profile, List<byte> Asked) NewWindow(params LegendMarkEntry[] marks)
     {
         var profile = new SelfProfile();
-        profile.Update("Wizard", "", "", "", "Mileth", marks.ToList());
+        profile.Update("Wizard", "", "", "", 4, "Mileth", marks.ToList());
         List<byte> asked = [];
         var window = new LegendWindowControl(
             profile,
@@ -116,6 +117,26 @@ public class LegendWindowTests : IDisposable
         Assert.Contains(Hidden.Icon, asked);
     }
 
+    //the row kept the colour that it got when the list bound it
+    [Fact]
+    public void AnInvisibleMark_TakesTheColourOfANewTheme()
+    {
+        using var red = UiThemeTests.BuildPack("""{ "colors": { "text.disabled": "#ff0000" } }""");
+        var (window, _, _) = NewWindow(Hidden);
+        window.UseTheme = true;
+        var label = Bind(window)[0].Children.OfType<UILabel>().Single();
+
+        try
+        {
+            AssetPackRegistry.SetUiThemeForTests(red);
+            label.ApplyForegroundRole();
+            Assert.Equal(Color.Red, label.DrawnForegroundColor);
+        } finally
+        {
+            AssetPackRegistry.SetUiThemeForTests(null);
+        }
+    }
+
     //the legacy tab read the icons of the frames of legends.epf only, so a pack icon past the last frame did not show
     [Fact]
     public void ARowAsksForTheIconOfItsOwnId()
@@ -134,11 +155,11 @@ public class LegendWindowTests : IDisposable
 
         Assert.True(window.EmptyShown);
 
-        profile.Update("Wizard", "", "", "", "Mileth", [Warrior]);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", [Warrior]);
 
         Assert.False(window.EmptyShown);
 
-        profile.Update("Wizard", "", "", "", "Mileth", []);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", []);
 
         Assert.True(window.EmptyShown);
     }
@@ -156,7 +177,7 @@ public class LegendWindowTests : IDisposable
         profile.SetProfileText("text");
         Assert.False(window.EmptyShown);
 
-        profile.Update("Wizard", "", "", "", "Mileth", []);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", []);
         Assert.True(window.EmptyShown);
     }
 
@@ -177,10 +198,10 @@ public class LegendWindowTests : IDisposable
         profile.SetProfileText("new text");
         Assert.Equal(scrolled, ScrollOf(window));
 
-        profile.Update("Wizard", "", "", "", "Mileth", marks.ToList());
+        profile.Update("Wizard", "", "", "", 4, "Mileth", marks.ToList());
         Assert.Equal(scrolled, ScrollOf(window));
 
-        profile.Update("Wizard", "", "", "", "Mileth", marks.Append(Warrior).ToList());
+        profile.Update("Wizard", "", "", "", 4, "Mileth", marks.Append(Warrior).ToList());
         Assert.Equal(0, ScrollOf(window));
         Assert.Equal(41, window.Marks.Count);
     }
@@ -200,7 +221,7 @@ public class LegendWindowTests : IDisposable
         var window = new LegendWindowControl(profile, _ => null);
         window.Dispose();
 
-        profile.Update("Wizard", "", "", "", "Mileth", [Warrior]);
+        profile.Update("Wizard", "", "", "", 4, "Mileth", [Warrior]);
 
         Assert.Empty(window.Marks);
     }

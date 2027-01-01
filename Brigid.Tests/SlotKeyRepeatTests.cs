@@ -1,6 +1,7 @@
 using Brigid.Controls.Components;
 using Brigid.Definitions;
 using Brigid.Screens;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
 
@@ -16,24 +17,30 @@ public sealed class SlotKeyRepeatTests
     private sealed class Root : UIPanel
     {
         public readonly List<bool> Repeats = [];
-        public int Uses;
+        public readonly List<string> Used = [];
+        public HudTab? RetailTab;
 
         public override void OnKeyDown(KeyDownEvent e)
         {
             Repeats.Add(e.IsRepeat);
 
-            if ((WorldScreen.SlotHotkeyOf(e, true) is not null) && WorldScreen.UsesSlot(e))
-                Uses++;
+            Assert.True(WorldScreen.HandleSlotKey(e, RetailTab, index => Used.Add($"hotbar {index}"), (kind, slot) => Used.Add($"{kind} {slot}")));
+            Assert.True(e.Handled);
         }
     }
 
     private static BufferedInputEvent Down(Keys key, bool repeat) => BufferedInputEvent.ForKeyDown(key, KeyModifiers.None) with { IsRepeat = repeat };
 
-    [Fact]
-    public void AKeyHeldOverFiveFramesUsesItsSlotOnce()
+    //on the new HUD and on a tab of a retail layout, through the handler of the world screen
+    [Theory]
+    [InlineData(null, "hotbar 0")]
+    [InlineData(HudTab.Inventory, "Item 1")]
+    [InlineData(HudTab.SpellsAlt, "Spell 37")]
+    [InlineData(HudTab.Chat, "Macro 1")]
+    public void AKeyHeldOverFiveFramesUsesItsSlotOnce(HudTab? tab, string used)
     {
         using var dispatcher = new InputDispatcher(registerAsInstance: false);
-        var root = new Root();
+        var root = new Root { RetailTab = tab };
 
         dispatcher.DispatchEvents(root, [Down(Keys.D1, false)], 0);
 
@@ -41,7 +48,7 @@ public sealed class SlotKeyRepeatTests
             dispatcher.DispatchEvents(root, [Down(Keys.D1, true)], frame * 16);
 
         Assert.Equal([false, true, true, true, true], root.Repeats);
-        Assert.Equal(1, root.Uses);
+        Assert.Equal([used], root.Used);
     }
 
     //a press after a release is a new press
@@ -53,7 +60,7 @@ public sealed class SlotKeyRepeatTests
 
         dispatcher.DispatchEvents(root, [Down(Keys.D1, false), BufferedInputEvent.ForKeyUp(Keys.D1, KeyModifiers.None), Down(Keys.D1, false)], 0);
 
-        Assert.Equal(2, root.Uses);
+        Assert.Equal(["hotbar 0", "hotbar 0"], root.Used);
     }
 
     //one table decides which tabs of a retail layout take the number keys, for the press and for its repeats
@@ -72,7 +79,14 @@ public sealed class SlotKeyRepeatTests
     [InlineData(HudTab.Stats)]
     [InlineData(HudTab.ExtendedStats)]
     [InlineData(HudTab.Tools)]
-    public void ATabWithNoSlotsTakesNoNumberKey(HudTab tab) => Assert.Null(WorldScreen.TabSlotUseOf(tab, 1));
+    public void ATabWithNoSlotsTakesNoNumberKey(HudTab tab)
+    {
+        var e = new KeyDownEvent { Key = Keys.D1 };
+
+        Assert.Null(WorldScreen.TabSlotUseOf(tab, 1));
+        Assert.False(WorldScreen.HandleSlotKey(e, tab, _ => Assert.Fail("the hotbar"), (_, _) => Assert.Fail("a slot")));
+        Assert.False(e.Handled);
+    }
 
     [Fact]
     public void AKeyEventForgetsTheRepeatAtAReset()

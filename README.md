@@ -113,7 +113,9 @@ These are the content types:
 
 [assetPackList.md](assetPackList.md) gives the entry names, the manifest fields and the rules of each type.
 
-A `ui_theme` pack is different from the other types: only one theme is active at a time. Select the theme in the launcher, or in Config on the main menu, where it applies at once. In the world, Options → Settings saves a theme that applies at the next return to the main menu.
+A `ui_theme` pack is different from the other types: only one theme is active at a time. Select the theme in the launcher, or in Config on the main menu, where it applies at once. In the world, Options → Display → Theme also applies at once.
+
+To install a theme from a file, click + beside the theme list, or drop the `.datf` file on the window. Brigid checks the file and applies the theme at once. To remove a theme that you installed, select it and click -.
 
 ## Default keys
 
@@ -126,7 +128,7 @@ You can change each of these keys in Options → Keybinds.
 | Q | Pause menu |
 | W, E, R, T, Y | Boards, world list, social status, town map, group |
 | Tab | Tab map. Page Up and Page Down zoom it. |
-| 1 to 0, -, = | Use the slot of the current panel |
+| 1 to 0, -, = | Use the slots of the hotbar, or of the current panel on a retail layout |
 | Space | Assail |
 | Enter | Chat |
 | Shift+1, Shift+' | Shout, whisper |

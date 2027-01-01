@@ -15,7 +15,20 @@ internal sealed class LogCapture : IDisposable
     public LogCapture() => NoticeDebugLog.UseFolder(Folder);
 
     /// <summary>The text of the log so far.</summary>
-    public string Text => File.Exists(LogFile) ? File.ReadAllText(LogFile) : string.Empty;
+    public string Text
+    {
+        get
+        {
+            if (!File.Exists(LogFile))
+                return string.Empty;
+
+            //another thread can write a line now: a read that does not share the write fails, or makes the log lose the line
+            using var file = new FileStream(LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(file);
+
+            return reader.ReadToEnd();
+        }
+    }
 
     private string LogFile => Path.Combine(Folder, NoticeDebugLog.FILE_NAME);
 

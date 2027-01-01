@@ -890,7 +890,8 @@ public sealed class NpcSessionControl : PrefabPanel, INpcPortraitHost
         {
             //while awaiting the server's reply, swallow advance keys — don't fall through to the close branch
             //below (Next is temporarily disabled by the pacing latch, which would otherwise read as "no next").
-            if (ResponsePending)
+            //so is a key that was down before the dialogue came, or before its options (Space is the assail key)
+            if (ResponsePending || e.IsHeldFromElsewhere || (e.IsRepeat && DialogOption.Visible))
             {
                 e.Handled = true;
 

@@ -1,5 +1,6 @@
 #region
 using Brigid.Collections;
+using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
@@ -750,6 +751,7 @@ public sealed partial class WorldScreen
     private void HandleRedirectReceived(RedirectInfo info)
     {
         RedirectInProgress = true;
+        LeaveWorldServer();
         EndBoardsAtTransfer(BoardRequests, WorldState.Board, HideAllBoardControls);
 
         //server-initiated world transfer (dachaidh, express ship, Temuair↔Medenia): cover the reconnect gap
@@ -760,6 +762,26 @@ public sealed partial class WorldScreen
             MapPreloaded = false;
             MapLoading.Show();
         }
+    }
+
+    //ends what only the world server of now can finish: an open exit confirmation (its timer would confirm to no server),
+    //the state objects of LeaveServer, an editable paper (its slot names an item of the old server, so its save would write
+    //to another item), a gold drop (its target is a tile or an entity of the old server), and the spell prompt, the aim and
+    //the chant (their slot names a spell of the old server). A redirect calls it, because a
+    //transfer can start and end between two updates, and so does each update out of the world, for a lost connection
+    private void LeaveWorldServer()
+    {
+        if (ExitFlow.IsConfirming)
+            CancelExit();
+
+        WorldState.LeaveServer();
+
+        if (Notepad.IsEditable)
+            Notepad.Discard();
+
+        GoldDrop.Hide();
+        SpellPrompt.Hide();
+        CastingSystem.Reset();
     }
 
     /// <summary>
@@ -958,7 +980,7 @@ public sealed partial class WorldScreen
 
         //the Details window of the new hud reads the profile from state, and the activity log reads its marks (BRIG-151)
         var nationName = DataContext.MetaFiles.GetNationName(args.NationFlag);
-        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, nationName, marks);
+        WorldState.SelfProfile.Update(args.ClassName, args.GuildName, args.GuildRank, args.CurrentTitle, args.NationFlag, nationName, marks);
 
         //ability metadata (skills/spells from sclass file)
         var abilityMetadata = DataContext.MetaFiles.GetAbilityMetadata(args.Class);
@@ -1361,7 +1383,13 @@ public sealed partial class WorldScreen
         DataContext.MetaFiles.ClearCaches();
         DataContext.MetaFiles.BuildItemIndex();
 
-        //the self profile can come before the sync ends, so the events are read again from the new files
+        //the self profile can come before the sync ends, so the nation name and the events are read again from the new files
+        if (WorldState.SelfProfile is { HasProfile: true } profile)
+        {
+            profile.SetNationName(DataContext.MetaFiles.GetNationName(profile.NationId));
+            StatusBook.SetNation(profile.NationId);
+        }
+
         WorldState.Events.SetEntries(DataContext.MetaFiles.GetEventMetadata());
         ShowStatusBookEvents();
     }
@@ -1419,7 +1447,10 @@ public sealed partial class WorldScreen
     ///     makes the exit wait for OK.
     /// </summary>
     internal static bool BeginsExit(ExitFlow flow, bool closeClient, MailWindowControl mail, ReportWindowControl report)
-        => flow.Begin(closeClient, mail.HasUnsentForm || report.HasDraft);
+        => flow.Begin(closeClient, HoldsUnsentText(mail, report));
+
+    /// <summary>True when an exit would lose a mail or a report that is not sent.</summary>
+    internal static bool HoldsUnsentText(MailWindowControl mail, ReportWindowControl report) => mail.HasUnsentForm || report.HasDraft;
 
     /// <summary>Confirms an exit; a changed note of <paramref name="diary" /> saves first, and a failed save stops the exit.</summary>
     internal static bool ConfirmsExit(ExitFlow flow, DiaryWindowControl diary) => flow.Confirm(diary.SaveEdit);
@@ -1449,8 +1480,8 @@ public sealed partial class WorldScreen
                 (false, true) => $"The Report window has a report that is not sent.\nPress OK to {action}, and the report is lost.",
                 (true, false) => $"The Mail window has a form that is not sent.\nPress OK to {action}, and the form is lost.",
 
-                //the send went through while the question showed
-                _ => $"The report or the mail is sent now.\nPress OK to {action}."
+                //the player sent or cleared the text while the question showed
+                _ => $"Press OK to {action}."
             });
 
         var counting = closesClient ? "Exiting the game" : "Logging out";

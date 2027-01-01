@@ -225,6 +225,19 @@ public delegate void ShoutSentHandler(string message);
 public delegate void WhisperSentHandler(string recipient, string message);
 
 /// <summary>
+///     Enter on a chat message that is too long to send, by the number of characters past the limit.
+///     <paramref name="hasEllipsis" /> is true when the message has an ellipsis, which goes as three characters, and
+///     <paramref name="isCut" /> when the box cut a paste, so more than the count is too long. The message stays in the box.
+/// </summary>
+public delegate void MessageTooLongHandler(int excess, bool hasEllipsis, bool isCut);
+
+/// <summary>
+///     Another text took the place of the text in the chat box: a message of the history, a macro, or an edit that makes a
+///     refused message fit.
+/// </summary>
+public delegate void MessageReplacedHandler();
+
+/// <summary>
 ///     A player name was added to the ignore list.
 /// </summary>
 public delegate void IgnoreAddedHandler(string name);

@@ -117,9 +117,9 @@ public sealed class ThemeArtRetryTests : IDisposable
     }
 
     //a panel that GrowAroundContent laid out for the flat frame keeps the flat look when its frame part reads later, so the
-    //border art does not draw over the content; a panel built after the read makes room for the frame
+    //border art does not draw over the content; its next update makes room for the frame (BRIG-226)
     [Fact]
-    public void APanelLaidOutForTheFlatFrame_KeepsIt_WhenItsFramePartReadsLater()
+    public void APanelLaidOutForTheFlatFrame_KeepsItUntilItsUpdate_WhenItsFramePartReadsLater()
     {
         Install(
             """{ "parts": { "frame.panel": { "file": "f.png", "slice": [8, 8, 8, 8] } } }""",
@@ -137,6 +137,10 @@ public sealed class ThemeArtRetryTests : IDisposable
         var themed = new GrownPanel();
         Assert.True(themed.DrawsThemeFrame);
         Assert.True(themed.Width > flat.Width);
+
+        flat.Update(new GameTime());
+        Assert.True(flat.DrawsThemeFrame);
+        Assert.Equal(themed.Width, flat.Width);
     }
 
     //the frame part reads while the menu is open, with a wider border than the menu has: the rows stay under their labels.
@@ -177,10 +181,10 @@ public sealed class ThemeArtRetryTests : IDisposable
         Assert.True(menu.Width > flatWidth);
     }
 
-    //a themed modal grows for the border in its constructor, and the world screen builds most of its modals one time: the
-    //late border moved the title and the bottom bar over the content
+    //the world screen builds most of its modals one time: a border that reads late grows the modal at its next show, and the
+    //content keeps its size
     [Fact]
-    public void AThemedModal_KeepsItsFlatLayout_WhenItsFramePartReadsLater()
+    public void AThemedModal_TakesTheFrameThatReadLate_WhenItShows()
     {
         FontEngine.Initialize(0);
         Install(
@@ -189,17 +193,15 @@ public sealed class ThemeArtRetryTests : IDisposable
         Fail();
         using var modal = new ThemedModal();
         var content = modal.ContentBounds;
-        Assert.True(modal.DrawsThemeFrame);
+        var flatWidth = modal.Width;
 
         Recover();
-        modal.Show();
         Assert.False(modal.DrawsThemeFrame);
-        Assert.Equal(content, modal.ContentBounds);
 
-        using var again = new ThemedModal();
-        Assert.True(again.DrawsThemeFrame);
-        Assert.Equal(content.Size, again.ContentBounds.Size);
-        Assert.True(again.Width > modal.Width);
+        modal.Show();
+        Assert.True(modal.DrawsThemeFrame);
+        Assert.Equal(content.Size, modal.ContentBounds.Size);
+        Assert.True(modal.Width > flatWidth);
     }
 
     private sealed class ThemedModal() : CenteredModalPanel("Title", 200, 100, true);

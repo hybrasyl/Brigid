@@ -37,8 +37,9 @@ internal sealed class StepPace(TimeProvider? clock = null)
     private long? LastStep;
     private float LastStepMs;
 
-    //the key that queued the step while the player held it at rest: its release takes the step back
+    //the key whose repeat queued the step, with its modifiers: the release of one of them takes the step back
     private Keys? HeldKey;
+    private KeyModifiers HeldModifiers;
 
     /// <summary>The direction of the step that a key queued, or null.</summary>
     public Direction? Queued { get; private set; }
@@ -64,27 +65,42 @@ internal sealed class StepPace(TimeProvider? clock = null)
     public void MapChanged() => LastStepMs = Math.Min(LastStepMs, MIN_STEP_MS);
 
     /// <summary>
-    ///     Queues the step of a key. A release takes back only a step that a repeat of the key queued at rest: the player
+    ///     Queues the step of a key. A release takes back only a step that a repeat of the key queued: the player
     ///     held the key to go on, and stopped. The step of a press stays, so a tap is not lost.
     /// </summary>
-    public void Queue(WorldEntity player, Direction direction, KeyDownEvent e)
+    public void Queue(Direction direction, KeyDownEvent e)
     {
         Queued = direction;
-        HeldKey = e.IsRepeat && player.IsAtRest ? e.Key : null;
+        HeldKey = e.IsRepeat ? e.Key : null;
+        HeldModifiers = e.IsRepeat ? e.Modifiers : KeyModifiers.None;
     }
 
-    /// <summary>The player released <paramref name="key" />.</summary>
-    public void KeyReleased(Keys key)
+    /// <summary>
+    ///     The player released a key. The release of one Shift changes nothing while the other one is down: the modifiers of
+    ///     the event are those that are still down.
+    /// </summary>
+    public void KeyReleased(KeyUpEvent e)
     {
-        if (HeldKey == key)
+        if ((HeldKey == e.Key) || ((HeldModifiers & ModifierOf(e.Key) & ~e.Modifiers) != 0))
             DropQueued();
     }
+
+    private static KeyModifiers ModifierOf(Keys key)
+        => key switch
+        {
+            Keys.LeftShift or Keys.RightShift     => KeyModifiers.Shift,
+            Keys.LeftControl or Keys.RightControl => KeyModifiers.Ctrl,
+            Keys.LeftAlt or Keys.RightAlt         => KeyModifiers.Alt,
+            Keys.LeftWindows or Keys.RightWindows => KeyModifiers.Meta,
+            _                                     => KeyModifiers.None
+        };
 
     /// <summary>Drops the queued step: the player did something newer.</summary>
     public void DropQueued()
     {
         Queued = null;
         HeldKey = null;
+        HeldModifiers = KeyModifiers.None;
     }
 
     /// <summary>

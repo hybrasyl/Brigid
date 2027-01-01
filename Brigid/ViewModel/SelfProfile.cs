@@ -36,6 +36,9 @@ public sealed class SelfProfile
     /// <summary>The titles that the player has. The retail profile sends only the current one (HS-1724).</summary>
     public IReadOnlyList<string> Titles => [Title];
 
+    /// <summary>The number of the player's nation, or 0. The nation badges use it.</summary>
+    public byte NationId { get; private set; }
+
     /// <summary>The name of the player's nation, or empty.</summary>
     public string NationName { get; private set; } = string.Empty;
 
@@ -76,6 +79,7 @@ public sealed class SelfProfile
         string guildName,
         string guildRank,
         string title,
+        byte nationId,
         string nationName,
         IReadOnlyList<LegendMarkEntry> legendMarks)
     {
@@ -85,6 +89,7 @@ public sealed class SelfProfile
         GuildName = guildName.Trim();
         GuildRank = guildRank.Trim();
         Title = title.Trim();
+        NationId = nationId;
         NationName = nationName;
         LegendMarks = [.. legendMarks];
         HasProfile = true;
@@ -92,6 +97,16 @@ public sealed class SelfProfile
 
         if (marksChanged)
             LegendMarksChanged?.Invoke();
+    }
+
+    /// <summary>Sets the name of the nation again: the profile can come before the file with the names.</summary>
+    public void SetNationName(string name)
+    {
+        if (NationName == name)
+            return;
+
+        NationName = name;
+        Changed?.Invoke();
     }
 
     /// <summary>Sets the portrait file; returns false, with no change, for the same bytes.</summary>
@@ -126,6 +141,7 @@ public sealed class SelfProfile
         GuildName = string.Empty;
         GuildRank = string.Empty;
         Title = string.Empty;
+        NationId = 0;
         NationName = string.Empty;
         LegendMarks = [];
         HasProfile = false;

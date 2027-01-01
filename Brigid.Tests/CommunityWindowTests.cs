@@ -1,4 +1,5 @@
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Controls.Scrolling;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Hud.Main.Windows;
@@ -20,6 +21,7 @@ public sealed class CommunityWindowTests : IDisposable
 {
     private readonly WorldListModel Source = new();
     private readonly SocialLists Social = new();
+    private readonly SelfProfile Profile = new();
     private readonly HudTooltip Tooltip = new() { PointerX = () => 0, PointerY = () => 0 };
     private readonly List<UIElement> Owned = [];
 
@@ -33,7 +35,7 @@ public sealed class CommunityWindowTests : IDisposable
 
     private CommunityWindowControl NewWindow(bool hybrasyl = false)
     {
-        var window = new CommunityWindowControl(Source, Tooltip, hybrasyl, () => "Self", Social);
+        var window = new CommunityWindowControl(Source, Tooltip, hybrasyl, () => "Self", Social, Profile);
         window.SetBounds(new Rectangle(0, 0, 298, 311));
         Owned.Add(window);
 
@@ -65,14 +67,111 @@ public sealed class CommunityWindowTests : IDisposable
         Assert.Equal(CommunityWindowControl.SOCIAL, window.ShownTab);
         Assert.True(window.FindChild<UIPanel>("social")!.Visible);
 
-        var tabs = window.FindChild<Brigid.Controls.Generic.TabStrip>("tabs")!;
+        var tabs = window.FindChild<TabStrip>("tabs")!;
         Assert.False(tabs.IsTabEnabled(CommunityWindowControl.CONQUEST));
 
-        tabs.FindChild<Brigid.Controls.Generic.SelectableTab>("tab_1")!.OnClick(new ClickEvent { Button = MouseButton.Left });
+        tabs.FindChild<SelectableTab>("tab_1")!.OnClick(new ClickEvent { Button = MouseButton.Left });
 
         Assert.Equal(CommunityWindowControl.GUILD, window.ShownTab);
         Assert.False(window.FindChild<UIPanel>("social")!.Visible);
         Assert.Equal("Not yet implemented.", window.FindChild<UILabel>("page_text")!.Text);
+    }
+
+    [Fact]
+    public void TheTabsAreInOrder_AndFillTheWidthOfTheWindow()
+    {
+        var tabs = NewWindow().FindChild<TabStrip>("tabs")!;
+
+        Assert.Equal(["Social", "Guild", "Nation", "Conquest"], tabs.Children.OfType<SelectableTab>().Select(tab => tab.Children.OfType<UILabel>().Single().Text));
+        Assert.Equal(298, tabs.Width);
+    }
+
+    //the tab shows the nation alone, and asks for the profile, which can be old
+    [Fact]
+    public void TheNationTabShowsTheNationOfTheProfile_AndAsksForIt()
+    {
+        var window = NewWindow(hybrasyl: true);
+        var asks = 0;
+        window.ProfileRequested += () => asks++;
+        var page = window.FindChild<NationPageControl>("nation")!;
+        Assert.False(page.Visible);
+
+        window.FindChild<TabStrip>("tabs")!.FindChild<SelectableTab>("tab_2")!.OnClick(new ClickEvent { Button = MouseButton.Left });
+        Profile.Update("Priest", "", "", "", 4, "Mileth", []);
+
+        Assert.Equal(1, asks);
+        Assert.True(page.Visible);
+        Assert.Equal("Mileth", page.NameShown);
+        Assert.False(window.FindChild<UIPanel>("social")!.Visible);
+        Assert.False(window.FindChild<UILabel>("page_text")!.Visible);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyHybrasylHasTheStandingAndHomeInnRows(bool hybrasyl)
+    {
+        var page = NewWindow(hybrasyl).FindChild<NationPageControl>("nation")!;
+
+        Assert.Equal(hybrasyl, page.FindChild<HudBox>("standing") is not null);
+        Assert.Equal(hybrasyl, page.FindChild<HudBox>("home_inn") is not null);
+        Assert.NotNull(page.FindChild<HudBox>("emblem_box"));
+    }
+
+    //on a first login the profile comes before the file with the names of the nations
+    [Fact]
+    public void ANationNameThatComesAfterTheProfile_Shows()
+    {
+        var page = NewWindow().FindChild<NationPageControl>("nation")!;
+        var changes = 0;
+        Profile.Update("Priest", "", "", "", 4, "", []);
+        Profile.Changed += () => changes++;
+        Assert.Equal(string.Empty, page.NameShown);
+
+        Profile.SetNationName("Mileth");
+        Profile.SetNationName("Mileth");
+
+        Assert.Equal("Mileth", page.NameShown);
+        Assert.Equal(1, changes);
+    }
+
+    //a second click on the tab that shows asks for no other profile
+    [Fact]
+    public void AClickOnTheNationTabThatShows_AsksForNothing()
+    {
+        var window = NewWindow();
+        var asks = 0;
+        window.ProfileRequested += () => asks++;
+        var tab = window.FindChild<TabStrip>("tabs")!.FindChild<SelectableTab>("tab_2")!;
+
+        tab.OnClick(new ClickEvent { Button = MouseButton.Left });
+        tab.OnClick(new ClickEvent { Button = MouseButton.Left });
+
+        Assert.Equal(1, asks);
+    }
+
+    //the badge comes by the nation's number, again at each update, so art that could not be read shows later
+    [Fact]
+    public void TheEmblemAsksForTheBadgeOfTheNation()
+    {
+        List<byte> asked = [];
+        var page = new NationPageControl(Profile, hybrasyl: true, id =>
+        {
+            asked.Add(id);
+
+            return null;
+        });
+        Owned.Add(page);
+
+        Profile.Update("Priest", "", "", "", 4, "Mileth", []);
+        page.Update(new GameTime());
+        page.Update(new GameTime());
+        Assert.Equal([4, 4], asked);
+
+        Profile.Clear();
+        Assert.Equal(string.Empty, page.NameShown);
+        page.Update(new GameTime());
+        Assert.Equal(0, asked[^1]);
     }
 
     [Fact]
@@ -83,7 +182,7 @@ public sealed class CommunityWindowTests : IDisposable
         window.ListRequested += () => asks++;
 
         window.ShowSocialTab();
-        window.FindChild<Brigid.Controls.Generic.TabStrip>("tabs")!.FindChild<Brigid.Controls.Generic.SelectableTab>("tab_0")!
+        window.FindChild<TabStrip>("tabs")!.FindChild<SelectableTab>("tab_0")!
               .OnClick(new ClickEvent { Button = MouseButton.Left });
 
         Assert.Equal(2, asks);

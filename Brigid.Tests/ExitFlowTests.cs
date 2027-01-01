@@ -52,11 +52,11 @@ public sealed class ExitFlowTests
     public void TheConfirmationNamesTheReportThatIsLost(bool losesMail, string expected)
         => Assert.Equal(expected, WorldScreen.ExitConfirmationText(true, 10, waitsForOk: true, losesMail, losesReport: true).Text);
 
-    //the send that the player waited for went through while the question showed
+    //the text went while the question showed: a send can still wait for its answer, so the question promises nothing
     [Fact]
-    public void TheConfirmationNamesNoFormAfterTheSend()
+    public void TheConfirmationNamesNoLoss_WhenTheTextIsGone()
         => Assert.Equal(
-            "The report or the mail is sent now.\nPress OK to exit.",
+            "Press OK to exit.",
             WorldScreen.ExitConfirmationText(true, 10, waitsForOk: true, losesMail: false, losesReport: false).Text);
 
     //a Cancel ends the wait, and the next exit with no form confirms by itself again
@@ -97,6 +97,21 @@ public sealed class ExitFlowTests
         Flow.Begin(false);
         Assert.True(Flow.Confirm(() => ++saves > 1));
         Assert.True(Flow.IsAwaitingLogout);
+    }
+
+    //the player starts a report while the time runs
+    [Fact]
+    public void ATextThatStartsInTheCountdownStopsIt()
+    {
+        Flow.WaitForOk();
+        Assert.False(Flow.WaitsForOk);
+
+        Flow.Begin(false);
+        Flow.Tick(ExitFlow.CONFIRM_SECONDS / 2, redirecting: false);
+        Flow.WaitForOk();
+
+        Assert.Equal(ExitStep.None, Flow.Tick(ExitFlow.CONFIRM_SECONDS, redirecting: false));
+        Assert.True(Flow.IsConfirming);
     }
 
     //a second exit while the confirmation is open can make it wait; it never ends a wait

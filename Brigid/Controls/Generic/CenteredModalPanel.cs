@@ -77,8 +77,8 @@ public abstract class CenteredModalPanel : FramePanel
     /// <summary>
     ///     The distance from the panel edge to the content: <see cref="PADDING" />, or more inside a themed frame whose border
     ///     art is wider. The title band and the bottom bar move in by the same extra amount. A
-    ///     <see cref="ModalFrame.Themed" /> modal grows for the border in its constructor only, so it keeps the inset of
-    ///     that layout: a frame part that reads later (BRIG-227) shows when the modal is built again.
+    ///     <see cref="ModalFrame.Themed" /> modal keeps the inset of its last layout until <see cref="FramePanel.FitFrame" />
+    ///     lays it out for a new frame.
     /// </summary>
     protected int Inset => TitleRow ? PADDING : Themed ? LaidOutInset : InsetFor(PADDING);
 
@@ -144,15 +144,10 @@ public abstract class CenteredModalPanel : FramePanel
             UseTheme = true;
 
         //the title-row look has one inset under any theme, and draws the theme part at each width of its border
-        if (!TitleRow)
-            TakeInset(PADDING);
-
         if (Themed)
-        {
-            var extra = LaidOutInset - PADDING;
-            Width += 2 * extra;
-            Height += 2 * extra;
-        }
+            GrowAroundContent(PADDING);
+        else if (!TitleRow)
+            TakeInset(PADDING);
 
         PlaceInViewport();
 
@@ -234,10 +229,31 @@ public abstract class CenteredModalPanel : FramePanel
     {
         Width = width;
         Height = height;
+        PlaceChrome();
+        PlaceInViewport();
+    }
+
+    //the title and the buttons, which follow the edges of the panel
+    private void PlaceChrome()
+    {
         PlaceTitle();
         PlaceTitleButtons();
         PlaceBottomBarRow();
         RelayoutBottomBar();
+    }
+
+    //a themed modal keeps the size of its content. A flat one keeps its own size, and gets another inset when it is added
+    //under a themed parent after its constructor laid it out
+    protected override void OnFrameFitted()
+    {
+        if (!Themed)
+            TakeInset(PADDING);
+
+        PlaceChrome();
+
+        if (!Themed)
+            LayoutContent();
+
         PlaceInViewport();
     }
 
@@ -338,23 +354,6 @@ public abstract class CenteredModalPanel : FramePanel
         Y = position.Y;
     }
 
-    /// <summary>
-    ///     Places the title, the bottom bar and the content again when <see cref="Inset" /> changed: a panel becomes themed
-    ///     when it is added under a themed parent, after its constructor laid it out flat.
-    /// </summary>
-    private void EnsureFrameLayout()
-    {
-        if (TitleRow || (Inset == LaidOutInset))
-            return;
-
-        TakeInset(PADDING);
-        PlaceTitle();
-
-        PlaceBottomBarRow();
-        RelayoutBottomBar();
-        LayoutContent();
-    }
-
     //puts the bottom-bar buttons on the bar's row
     private void PlaceBottomBarRow()
     {
@@ -376,18 +375,10 @@ public abstract class CenteredModalPanel : FramePanel
     }
 
     /// <summary>
-    ///     Called when <see cref="ContentBounds" /> changed after the constructor, because the frame border changed. A
-    ///     subclass whose content is placed from <see cref="ContentBounds" /> places it again here.
+    ///     Places the content from <see cref="ContentBounds" />. The base calls it when the frame border of a flat modal
+    ///     changed; a themed modal moves its content with its frame (<see cref="FramePanel.FitFrame" />).
     /// </summary>
     protected virtual void LayoutContent() { }
-
-    public override void Update(GameTime gameTime)
-    {
-        if (Visible)
-            EnsureFrameLayout();
-
-        base.Update(gameTime);
-    }
 
     /// <summary>Pushes the panel onto the control stack and reveals it. Idempotent.</summary>
     public virtual void Show()
@@ -395,7 +386,7 @@ public abstract class CenteredModalPanel : FramePanel
         if (Visible)
             return;
 
-        EnsureFrameLayout();
+        FitFrame();
         PlaceInViewport();
         InputDispatcher.Instance?.PushControl(this);
         Visible = true;
@@ -468,9 +459,9 @@ public abstract class CenteredModalPanel : FramePanel
         //a modal captures input: unless it lets keys through, swallow every remaining key so world hotkeys that
         //sit above the control-stack guard (Q/W/E/R panel toggles, Enter chat focus, …) don't fire underneath
         //while it's open. Focused textboxes still receive their keys — explicit-focus (phase 1) dispatch runs
-        //before this phase-2 handler. Matches retail, where the options popups blocked other actions. Alt+Enter changes
-        //the window size on every screen, so it always goes on.
-        if (!LetsKeysThrough && !((e.Key == Keys.Enter) && e.Alt))
+        //before this phase-2 handler. Matches retail, where the options popups blocked other actions. The window size key
+        //(Alt+Enter) works on every screen, because the dispatcher gives it to the root first (phase 0).
+        if (!LetsKeysThrough)
             e.Handled = true;
     }
 

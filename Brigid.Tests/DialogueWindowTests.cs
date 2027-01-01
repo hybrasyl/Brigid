@@ -459,7 +459,7 @@ public sealed class DialogueWindowTests : IDisposable
         ClickOption(1);
 
         Assert.True(Button("ok").Enabled);
-        Assert.Equal(1, Window.FindChild<VirtualizedListView<DialogueChoice, DialogueChoiceRow>>("options")!.SelectedIndex);
+        Assert.Equal(1, OptionList.SelectedIndex);
         Assert.Empty(answers);
 
         Button("ok").PerformClick();
@@ -477,13 +477,13 @@ public sealed class DialogueWindowTests : IDisposable
     {
         var row = new DialogueChoiceRow(100);
 
-        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red"), Selected = true });
+        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red"), Selected = true }, inPuzzle: true);
         row.OnMouseEnter();
 
         Assert.True(row.ShowsSelected);
         Assert.Equal(DialogPalette.ButtonPressFill, row.DrawnBackgroundColor);
 
-        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red") });
+        row.Bind(new VirtualRow<DialogueChoice> { Kind = VirtualRowKind.Item, Item = new DialogueChoice("Red") }, inPuzzle: true);
 
         Assert.False(row.ShowsSelected);
         Assert.Equal(DialogPalette.ButtonHoverFill, row.DrawnBackgroundColor);
@@ -565,7 +565,7 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(0, answers);
         Assert.Equal("Aingeal", Window.TitleText);
         Assert.False(Window.FindChild<UIElement>("image")!.Visible);
-        Assert.Equal(-1, Window.FindChild<VirtualizedListView<DialogueChoice, DialogueChoiceRow>>("options")!.SelectedIndex);
+        Assert.Equal(0, OptionList.SelectedIndex);
         Assert.Equal(Window.ContentBounds.Y, text.Y);
         Assert.Equal(text.Y + text.Height + 4, options.Y);
 
@@ -731,28 +731,250 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal("", Window.Prompt.Field.Text);
     }
 
-    //Enter and Space pick the first option of a menu, as in the classic session; while a reply waits they do nothing
+    private VirtualizedListView<DialogueChoice, DialogueChoiceRow> OptionList
+        => Window.FindChild<VirtualizedListView<DialogueChoice, DialogueChoiceRow>>("options")!;
+
+    private KeyDownEvent Press(Keys key, KeyModifiers modifiers = KeyModifiers.None, bool heldFromElsewhere = false, bool repeat = false)
+    {
+        var e = new KeyDownEvent { Key = key, Modifiers = modifiers, IsHeldFromElsewhere = heldFromElsewhere, IsRepeat = repeat };
+        Window.OnKeyDown(e);
+
+        return e;
+    }
+
+    private List<int> ShowMenu(params string[] options)
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = [.. options] }));
+        var picks = new List<int>();
+        Window.OptionPicked += picks.Add;
+
+        return picks;
+    }
+
+    //the rows that show the key focus, as a frame binds them
+    private IEnumerable<string> FocusedRows()
+    {
+        OptionList.BindRowsNow();
+
+        return Enumerable.Range(0, DialogueWindowControl.OPTION_ROWS)
+                         .Select(i => Window.FindChild<DialogueChoiceRow>($"option_{i}")!)
+                         .Where(row => row.HasKeyFocus)
+                         .Select(row => row.Text);
+    }
+
+    [Fact]
+    public void UpAndDownMoveTheOptionThatEnterPicks()
+    {
+        var picks = ShowMenu("Buy", "Sell", "Repair");
+
+        Assert.Equal(["Buy"], FocusedRows());
+
+        Assert.True(Press(Keys.Down).Handled);
+        Press(Keys.Down);
+        Assert.True(Press(Keys.Up).Handled);
+
+        Assert.Equal(["Sell"], FocusedRows());
+        Assert.Empty(picks);
+
+        Press(Keys.Enter);
+
+        Assert.Equal([1], picks);
+    }
+
+    [Fact]
+    public void TheOptionsWrapAtTheEndsAndStayInView()
+    {
+        ShowMenu("1", "2", "3", "4", "5", "6", "7");
+
+        Press(Keys.Up);
+        Assert.Equal(["7"], FocusedRows());
+
+        Press(Keys.Down);
+        Assert.Equal(["1"], FocusedRows());
+
+        for (var i = 0; i < 5; i++)
+            Press(Keys.Down);
+
+        Assert.Equal(["6"], FocusedRows());
+    }
+
+    [Fact]
+    public void ANewMenuStartsOnItsFirstOption()
+    {
+        ShowMenu("1", "2", "3", "4", "5", "6", "7");
+        Press(Keys.Up);
+
+        ShowMenu("Yes", "No");
+
+        Assert.Equal(["Yes"], FocusedRows());
+    }
+
+    //the player does not walk with the key either
+    [Fact]
+    public void TheKeysDoNotMoveWhileAReplyWaits()
+    {
+        ShowMenu("Yes", "No");
+        Dialogue.TryBeginReply();
+
+        Assert.True(Press(Keys.Down).Handled);
+        Assert.Equal(0, OptionList.SelectedIndex);
+    }
+
+    [Fact]
+    public void AKeyThatThePlayerHoldsToWalkDoesNotMoveThroughAMenuThatComes()
+    {
+        ShowMenu("Yes", "No");
+
+        Assert.True(Press(Keys.Down, heldFromElsewhere: true, repeat: true).Handled);
+        Assert.Equal(0, OptionList.SelectedIndex);
+    }
+
+    //the press went to this window, at the menu before, so the dispatcher does not mark the repeats
+    [Fact]
+    public void AnArrowHeldSinceTheMenuBeforeDoesNotMoveThroughTheNext()
+    {
+        ShowMenu("1", "2", "3");
+        Press(Keys.Down);
+        Press(Keys.Down, repeat: true);
+        Assert.Equal(2, OptionList.SelectedIndex);
+
+        ShowMenu("Yes", "No");
+
+        Assert.True(Press(Keys.Down, repeat: true).Handled);
+        Assert.Equal(0, OptionList.SelectedIndex);
+
+        Press(Keys.Down);
+        Assert.Equal(1, OptionList.SelectedIndex);
+    }
+
+    //the player presses the other arrow while the first one is still down
+    [Fact]
+    public void APressOfOneArrowDoesNotLetTheRepeatsOfTheOtherIn()
+    {
+        ShowMenu("1", "2", "3", "4");
+
+        Press(Keys.Down);
+        Assert.True(Press(Keys.Up, repeat: true).Handled);
+        Assert.Equal(1, OptionList.SelectedIndex);
+
+        Press(Keys.Down, repeat: true);
+        Assert.Equal(2, OptionList.SelectedIndex);
+    }
+
+    //the dispatcher marks a repeat whose press went to another panel, also after a press here
+    [Fact]
+    public void AKeyHeldFromElsewhereDoesNotMove_AlsoAfterAPress()
+    {
+        ShowMenu("1", "2", "3");
+        Press(Keys.Down);
+
+        Assert.True(Press(Keys.Down, heldFromElsewhere: true, repeat: true).Handled);
+        Assert.Equal(1, OptionList.SelectedIndex);
+    }
+
+    [Fact]
+    public void SpacePicksTheOptionWithTheKeyFocus()
+    {
+        var picks = ShowMenu("Buy", "Sell", "Repair");
+        Press(Keys.Down);
+        Press(Keys.Down);
+
+        Press(Keys.Space);
+
+        Assert.Equal([2], picks);
+    }
+
+    [Theory]
+    [InlineData(KeyModifiers.Ctrl)]
+    [InlineData(KeyModifiers.Shift)]
+    [InlineData(KeyModifiers.Alt)]
+    [InlineData(KeyModifiers.Meta)]
+    public void TheArrowsGoOnWithNoOptionsOrWithAModifier(KeyModifiers modifier)
+    {
+        Show(Dialog(DialogType.Normal));
+        Assert.False(Press(Keys.Down).Handled);
+
+        ShowMenu("Yes", "No");
+        Assert.False(Press(Keys.Down, modifier).Handled);
+        Assert.Equal(0, OptionList.SelectedIndex);
+    }
+
+    //Enter after a click whose reply got no answer picks the same option again
+    [Fact]
+    public void AClickMovesTheKeyFocus()
+    {
+        var picks = ShowMenu("Yes", "No");
+
+        ClickOption(1);
+
+        Assert.Equal([1], picks);
+        Assert.Equal(["No"], FocusedRows());
+    }
+
+    [Fact]
+    public void UpAndDownSelectAPuzzleOptionAndEnableOk()
+    {
+        var answers = new List<int?>();
+        Window.PuzzleAnswered += answers.Add;
+        Window.ShowPuzzle(TestPuzzle, null, ownsImage: false);
+
+        Assert.True(Press(Keys.Up).Handled);
+        Assert.True(Button("ok").Enabled);
+        OptionList.BindRowsNow();
+        Assert.True(Window.FindChild<DialogueChoiceRow>("option_2")!.ShowsSelected);
+        Assert.Empty(FocusedRows());
+
+        Press(Keys.Down);
+        Press(Keys.Enter);
+
+        Assert.Equal([0], answers);
+    }
+
+    //the look of a button with the keyboard focus: the hover fill, and a border that the pointer does not give
+    [Fact]
+    public void TheRowWithTheKeyFocusShowsTheHoverFillAndABorder()
+    {
+        ShowMenu("Yes", "No");
+        OptionList.BindRowsNow();
+        var row = Window.FindChild<DialogueChoiceRow>("option_0")!;
+
+        Assert.Equal(DialogPalette.ButtonHoverFill, row.DrawnBackgroundColor);
+        Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextSelected), row.DrawnBorderColor);
+    }
+
+    //with no key before them, Enter and Space pick the first option; while a reply waits they do nothing
     [Theory]
     [InlineData(Keys.Enter)]
     [InlineData(Keys.Space)]
     public void EnterAndSpacePickTheFirstOption(Keys key)
     {
-        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
-        var picks = new List<int>();
-        Window.OptionPicked += picks.Add;
+        var picks = ShowMenu("Yes", "No");
 
-        var e = new KeyDownEvent { Key = key };
-        Window.OnKeyDown(e);
-
-        Assert.True(e.Handled);
+        Assert.True(Press(key).Handled);
         Assert.Equal([0], picks);
 
         Dialogue.TryBeginReply();
-        var waiting = new KeyDownEvent { Key = key };
-        Window.OnKeyDown(waiting);
 
-        Assert.True(waiting.Handled);
+        Assert.True(Press(key).Handled);
         Assert.Equal([0], picks);
+    }
+
+    //Space is the assail key, and the options can come while the player holds it for the pages before them
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Space)]
+    public void AHeldKeyPicksNoOption(Keys key)
+    {
+        Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Yes", "No"] }));
+        var picks = 0;
+        Window.OptionPicked += _ => picks++;
+
+        var repeat = new KeyDownEvent { Key = key, IsRepeat = true };
+        Window.OnKeyDown(repeat);
+        Window.OnKeyDown(new KeyDownEvent { Key = key, IsRepeat = true, IsHeldFromElsewhere = true });
+
+        Assert.True(repeat.Handled);
+        Assert.Equal(0, picks);
     }
 
     //a HUD switch takes the answer that the player typed, and puts it in the prompt of the other window
@@ -832,9 +1054,12 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Empty(picks);
     }
 
-    //a new menu that comes during the click: its first option is not the option that the player pressed
-    [Fact]
-    public void ANewMenuDuringAClickPicksNothing()
+    //a new menu that comes during the click: its first option is not the option that the player pressed, also when it has
+    //the same text
+    [Theory]
+    [InlineData("Buy", "Sell")]
+    [InlineData("Yes", "No")]
+    public void ANewMenuDuringAClickPicksNothing(string first, string second)
     {
         var picks = new List<int>();
         Window.OptionPicked += picks.Add;
@@ -842,13 +1067,14 @@ public sealed class DialogueWindowTests : IDisposable
 
         using (dispatcher)
         {
-            Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Buy", "Sell"] }));
+            Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = [first, second] }));
             dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
         }
 
         Assert.Empty(picks);
 
-        //the next click picks as before
+        //the next click, after a draw, picks as before
+        OptionList.BindRowsNow();
         using var next = new InputDispatcher(registerAsInstance: false);
         next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
         next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);

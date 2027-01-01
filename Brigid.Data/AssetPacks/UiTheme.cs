@@ -83,7 +83,7 @@ public sealed class UiTheme
     public const int MAX_SLICE = 16384;
 
     /// <summary>A theme with no parts, colours or fonts. Every role falls back to the flat look.</summary>
-    public static UiTheme Empty { get; } = new(DEFAULT_DENSITY, UiThemeFilter.Linear, UiThemeMenuTitle.Default, new(), new(), new());
+    public static UiTheme Empty { get; } = new(DEFAULT_DENSITY, UiThemeFilter.Linear, UiThemeMenuTitle.Default, new(), new(), new(), []);
 
     /// <summary>Art pixels for each logical pixel. A part drawn at 4× density has 4 art pixels for each logical pixel.</summary>
     public float Density { get; }
@@ -101,13 +101,17 @@ public sealed class UiTheme
     /// <summary>Font archive entries by role, for example <c>title</c>.</summary>
     public IReadOnlyDictionary<string, string> Fonts { get; }
 
+    /// <summary>Each part, colour and font that the parse skipped, with the reason. An install refuses such a theme.</summary>
+    public IReadOnlyList<string> Skipped { get; }
+
     private UiTheme(
         float density,
         UiThemeFilter filter,
         UiThemeMenuTitle menuTitle,
         Dictionary<string, UiThemePart> parts,
         Dictionary<string, SKColor> colors,
-        Dictionary<string, string> fonts)
+        Dictionary<string, string> fonts,
+        List<string> skipped)
     {
         Density = density;
         Filter = filter;
@@ -115,6 +119,7 @@ public sealed class UiTheme
         Parts = parts;
         Colors = colors;
         Fonts = fonts;
+        Skipped = skipped;
     }
 
     /// <summary>
@@ -171,21 +176,36 @@ public sealed class UiTheme
                 warn?.Invoke("filter must be linear or nearest; using linear");
         }
 
-        return new UiTheme(density, filter, ParseMenuTitle(root, warn), ParseParts(root, warn), ParseColors(root, warn), ParseFonts(root, warn));
+        var skipped = new List<string>();
+
+        return new UiTheme(
+            density,
+            filter,
+            ParseMenuTitle(root, warn, Skip),
+            ParseParts(root, warn, Skip),
+            ParseColors(root, Skip),
+            ParseFonts(root, Skip),
+            skipped);
+
+        void Skip(string entry, string problem)
+        {
+            skipped.Add($"{entry}: {problem}");
+            warn?.Invoke($"{entry} skipped: {problem}");
+        }
     }
 
-    private static Dictionary<string, UiThemePart> ParseParts(JsonElement root, Action<string>? warn)
+    private static Dictionary<string, UiThemePart> ParseParts(JsonElement root, Action<string>? warn, Action<string, string> skip)
     {
         var parts = new Dictionary<string, UiThemePart>(StringComparer.OrdinalIgnoreCase);
 
-        if (!TryGetObject(root, "parts", warn, out var partsElement))
+        if (!TryGetObject(root, "parts", skip, out var partsElement))
             return parts;
 
         foreach (var property in partsElement.EnumerateObject())
             if (TryParsePart(property.Name, property.Value, warn, out var part, out var problem))
                 parts[property.Name] = part;
             else
-                warn?.Invoke($"part '{property.Name}' skipped: {problem}");
+                skip($"part '{property.Name}'", problem);
 
         return parts;
     }
@@ -262,9 +282,9 @@ public sealed class UiTheme
         return true;
     }
 
-    private static UiThemeMenuTitle ParseMenuTitle(JsonElement root, Action<string>? warn)
+    private static UiThemeMenuTitle ParseMenuTitle(JsonElement root, Action<string>? warn, Action<string, string> skip)
     {
-        if (!TryGetObject(root, "menu_title", warn, out var element))
+        if (!TryGetObject(root, "menu_title", skip, out var element))
             return UiThemeMenuTitle.Default;
 
         var place = UiThemeTitlePlace.Top;
@@ -362,11 +382,11 @@ public sealed class UiTheme
         return true;
     }
 
-    private static Dictionary<string, SKColor> ParseColors(JsonElement root, Action<string>? warn)
+    private static Dictionary<string, SKColor> ParseColors(JsonElement root, Action<string, string> skip)
     {
         var colors = new Dictionary<string, SKColor>(StringComparer.OrdinalIgnoreCase);
 
-        if (!TryGetObject(root, "colors", warn, out var colorsElement))
+        if (!TryGetObject(root, "colors", skip, out var colorsElement))
             return colors;
 
         foreach (var property in colorsElement.EnumerateObject())
@@ -377,17 +397,17 @@ public sealed class UiTheme
             if (text is { Length: 7 or 9 } && text.StartsWith('#') && SKColor.TryParse(text, out var color))
                 colors[property.Name] = color;
             else
-                warn?.Invoke($"color '{property.Name}' skipped: use #RRGGBB or #AARRGGBB");
+                skip($"color '{property.Name}'", "use #RRGGBB or #AARRGGBB");
         }
 
         return colors;
     }
 
-    private static Dictionary<string, string> ParseFonts(JsonElement root, Action<string>? warn)
+    private static Dictionary<string, string> ParseFonts(JsonElement root, Action<string, string> skip)
     {
         var fonts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        if (!TryGetObject(root, "fonts", warn, out var fontsElement))
+        if (!TryGetObject(root, "fonts", skip, out var fontsElement))
             return fonts;
 
         foreach (var property in fontsElement.EnumerateObject())
@@ -397,13 +417,13 @@ public sealed class UiTheme
             if (!string.IsNullOrWhiteSpace(file))
                 fonts[property.Name] = file;
             else
-                warn?.Invoke($"font '{property.Name}' skipped: no file");
+                skip($"font '{property.Name}'", "no file");
         }
 
         return fonts;
     }
 
-    private static bool TryGetObject(JsonElement root, string name, Action<string>? warn, out JsonElement element)
+    private static bool TryGetObject(JsonElement root, string name, Action<string, string> skip, out JsonElement element)
     {
         if (!root.TryGetProperty(name, out element))
             return false;
@@ -411,7 +431,7 @@ public sealed class UiTheme
         if (element.ValueKind == JsonValueKind.Object)
             return true;
 
-        warn?.Invoke($"{name} must be an object; ignored");
+        skip(name, "must be an object");
 
         return false;
     }

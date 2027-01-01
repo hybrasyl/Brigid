@@ -91,7 +91,7 @@ internal sealed class RetailInventoryTab : UIPanel
             ref readonly var item = ref Items.GetSlot(slot.Slot);
             var had = slot.Icon is not null;
             slot.Locked = locked;
-            slot.Show(item.IsOccupied ? IconSource(item.Sprite, item.Color) : null, item.Stackable ? item.Count : 0);
+            slot.Show(item.IsOccupied ? IconSource(item.Sprite, item.Color) : null, item.Stackable ? item.Count : 0, item.Name);
 
             //an item that comes or goes under a still pointer changes the tooltip
             if (slot.PointerOn && (had != slot.Icon is not null))

@@ -3,6 +3,7 @@ using Brigid.Controls.World.Hud.Main.Windows;
 using Brigid.Controls.World.Popups.Boards;
 using Brigid.Definitions;
 using Brigid.Models;
+using Brigid.Networking;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using DALib.Networking.Packets.Server;
@@ -210,7 +211,7 @@ public sealed class BoardSessionTests
 
         Assert.Empty(Sent);
         Assert.Empty(Mail.Calls);
-        Assert.Equal(BoardText.UnsendableMessage(["\u20AC", "\U0001F600"]), Messages[^1]);
+        Assert.Equal(WireText.UnsendableMessage(["\u20AC", "\U0001F600"]), Messages[^1]);
     }
 
     //a delete waits for OK, and its result removes the post of the board that it named, also after a change of board

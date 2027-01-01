@@ -5,6 +5,18 @@ using Brigid.ViewModel;
 
 namespace Brigid.Systems;
 
+/// <summary>Why a spell cannot cast now.</summary>
+public enum CastBlock
+{
+    None,
+
+    /// <summary>Its cooldown runs.</summary>
+    Cooldown,
+
+    /// <summary>Its slot is empty or holds another spell.</summary>
+    Gone
+}
+
 /// <summary>
 ///     Tracks the state of the spell casting pipeline: target selection (cast mode) and chant line sequencing.
 /// </summary>
@@ -25,12 +37,20 @@ public sealed class CastingSystem
     //other spell
     private byte? LinesOf(SpellCast spell) => Book.CastLinesOf(spell.Slot, spell.AbilityName);
 
+    /// <summary>
+    ///     Why <paramref name="spell" /> cannot cast now: its slot does not hold it now, or its cooldown runs. The cooldown is
+    ///     the one of the slot, so it says nothing about a spell that left it.
+    /// </summary>
+    public CastBlock BlockOf(SpellCast spell)
+        => LinesOf(spell) is null            ? CastBlock.Gone
+            : Book.IsOnCooldown(spell.Slot) ? CastBlock.Cooldown
+                                              : CastBlock.None;
+
     private float ElapsedMs;
     private int LineIndex;
 
-    private uint ChantTargetId;
-    private int ChantTargetX;
-    private int ChantTargetY;
+    //sends the cast of the spell that chants, at the last tick
+    private Action<IAbilityConnection>? SendCast;
 
     /// <summary>
     ///     The spell currently being chanted. Null when no chant is in progress.
@@ -78,6 +98,7 @@ public sealed class CastingSystem
     public void CancelChant()
     {
         ChantingSpell = null;
+        SendCast = null;
         LineIndex = 0;
         ElapsedMs = 0;
     }
@@ -109,28 +130,37 @@ public sealed class CastingSystem
         if (selected is null)
             return false;
 
+        return Start(selected, to => to.UseSpellOnTarget(selected.Slot, targetId, targetX, targetY), connection);
+    }
+
+    /// <summary>
+    ///     Casts a prompt spell with <paramref name="args" />, the bytes after its slot (BRIG-195). It chants as a cast on a
+    ///     target does, and the bytes go at the last tick. Returns true if a chant was started.
+    /// </summary>
+    public bool CastWithArgs(SpellCast spell, byte[] args, IAbilityConnection connection)
+        => Start(spell, to => to.UseSpell(spell.Slot, args), connection);
+
+    //casts at once, or starts the chant; sendCast sends the cast packet
+    private bool Start(SpellCast selected, Action<IAbilityConnection> sendCast, IAbilityConnection connection)
+    {
+        //the cooldown can start, or the spell can leave its slot, while it waits for its target or its text; a chant that
+        //runs then goes on
+        if ((BlockOf(selected) != CastBlock.None) || (LinesOf(selected) is not { } lines))
+            return false;
+
         //new spell overrides the current chant whether 0-line or multi-line
         CancelChant();
 
-        if (LinesOf(selected) is not { } lines)
-            return false;
-
         if (lines == 0)
         {
-            connection.UseSpellOnTarget(
-                selected.Slot,
-                targetId,
-                targetX,
-                targetY);
+            sendCast(connection);
 
             return false;
         }
 
         //begin new chant sequence
         ChantingSpell = selected;
-        ChantTargetId = targetId;
-        ChantTargetX = targetX;
-        ChantTargetY = targetY;
+        SendCast = sendCast;
         LineIndex = 1;
         ElapsedMs = 0;
 
@@ -179,12 +209,7 @@ public sealed class CastingSystem
         {
             //final: send spell name as chant + cast packet
             connection.SendChant(ChantingSpell.AbilityName);
-
-            connection.UseSpellOnTarget(
-                ChantingSpell.Slot,
-                ChantTargetId,
-                ChantTargetX,
-                ChantTargetY);
+            SendCast?.Invoke(connection);
             CancelChant();
         }
     }
