@@ -33,6 +33,12 @@ public static class Keybinds
     //user overrides (command → binding); empty = pure defaults. Guarded by Gate.
     private static readonly Dictionary<CommandId, KeyBinding> Overrides = [];
 
+    //steps at each change of the overrides
+    private static int Changes;
+
+    /// <summary>Steps at each change of a binding, so a control that shows a key names it again.</summary>
+    public static int Generation => Volatile.Read(ref Changes);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -125,6 +131,56 @@ public static class Keybinds
         [CommandId.World_ChatScrollUp]        = new(new KeyChord(Keys.Up, ChordMods.Shift), KeybindContext.WorldHud, repeats: true),
         [CommandId.World_ChatScrollDown]      = new(new KeyChord(Keys.Down, ChordMods.Shift), KeybindContext.WorldHud, repeats: true),
 
+        // ── Slots and emotes ── the number row (BRIG-42). A bare key is a slot, so Shift+1 stays Shout. Both take the repeats
+        // of a held key: the emote plays again when the player is at rest, and the world screen consumes the repeat of a
+        // slot key with no use, so the key does not go on to another command that has it.
+        [CommandId.World_Slot1]               = Slot(Keys.D1),
+        [CommandId.World_Slot2]               = Slot(Keys.D2),
+        [CommandId.World_Slot3]               = Slot(Keys.D3),
+        [CommandId.World_Slot4]               = Slot(Keys.D4),
+        [CommandId.World_Slot5]               = Slot(Keys.D5),
+        [CommandId.World_Slot6]               = Slot(Keys.D6),
+        [CommandId.World_Slot7]               = Slot(Keys.D7),
+        [CommandId.World_Slot8]               = Slot(Keys.D8),
+        [CommandId.World_Slot9]               = Slot(Keys.D9),
+        [CommandId.World_Slot10]              = Slot(Keys.D0),
+        [CommandId.World_Slot11]              = Slot(Keys.OemMinus),
+        [CommandId.World_Slot12]              = Slot(Keys.OemPlus),
+
+        [CommandId.Emote_Smile]               = Emote(Keys.D1, ChordMods.Ctrl),
+        [CommandId.Emote_Cry]                 = Emote(Keys.D2, ChordMods.Ctrl),
+        [CommandId.Emote_Frown]               = Emote(Keys.D3, ChordMods.Ctrl),
+        [CommandId.Emote_Wink]                = Emote(Keys.D4, ChordMods.Ctrl),
+        [CommandId.Emote_Surprise]            = Emote(Keys.D5, ChordMods.Ctrl),
+        [CommandId.Emote_Tongue]              = Emote(Keys.D6, ChordMods.Ctrl),
+        [CommandId.Emote_Pleasant]            = Emote(Keys.D7, ChordMods.Ctrl),
+        [CommandId.Emote_Snore]               = Emote(Keys.D8, ChordMods.Ctrl),
+        [CommandId.Emote_Mouth]               = Emote(Keys.D9, ChordMods.Ctrl),
+        [CommandId.Emote_BlowKiss]            = Emote(Keys.D0, ChordMods.Ctrl),
+        [CommandId.Emote_Wave]                = Emote(Keys.OemMinus, ChordMods.Ctrl),
+        [CommandId.Emote_RockOn]              = Emote(Keys.D1, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Peace]               = Emote(Keys.D2, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Stop]                = Emote(Keys.D3, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Ouch]                = Emote(Keys.D4, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Impatient]           = Emote(Keys.D5, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Shock]               = Emote(Keys.D6, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Pleasure]            = Emote(Keys.D7, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Love]                = Emote(Keys.D8, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_SweatDrop]           = Emote(Keys.D9, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Whistle]             = Emote(Keys.D0, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Irritation]          = Emote(Keys.OemMinus, ChordMods.Ctrl | ChordMods.Alt),
+        [CommandId.Emote_Silly]               = Emote(Keys.D1, ChordMods.Alt),
+        [CommandId.Emote_Cute]                = Emote(Keys.D2, ChordMods.Alt),
+        [CommandId.Emote_Yelling]             = Emote(Keys.D3, ChordMods.Alt),
+        [CommandId.Emote_Mischievous]         = Emote(Keys.D4, ChordMods.Alt),
+        [CommandId.Emote_Evil]                = Emote(Keys.D5, ChordMods.Alt),
+        [CommandId.Emote_Horror]              = Emote(Keys.D6, ChordMods.Alt),
+        [CommandId.Emote_PuppyDog]            = Emote(Keys.D7, ChordMods.Alt),
+        [CommandId.Emote_StoneFaced]          = Emote(Keys.D8, ChordMods.Alt),
+        [CommandId.Emote_Tears]               = Emote(Keys.D9, ChordMods.Alt),
+        [CommandId.Emote_FiredUp]             = Emote(Keys.D0, ChordMods.Alt),
+        [CommandId.Emote_Confused]            = Emote(Keys.OemMinus, ChordMods.Alt),
+
         // ── Movement ── arrow (primary) + Z/X/C/V (secondary), both bare — byte-for-byte the old direction
         // switch (Up/C, Right/V, Down/X, Left/Z), now exact-chord and rebindable. The bare arrows carry no
         // Shift, so they never collide with the Shift-arrow chat-scroll chords above.
@@ -133,6 +189,10 @@ public static class Keybinds
         [CommandId.Move_Down]  = new(new KeyChord(Keys.Down), new KeyChord(Keys.X), KeybindContext.WorldHud, repeats: true),
         [CommandId.Move_Left]  = new(new KeyChord(Keys.Left), new KeyChord(Keys.Z), KeybindContext.WorldHud, repeats: true)
     }.ToFrozenDictionary();
+
+    private static KeybindDefault Slot(Keys key) => new(new KeyChord(key), KeybindContext.WorldHud, repeats: true);
+
+    private static KeybindDefault Emote(Keys key, ChordMods mods) => new(new KeyChord(key, mods), KeybindContext.WorldHud, repeats: true);
 
     /// <summary>
     ///     Per-OS default-value overlay: commands whose out-of-box binding differs on macOS beyond the
@@ -181,18 +241,25 @@ public static class Keybinds
     ///     True if <paramref name="e" /> hits either chord of the binding for <paramref name="id" />. A key repeat of the OS
     ///     matches only a command that repeats (<see cref="KeybindDefault.Repeats" />).
     /// </summary>
-    public static bool Matches(KeyEvent e, CommandId id)
+    public static bool Matches(KeyEvent e, CommandId id) => (!e.IsRepeat || Defaults[id].Repeats) && IsChordOf(e, id);
+
+    /// <summary>True if <paramref name="e" /> hits either chord of <paramref name="id" />, also as a key repeat.</summary>
+    public static bool IsChordOf(KeyEvent e, CommandId id)
     {
-        var def = Defaults[id];
-
-        if (e.IsRepeat && !def.Repeats)
-            return false;
-
         var binding = Effective(id);
-        var match = def.Match;
+        var match = Defaults[id].Match;
 
         return ChordMatches(binding.Primary, e, match) || (binding.Secondary is { } secondary && ChordMatches(secondary, e, match));
     }
+
+    /// <summary>The key of the debug overlay, and with Shift of the dev menu. The client takes it before the keybinds.</summary>
+    public const Keys DEBUG_OVERLAY_KEY = Keys.F11;
+
+    /// <summary>The key of the screenshot. The client takes it before the keybinds.</summary>
+    public const Keys SCREENSHOT_KEY = Keys.F12;
+
+    /// <summary>True for a key that the client takes before the keybinds, with any modifier.</summary>
+    public static bool IsReserved(Keys key) => key is DEBUG_OVERLAY_KEY or SCREENSHOT_KEY;
 
     /// <summary>How the chords of <paramref name="id" /> match a key: by its place, or by its label (BRIG-83).</summary>
     public static KeyMatch MatchOf(CommandId id) => Defaults[id].Match;
@@ -291,34 +358,37 @@ public static class Keybinds
     //commands (World_Tab*), so the reserve and IsShadowed are gone — those keys rebind like any other.
 
     /// <summary>
-    ///     The number row, in the order of the slots: 1 to 9, 0, - and =. It is the one table of these keys: the slot keys
-    ///     of the hotbar on the new HUD and of the active tab on the retail layouts, the emotes (all but =) and the
-    ///     labels of the hotbar slots read it (BRIG-146). The keys are literal, not commands, until a later keybind card.
+    ///     The commands of the 12 slots, from the left (BRIG-42): the hotbar on the new HUD, the tab that shows on a retail
+    ///     layout, and the macros of the retail chat tabs.
     /// </summary>
-    public static readonly ImmutableArray<Keys> NumberRowKeys =
-        [Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9, Keys.D0, Keys.OemMinus, Keys.OemPlus];
-
-    /// <summary>The index of <paramref name="key" /> in <see cref="NumberRowKeys" />, or -1 for a key that is not in the number row.</summary>
-    public static int NumberRowIndexOf(Keys key) => NumberRowKeys.IndexOf(key);
-
-    //the number row is scanned by two literal handlers in OnRootKeyDown — the slot hotkeys and the emote hotkeys
-    //(Ctrl/Alt + number) — both of which dispatch before the movement and chat-scroll resolver checks. On a retail
-    //layout the slot hotkeys take a number key with any modifier while the active tab has slots; on the new HUD they take the
-    //bare key always (the hotbar, also an empty slot) and leave a key with a modifier free. A command routed after them
-    //bound onto a number-row key is therefore overridden in some HUD states. This is conditional (it depends on the HUD
-    //and the command's dispatch position — an earlier-dispatched command like Shout=Shift+1 still works), so it warns
-    //rather than blocks.
-    private static readonly FrozenSet<Keys> WorldHudNumberRowKeys = NumberRowKeys.ToFrozenSet();
+    public static readonly ImmutableArray<CommandId> SlotCommands =
+    [
+        CommandId.World_Slot1,
+        CommandId.World_Slot2,
+        CommandId.World_Slot3,
+        CommandId.World_Slot4,
+        CommandId.World_Slot5,
+        CommandId.World_Slot6,
+        CommandId.World_Slot7,
+        CommandId.World_Slot8,
+        CommandId.World_Slot9,
+        CommandId.World_Slot10,
+        CommandId.World_Slot11,
+        CommandId.World_Slot12
+    ];
 
     /// <summary>
-    ///     True if <paramref name="chord" /> uses a number-row key contested by the WorldHud slot/emote hotkeys
-    ///     (see <see cref="WorldHudNumberRowKeys" />). A soft signal: the collision bites only in some HUD states (a
-    ///     bare key on the new HUD, any key while a retail tab has slots) and only for commands dispatched after
-    ///     those handlers, so the rebinder warns and still allows the bind rather than refusing it. (The slot/emote number-row handlers are the remaining literal
-    ///     dispatch ahead of the resolver; migrating them is a documented follow-up.)
+    ///     The slot, from 0, whose key <paramref name="e" /> is, or null. A repeat of a held key gives its slot too: the
+    ///     caller consumes it and does not use the slot again.
     /// </summary>
-    public static bool UsesContestedNumberRow(KeybindContext context, KeyChord chord) =>
-        context == KeybindContext.WorldHud && WorldHudNumberRowKeys.Contains(chord.Key);
+    public static int? SlotOf(KeyEvent e)
+    {
+        for (var i = 0; i < SlotCommands.Length; i++)
+            if (Matches(e, SlotCommands[i]))
+                return i;
+
+        return null;
+    }
 
     //bare modifier keys — never a chord on their own; the rebinder ignores them and waits for a real key.
     private static readonly FrozenSet<Keys> ModifierKeys = new[]
@@ -427,6 +497,8 @@ public static class Keybinds
         Overrides[id] = slot == ChordSlot.Primary
             ? current with { Primary = chord }
             : current with { Secondary = chord };
+
+        Changes++;
     }
 
     /// <summary>Sets (or replaces) a user override to a single-chord binding. Persist via <see cref="Save" />.</summary>
@@ -437,6 +509,7 @@ public static class Keybinds
     {
         using var scope = Gate.EnterScope();
         Overrides[id] = binding;
+        Changes++;
     }
 
     /// <summary>Clears the override for one command, restoring its default.</summary>
@@ -444,6 +517,7 @@ public static class Keybinds
     {
         using var scope = Gate.EnterScope();
         Overrides.Remove(id);
+        Changes++;
     }
 
     /// <summary>Clears all overrides, restoring every default.</summary>
@@ -451,6 +525,7 @@ public static class Keybinds
     {
         using var scope = Gate.EnterScope();
         Overrides.Clear();
+        Changes++;
     }
 
     private const string FILE_DESCRIPTION = "key bindings";
@@ -554,6 +629,7 @@ public static class Keybinds
 
         using var scope = Gate.EnterScope();
         Overrides.Clear();
+        Changes++;
 
         foreach (var (name, binding) in loaded)
         {

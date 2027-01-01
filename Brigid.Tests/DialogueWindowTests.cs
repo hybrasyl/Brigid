@@ -734,9 +734,9 @@ public sealed class DialogueWindowTests : IDisposable
     private VirtualizedListView<DialogueChoice, DialogueChoiceRow> OptionList
         => Window.FindChild<VirtualizedListView<DialogueChoice, DialogueChoiceRow>>("options")!;
 
-    private KeyDownEvent Press(Keys key, bool ctrl = false, bool heldFromElsewhere = false, bool repeat = false)
+    private KeyDownEvent Press(Keys key, KeyModifiers modifiers = KeyModifiers.None, bool heldFromElsewhere = false, bool repeat = false)
     {
-        var e = new KeyDownEvent { Key = key, Modifiers = ctrl ? KeyModifiers.Ctrl : KeyModifiers.None, IsHeldFromElsewhere = heldFromElsewhere, IsRepeat = repeat };
+        var e = new KeyDownEvent { Key = key, Modifiers = modifiers, IsHeldFromElsewhere = heldFromElsewhere, IsRepeat = repeat };
         Window.OnKeyDown(e);
 
         return e;
@@ -861,14 +861,41 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Equal(2, OptionList.SelectedIndex);
     }
 
+    //the dispatcher marks a repeat whose press went to another panel, also after a press here
     [Fact]
-    public void TheArrowsGoOnWithNoOptionsOrWithAModifier()
+    public void AKeyHeldFromElsewhereDoesNotMove_AlsoAfterAPress()
+    {
+        ShowMenu("1", "2", "3");
+        Press(Keys.Down);
+
+        Assert.True(Press(Keys.Down, heldFromElsewhere: true, repeat: true).Handled);
+        Assert.Equal(1, OptionList.SelectedIndex);
+    }
+
+    [Fact]
+    public void SpacePicksTheOptionWithTheKeyFocus()
+    {
+        var picks = ShowMenu("Buy", "Sell", "Repair");
+        Press(Keys.Down);
+        Press(Keys.Down);
+
+        Press(Keys.Space);
+
+        Assert.Equal([2], picks);
+    }
+
+    [Theory]
+    [InlineData(KeyModifiers.Ctrl)]
+    [InlineData(KeyModifiers.Shift)]
+    [InlineData(KeyModifiers.Alt)]
+    [InlineData(KeyModifiers.Meta)]
+    public void TheArrowsGoOnWithNoOptionsOrWithAModifier(KeyModifiers modifier)
     {
         Show(Dialog(DialogType.Normal));
         Assert.False(Press(Keys.Down).Handled);
 
         ShowMenu("Yes", "No");
-        Assert.False(Press(Keys.Down, ctrl: true).Handled);
+        Assert.False(Press(Keys.Down, modifier).Handled);
         Assert.Equal(0, OptionList.SelectedIndex);
     }
 
@@ -1027,9 +1054,12 @@ public sealed class DialogueWindowTests : IDisposable
         Assert.Empty(picks);
     }
 
-    //a new menu that comes during the click: its first option is not the option that the player pressed
-    [Fact]
-    public void ANewMenuDuringAClickPicksNothing()
+    //a new menu that comes during the click: its first option is not the option that the player pressed, also when it has
+    //the same text
+    [Theory]
+    [InlineData("Buy", "Sell")]
+    [InlineData("Yes", "No")]
+    public void ANewMenuDuringAClickPicksNothing(string first, string second)
     {
         var picks = new List<int>();
         Window.OptionPicked += picks.Add;
@@ -1037,13 +1067,14 @@ public sealed class DialogueWindowTests : IDisposable
 
         using (dispatcher)
         {
-            Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = ["Buy", "Sell"] }));
+            Show(Dialog(DialogType.DialogMenu, new OptionsDialog { Options = [first, second] }));
             dispatcher.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);
         }
 
         Assert.Empty(picks);
 
-        //the next click picks as before
+        //the next click, after a draw, picks as before
+        OptionList.BindRowsNow();
         using var next = new InputDispatcher(registerAsInstance: false);
         next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: true);
         next.DispatchMouseButton(Window, x, y, 0, KeyModifiers.None, MouseButton.Left, isPress: false);

@@ -158,12 +158,8 @@ public static class DatArchiveFiles
         var text = new StringBuilder();
 
         foreach (var key in Keys)
-        {
-            var file = new FileInfo(FileLinks.Behind(PathOf(root, key)));
-
-            if (file.Exists)
-                text.Append(CultureInfo.InvariantCulture, $"{key}:{file.Length}:{file.LastWriteTimeUtc.Ticks};");
-        }
+            if (FileLinks.StampOf(PathOf(root, key)) is { } stamp)
+                text.Append(CultureInfo.InvariantCulture, $"{key}:{stamp.Length}:{stamp.WrittenUtc.Ticks};");
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())), 0, 8);
     }

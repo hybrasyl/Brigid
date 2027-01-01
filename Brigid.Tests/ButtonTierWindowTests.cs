@@ -336,7 +336,7 @@ public sealed class ButtonTierWindowTests : IDisposable
         yield return new MarkdownView(Viewport);
         yield return new GoldAmountControl();
         yield return new ItemAmountControl();
-        yield return new SpellPromptControl();
+        yield return new SpellPromptControl(static _ => CastBlock.None);
         yield return new BoardsModalControl();
         yield return new CastablePopupControl();
         yield return new ChatTabEditorControl((_, _) => true);

@@ -244,19 +244,19 @@ internal sealed class KeybindsTabControl : UIPanel
             NameLabel.SetForegroundRole(ThemeRoles.Text);
             AddChild(NameLabel);
 
-            PrimaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal);
+            PrimaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal) { Name = "primary" };
             PrimaryButton.X = primaryX;
             PrimaryButton.Y = buttonY;
             PrimaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Primary);
             AddChild(PrimaryButton);
 
-            SecondaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal);
+            SecondaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal) { Name = "alternate" };
             SecondaryButton.X = secondaryX;
             SecondaryButton.Y = buttonY;
             SecondaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Secondary);
             AddChild(SecondaryButton);
 
-            ResetButton = new TextButton("↺", RESET_W, ButtonTier.Normal);
+            ResetButton = new TextButton("↺", RESET_W, ButtonTier.Normal) { Name = "reset" };
             ResetButton.X = resetX;
             ResetButton.Y = buttonY;
             ResetButton.Clicked += () => ResetClicked?.Invoke(Bound);
@@ -266,7 +266,7 @@ internal sealed class KeybindsTabControl : UIPanel
         //a command row has its own buttons, so only a click on a header is the row's
         public override void OnClick(ClickEvent e)
         {
-            if ((e.Button != MouseButton.Left) || (Section is not { } section))
+            if ((e.Button != MouseButton.Left) || (Section is not { } section) || e.IsRebound)
                 return;
 
             HeaderClicked?.Invoke(section);

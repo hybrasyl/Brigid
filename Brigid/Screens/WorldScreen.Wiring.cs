@@ -413,7 +413,7 @@ public sealed partial class WorldScreen
         public WorldRootPanel(WorldScreen screen) => Screen = screen;
 
         public override void OnKeyDown(KeyDownEvent e) => Screen.OnRootKeyDown(e);
-        public override void OnKeyUp(KeyUpEvent e) => Screen.StepPace.KeyReleased(e.Key);
+        public override void OnKeyUp(KeyUpEvent e) => Screen.StepPace.KeyReleased(e);
         public override void OnMouseDown(MouseDownEvent e) => Screen.OnRootMouseDown(e);
         public override void OnClick(ClickEvent e) => Screen.OnRootClick(e);
         public override void OnMouseScroll(MouseScrollEvent e) => Screen.OnRootMouseScroll(e);
@@ -435,7 +435,7 @@ public sealed partial class WorldScreen
         inventory.Locked = () => Game.Connection.InventoryLocked;
         inventory.UseRequested += UseOrOfferInventorySlot;
         inventory.SwapRequested += (from, to) => Game.Connection.SwapSlot(PanelType.Inventory, from, to);
-        inventory.HoverChanged += slot => ShowInventoryWindowTooltip(inventory, slot);
+        inventory.HoverChanged += slot => ShowInventoryWindowTooltip(inventory, slot, number => inventory.SlotAt(number).KeyLine);
         inventory.UnequipRequested += slot => Game.Connection.Unequip(slot);
 
         retail.Area.AbilityUseRequested += UseBookSlot;
@@ -468,8 +468,26 @@ public sealed partial class WorldScreen
 
     private const string MESSAGE_TOO_LONG_SOURCE = "message_too_long";
 
-    //only an ellipsis makes a text of the box too long
-    internal static string MessageTooLongNotice(int excess) => $"Too long by {excess}. Each … counts as 3.";
+    /// <summary>
+    ///     The notice of a chat message that is too long. One notice shows at a time, with the newest count, and it goes when
+    ///     the player sends, leaves, replaces or shortens the message.
+    /// </summary>
+    internal static void WireTooLongNotice(ChatInputControl input, ToastQueue shown, Action<Toast> showToast)
+    {
+        input.MessageTooLong += (excess, hasEllipsis, isCut) =>
+        {
+            shown.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+            showToast(new Toast(WireText.TooLongMessage(excess, hasEllipsis, isCut), MESSAGE_TOO_LONG_SOURCE));
+        };
+
+        input.MessageReplaced += () => shown.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+
+        input.FocusChanged += focused =>
+        {
+            if (!focused)
+                shown.CloseAll(MESSAGE_TOO_LONG_SOURCE);
+        };
+    }
 
     //the sends of a chat input; New and the retail layouts have one each
     private void WireChatInput(ChatInputControl input)
@@ -477,20 +495,7 @@ public sealed partial class WorldScreen
         input.MessageSent += msg => Game.Connection.SendPublicMessage(msg);
         input.ShoutSent += msg => Game.Connection.SendShout(msg);
         input.WhisperSent += (target, msg) => Game.Connection.SendWhisper(target, msg);
-        //one notice shows at a time, with the newest count, and it goes when the player sends, leaves or replaces the message
-        input.MessageTooLong += excess =>
-        {
-            MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
-            ShowToast(new Toast(MessageTooLongNotice(excess), MESSAGE_TOO_LONG_SOURCE));
-        };
-
-        input.MessageReplaced += () => MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
-
-        input.FocusChanged += focused =>
-        {
-            if (!focused)
-                MainHud.Toasts.Queue.CloseAll(MESSAGE_TOO_LONG_SOURCE);
-        };
+        WireTooLongNotice(input, MainHud.Toasts.Queue, ShowToast);
 
         //the classic F9 prompt changes the same list as the Ignore modal, so the client hides the name too (BRIG-154)
         input.IgnoreAdded += IgnoreAisling;
@@ -1502,18 +1507,13 @@ public sealed partial class WorldScreen
             new ReportDesk(ReportEffects.For(Game.Reports)),
             ReportFactsNow,
             () => ScrubFacts.OfThisComputer(GlobalSettings.LobbyHost));
+        ReportWindow.ZIndex = PauseMenu.ZIndex;
         ReportWindow.SetViewportBounds(MainHud.ViewportBounds);
         ReportWindow.Stored += text => ShowToast(NoticeToast(text, MainHud.ChatBox.ShowSystemAt));
         ReportWindow.FailedWhileClosed += text => ShowToast(new Toast(text, Open: OpenReport));
     }
 
-    //in the world a click still reaches the HUD and an NPC, so a popup that opens later draws over the window. A dialogue
-    //that shows already is under it
-    private void OpenReport()
-    {
-        ReportWindow.ZIndex = DialogueWindow.Visible || RetailDialogue.Visible ? 1 : PauseMenu.ZIndex;
-        ReportWindow.Open();
-    }
+    private void OpenReport() => ReportWindow.Open();
 
     private ReportFacts ReportFactsNow()
         => new(

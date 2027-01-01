@@ -131,6 +131,39 @@ public sealed class HotkeyHelpControlTests : IDisposable
     }
 
     [Fact]
+    public void AnEmoteOnAnotherKeyLeavesTheNumberRow()
+    {
+        Keybinds.SetBinding(CommandId.Emote_Smile, new KeyChord(Keys.K));
+        Help.Show();
+
+        Point(Keys.D2);
+        Assert.DoesNotContain(Help.ShownLines, line => line.Text == "Smile");
+        Assert.Contains(new KeyHelpLine("Ctrl+2", "Cry"), Help.ShownLines);
+        Label(Keys.D2).SetPointerOn(false);
+
+        Point(Keys.K);
+        Assert.Equal([new KeyHelpLine("K", "Smile")], Help.ShownLines);
+    }
+
+    //one line for the 12 slots is not true after the player moved a slot
+    [Fact]
+    public void AMovedSlotMakesEachNumberKeyExplainItself()
+    {
+        Keybinds.SetBinding(CommandId.World_Slot2, new KeyChord(Keys.K));
+        Help.Show();
+
+        Point(Keys.D1);
+        Assert.Equal(new KeyHelpLine("1", "Slot 1"), Help.ShownLines[0]);
+        Assert.Contains(new KeyHelpLine("Ctrl+1", "Smile"), Help.ShownLines);
+        Assert.False(Label(Keys.D3).Selected);
+        AssertLinesFit();
+        Label(Keys.D1).SetPointerOn(false);
+
+        Point(Keys.K);
+        Assert.Equal([new KeyHelpLine("K", "Slot 2")], Help.ShownLines);
+    }
+
+    [Fact]
     public void EachLineOfEachGroupFits()
     {
         Help.Show();

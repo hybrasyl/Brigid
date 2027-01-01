@@ -245,6 +245,30 @@ public sealed class ThemedModalLayoutTests : IDisposable
         Assert.Equal(LayoutOf(themed), LayoutOf(kept));
     }
 
+    //a player menu can stay open behind the Options
+    [Fact]
+    public void AnOpenMenu_FitsTheFrameOfANewTheme()
+    {
+        AssetPackRegistry.SetUiThemeForTests(null);
+        using var menu = new PopupMenu(1);
+        menu.Show(10, 10, "Title", [("One", static () => { })]);
+        var flat = menu.RowBounds(0);
+
+        using var theme = UiThemeTests.BuildPack(
+            """{ "density": 4, "parts": { "frame.popup": { "file": "frame.png", "slice": [44, 44, 44, 44] } } }""",
+            ("frame.png", UiThemeTests.Png(128, 128)));
+        AssetPackRegistry.SetUiThemeForTests(theme);
+        menu.Update(new GameTime());
+
+        using var themed = new PopupMenu(1);
+        themed.Show(10, 10, "Title", [("One", static () => { })]);
+
+        Assert.NotEqual(flat, menu.RowBounds(0));
+        Assert.Equal((themed.RowBounds(0), themed.Width, themed.Height), (menu.RowBounds(0), menu.Width, menu.Height));
+        menu.Hide();
+        themed.Hide();
+    }
+
     //the hand-laid-out world panels, and the notice, have no CenteredModalPanel under them
     [Theory]
     [InlineData("bank")]

@@ -59,6 +59,8 @@ public sealed partial class WorldScreen
     internal static bool ExitGraceWaits(bool redirectInProgress, ConnectionOutcome outcome)
         => redirectInProgress || (outcome == ConnectionOutcome.DecideNextFrame);
 
+    private readonly StackLayers StackLayers = new();
+
     /// <summary>
     ///     Shows the notice of an NPC pick with no answer where the dialogue shows now, which can be another layout than that
     ///     of the pick: a toast on New, and over the options in the retail dialogue.
@@ -94,6 +96,7 @@ public sealed partial class WorldScreen
         var inWorld = Game.Connection.State == ConnectionState.World;
 
         ReportWindow.TakeResult();
+        ThemeInstall.Update();
 
         //a reply of the dialogue that the server did not answer stops waiting after its time (BRIG-201), and a
         //close that waited for it goes; out of the world the closes that wait do not go. The timeout of a pick
@@ -102,7 +105,7 @@ public sealed partial class WorldScreen
             ShowTimeoutNotice(notice, DialogueWindow, RetailDialogue, ShowToast);
 
         if (!inWorld)
-            EndServerState();
+            LeaveWorldServer();
 
         //a mail or a report that the player starts while the time runs would be lost too
         if (ExitFlow.IsConfirming && HoldsUnsentText(MailWindow, ReportWindow))
@@ -312,6 +315,8 @@ public sealed partial class WorldScreen
         //all movement has been processed at this point — sort once and publish the frame state.
         PopulateFrameState(newHoveredId);
 
+        //the packets and the input of the frame opened and closed their windows
+        StackLayers.Place(Game.Dispatcher.Stack, Root!);
         Root!.Update(gameTime);
     }
 

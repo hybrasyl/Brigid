@@ -37,6 +37,16 @@ public sealed class AppRootIsolationTests : IDisposable
         Directory.Delete(Root, true);
     }
 
+    //a test that saves the settings with no folder of its own must not write the developer's file
+    [Fact]
+    public void WithNoFolderOfItsOwn_ATestUsesTheFolderOfTheRun()
+    {
+        AppPaths.ResetAppRootOverrideForTests();
+
+        Assert.Equal(TestAppRoot.Folder, AppPaths.AppRoot);
+        Assert.StartsWith(Path.GetTempPath(), AppPaths.SettingsFile);
+    }
+
     //a test that only asserts a file is absent passes when AppRoot ignores the override and reads the developer's own
     //folder; this one sees it
     [Fact]
@@ -74,7 +84,7 @@ public sealed class AppRootIsolationTests : IDisposable
     {
         Assert.Null(AppPaths.LegacySource(DataFolder));
 
-        AppPaths.ResetAppRootOverrideForTests();
+        AppPaths.SetAppRootOverrideForTests(null);
 
         Assert.Equal(DataFolder, AppPaths.LegacySource(DataFolder));
         Assert.Null(AppPaths.LegacySource(string.Empty));

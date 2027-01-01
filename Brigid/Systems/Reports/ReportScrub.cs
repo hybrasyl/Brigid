@@ -43,7 +43,7 @@ internal static partial class ReportScrub
         text = Email().Replace(text, "<email>");
         text = Ipv4().Replace(text, "<ip>");
         text = MaybeIpv6().Replace(text, static match => IPAddress.TryParse(match.Value, out _) ? "<ip>" : match.Value);
-        text = ScrubHomeFolder(text, facts.HomeFolder);
+        text = ScrubHomeFolder(text, facts.HomeFolder, facts.AccountName);
         text = DeepHomePath().Replace(text, "…/");
         text = DeepWindowsPath().Replace(text, "…/");
         text = DeepPosixPath().Replace(text, "…/");
@@ -65,7 +65,7 @@ internal static partial class ReportScrub
     private static string NamePattern(string name)
         => $"(?:{string.Join('|', new[] { name, name.ToLower(CultureInfo.CurrentCulture), name.ToUpper(CultureInfo.CurrentCulture) }.Distinct().Select(Regex.Escape))})";
 
-    private static string ScrubHomeFolder(string text, string? homeFolder)
+    private static string ScrubHomeFolder(string text, string? homeFolder, string? accountName)
     {
         homeFolder = homeFolder?.TrimEnd('/', '\\');
 
@@ -73,7 +73,15 @@ internal static partial class ReportScrub
             return text;
 
         //a path in JSON has each separator two times
-        var pattern = string.Join(@"[\\/]+", homeFolder.Split('/', '\\').Select(NamePattern));
+        var names = homeFolder.Split('/', '\\');
+        var parts = names.Select(NamePattern).ToArray();
+
+        //a folder beside the home can have the whole account name, and the name of the home can be only its first word: the
+        //longer name goes first, so no word of it stays
+        if (accountName?.Trim() is { Length: > 0 } account && (account.Length > names[^1].Length))
+            parts[^1] = $"(?:{NamePattern(account)}|{parts[^1]})";
+
+        var pattern = string.Join(@"[\\/]+", parts);
 
         return Regex.Replace(text, $@"(?<![\w.]){pattern}{FOLDER_END}", "<home>", NAME_CASE);
     }
