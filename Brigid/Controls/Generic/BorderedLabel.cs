@@ -34,6 +34,7 @@ public class BorderedLabel : UILabel
         VerticalAlignment = VerticalAlignment.Center;
         CentersCapitals = true;
         FontStyle = FontStyle.Button;
+        FitMargin = 0;
         SetForegroundRole(ThemeRoles.Text);
     }
 

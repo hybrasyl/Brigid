@@ -69,7 +69,10 @@ public static class ThemeArt
     /// <summary>The clock of the retry times. Null restores the real clock. Internal for the tests.</summary>
     internal static void SetClockForTests(Func<long>? clock) => Now = clock ?? (static () => Environment.TickCount64);
 
-    /// <summary>Gets the theme colour for <paramref name="role" />, for example <c>text</c>.</summary>
+    /// <summary>
+    ///     Gets the theme colour for <paramref name="role" />, for example <c>text</c>. It is premultiplied, as the batch takes
+    ///     its colours, so a translucent colour is not too bright.
+    /// </summary>
     public static bool TryGetColor(string role, out Color color)
     {
         color = default;
@@ -77,7 +80,7 @@ public static class ThemeArt
         if (AssetPackRegistry.GetUiThemePack()?.Theme.Colors.TryGetValue(role, out var skColor) != true)
             return false;
 
-        color = new Color(skColor.Red, skColor.Green, skColor.Blue, skColor.Alpha);
+        color = Color.FromNonPremultiplied(skColor.Red, skColor.Green, skColor.Blue, skColor.Alpha);
 
         return true;
     }

@@ -41,7 +41,7 @@ public sealed class RoleIcon : UIElement
         var bounds = new Rectangle(ScreenX, ScreenY, Width, Height);
 
         if (OnButton is { } state)
-            ButtonLook.DrawIcon(spriteBatch, this, Role, bounds, ClipRect, state);
+            ButtonLook.DrawIcon(spriteBatch, this, Role, bounds, ParentClip, state);
         else
             IconArt.TryDraw(spriteBatch, Role, bounds, ClipRect);
     }

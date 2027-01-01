@@ -352,7 +352,7 @@ public class UILabel : UIElement
 
     //the one place of a line that does not wrap. It centres TextElement.Height, the shadow margin included, so a shadowed
     //label does not move when it starts to shrink
-    private float SingleLineY(int innerY, int innerH)
+    internal float SingleLineY(int innerY, int innerH)
     {
         if (VerticalAlignment == VerticalAlignment.Top)
             return innerY;
@@ -387,7 +387,7 @@ public class UILabel : UIElement
         var selWidth = TextElement.Measure(selText);
 
         DrawRectClipped(spriteBatch, new Rectangle(selStartX, (int)drawY, selWidth, TextRenderer.CHAR_HEIGHT), Color.White);
-        DrawRun(spriteBatch, new Vector2(selStartX, drawY), selText, Color.Black);
+        DrawRun(spriteBatch, new Vector2(selStartX, drawY), selText, Color.Black, true);
 
         //post-selection segment
         if (selEnd < text.Length)
@@ -434,7 +434,7 @@ public class UILabel : UIElement
                 var hlWidth = TextElement.Measure(hlText);
 
                 DrawRectClipped(spriteBatch, new Rectangle(hlX, lineY, hlWidth, TextRenderer.CHAR_HEIGHT), Color.White);
-                DrawRun(spriteBatch, new Vector2(hlX, lineY), hlText, Color.Black);
+                DrawRun(spriteBatch, new Vector2(hlX, lineY), hlText, Color.Black, true);
 
                 //post-selection segment
                 if (hlEnd < lineText.Length)
@@ -473,8 +473,13 @@ public class UILabel : UIElement
     //one place the element's size and spacing reach a draw. Every selection branch below bypasses TextElement.Draw
     //(it draws whole runs in one colour, these draw segments in two), so without this they silently render at the
     //default size while the ordinary path honours FontSize — which is exactly how they were missed.
-    private void DrawRun(SpriteBatch spriteBatch, Vector2 position, string text, Color color)
-        => DrawTextClipped(
+    //the selected text is flat on its white box; the text beside it keeps its edge
+    private void DrawRun(SpriteBatch spriteBatch, Vector2 position, string text, Color color, bool selected = false)
+    {
+        if (!selected)
+            TextElement.DrawEdge(spriteBatch, position, text, ClipRect);
+
+        DrawTextClipped(
             spriteBatch,
             position,
             text,
@@ -482,6 +487,7 @@ public class UILabel : UIElement
             ColorCodesEnabled,
             size: GlyphSize,
             characterSpacing: TextElement.CharacterSpacing);
+    }
 
     private void Invalidate(string text, Color color)
     {

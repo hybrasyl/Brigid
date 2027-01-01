@@ -73,8 +73,8 @@ public static class TextRenderer
 
     /// <summary>
     ///     Draws the soft dark edge round a line of text that looks cut into its button (BRIG-251). Draw the text over it
-    ///     with the same arguments. The edge is one native pixel wide for each two of the pass scale, so it stays thin, and
-    ///     {=x} codes do not colour it.
+    ///     with the same arguments. The edge is one native pixel wide for each two of the pass scale, so it stays thin. A
+    ///     {=x} code does not colour it, but it starts a new run, as it does in the text, so the edge stays under the glyphs.
     /// </summary>
     public static void DrawInsetEdge(
         SpriteBatch spriteBatch,
@@ -88,9 +88,6 @@ public static class TextRenderer
         int size,
         FontStyle style)
     {
-        if (colorCodesEnabled)
-            text = StripColorCodes(text);
-
         var (scaleX, scaleY) = FontEngine.Instance.NativeScale;
         var width = MathF.Max(1f, MathF.Round(MathF.Min(scaleX, scaleY) / 2f));
 
@@ -102,7 +99,16 @@ public static class TextRenderer
             passes[i] = new GlyphPass(new Vector2(pass.X * width / scaleX, pass.Y * width / scaleY), edge * (pass.Opacity * opacity));
         }
 
-        FontEngine.Instance.DrawLinePasses(spriteBatch, text, position, passes, clip, characterSpacing, style, size);
+        foreach (var (start, length, x) in RunsOf(text, colorCodesEnabled, size, characterSpacing, style))
+            FontEngine.Instance.DrawLinePasses(
+                spriteBatch,
+                text.Substring(start, length),
+                position + new Vector2(x, 0),
+                passes,
+                clip,
+                characterSpacing,
+                style,
+                size);
     }
 
     /// <summary>
@@ -146,8 +152,47 @@ public static class TextRenderer
         }
     }
 
-    //Shared draw path. Walks the string, emitting one FontEngine line draw per color run so the cursor advance matches
-    //MeasureWidth exactly (both sum per-run widths). A null clip draws unclipped.
+    /// <summary>
+    ///     The color runs of a line, each with its start, its length and its distance from the start of the line: the text
+    ///     between two {=x} codes, or the whole text with <paramref name="colorCodesEnabled" /> false. The text and its edge
+    ///     both draw these runs. The advance is that of <see cref="MeasureWidth(string, int?, float, bool, FontStyle)" />.
+    /// </summary>
+    internal static List<(int Start, int Length, float X)> RunsOf(string text, bool colorCodesEnabled, int size, float characterSpacing, FontStyle style)
+    {
+        if (!colorCodesEnabled)
+            return [(0, text.Length, 0f)];
+
+        var runs = new List<(int Start, int Length, float X)>();
+        var start = 0;
+        var x = 0f;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!IsColorCode(text, i))
+                continue;
+
+            Add(i);
+            i += 2;
+            start = i + 1;
+        }
+
+        Add(text.Length);
+
+        return runs;
+
+        void Add(int end)
+        {
+            if (end <= start)
+                return;
+
+            runs.Add((start, end - start, x));
+
+            if (end < text.Length)
+                x += RunAdvance(FontEngine.Instance, text[start..end], size, characterSpacing, style);
+        }
+    }
+
+    //Shared draw path: one FontEngine line draw for each color run. A null clip draws unclipped.
     private static void DrawCore(
         SpriteBatch spriteBatch,
         Vector2 position,
@@ -165,39 +210,30 @@ public static class TextRenderer
 
         var engine = FontEngine.Instance;
         var px = size ?? engine.SizeOf(TextSize.Normal, style);
-        var cursorX = position.X;
-        var y = position.Y;
-        var activeColor = opacity < 1f ? color * opacity : color;
 
-        if (!colorCodesEnabled)
+        //most lines have no code, so they draw with no list of runs
+        if (!colorCodesEnabled || !text.Contains("{=", StringComparison.Ordinal))
         {
-            engine.DrawLine(spriteBatch, text, new Vector2(cursorX, y), activeColor, clip, characterSpacing, style, px);
+            engine.DrawLine(spriteBatch, text, position, opacity < 1f ? color * opacity : color, clip, characterSpacing, style, px);
 
             return;
         }
 
-        var runStart = 0;
-
-        for (var i = 0; i < text.Length; i++)
+        foreach (var (start, length, x) in RunsOf(text, colorCodesEnabled, px, characterSpacing, style))
         {
-            if (!IsColorCode(text, i))
-                continue;
+            //a run that is not at the start of the text comes after its code
+            var runColor = start == 0 ? color : GetColorCode(text[start - 1])!.Value;
 
-            if (i > runStart)
-            {
-                var run = text[runStart..i];
-                engine.DrawLine(spriteBatch, run, new Vector2(cursorX, y), activeColor, clip, characterSpacing, style, px);
-                cursorX += RunAdvance(engine, run, px, characterSpacing, style);
-            }
-
-            var codeColor = GetColorCode(text[i + 2])!.Value;
-            activeColor = opacity < 1f ? codeColor * opacity : codeColor;
-            i += 2;
-            runStart = i + 1;
+            engine.DrawLine(
+                spriteBatch,
+                text.Substring(start, length),
+                position + new Vector2(x, 0),
+                opacity < 1f ? runColor * opacity : runColor,
+                clip,
+                characterSpacing,
+                style,
+                px);
         }
-
-        if (runStart < text.Length)
-            engine.DrawLine(spriteBatch, text[runStart..], new Vector2(cursorX, y), activeColor, clip, characterSpacing, style, px);
     }
     #endregion
 

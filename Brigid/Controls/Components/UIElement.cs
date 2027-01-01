@@ -133,6 +133,9 @@ public abstract class UIElement : IDisposable
     /// </summary>
     protected Rectangle ClipRect;
 
+    /// <summary>The clip of the parent, for a draw that can leave the bounds of this element, such as an icon on a pressed button.</summary>
+    protected Rectangle ParentClip => Parent?.ClipRect ?? ClipRect;
+
     public Rectangle Bounds
         => new(
             X,

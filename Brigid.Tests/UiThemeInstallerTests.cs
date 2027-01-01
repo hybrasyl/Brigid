@@ -242,6 +242,26 @@ public sealed class UiThemeInstallerTests : IDisposable
     public void AGoodFontPasses()
         => Assert.Null(Prepare(Write(Root, "f.datf", Manifest("x"), """{ "fonts": { "title": "t.ttf" } }""", ("t.ttf", FontFileCheckTests.MinimalFont()))).Problem);
 
+    //BRIG-251: the colours of the buttons, the icons and the edges, and the font of the buttons
+    [Fact]
+    public void AThemeWithTheButtonColoursAndFontInstalls()
+    {
+        string[] roles =
+        [
+            ThemeRoles.ButtonText, ThemeRoles.ButtonTextEdge, ThemeRoles.ButtonTextPressed, ThemeRoles.ButtonTextDisabled, ThemeRoles.ButtonIcon,
+            ThemeRoles.ButtonIconFill, ThemeRoles.ButtonIconFillHover, ThemeRoles.ButtonIconFillPressed, ThemeRoles.ButtonIconEdge, "icon",
+            ThemeRoles.IconWindowMail, ThemeRoles.TextEdge
+        ];
+        var colors = string.Join(", ", roles.Select(role => $"\"{role}\": \"#80102030\""));
+        var path = Write(Root, "b.datf", Manifest("b"), $$"""{ "colors": { {{colors}} }, "fonts": { "button": "b.ttf" } }""", ("b.ttf", FontFileCheckTests.MinimalFont()));
+
+        Assert.Null(Install(path));
+
+        var theme = AssetPackRegistry.GetUiThemePack()!.Theme;
+        Assert.All(roles, role => Assert.Contains(role, theme.Colors.Keys));
+        Assert.Contains("button", theme.Fonts.Keys);
+    }
+
     [Fact]
     public void AFileThatIsTooLargeIsRefused()
     {

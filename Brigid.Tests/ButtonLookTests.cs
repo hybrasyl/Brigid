@@ -4,6 +4,7 @@ using Brigid.Controls.Generic;
 using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
+using Brigid.Systems;
 using Microsoft.Xna.Framework;
 using Xunit;
 #endregion
@@ -256,6 +257,142 @@ public sealed class ButtonLookTests : IDisposable
         label.Text = "Group Recruitment";
         label.FitToWidth();
         Assert.True(label.FittedLine.Size < full);
+    }
+
+    //the batch takes premultiplied colours, so each theme colour is premultiplied where it is read
+    [Fact]
+    public void ATranslucentThemeColour_IsPremultiplied()
+    {
+        Install("""{ "colors": { "text": "#80FF8040", "button.icon": "#80FF8040", "icon": "#80FF8040" } }""");
+        var expected = Color.FromNonPremultiplied(0xFF, 0x80, 0x40, 0x80);
+
+        Assert.Equal(expected, Label(ThemeRoles.Text, null).DrawnForegroundColor);
+        Assert.Equal(expected, IconArt.ColourOf(ThemeRoles.IconWindowMap));
+        Assert.Equal(expected, ButtonLook.PaintOf(Host(), ThemeRoles.IconWindowMap, ButtonFaceState.Normal).Lines);
+    }
+
+    //a line in a place outside its clip gives the batch nothing, so the draw runs with no batch
+    [Fact]
+    public void TheDrawOfALabel_FitsItsText()
+    {
+        var label = new UILabel
+        {
+            Text = "Reconnect",
+            Width = 40,
+            Height = 14,
+            PaddingTop = 500,
+            VerticalAlignment = VerticalAlignment.Top,
+            FontStyle = FontStyle.Button,
+            FitMargin = 0
+        };
+        var full = label.FittedLine.Size;
+
+        label.Draw(null!);
+
+        Assert.True(label.FittedLine.Size < full);
+    }
+
+    [Theory]
+    [InlineData(true, ButtonFaceState.Normal)]
+    [InlineData(false, ButtonFaceState.Disabled)]
+    public void TheDrawOfAnIconButton_GivesTheIconItsState(bool enabled, ButtonFaceState state)
+    {
+        var button = new IconButton(ThemeRoles.IconWindowMap, new Rectangle(0, 0, 16, 16)) { Enabled = enabled };
+        new UIPanel().AddChild(button);
+
+        button.Draw(null!);
+
+        Assert.Equal(state, button.Children.OfType<RoleIcon>().Single().OnButton);
+    }
+
+    //a pressed icon moves out of its own bounds, and its art moves whole
+    [Theory]
+    [InlineData(ButtonFaceState.Normal, 0)]
+    [InlineData(ButtonFaceState.Pressed, 1)]
+    public void APressedIcon_KeepsItsSize(ButtonFaceState state, int move)
+    {
+        Install(ALL);
+
+        Assert.Equal(new Rectangle(2 + move, 2 + move, 12, 12), ButtonLook.IconBounds(Host(), new Rectangle(2, 2, 12, 12), state));
+    }
+
+    //an option of the Dialogue window is a label in a button box: its long text draws smaller too
+    [Fact]
+    public void AnOptionTooWideForItsBox_DrawsSmaller()
+    {
+        var option = new BorderedLabel(ButtonTier.Normal) { Text = "A long answer to the question", Width = 90 };
+        option.FitToWidth();
+
+        Assert.True(option.FittedLine.Size < FontEngine.Instance.SizeOf(TextSize.Normal, FontStyle.Button));
+    }
+
+    //the link of the lobby draws as each other label: with the edge of the theme
+    [Fact]
+    public void ALink_HasTheEdgeOfTheTheme()
+    {
+        Install(ALL);
+        var link = new LinkLabel { Text = "Update", FontStyle = FontStyle.Bold, ForegroundColor = Color.Red };
+        Host().AddChild(link);
+
+        link.ApplyForegroundRole();
+
+        Assert.Equal(Grey(15), link.DrawnEdgeColor);
+        Assert.Equal(TextRenderer.MeasureWidth("Update", null, 0f, true, FontStyle.Bold), link.MeasureTextWidth());
+    }
+
+    //the text and its edge draw the same runs: a code has no width and starts a run
+    [Fact]
+    public void TheRunsOfAText_AreTheTextBetweenItsCodes()
+    {
+        const string TEXT = "{=cab{=ade";
+        var size = FontEngine.Instance.SizeOf(TextSize.Normal, FontStyle.Regular);
+
+        var runs = TextRenderer.RunsOf(TEXT, true, size, 0f, FontStyle.Regular);
+
+        Assert.Equal(["ab", "de"], runs.Select(run => TEXT.Substring(run.Start, run.Length)));
+        Assert.Equal(0f, runs[0].X);
+        Assert.InRange(runs[1].X, 1f, TextRenderer.MeasureWidth("ab", size) + 1f);
+        Assert.Equal([(0, TEXT.Length, 0f)], TextRenderer.RunsOf(TEXT, false, size, 0f, FontStyle.Regular));
+    }
+
+    //a number keeps no space for a descender, so it goes lower in a low box
+    [Fact]
+    public void ANumber_IsLowerInALowBox()
+    {
+        float Y(bool noDescenders)
+            => new UILabel { Text = "120", Width = 40, Height = 12, VerticalAlignment = VerticalAlignment.Center, CentersCapitals = true, NoDescenders = noDescenders }
+                .SingleLineY(0, 12);
+
+        Assert.True(Y(true) > Y(false));
+    }
+
+    [Fact]
+    public void TheChoiceOfTheButtonFont_ShowsAndIsSaved()
+    {
+        var folder = Directory.CreateTempSubdirectory("brigid-button-font-").FullName;
+        var snapshot = Path.Combine(folder, "brigid.cfg");
+        ClientSettings.Save(snapshot);
+
+        try
+        {
+            ClientSettings.Load();
+            ClientChoices.SetButtonFont("Salsa");
+            Assert.Equal("Salsa", FontEngine.Instance.ButtonFontName);
+
+            ClientSettings.ButtonFont = null;
+            ClientSettings.Load();
+            Assert.Equal("Salsa", ClientSettings.ButtonFont);
+
+            ClientChoices.SetButtonFont(null);
+            ClientSettings.ButtonFont = "Salsa";
+            ClientSettings.Load();
+            Assert.Null(ClientSettings.ButtonFont);
+        } finally
+        {
+            ClientSettings.Load(snapshot);
+            ClientSettings.Save();
+            Directory.Delete(folder, true);
+        }
     }
 
     private static Color Grey(int value) => new(value, value, value);

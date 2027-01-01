@@ -243,18 +243,7 @@ public sealed class TextElement
         if (string.IsNullOrEmpty(text))
             return;
 
-        if (EdgeColor is { } edge)
-            TextRenderer.DrawInsetEdge(
-                spriteBatch,
-                position,
-                text,
-                edge,
-                clipRect.IsEmpty ? null : clipRect,
-                ColorCodesEnabled,
-                opacity,
-                characterSpacing + CharacterSpacing,
-                DrawnSize,
-                FontStyle);
+        DrawEdge(spriteBatch, position, text, clipRect, opacity, characterSpacing);
 
         switch (ShadowStyle)
         {
@@ -292,6 +281,23 @@ public sealed class TextElement
 
                 break;
         }
+    }
+
+    /// <summary>Draws the edge of a run of the text (<see cref="EdgeColor" />), for a caller that draws the run itself.</summary>
+    internal void DrawEdge(SpriteBatch spriteBatch, Vector2 position, string text, Rectangle clipRect, float opacity = 1f, float characterSpacing = 0f)
+    {
+        if (EdgeColor is { } edge)
+            TextRenderer.DrawInsetEdge(
+                spriteBatch,
+                position,
+                text,
+                edge,
+                clipRect.IsEmpty ? null : clipRect,
+                ColorCodesEnabled,
+                opacity,
+                characterSpacing + CharacterSpacing,
+                DrawnSize,
+                FontStyle);
     }
 
     private void DrawClipped(

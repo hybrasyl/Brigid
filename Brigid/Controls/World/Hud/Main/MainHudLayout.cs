@@ -1066,7 +1066,8 @@ internal static class MainHudLayout
     private const int PLATE_ICON = 17;
 
     //the parts of the player plate, in the plate: the icon at the left, then two lines, the name over the level and class.
-    //The lines stay clear of the border at the top and the bottom; the second one has the tiny text size
+    //With a thick border the lines stay clear of it at the top and the bottom, and the second one has the tiny text size;
+    //with the 1 px border of the flat look each line has one half of the plate and the normal size
     private const int PLATE_PAD = 3;
     private const int PLATE_LINE_TOP = 2;
     private const int PLATE_DETAIL_HEIGHT = 11;
@@ -1074,6 +1075,11 @@ internal static class MainHudLayout
     public static readonly Rectangle PlateIcon = new(PLATE_PAD, (PlayerPlate.Height - PLATE_ICON) / 2, PLATE_ICON, PLATE_ICON);
     public static readonly Rectangle PlateName = new(PLATE_TEXT_LEFT, PLATE_LINE_TOP, PlayerPlate.Width - PLATE_TEXT_LEFT - PLATE_PAD, TextRenderer.CHAR_HEIGHT);
     public static readonly Rectangle PlateDetail = PlateName with { Y = PlateName.Bottom - 2, Height = PLATE_DETAIL_HEIGHT };
+    public static readonly Rectangle PlateNameFlat = PlateName with { Y = 0, Height = PlayerPlate.Height / 2 };
+    public static readonly Rectangle PlateDetailFlat = PlateNameFlat with { Y = PlayerPlate.Height / 2 };
+
+    /// <summary>True when the border of the plate's theme part covers a part of the lines of the flat look.</summary>
+    public static bool PlateBorderIsThick(int border) => border >= PLATE_LINE_TOP;
 
     /// <summary>The row of window buttons, right-aligned; the space at its left is for the pet plate (BRIG-4).</summary>
     public static readonly Rectangle WindowButtons = new(260, BottomArea.Top + 70, World.Right - 260, 24);

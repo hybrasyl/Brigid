@@ -62,14 +62,23 @@ internal static class ButtonLook
 
     /// <summary>
     ///     Draws an icon role on a button face. A theme's own image for the role draws as it is; Brigid's image takes the
-    ///     colours of the theme (<see cref="PaintOf" />). Returns false when there is no art.
+    ///     colours of the theme (<see cref="PaintOf" />). Returns false when there is no art. <paramref name="clip" /> is the
+    ///     clip of the button: an icon on a pressed face moves out of its own bounds.
     /// </summary>
     public static bool DrawIcon(SpriteBatch spriteBatch, UIElement host, string role, Rectangle bounds, Rectangle clip, ButtonFaceState state)
+    {
+        bounds = IconBounds(host, bounds, state);
+
+        return IconArt.TryDraw(spriteBatch, role, bounds, Rectangle.Intersect(bounds, clip), PaintOf(host, role, state));
+    }
+
+    /// <summary>The place of an icon on a button face: moved with a pressed one (<see cref="PressOffset" />).</summary>
+    internal static Rectangle IconBounds(UIElement host, Rectangle bounds, ButtonFaceState state)
     {
         var press = PressOffset(host, state);
         bounds.Offset(press, press);
 
-        return IconArt.TryDraw(spriteBatch, role, bounds, clip, PaintOf(host, role, state));
+        return bounds;
     }
 
     /// <summary>The colours of an icon role on a button face. A disabled icon has the one disabled colour.</summary>
@@ -99,7 +108,5 @@ internal static class ButtonLook
 
     private static bool Has(UIElement host, string role) => host.TryGetThemeColor(role, out _);
 
-    //the batch takes premultiplied colours, and an edge can be translucent
-    private static Color? ColorOf(UIElement host, string role)
-        => host.TryGetThemeColor(role, out var color) ? Color.FromNonPremultiplied(color.R, color.G, color.B, color.A) : null;
+    private static Color? ColorOf(UIElement host, string role) => host.TryGetThemeColor(role, out var color) ? color : null;
 }
