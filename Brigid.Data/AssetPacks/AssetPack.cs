@@ -22,6 +22,12 @@ public abstract class AssetPack : IAssetPack
     /// </summary>
     public const long MAX_ENTRY_BYTES = 256L * 1024 * 1024;
 
+    /// <summary>
+    ///     The most pixels of an image that a read decodes. A small file can declare a very large image, and the buffer of
+    ///     its pixels could end the client; such an image is a bad entry.
+    /// </summary>
+    protected virtual long MaxImagePixels => 8192L * 8192;
+
     /// <inheritdoc />
     public AssetPackManifest Manifest { get; }
 
@@ -64,16 +70,16 @@ public abstract class AssetPack : IAssetPack
     ///     because the next read can succeed. A bad entry is <see cref="PackRead.Missing" />, because it fails at each
     ///     read: a bad deflate stream, a compression method that .NET does not read (both an
     ///     <see cref="InvalidDataException" />), data that is shorter than the size in the archive, or a size past
-    ///     <see cref="MAX_ENTRY_BYTES" />, which is not read. The archive gives no more data than that size. The CRC of the
+    ///     <paramref name="maxBytes" />, which is not read. The archive gives no more data than that size. The CRC of the
     ///     archive is not checked: .NET does not check it for each entry, so data that it does not match is
     ///     <see cref="PackRead.Found" />.
     ///     <paramref name="bytes" /> is not null exactly when the result is <see cref="PackRead.Found" />.
     /// </summary>
-    protected PackRead ReadEntry(string entryName, out byte[]? bytes)
+    protected PackRead ReadEntry(string entryName, out byte[]? bytes, long maxBytes = MAX_ENTRY_BYTES)
     {
         bytes = null;
 
-        if (!EntryIndex.TryGetValue(entryName, out var entry) || (entry.Length > MAX_ENTRY_BYTES))
+        if (!EntryIndex.TryGetValue(entryName, out var entry) || (entry.Length > maxBytes))
             return PackRead.Missing;
 
         try
@@ -111,13 +117,13 @@ public abstract class AssetPack : IAssetPack
         if (read != PackRead.Found)
             return read;
 
-        image = Decode(bytes!);
+        image = Decode(bytes!, MaxImagePixels);
 
         return image is null ? PackRead.Missing : PackRead.Found;
     }
 
     //SKImage.FromEncodedData reads only the header and throws on an empty array, so a full decode finds a damaged image
-    private static SKImage? Decode(byte[] bytes)
+    private static SKImage? Decode(byte[] bytes, long maxPixels)
     {
         if (bytes.Length == 0)
             return null;
@@ -125,7 +131,7 @@ public abstract class AssetPack : IAssetPack
         using var data = SKData.CreateCopy(bytes);
         using var codec = SKCodec.Create(data);
 
-        if (codec is null)
+        if ((codec is null) || ((long)codec.Info.Width * codec.Info.Height > maxPixels))
             return null;
 
         var info = codec.Info

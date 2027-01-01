@@ -83,6 +83,7 @@ public sealed partial class WorldScreen
         var inWorld = Game.Connection.State == ConnectionState.World;
 
         ReportWindow.TakeResult();
+        ThemeInstall.Update();
 
         //a reply of the Dialogue window that the server did not answer stops waiting after its time (BRIG-201), and a
         //close that waited for it goes; out of the world the closes that wait do not go. The timeout of a pick

@@ -129,7 +129,7 @@ public class FontFileCheckTests
     }
 
     //a table directory with the seven tables the check needs, each in range, with zeroed table data
-    private static byte[] MinimalFont()
+    internal static byte[] MinimalFont()
     {
         (string Tag, int Length)[] tables = [("cmap", 4), ("head", 54), ("hhea", 36), ("hmtx", 4), ("maxp", 6), ("glyf", 4), ("loca", 4)];
 

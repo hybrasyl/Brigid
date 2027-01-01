@@ -25,4 +25,18 @@ public static class FileLinks
             return path;
         }
     }
+
+    /// <summary>
+    ///     The size and the write time of the file at <paramref name="path" />, or of the file behind it when it is a link;
+    ///     null when the file is not there. Another stamp is another version of the file.
+    /// </summary>
+    public static FileStamp? StampOf(string path)
+    {
+        var file = new FileInfo(Behind(path));
+
+        return file.Exists ? new FileStamp(file.Length, file.LastWriteTimeUtc) : null;
+    }
 }
+
+/// <summary>The size and the write time of a file (<see cref="FileLinks.StampOf" />).</summary>
+public readonly record struct FileStamp(long Length, DateTime WrittenUtc);

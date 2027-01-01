@@ -56,6 +56,15 @@ internal static class TestPacks
         return (archive, stream);
     }
 
+    /// <summary>Writes a pack file with <paramref name="entries" />.</summary>
+    public static void WriteFile(string path, Dictionary<string, byte[]> entries)
+    {
+        (var archive, var stream) = Archive(entries);
+
+        using (archive)
+            File.WriteAllBytes(path, stream.ToArray());
+    }
+
     public static byte[] Png(SKColor color, int size = 2)
     {
         using var bitmap = new SKBitmap(size, size);
