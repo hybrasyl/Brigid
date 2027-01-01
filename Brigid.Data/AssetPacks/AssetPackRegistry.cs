@@ -95,8 +95,9 @@ public static class AssetPackRegistry
     private static readonly Dictionary<string, List<IAssetPack>> Packs = new();
     private static bool Initialized;
 
-    //the file of each registered theme that the player installed (AppPaths.ThemesDir), by its pack_id
-    private static readonly Dictionary<string, string> PlayerThemeFiles = new(StringComparer.OrdinalIgnoreCase);
+    //the file of each registered theme that the player installed (AppPaths.ThemesDir), by its pack_id, with its size and
+    //write time: another client can put a new version at the same path
+    private static readonly Dictionary<string, (string Path, FileStamp? Stamp)> PlayerThemeFiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     The assets folder when <see cref="Initialize" /> could not list it, so the client runs with no packs; else null.
@@ -145,10 +146,34 @@ public static class AssetPackRegistry
         if (TryRegisterPack(Path.GetFileName(path), () => ZipFile.OpenRead(path), UI_THEME) is not { } manifest)
             return false;
 
-        PlayerThemeFiles[manifest.PackId] = path;
+        PlayerThemeFiles[manifest.PackId] = (path, FileLinks.StampOf(path));
+        PlaceByFileName(manifest.PackId, path);
 
         return true;
     }
+
+    //registration puts a pack after the others of its priority. A theme goes before the player's themes whose file name is
+    //later, so the order, and the theme that Automatic takes, is the same as after the next start
+    private static void PlaceByFileName(string packId, string path)
+    {
+        var themes = Packs[UI_THEME];
+        var index = IndexOfTheme(themes, packId);
+        var theme = themes[index];
+
+        var place = themes.FindIndex(other => (other.Manifest.Priority == theme.Manifest.Priority)
+                                              && PlayerThemeFiles.TryGetValue(other.Manifest.PackId, out var file)
+                                              && (CompareFileNames(path, file.Path) < 0));
+
+        if ((place < 0) || (place > index))
+            return;
+
+        themes.RemoveAt(index);
+        themes.Insert(place, theme);
+        UpdateActiveUiTheme();
+    }
+
+    private static int IndexOfTheme(List<IAssetPack> themes, string packId)
+        => themes.FindIndex(pack => string.Equals(pack.Manifest.PackId, packId, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>True when the registered theme <paramref name="packId" /> is one that the player installed, so the client can remove it.</summary>
     public static bool IsPlayerTheme(string? packId) => packId is not null && PlayerThemeFiles.ContainsKey(packId);
@@ -160,27 +185,29 @@ public static class AssetPackRegistry
     /// </summary>
     public static bool RemovePlayerTheme(string packId)
     {
-        if (!PlayerThemeFiles.TryGetValue(packId, out var path) || !Packs.TryGetValue(UI_THEME, out var themes))
+        if (!PlayerThemeFiles.TryGetValue(packId, out var file) || !Packs.TryGetValue(UI_THEME, out var themes))
             return false;
 
         //the pack holds its file open, so it closes first
-        var index = themes.FindIndex(pack => string.Equals(pack.Manifest.PackId, packId, StringComparison.OrdinalIgnoreCase));
+        var index = IndexOfTheme(themes, packId);
         themes[index].Dispose();
         themes.RemoveAt(index);
         PlayerThemeFiles.Remove(packId);
 
-        var deleted = DataDiagnostics.Try(() => File.Delete(path), $"delete the theme {path}");
+        //a file with another stamp is not the one that the player asked to remove: another client put it there
+        var isSameFile = false;
+
+        var deleted = DataDiagnostics.Try(() =>
+        {
+            isSameFile = FileLinks.StampOf(file.Path) is not { } stamp || (stamp == file.Stamp);
+
+            if (isSameFile)
+                File.Delete(file.Path);
+        }, $"delete the theme {file.Path}") && isSameFile;
 
         if (!deleted)
-        {
-            //back to its old place: registration puts it after the themes of the same priority, and Automatic takes the first
-            if (RegisterPlayerTheme(path))
-            {
-                var pack = themes.Find(theme => string.Equals(theme.Manifest.PackId, packId, StringComparison.OrdinalIgnoreCase))!;
-                themes.Remove(pack);
-                themes.Insert(index, pack);
-            }
-        } else if (string.Equals(SelectedUiThemeId, packId, StringComparison.OrdinalIgnoreCase))
+            RegisterPlayerTheme(file.Path);
+        else if (string.Equals(SelectedUiThemeId, packId, StringComparison.OrdinalIgnoreCase))
             SelectedUiThemeId = null;
 
         UpdateActiveUiTheme();
@@ -613,8 +640,16 @@ public static class AssetPackRegistry
     ///     </para>
     /// </summary>
     internal static List<AssetPackManifest> ScanUiThemes(string dir, string? themesDir = null)
+        //a stable sort, so equal priorities keep the file-name order, as registration does
+        => [.. ScanPacks(dir, themesDir).Where(manifest => manifest.ContentType == UI_THEME).OrderByDescending(manifest => manifest.Priority)];
+
+    /// <summary>
+    ///     The manifests of the packs of every type that the next start registers, in registration order. It opens no pack
+    ///     for use.
+    /// </summary>
+    internal static List<AssetPackManifest> ScanPacks(string dir, string? themesDir)
     {
-        var themes = new List<AssetPackManifest>();
+        var packs = new List<AssetPackManifest>();
         var packIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var path in ListPacks(dir))
@@ -624,8 +659,7 @@ public static class AssetPackRegistry
             foreach (var path in ListPacks(themesDir))
                 Scan(path, UI_THEME);
 
-        //a stable sort, so equal priorities keep the file-name order, as registration does
-        return [.. themes.OrderByDescending(manifest => manifest.Priority)];
+        return packs;
 
         void Scan(string path, string? only)
         {
@@ -638,9 +672,7 @@ public static class AssetPackRegistry
                     return;
 
                 packIds.Add(manifest.PackId);
-
-                if (manifest.ContentType == UI_THEME)
-                    themes.Add(manifest);
+                packs.Add(manifest);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
             {
                 //registration logs this pack when the assets load
@@ -776,7 +808,15 @@ public static class AssetPackRegistry
 
     /// <summary>The pack files in registration order: by file name, ordinal, case ignored.</summary>
     internal static IEnumerable<string> InRegistrationOrder(IEnumerable<string> paths)
-        => paths.OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).ThenBy(Path.GetFileName, StringComparer.Ordinal);
+        => paths.Order(Comparer<string>.Create(CompareFileNames));
+
+    private static int CompareFileNames(string first, string second)
+    {
+        (first, second) = (Path.GetFileName(first), Path.GetFileName(second));
+        var order = StringComparer.OrdinalIgnoreCase.Compare(first, second);
+
+        return order != 0 ? order : StringComparer.Ordinal.Compare(first, second);
+    }
 
     /// <summary>Registers an archive as if it came from a file. For tests only.</summary>
     internal static bool RegisterForTest(ZipArchive archive, AssetPackManifest manifest)
@@ -817,9 +857,10 @@ public static class AssetPackRegistry
 
     /// <summary>
     ///     Disposes every pack and empties the registry, so that a test starts clean. For tests only. It marks the
-    ///     registry as initialized, so that nothing scans the real assets folder during a test.
+    ///     registry as initialized, so that nothing scans the real assets folder during a test; a test of
+    ///     <see cref="Initialize" /> gives false, with an app root of its own.
     /// </summary>
-    internal static void ResetForTest()
+    internal static void ResetForTest(bool initialized = true)
     {
         foreach (var list in Packs.Values)
             foreach (var pack in list)
@@ -830,7 +871,7 @@ public static class AssetPackRegistry
         UnlistableFolder = null;
         SelectedUiThemeId = null;
         ActiveUiTheme = null;
-        Initialized = true;
+        Initialized = initialized;
     }
 
     /// <summary>Each warning line that the registry logs. For tests, which must not share the global log seam.</summary>

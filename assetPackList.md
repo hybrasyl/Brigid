@@ -615,7 +615,7 @@ so every themed button gets the same `button.normal` art. Roles ignore case.
 }
 ```
 
-**Install and remove in the client (BRIG-133).** + beside the theme list (Config on the main menu, Options → Display in the world) opens a file dialog, and a file dropped on the window goes the same way. `UiThemeInstaller` checks a copy of the file: at most 64 MiB, a manifest that registration accepts, `theme.json` that parses, each image that a part names decodes, and each font passes `FontFileCheck`. A `pack_id` that is installed is refused. The theme then goes into the `themes` folder as `{pack_id}.datf` and applies at once. A refused file changes nothing, and a message says why. - removes a theme that the player installed, and no other.
+**Install and remove in the client (BRIG-133).** + beside the theme list (Config on the main menu, Options → Display in the world) opens a file dialog, and a file dropped on the window goes the same way. `UiThemeInstaller` checks a copy of the file: at most 64 MiB, a manifest that registration accepts, `theme.json` that parses with no part, color or font that the client skips, each image that a part names decodes, and each font passes `FontFileCheck`. A `pack_id` that an installed pack of any type has is refused. The theme then goes into the `themes` folder as `{pack_id}.datf` and applies at once. A refused file changes nothing, and a message says why. - removes a theme that the player installed, and no other.
 
 **Limits.** `theme.json` has at most 1 MiB. An image of a theme has at most 4096 × 4096 pixels (an image of another pack type at most 8192 × 8192); a larger one counts as damaged. The images of a theme that the player installs have at most 256 Mi pixels together.
 

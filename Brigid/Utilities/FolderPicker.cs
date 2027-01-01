@@ -40,7 +40,7 @@ public static class FolderPicker
             ? $" default location (POSIX file \"{Sanitize(initialDirectory)}\")"
             : string.Empty;
 
-        DialogTool.TryRun("osascript", ["-e", $"POSIX path of (choose folder with prompt \"{Sanitize(prompt)}\"{location})"], out var path);
+        DialogTool.TryRunAppleScript($"POSIX path of (choose folder with prompt \"{Sanitize(prompt)}\"{location})", out var path);
 
         return path;
     }
@@ -74,11 +74,11 @@ public static class FolderPicker
         if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
             zenityArgs.Add($"--filename={initialDirectory.TrimEnd('/')}/");
 
-        //only fall through to kdialog when zenity is *absent* (TryRun returns false); a zenity cancel must not pop kdialog
-        if (DialogTool.TryRun("zenity", zenityArgs, out var path))
+        //only fall through to kdialog when zenity is absent or fails (TryRun returns false); a zenity cancel must not pop kdialog
+        if (DialogTool.TryRun("zenity", zenityArgs, out var path, DialogTool.LINUX_CANCEL))
             return path;
 
-        DialogTool.TryRun("kdialog", ["--getexistingdirectory", initialDirectory ?? "."], out var kdialogPath);
+        DialogTool.TryRun("kdialog", ["--getexistingdirectory", initialDirectory ?? "."], out var kdialogPath, DialogTool.LINUX_CANCEL);
 
         return kdialogPath;
     }

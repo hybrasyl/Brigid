@@ -10,7 +10,7 @@ namespace Brigid.Rendering;
 ///     read past the end of the buffer, and that can end the process, which no catch stops. This check reads the same
 ///     structures with bounds checks, so such a file is refused with a reason.
 ///     <para>
-///         The check covers the table directory and the fixed fields that the parser reads at load: every table lies inside
+///         The check covers the signature, the table directory and the fixed fields that the parser reads at load: every table lies inside
 ///         the file, and the tables that the parser needs are present and long enough. It cannot prove that the glyph data
 ///         inside the tables is sound.
 ///     </para>
@@ -36,6 +36,17 @@ public static class FontFileCheck
     ];
 
     /// <summary>
+    ///     True when <paramref name="bytes" /> start with a TrueType, OpenType or font-collection signature. A cheap check
+    ///     before the parser, so a pack entry that is plainly not a font is refused without an exception.
+    /// </summary>
+    internal static bool HasFontSignature(ReadOnlySpan<byte> bytes)
+        => (bytes.Length >= 4)
+           && (bytes[..4].SequenceEqual((ReadOnlySpan<byte>)[0x00, 0x01, 0x00, 0x00])
+               || bytes[..4].SequenceEqual("true"u8)
+               || bytes[..4].SequenceEqual("OTTO"u8)
+               || bytes[..4].SequenceEqual("ttcf"u8));
+
+    /// <summary>
     ///     Checks a font file. Returns false, with the reason in <paramref name="problem" />, when the parser would read
     ///     outside the file. A font collection is checked at its first font, which is the one the parser loads.
     /// </summary>
@@ -44,6 +55,13 @@ public static class FontFileCheck
         if (bytes.Length < 4)
         {
             problem = "the file is too short";
+
+            return false;
+        }
+
+        if (!HasFontSignature(bytes))
+        {
+            problem = "the file has no TrueType or OpenType signature";
 
             return false;
         }

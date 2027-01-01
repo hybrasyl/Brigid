@@ -339,6 +339,21 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
     {
         RefreshWindowSizeLimit(gameTime);
 
+        //a saved server from the Servers window becomes the lobby server, and a new lobby connects to it. This is first: a
+        //theme makes the lobby again too, and the choice of the server would go with the old lobby. The game holds a theme
+        //file that is ready, and the new lobby takes it
+        if (PendingServerChange is { } chosen)
+        {
+            PendingServerChange = null;
+
+            if (SwitchToServer(chosen, Game.UseLobbyServer))
+            {
+                Game.Screens.Switch(new LobbyLoginScreen(LobbyStart.Fresh));
+
+                return;
+            }
+        }
+
         //a theme file that is ready waits for the open form or message, and then the change of theme does not
         if (Game.Dispatcher.TopControl is not { Visible: true })
             ThemeInstall.Update();
@@ -362,19 +377,6 @@ public sealed class LobbyLoginScreen : IScreen, ISaveNoticeHost
                         RebuildStart(LobbyReady, Game.Connection.State),
                         Menu.IsConfigOpen,
                         Menu.Alerts.Contains(MenuAlerts.GREETING_UNREADABLE_ID)));
-
-                return;
-            }
-        }
-
-        //a saved server from the Servers window becomes the lobby server, and a new lobby connects to it
-        if (PendingServerChange is { } chosen)
-        {
-            PendingServerChange = null;
-
-            if (SwitchToServer(chosen, Game.UseLobbyServer))
-            {
-                Game.Screens.Switch(new LobbyLoginScreen(LobbyStart.Fresh));
 
                 return;
             }

@@ -115,14 +115,17 @@ public sealed class UiThemePack : AssetPack
 
     /// <summary>
     ///     Reads everything that the theme names, and returns the first problem as a sentence for the player, or null
-    ///     (BRIG-133): <c>theme.json</c> does not parse, an image is absent or does not decode, the images together are too
-    ///     large, or a font does not pass <paramref name="checkFont" />. An entry of <c>theme.json</c> that is not valid is
-    ///     skipped with a warning, as at the start, so it is not a problem.
+    ///     (BRIG-133): <c>theme.json</c> does not parse or has an entry that the client skips, an image is absent or does not decode, the images together are too
+    ///     large, or a font does not pass <paramref name="checkFont" />. A value that the client replaces with a
+    ///     default, for example an unknown <c>fit</c>, is not a problem.
     /// </summary>
     internal string? FindProblem(ThemeFontCheck checkFont)
     {
         if (ReferenceEquals(Theme, UiTheme.Empty))
             return $"Its {THEME_ENTRY_NAME} is missing or damaged.";
+
+        if (Theme.Skipped.Count > 0)
+            return $"Its {THEME_ENTRY_NAME} is not valid: {TextCut.To(Theme.Skipped[0], 200)}.";
 
         var pixels = 0L;
 

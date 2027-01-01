@@ -8,6 +8,7 @@ using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using Brigid.Systems;
 using DALib.Cryptography;
+using SkiaSharp;
 using Xunit;
 #endregion
 
@@ -80,6 +81,69 @@ public sealed class UiThemeInstallerTests : IDisposable
         return png;
     }
 
+    //a whole image, so only a limit refuses it
+    private static byte[] GrayPng(int width, int height)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
+        bitmap.Erase(SKColors.Gray);
+
+        return TestPacks.Png(bitmap);
+    }
+
+    //each image is at the limit of one image
+    private string ManyImages(string fileName, int count)
+    {
+        var png = GrayPng(4096, 4096);
+        var parts = string.Join(", ", Enumerable.Range(0, count).Select(i => $"\"part.{i}\": {{ \"file\": \"{i}.png\" }}"));
+
+        return Write(Root, fileName, Manifest("x"), $$"""{ "parts": { {{parts}} } }""", [.. Enumerable.Range(0, count).Select(i => ($"{i}.png", png))]);
+    }
+
+    [Fact]
+    public void TheStartRegistersTheInstalledThemes()
+    {
+        Write(AppPaths.ThemesDir, "ice.datf", Manifest("ice"));
+        AssetPackRegistry.ResetForTest(initialized: false);
+
+        AssetPackRegistry.Initialize();
+
+        Assert.True(AssetPackRegistry.IsPlayerTheme("ice"));
+    }
+
+    //Automatic takes the first theme, so an install must give the order of the next start
+    [Fact]
+    public void AnInstalledThemeHasItsPlaceOfTheNextStart()
+    {
+        Write(Assets, "z-launcher.datf", Manifest("launcher"), "{}");
+        AssetPackRegistry.InitializeFrom(Assets, AssetPackRegistry.EnumeratePackFiles);
+
+        foreach (var (id, priority) in new[] { ("zebra", 100), ("amber", 100), ("mist", 100), ("low", 50), ("top", 200), ("also-low", 50) })
+            Assert.Null(Install(Theme(id, priority)));
+
+        Assert.Equal(["top", "launcher", "amber", "mist", "zebra", "also-low", "low"], Ids());
+        Assert.Equal(AssetPackRegistry.ScanUiThemes(Assets, Themes).Select(manifest => manifest.PackId), Ids());
+
+        static IEnumerable<string> Ids() => AssetPackRegistry.UiThemePacks.Select(pack => pack.Manifest.PackId);
+    }
+
+    //another client removed the theme and installed a new version at the same path
+    [Fact]
+    public void ARemoveKeepsAFileThatChangedSinceItWasRegistered()
+    {
+        Assert.Null(Install(Theme("ice")));
+        Assert.Null(Install(Theme("wood")));
+        var path = Path.Combine(Themes, "ice.datf");
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        Assert.False(AssetPackRegistry.RemovePlayerTheme("ice"));
+        Assert.True(File.Exists(path));
+        Assert.Equal("ice", AssetPackRegistry.GetUiThemePack()!.Manifest.PackId);
+
+        //the list has the new file now, so a second remove takes it
+        Assert.True(AssetPackRegistry.RemovePlayerTheme("ice"));
+        Assert.False(File.Exists(path));
+    }
+
     [Fact]
     public void AnInstalledThemeRegistersAtOnceAndAtTheNextStart()
     {
@@ -106,15 +170,22 @@ public sealed class UiThemeInstallerTests : IDisposable
         { "manifest is no json", "not a theme" },
         { "other type", "another kind" },
         { "newer schema", "newer version" },
-        { "bad id", "not valid" },
+        { "bad id", "pack_id '../x'" },
+        { "no schema", "no schema_version" },
         { "no theme.json", "theme.json" },
         { "theme.json is no json", "theme.json" },
         { "large theme.json", "theme.json" },
         { "no image", "frame.png" },
         { "damaged image", "frame.png" },
         { "large image", "frame.png" },
+        { "image over the limit of a theme", "frame.png" },
+        { "images together too large", "images are too large" },
+        { "bad slice", "part 'frame.panel': slice" },
+        { "bad color", "color 'text'" },
+        { "parts that are a list", "parts: must be an object" },
         { "no font", "title.ttf" },
         { "damaged font", "title.ttf" },
+        { "font with a wrong signature", "title.ttf" },
         { "no file", "cannot be read" },
         { "a folder", "cannot be read" }
     };
@@ -133,12 +204,19 @@ public sealed class UiThemeInstallerTests : IDisposable
             "other type"            => Write(Root, name, Manifest("x", "item_icons")),
             "newer schema"          => Write(Root, name, Manifest("x", schema: 99), ONE_PART, image),
             "bad id"                => Write(Root, name, Manifest("../x"), ONE_PART, image),
+            "no schema"             => Write(Root, name, """{ "pack_id": "x", "content_type": "ui_theme" }""", ONE_PART, image),
             "no theme.json"         => Write(Root, name, Manifest("x"), null),
             "theme.json is no json" => Write(Root, name, Manifest("x"), "{"),
             "large theme.json"      => Write(Root, name, Manifest("x"), "{}" + new string(' ', 1024 * 1024)),
             "no image"              => Write(Root, name, Manifest("x")),
             "damaged image"         => Write(Root, name, Manifest("x"), ONE_PART, ("frame.png", [1, 2, 3])),
             "large image"           => Write(Root, name, Manifest("x"), ONE_PART, ("frame.png", PngThatDeclares(30000, 30000))),
+            "image over the limit of a theme" => Write(Root, name, Manifest("x"), ONE_PART, ("frame.png", GrayPng(4097, 4096))),
+            "images together too large" => ManyImages(name, 17),
+            "bad slice"             => Write(Root, name, Manifest("x"), """{ "parts": { "frame.panel": { "file": "gone.png", "slice": [1, 2] } } }"""),
+            "parts that are a list" => Write(Root, name, Manifest("x"), """{ "parts": [] }"""),
+            "bad color"             => Write(Root, name, Manifest("x"), """{ "colors": { "text": "red" } }"""),
+            "font with a wrong signature" => Write(Root, name, Manifest("x"), FONT, ("title.ttf", [1, 2, 3, 4, .. FontFileCheckTests.MinimalFont()[4..]])),
             "no font"               => Write(Root, name, Manifest("x"), FONT),
             "damaged font"          => Write(Root, name, Manifest("x"), FONT, ("title.ttf", FontFileCheckTests.MinimalFont()[..40])),
             "a folder"              => Root,
@@ -204,6 +282,10 @@ public sealed class UiThemeInstallerTests : IDisposable
         Write(Themes, "wood.datf", Manifest("wood"), "{}");
         Assert.Contains("Start Brigid again", Install(Theme("wood")));
         Assert.Equal(["ice.datf", "wood.datf"], FilesInThemes());
+
+        //a pack of another type that came after the start has the id at the next start
+        Write(Assets, "late.datf", Manifest("late", "item_icons"));
+        Assert.Contains("another asset pack, Theme late", Install(Theme("late")));
     }
 
     [Fact]

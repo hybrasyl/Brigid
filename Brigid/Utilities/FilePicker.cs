@@ -17,10 +17,10 @@ internal static class FilePicker
 
         //no type filter: macOS knows no type for .datf, and a filter would then grey out each file
         if (OperatingSystem.IsMacOS())
-            return DialogTool.TryRun("osascript", ["-e", "POSIX path of (choose file with prompt \"Select a theme (.datf)\")"], out path);
+            return DialogTool.TryRunAppleScript("POSIX path of (choose file with prompt \"Select a theme (.datf)\")", out path);
 
-        return DialogTool.TryRun("zenity", ["--file-selection", "--title=Select a theme", "--file-filter=Brigid themes | *.datf *.DATF"], out path)
-               || DialogTool.TryRun("kdialog", ["--getopenfilename", ".", "*.datf *.DATF|Brigid themes"], out path);
+        return DialogTool.TryRun("zenity", ["--file-selection", "--title=Select a theme", "--file-filter=Brigid themes | *.datf *.DATF"], out path, DialogTool.LINUX_CANCEL)
+               || DialogTool.TryRun("kdialog", ["--getopenfilename", ".", "*.datf *.DATF|Brigid themes"], out path, DialogTool.LINUX_CANCEL);
     }
 
     //the dialog is a window of another process, so a topmost owner keeps it over the game window

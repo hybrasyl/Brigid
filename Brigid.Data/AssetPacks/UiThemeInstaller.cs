@@ -75,7 +75,7 @@ public static class UiThemeInstaller
                 return Refused("The theme needs a newer version of Brigid.");
 
             if (AssetPackRegistry.GetManifestRejection(manifest) is { } rejection)
-                return Refused("The theme has a manifest that is not valid.", rejection);
+                return Refused($"Its manifest is not valid: it {TextCut.To(rejection, 200)}.");
 
             using var pack = new UiThemePack(archive, manifest);
 
@@ -122,10 +122,12 @@ public static class UiThemeInstaller
                 ? $"{shown} is installed already. Remove it first to install this file."
                 : $"{shown} is installed already.");
 
-        //another client can have installed it since this one started
-        if (AssetPackRegistry.ScanUiThemes(assetsDir, themesDir)
-                             .Any(other => string.Equals(other.PackId, manifest.PackId, StringComparison.OrdinalIgnoreCase)))
-            return Refused($"{shown} is installed already. Start Brigid again to see it.");
+        //a pack that came after this client started has the id at the next start
+        if (AssetPackRegistry.ScanPacks(assetsDir, themesDir)
+                             .Find(other => string.Equals(other.PackId, manifest.PackId, StringComparison.OrdinalIgnoreCase)) is { } taken)
+            return Refused(taken.ContentType == AssetPackRegistry.UI_THEME
+                ? $"{shown} is installed already. Start Brigid again to see it."
+                : $"{shown} has the pack_id of another asset pack, {TextCut.To(taken.DisplayName, 60)}.");
 
         if (MoveToFreeName(temp, themesDir, FileNames.ToSafeName(manifest.PackId)) is not { } path)
             return Refused($"{shown} cannot be saved in the themes folder.");

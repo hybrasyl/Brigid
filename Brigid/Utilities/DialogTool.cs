@@ -17,12 +17,24 @@ internal static class DialogTool
     /// </summary>
     public const string POWERSHELL_START = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; ";
 
+    /// <summary>The exit code of <c>zenity</c> and <c>kdialog</c> for a cancel.</summary>
+    public const int LINUX_CANCEL = 1;
+
     /// <summary>
-    ///     Runs <paramref name="fileName" /> and captures stdout as a path. Returns <c>false</c> only when the process
-    ///     could not be started (tool missing) — so callers can try a fallback tool; returns <c>true</c> when it ran, with
-    ///     <paramref name="path" /> set to the trimmed output or <c>null</c> for a non-zero exit (cancel) or empty output.
+    ///     Runs the AppleScript <paramref name="expression" />, which shows a dialog. <c>osascript</c> ends with 1 for a
+    ///     cancel and for an error, so the script takes the cancel (error -128) and gives no path for it.
     /// </summary>
-    public static bool TryRun(string fileName, IReadOnlyList<string> arguments, out string? path)
+    public static bool TryRunAppleScript(string expression, out string? path)
+        => TryRun("osascript", ["-e", "try", "-e", $"return {expression}", "-e", "on error number -128", "-e", "return \"\"", "-e", "end try"], out path);
+
+    /// <summary>
+    ///     Runs <paramref name="fileName" /> and captures stdout as a path. Returns <c>false</c> when the process
+    ///     could not be started (tool missing) or failed, so callers can try a fallback tool; returns <c>true</c> when it
+    ///     ran, with <paramref name="path" /> set to the trimmed output or <c>null</c> for a cancel or empty output.
+    ///     <paramref name="cancelExitCode" /> is the exit code of a tool that ends a cancel with one; 0 for a tool whose
+    ///     cancel is an empty output.
+    /// </summary>
+    public static bool TryRun(string fileName, IReadOnlyList<string> arguments, out string? path, int cancelExitCode = 0)
     {
         path = null;
 
@@ -62,8 +74,9 @@ internal static class DialogTool
             var output = process.StandardOutput.ReadToEnd();
             process.WaitForExit();
 
+            //a cancel must not open another tool; any other code is a failure
             if (process.ExitCode != 0)
-                return true; //ran, but the user cancelled — do not fall through to another tool
+                return process.ExitCode == cancelExitCode;
 
             var trimmed = output.Trim();
             path = string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
