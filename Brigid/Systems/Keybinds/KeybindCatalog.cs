@@ -160,18 +160,21 @@ public static class KeybindCatalog
 
     /// <summary>
     ///     The key of <paramref name="command" /> in the short form that fits a slot: the first letter of each modifier before
-    ///     the key (<c>C-1</c> for Ctrl+1, <c>SA-F</c> for Shift+Alt+F), and at most three letters for a key with a longer
+    ///     the key (<c>C-1</c> for Ctrl+1, <c>SA-F</c> for Shift+Alt+F; <c>M-1</c> for Cmd+1 on macOS, because Ctrl is another
+    ///     key there), and at most three letters for a key with a longer
     ///     name (<c>PgU</c>, <c>N2</c>). It is the primary chord, or the alternate one when the primary has no key, and an
     ///     empty string for a command with no key.
     /// </summary>
-    public static string ShortKeyText(CommandId command)
+    public static string ShortKeyText(CommandId command) => ShortKeyText(command, MetaName);
+
+    internal static string ShortKeyText(CommandId command, string metaName)
     {
         var binding = Keybinds.Effective(command);
 
         if ((binding.Primary.IsBound ? binding.Primary : binding.Secondary) is not { IsBound: true } chord)
             return string.Empty;
 
-        var mods = string.Concat(ModNames(chord).Select(static name => name[0]));
+        var mods = string.Concat(ModNames(chord, metaName).Select(static name => name == CMD ? 'M' : name[0]));
         var key = ShortKeyName(chord.Key) ?? NameOf(chord.Key, Keybinds.MatchOf(command));
 
         return mods.Length > 0 ? $"{mods}-{key}" : key;
@@ -183,14 +186,14 @@ public static class KeybindCatalog
     ///     AZERTY (BRIG-83); a chord that matches the label names its key, or the key at its place when no key of the layout
     ///     has that label.
     /// </summary>
-    public static string Format(KeyChord chord, KeyMatch match) => string.Join("+", ModNames(chord).Append(NameOf(chord.Key, match)));
+    public static string Format(KeyChord chord, KeyMatch match) => string.Join("+", ModNames(chord, MetaName).Append(NameOf(chord.Key, match)));
 
     //the modifiers in the order of the platform convention (Ctrl, Shift, Alt); Meta has the primary modifier's OS name, so a
     //rebind reads the way the user pressed it
-    private static IEnumerable<string> ModNames(KeyChord chord)
+    private static IEnumerable<string> ModNames(KeyChord chord, string metaName)
     {
         if (chord.HasMeta)
-            yield return MetaName;
+            yield return metaName;
 
         if (chord.HasCtrl)
             yield return "Ctrl";
@@ -234,7 +237,9 @@ public static class KeybindCatalog
     };
 
     //Meta is the platform primary modifier: Cmd on macOS, Ctrl elsewhere (matches ChordMods.Meta resolution).
-    private static string MetaName => OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
+    private static string MetaName => OperatingSystem.IsMacOS() ? CMD : "Ctrl";
+
+    internal const string CMD = "Cmd";
 
     /// <summary>A readable name for a physical key. Falls back to the enum name for anything unmapped.</summary>
     public static string KeyName(Keys key) => key switch

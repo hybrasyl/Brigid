@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Extensions;
+using Brigid.Systems.Keybinds;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 #endregion
@@ -1067,9 +1068,18 @@ public sealed class InputDispatcher : IDisposable
     /// </summary>
     internal void DispatchKeyboardEvent(UIPanel root, InputEvent e)
     {
-        //phase 0: global hotkeys — always delivered to root, bypass focus and stack
-        if (e is KeyDownEvent { Key: Keys.Enter, Alt: true })
+        //phase 0: alt+enter while it is the window size key — always delivered to root, bypasses focus and stack. Another
+        //command on a chord of alt and enter does not act while the player types. A repeat does nothing, so it does not
+        //send the text of the focused form
+        if (e is KeyDownEvent { Key: Keys.Enter, Alt: true } windowKey && Keybinds.IsChordOf(windowKey, CommandId.World_CycleWindowSize))
         {
+            if (windowKey.IsRepeat)
+            {
+                e.Handled = true;
+
+                return;
+            }
+
             DispatchSingle(root, e);
 
             if (e.Handled)

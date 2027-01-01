@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Controls.World.Hud.Main;
 using Brigid.Controls.World.Popups.Options;
 using Brigid.Definitions;
@@ -107,7 +108,10 @@ public sealed class NumberRowKeybindTests : IDisposable
         Keybinds.ResetAll();
         Assert.Equal(2, Keybinds.SlotOf(Press(Keys.D3)));
 
+        //a label that holds a key name reads it again after a load
+        var generation = Keybinds.Generation;
         Keybinds.Load(File);
+        Assert.NotEqual(generation, Keybinds.Generation);
         Check();
         Assert.Contains("\"World_Slot3\"", System.IO.File.ReadAllText(File));
 
@@ -147,7 +151,77 @@ public sealed class NumberRowKeybindTests : IDisposable
         capture.Hide();
     }
 
+    //F11 and F12 act before the keybinds, so a command on them would also open the overlay or take a screenshot
+    [Theory]
+    [InlineData(Keys.F11)]
+    [InlineData(Keys.F12)]
+    public void TheCaptureRefusesAKeyOfTheClient(Keys key)
+    {
+        using var capture = new KeybindCaptureControl();
+        var set = capture.Children.OfType<TextButton>().Single(static button => button.Name == "set");
+        capture.Show(CommandId.World_TownMap, ChordSlot.Primary);
+
+        capture.OnKeyDown(Press(Keys.U));
+        Assert.True(set.Enabled);
+
+        capture.OnKeyDown(Press(key, KeyModifiers.Shift));
+        Assert.Contains("The client uses this key", TextsOf(capture));
+        Assert.False(set.Enabled);
+        capture.Hide();
+    }
+
+    //--- alt and enter ---
+
+    private sealed class KeyPanel : UIPanel
+    {
+        public readonly List<bool> Keys = [];
+
+        public override void OnKeyDown(KeyDownEvent e)
+        {
+            Keys.Add(e.IsRepeat);
+            e.Handled = true;
+        }
+    }
+
+    //the window size key acts while the player types; a slot on another chord of alt and enter does not
+    [Fact]
+    public void OnlyTheWindowSizeKeyPassesTheFocusedField()
+    {
+        using var dispatcher = new InputDispatcher(registerAsInstance: false);
+        using var root = new KeyPanel { Width = 100, Height = 100 };
+        var form = new KeyPanel { Width = 50, Height = 50 };
+        root.AddChild(form);
+        dispatcher.SetExplicitFocus(form);
+        Keybinds.SetBinding(CommandId.World_Slot1, new KeyChord(Keys.Enter, ChordMods.Shift | ChordMods.Alt));
+
+        dispatcher.DispatchKeyboardEvent(root, Press(Keys.Enter, KeyModifiers.Alt));
+        dispatcher.DispatchKeyboardEvent(root, Press(Keys.Enter, KeyModifiers.Alt, repeat: true));
+        Assert.Equal([false], root.Keys);
+        Assert.Empty(form.Keys);
+
+        dispatcher.DispatchKeyboardEvent(root, Press(Keys.Enter, KeyModifiers.Shift | KeyModifiers.Alt));
+        Assert.Single(root.Keys);
+        Assert.Single(form.Keys);
+
+        //with the window size on another key, a slot on alt+enter does not act in the field
+        Keybinds.SetBinding(CommandId.World_CycleWindowSize, new KeyChord(Keys.F6));
+        dispatcher.DispatchKeyboardEvent(root, Press(Keys.Enter, KeyModifiers.Alt));
+        Assert.Single(root.Keys);
+        Assert.Equal(2, form.Keys.Count);
+    }
+
     //--- the displays ---
+
+    //Ctrl and Cmd are two keys on macOS, so their labels differ
+    [Fact]
+    public void ASlotLabelTellsCmdFromCtrl()
+    {
+        Keybinds.SetBinding(CommandId.World_Slot1, new KeyChord(Keys.U, ChordMods.Meta));
+        Keybinds.SetBinding(CommandId.World_Slot2, new KeyChord(Keys.U, ChordMods.Ctrl));
+
+        Assert.Equal(["M-U", "C-U"], new[] { CommandId.World_Slot1, CommandId.World_Slot2 }.Select(static id => KeybindCatalog.ShortKeyText(id, KeybindCatalog.CMD)));
+        Assert.Equal("C-U", KeybindCatalog.ShortKeyText(CommandId.World_Slot1, "Ctrl"));
+    }
 
     [Theory]
     [InlineData(Keys.NumPad3, ChordMods.None, "N3")]

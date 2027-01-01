@@ -241,18 +241,25 @@ public static class Keybinds
     ///     True if <paramref name="e" /> hits either chord of the binding for <paramref name="id" />. A key repeat of the OS
     ///     matches only a command that repeats (<see cref="KeybindDefault.Repeats" />).
     /// </summary>
-    public static bool Matches(KeyEvent e, CommandId id)
+    public static bool Matches(KeyEvent e, CommandId id) => (!e.IsRepeat || Defaults[id].Repeats) && IsChordOf(e, id);
+
+    /// <summary>True if <paramref name="e" /> hits either chord of <paramref name="id" />, also as a key repeat.</summary>
+    public static bool IsChordOf(KeyEvent e, CommandId id)
     {
-        var def = Defaults[id];
-
-        if (e.IsRepeat && !def.Repeats)
-            return false;
-
         var binding = Effective(id);
-        var match = def.Match;
+        var match = Defaults[id].Match;
 
         return ChordMatches(binding.Primary, e, match) || (binding.Secondary is { } secondary && ChordMatches(secondary, e, match));
     }
+
+    /// <summary>The key of the debug overlay, and with Shift of the dev menu. The client takes it before the keybinds.</summary>
+    public const Keys DEBUG_OVERLAY_KEY = Keys.F11;
+
+    /// <summary>The key of the screenshot. The client takes it before the keybinds.</summary>
+    public const Keys SCREENSHOT_KEY = Keys.F12;
+
+    /// <summary>True for a key that the client takes before the keybinds, with any modifier.</summary>
+    public static bool IsReserved(Keys key) => key is DEBUG_OVERLAY_KEY or SCREENSHOT_KEY;
 
     /// <summary>How the chords of <paramref name="id" /> match a key: by its place, or by its label (BRIG-83).</summary>
     public static KeyMatch MatchOf(CommandId id) => Defaults[id].Match;

@@ -220,7 +220,7 @@ internal sealed class HotbarControl : UIPanel
         if ((entry.Kind == HotbarKind.Item) && Model.StateOf(entry).IsGone)
             lines.Add(TooltipLine.Themed("None in the inventory", ThemeRoles.TextDisabled));
 
-        if (HudTooltip.KeyLine(Keybinds.SlotCommands[index]) is { } key)
+        if (Slots[index].KeyLine is { } key)
             lines.Add(key);
 
         return lines;

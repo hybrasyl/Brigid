@@ -51,8 +51,8 @@ public sealed partial class WorldScreen
     }
 
     //the item under the pointer in an Inventory window of the new hud, or none. The lines are read at each update, so a
-    //count or a durability that changes under the pointer stays current
-    private void ShowInventoryWindowTooltip(UIElement window, byte? slot)
+    //count or a durability that changes under the pointer stays current. The first slots of the retail tab have a key
+    private void ShowInventoryWindowTooltip(UIElement window, byte? slot, Func<byte, TooltipLine?>? keyOf = null)
         => ShowWindowTooltip(
             window,
             slot is { } number
@@ -60,7 +60,9 @@ public sealed partial class WorldScreen
                 {
                     var item = WorldState.Inventory.GetSlot(number);
 
-                    return ItemTooltip.LinesOf(item.NameWithCount ?? string.Empty, item.CurrentDurability, item.MaxDurability);
+                    var lines = ItemTooltip.LinesOf(item.NameWithCount ?? string.Empty, item.CurrentDurability, item.MaxDurability);
+
+                    return keyOf?.Invoke(number) is { } key ? [.. lines, key] : lines;
                 }
                 : null,
             playerItem: true);
@@ -432,30 +434,37 @@ public sealed partial class WorldScreen
     //shows, and the key goes on when the tab has none. A held key uses its slot once: a potion is not drunk at each repeat of
     //the OS. The repeat is consumed where the press is used, so it does not walk the player when a step has the same key
     private bool HandleSlotHotkey(KeyDownEvent e)
+        => HandleSlotKey(e, ShowsNewLayout ? null : MainHud.ActiveTab, MainHud.HotbarStrip.Use, UseTabSlot);
+
+    /// <summary>
+    ///     The rules of a slot key, with no screen. <paramref name="retailTab" /> is the tab that shows on a retail layout, or
+    ///     null on the new HUD. True when the key is used, also for a repeat, which uses no slot.
+    /// </summary>
+    internal static bool HandleSlotKey(KeyDownEvent e, HudTab? retailTab, Action<int> useHotbarSlot, Action<TabSlotKind, byte> useTabSlot)
     {
         if (Keybinds.SlotOf(e) is not { } index)
             return false;
 
-        if (ShowsNewLayout)
-        {
-            if (!e.IsRepeat)
-                MainHud.HotbarStrip.Use(index);
+        var tabUse = retailTab is { } tab ? TabSlotUseOf(tab, index + 1) : null;
 
-            e.Handled = true;
-
-            return true;
-        }
-
-        if (TabSlotUseOf(MainHud.ActiveTab, index + 1) is not { } use)
+        if (retailTab is not null && tabUse is null)
             return false;
-
-        var (kind, slot) = use;
 
         e.Handled = true;
 
         if (e.IsRepeat)
             return true;
 
+        if (tabUse is var (kind, slot))
+            useTabSlot(kind, slot);
+        else
+            useHotbarSlot(index);
+
+        return true;
+    }
+
+    private void UseTabSlot(TabSlotKind kind, byte slot)
+    {
         switch (kind)
         {
             case TabSlotKind.Item:
@@ -481,8 +490,6 @@ public sealed partial class WorldScreen
                 break;
             }
         }
-
-        return true;
     }
 
     //--- the Abilities window of the new hud (BRIG-149) ---

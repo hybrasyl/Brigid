@@ -124,7 +124,9 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
 
         //ChordFromEvent returns null for a bare modifier press — keep waiting for a real key rather than
         //recording Shift/Ctrl/Alt on their own.
-        if (Keybinds.ChordFromEvent(e, Keybinds.MatchOf(Command)) is { } chord)
+        if (Keybinds.IsReserved(e.Key))
+            RefuseReserved(e.Key);
+        else if (Keybinds.ChordFromEvent(e, Keybinds.MatchOf(Command)) is { } chord)
         {
             Captured = chord;
             UpdateCapturedDisplay(chord);
@@ -175,6 +177,17 @@ internal sealed class KeybindCaptureControl : CenteredModalPanel
         }
 
         SetButton.SetEnabled(true);
+    }
+
+    //a command on such a key would never run alone, so the capture keeps no chord
+    private void RefuseReserved(Keys key)
+    {
+        Captured = null;
+        CapturedLabel.Text = KeybindCatalog.KeyName(key);
+        CapturedLabel.SetForegroundRole(ThemeRoles.TextDisabled);
+        StatusLabel.Text = "The client uses this key";
+        StatusLabel.ForegroundColor = TextColors.Warning;
+        SetButton.SetEnabled(false);
     }
 
     private void ApplyCapture()

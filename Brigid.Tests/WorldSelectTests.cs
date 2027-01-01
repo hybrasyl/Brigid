@@ -170,9 +170,10 @@ public class WorldSelectTests
         Assert.NotEqual(DialogPalette.ForRole(ThemeRoles.Text), DialogPalette.ForRole(ThemeRoles.TextSelected));
     }
 
-    //Alt+Enter changes the window size: the list picks nothing and lets the key go on to the lobby root
+    //Alt+Enter changes the window size, and the dispatcher gives it to the lobby root first (OnlyTheWindowSizeKeyPassesTheFocusedField): the list picks nothing,
+    //and it lets no other chord of Alt and Enter go on
     [Fact]
-    public void AltEnterPicksNothingAndGoesOn()
+    public void AltEnterPicksNothingAndEndsInTheList()
     {
         var list = ListOf(Server(4, "A"), Server(7, "B"));
         var picked = 0;
@@ -183,7 +184,7 @@ public class WorldSelectTests
 
         Assert.Equal(0, picked);
         Assert.True(list.Visible);
-        Assert.False(e.Handled);
+        Assert.True(e.Handled);
     }
 
     [Fact]

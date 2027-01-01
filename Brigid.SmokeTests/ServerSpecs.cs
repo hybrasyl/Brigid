@@ -117,10 +117,11 @@ public sealed class ServerSpecs(SmokeServer server)
                 await app.ClickAsync("options/close");
                 await app.WaitForHiddenAsync(OPTIONS);
 
+                //the old key first: after an emote, the emote that plays would also stop it
+                await app.PressAsync("D1", "ctrl");
+                Assert.Null(await app.TryWaitForAsync(() => Task.FromResult(app.SentTimes(EMOTE_OPCODE)), sent => sent.Count > 0, Moment));
                 await app.PressAsync("I");
                 await app.WaitForAsync(() => Task.FromResult(app.SentTimes(EMOTE_OPCODE)), sent => sent.Count == 1, "the emote of the new key");
-                await app.PressAsync("D1", "ctrl");
-                Assert.Null(await app.TryWaitForAsync(() => Task.FromResult(app.SentTimes(EMOTE_OPCODE)), sent => sent.Count > 1, Moment));
 
                 async Task FoldAsync(int first, int end)
                 {

@@ -1,6 +1,7 @@
 #region
 using System.Globalization;
 using Brigid.Controls.Components;
+using Brigid.Controls.Generic;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.Systems.Keybinds;
@@ -35,7 +36,7 @@ internal abstract class HudItemSlotControl : UIPanel
 
     private readonly KeyLabelStamp KeysNamed = new();
     private UILabel? KeyText;
-    private int KeyIndex;
+    private int? KeyIndex;
 
     /// <summary>True while the pointer is on the slot; a hide of the slot or its window ends it.</summary>
     public bool PointerOn { get; private set; }
@@ -119,11 +120,14 @@ internal abstract class HudItemSlotControl : UIPanel
         KeysNamed.Mark();
     }
 
+    /// <summary>The tooltip line of the key that the slot shows, or null for a slot with no key.</summary>
+    internal TooltipLine? KeyLine => KeyIndex is { } index ? HudTooltip.KeyLine(Keybinds.SlotCommands[index]) : null;
+
     /// <summary>Names the key again after a change of the keyboard layout or of the key.</summary>
     protected void RefreshKey()
     {
-        if (KeyText is not null && KeysNamed.Changed)
-            ShowKey(KeyIndex);
+        if (KeyIndex is { } index && KeysNamed.Changed)
+            ShowKey(index);
     }
 
     private void PlaceKey(int width) => KeyText?.SetBounds(new Rectangle(KEY_INSET, KEY_TOP, Math.Max(0, width - KEY_INSET), KEY_HEIGHT));
