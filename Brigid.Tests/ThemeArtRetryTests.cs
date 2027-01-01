@@ -335,6 +335,34 @@ public sealed class ThemeArtRetryTests : IDisposable
         Assert.Equal([7, 8, 9], faces[^1]);
     }
 
+    //BRIG-251: the title font and the button font of a theme are apart; a theme with one of them clears the other
+    [Fact]
+    public void AThemeSetsItsButtonFont_ApartFromItsTitleFont()
+    {
+        Install("""{ "fonts": { "button": "button.ttf" } }""", ("button.ttf", [7, 7]));
+        var titles = new List<byte[]?>();
+        var buttons = new List<byte[]?>();
+
+        bool SetTitle(byte[]? bytes)
+        {
+            titles.Add(bytes);
+
+            return true;
+        }
+
+        bool SetButton(byte[]? bytes)
+        {
+            buttons.Add(bytes);
+
+            return true;
+        }
+
+        ThemeArt.EnsureThemeFonts(SetTitle, SetButton);
+
+        Assert.Equal([null], titles);
+        Assert.Equal([7, 7], Assert.Single(buttons));
+    }
+
     [Fact]
     public void AFontThatCannotBeReadOneTime_ShowsTheShippedFace_ThenTheFont_AfterTheRetryTime()
     {

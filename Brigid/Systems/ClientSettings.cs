@@ -31,6 +31,10 @@ public static class ClientSettings
     //the pack_id of the selected ui_theme pack; null selects the first installed theme. Not a legacy key.
     public static string? UiTheme { get; set; }
 
+    //the font of the buttons and the tabs (BRIG-251): a name of FontEngine.ButtonFontNames; null for the theme's font. Not
+    //a legacy key.
+    public static string? ButtonFont { get; set; }
+
     //the new HUD's chat box (BRIG-145): the name of the selected tab and whether the box is hidden. Not legacy keys.
     public static string SelectedChatTab { get; set; } = ChatTab.Chat.Name;
     public static bool ChatBoxHidden { get; set; }
@@ -302,6 +306,11 @@ public static class ClientSettings
 
                     break;
 
+                case "ButtonFont":
+                    ButtonFont = value.Length > 0 ? value : null;
+
+                    break;
+
                 case "SelectedChatTab":
                     if (value.Length > 0)
                         SelectedChatTab = value;
@@ -405,6 +414,7 @@ public static class ClientSettings
             writer.WriteLine($"EngFont: {FontIndex}");
             writer.WriteLine($"ImportCharacterData: {LegacyCharacterImport}");
             writer.WriteLine($"UiTheme: {UiTheme}");
+            writer.WriteLine($"ButtonFont: {ButtonFont}");
             writer.WriteLine($"SelectedChatTab: {SelectedChatTab}");
             writer.WriteLine($"ChatBoxHidden: {(ChatBoxHidden ? 1 : 0)}");
 

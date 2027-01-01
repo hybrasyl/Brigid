@@ -78,7 +78,7 @@ internal sealed class HudFloatingWindow : FramePanel
         };
 
         Title.SetBounds(new Rectangle(PADDING + titleClear, PADDING, Math.Max(0, Width - 2 * (PADDING + titleClear)), TITLE_HEIGHT));
-        Title.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(Title);
         AddChild(Title);
 
         ContentBounds = new Rectangle(PADDING, PADDING, contentSize.X, contentSize.Y);

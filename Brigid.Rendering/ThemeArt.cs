@@ -69,7 +69,10 @@ public static class ThemeArt
     /// <summary>The clock of the retry times. Null restores the real clock. Internal for the tests.</summary>
     internal static void SetClockForTests(Func<long>? clock) => Now = clock ?? (static () => Environment.TickCount64);
 
-    /// <summary>Gets the theme colour for <paramref name="role" />, for example <c>text</c>.</summary>
+    /// <summary>
+    ///     Gets the theme colour for <paramref name="role" />, for example <c>text</c>. It is premultiplied, as the batch takes
+    ///     its colours, so a translucent colour is not too bright.
+    /// </summary>
     public static bool TryGetColor(string role, out Color color)
     {
         color = default;
@@ -77,7 +80,7 @@ public static class ThemeArt
         if (AssetPackRegistry.GetUiThemePack()?.Theme.Colors.TryGetValue(role, out var skColor) != true)
             return false;
 
-        color = new Color(skColor.Red, skColor.Green, skColor.Blue, skColor.Alpha);
+        color = Color.FromNonPremultiplied(skColor.Red, skColor.Green, skColor.Blue, skColor.Alpha);
 
         return true;
     }
@@ -192,52 +195,64 @@ public static class ThemeArt
     }
 
     /// <summary>
-    ///     Gives <see cref="FontEngine" /> the theme's <c>title</c> font as the display face, or restores the shipped face
-    ///     when the theme has none or its font does not load. Runs once for each theme pack; later calls return at once,
+    ///     Gives <see cref="FontEngine" /> the theme's <c>button</c> font for the texts of the buttons and the tabs (none
+    ///     when the theme has none), and its <c>title</c> font as the display face, or restores the shipped face when the
+    ///     theme has none or its font does not load. Runs once for each theme pack; later calls return at once,
     ///     except when the read of the font could not reach the pack: the shipped face then shows, and the font is read
     ///     again after its retry time (BRIG-227). Call it from an update, not from a draw: a new face bumps
     ///     <see cref="FontEngine.Generation" />.
     /// </summary>
-    public static void EnsureThemeFonts() => EnsureThemeFonts(static bytes => FontEngine.Instance.SetDisplayFont(bytes));
+    public static void EnsureThemeFonts()
+        => EnsureThemeFonts(
+            static bytes => FontEngine.Instance.SetDisplayFont(bytes),
+            static bytes => FontEngine.Instance.SetThemeButtonFont(bytes));
 
     /// <summary>
-    ///     <see cref="EnsureThemeFonts()" /> with the setter of the display face, which gives false for a font that does not
-    ///     load. Internal for the tests.
+    ///     <see cref="EnsureThemeFonts()" /> with the setters of the display face and the button face, which give false for a font
+    ///     that does not load. Internal for the tests.
     /// </summary>
-    internal static void EnsureThemeFonts(Func<byte[]?, bool> setDisplayFont)
+    internal static void EnsureThemeFonts(Func<byte[]?, bool> setDisplayFont, Func<byte[]?, bool>? setButtonFont = null)
     {
         var pack = AssetPackRegistry.GetUiThemePack();
         var applied = (object?)pack ?? NoPack;
         var samePack = ReferenceEquals(FontsAppliedFor, applied);
 
-        if (samePack && !FontMisses.IsDue(ThemeRoles.TitleFont))
-            return;
-
         if (!samePack)
             FontMisses.Clear();
 
-        byte[]? bytes = null;
-        var read = pack?.ReadFontBytes(ThemeRoles.TitleFont, out bytes) ?? PackRead.Missing;
+        EnsureThemeFont(pack, samePack, ThemeRoles.TitleFont, setDisplayFont);
 
-        FontMisses.Note(ThemeRoles.TitleFont, read);
+        if (setButtonFont is not null)
+            EnsureThemeFont(pack, samePack, ThemeRoles.ButtonFont, setButtonFont);
+
+        FontsAppliedFor = applied;
+    }
+
+    private static void EnsureThemeFont(UiThemePack? pack, bool samePack, string role, Func<byte[]?, bool> setFont)
+    {
+        if (samePack && !FontMisses.IsDue(role))
+            return;
+
+        byte[]? bytes = null;
+        var read = pack?.ReadFontBytes(role, out bytes) ?? PackRead.Missing;
+
+        FontMisses.Note(role, read);
 
         if (read == PackRead.Unreadable)
-            DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack!.Manifest.PackId}': font '{ThemeRoles.TitleFont}' cannot be read now; using the shipped face");
+            DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack!.Manifest.PackId}': font '{role}' cannot be read now; using the shipped face");
 
         if ((read == PackRead.Found) && bytes is not null)
         {
-            if (!setDisplayFont(bytes))
+            if (!setFont(bytes))
             {
-                DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack!.Manifest.PackId}': font '{ThemeRoles.TitleFont}' does not load; using the shipped face");
-                setDisplayFont(null);
+                DataDiagnostics.Log?.Invoke($"[asset-pack] ui_theme '{pack!.Manifest.PackId}': font '{role}' does not load; using the shipped face");
+                setFont(null);
             }
         }
         //on the same pack, a read again that gives no font sets no face: the first read set the shipped face, and a new
         //face bumps the font generation
         else if (!samePack)
-            setDisplayFont(null);
-
-        FontsAppliedFor = applied;
+            setFont(null);
     }
 
     /// <summary>

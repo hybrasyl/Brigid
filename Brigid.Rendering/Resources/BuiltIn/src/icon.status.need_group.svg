@@ -2,4 +2,5 @@
   <circle cx="9" cy="8" r="3.5"/>
   <path d="M2.5 20.5a6.5 6.5 0 0 1 13 0"/>
   <path d="M19 7.5v6M16 10.5h6"/>
+  <path id="fill" fill="none" stroke="none" d="M2.5 20.5a6.5 6.5 0 0 1 13 0z"/>
 </svg>

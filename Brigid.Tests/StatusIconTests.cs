@@ -101,7 +101,8 @@ public sealed class StatusIconTests : IDisposable
 
         var images = typeof(BuiltInArt).Assembly.GetManifestResourceNames().Where(name => name.StartsWith(PREFIX, StringComparison.Ordinal));
 
-        Assert.All(images, name => Assert.Contains(name[PREFIX.Length..^".png".Length], roles));
+        //an icon on a button has a second image, its fill (BRIG-251)
+        Assert.All(images, name => Assert.Contains(name[PREFIX.Length..^".png".Length].Replace(".fill", string.Empty), roles));
     }
 
     [Fact]

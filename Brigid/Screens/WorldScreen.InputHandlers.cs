@@ -37,7 +37,7 @@ public sealed partial class WorldScreen
     #region UI Event Handlers
     //--- inventory ---
 
-    //Q or the coin button of the Inventory window: the list at the centre of the Inventory panel. The server sends no
+    //Q or the currency button of the Inventory window: the list at the centre of the Inventory panel. The server sends no
     //currencies and no item tags today, so each list is empty (BRIG-150)
     private void OpenInventoryList(InventoryListKind kind)
     {

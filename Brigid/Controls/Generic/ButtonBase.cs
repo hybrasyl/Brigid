@@ -36,10 +36,8 @@ public abstract class ButtonBase : UIPanel
     /// <summary>True for a button that takes every mouse press, so that no press goes on to the world under it.</summary>
     protected virtual bool TakesEveryPress => false;
 
-    private string StateRole
-        => !Enabled ? ThemeRoles.ButtonDisabled
-            : ShowsPressed ? ThemeRoles.ButtonPressed
-            : Hovered ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
+    /// <summary>The state that the button shows: disabled, then pressed, then hover.</summary>
+    internal virtual ButtonFaceState State => ButtonFaceStates.Of(Enabled, ShowsPressed, Hovered);
 
     /// <summary>A left click on the button while it is enabled, or a call of <see cref="PerformClick" />.</summary>
     public event ClickedHandler? Clicked;
@@ -111,7 +109,7 @@ public abstract class ButtonBase : UIPanel
 
     protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
     {
-        if (!TryDrawThemePart(spriteBatch, StateRole, bounds, ThemeRoles.ButtonNormal))
+        if (!TryDrawThemePart(spriteBatch, State.PartRole, bounds, ThemeRoles.ButtonNormal))
             base.DrawChrome(spriteBatch, bounds);
 
         if (HasKeyFocus && Enabled)

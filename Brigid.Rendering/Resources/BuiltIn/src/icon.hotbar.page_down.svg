@@ -1,3 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#FFFFFF">
   <path d="M12 21L.5 3h23z"/>
+  <path id="fill" fill="none" stroke="none" d="M12 16.5L5.5 6h13z"/>
 </svg>

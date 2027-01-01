@@ -93,7 +93,7 @@ public class OptionsModalTabsTests
 
         Assert.Equal(UserOptions.SETTING_COUNT, gameplay.Children.Count);
         Assert.All(gameplay.Children, child => Assert.StartsWith("setting_", child.Name));
-        Assert.Equal(["show_toasts", "theme", "font_label", "font", "font_preview"], display.Children.Select(child => child.Name));
+        Assert.Equal(["show_toasts", "theme", "button_font", "font_label", "font", "font_preview"], display.Children.Select(child => child.Name));
 
         foreach (var tab in Enum.GetValues<OptionsModalControl.OptionsTab>())
         {

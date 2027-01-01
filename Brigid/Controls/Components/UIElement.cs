@@ -133,6 +133,9 @@ public abstract class UIElement : IDisposable
     /// </summary>
     protected Rectangle ClipRect;
 
+    /// <summary>The clip of the parent, for a draw that can leave the bounds of this element, such as an icon on a pressed button.</summary>
+    protected Rectangle ParentClip => Parent?.ClipRect ?? ClipRect;
+
     public Rectangle Bounds
         => new(
             X,
@@ -487,7 +490,7 @@ public abstract class UIElement : IDisposable
     protected Color ThemeColor(string role) => ThemeColor(role, DialogPalette.ForRole(role));
 
     /// <summary>Gets the theme colour for <paramref name="role" />. False when the element is not themed or the theme has none.</summary>
-    protected bool TryGetThemeColor(string role, out Color color)
+    protected internal bool TryGetThemeColor(string role, out Color color)
     {
         color = default;
 

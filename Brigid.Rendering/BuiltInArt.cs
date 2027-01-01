@@ -22,6 +22,7 @@ namespace Brigid.Rendering;
 public static class BuiltInArt
 {
     private const string RESOURCE_PREFIX = "Brigid.Rendering.BuiltIn.";
+    private const string FILL_SUFFIX = ".fill";
     private const int MAX_CACHED_TEXTURES = 256;
 
     //the icons are small; the budget only stops a run of window sizes from keeping many large copies
@@ -42,11 +43,32 @@ public static class BuiltInArt
     /// <summary>True when Brigid has its own image for <paramref name="role" />.</summary>
     public static bool Has(string role) => GetSource(role) is not null;
 
+    //the name of the fill image of each role that was asked for, or null for an icon with no closed shape
+    private static readonly Dictionary<string, string?> Fills = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     The role of the second image of an icon, its closed shapes filled (<c>{role}.fill.png</c>), or null for an icon
+    ///     that has none: an arrow or a plus has no inside.
+    /// </summary>
+    internal static string? FillOf(string role)
+    {
+        if (!Enabled)
+            return null;
+
+        if (Fills.TryGetValue(role, out var fill))
+            return fill;
+
+        fill = role + FILL_SUFFIX;
+
+        return Fills[role] = Has(fill) ? fill : null;
+    }
+
     /// <summary>
     ///     Draws the image for <paramref name="role" /> into a logical rectangle, clipped to <paramref name="clip" />. Call
     ///     from the native UI pass. Returns false, and draws nothing, when Brigid has no image for the role.
+    ///     <paramref name="nativeDrop" /> moves the image down by whole native pixels.
     /// </summary>
-    public static bool TryDraw(SpriteBatch spriteBatch, string role, Rectangle bounds, Rectangle clip, Color? tint = null)
+    public static bool TryDraw(SpriteBatch spriteBatch, string role, Rectangle bounds, Rectangle clip, Color? tint = null, int nativeDrop = 0)
     {
         //most roles have no image, so stop before the cache lookup
         if (GetSource(role) is null)
@@ -63,6 +85,7 @@ public static class BuiltInArt
         if (texture is null)
             return false;
 
+        native.Offset(0, nativeDrop);
         ThemeArt.DrawNative(spriteBatch, texture, native, clip, scaleX, scaleY, tint);
 
         return true;
