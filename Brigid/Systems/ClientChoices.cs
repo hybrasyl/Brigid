@@ -24,6 +24,17 @@ public static class ClientChoices
     /// <summary>The text of a font button: the name of the active face.</summary>
     public static string FontLabel(string fontName) => $"Font : {fontName}";
 
+    /// <summary>
+    ///     Shows the buttons and the tabs in the font <paramref name="name" /> (<see cref="FontEngine.ButtonFontNames" />), or
+    ///     in the theme's button font for null, and saves the choice (BRIG-251).
+    /// </summary>
+    public static void SetButtonFont(string? name)
+    {
+        FontEngine.Instance.SetButtonFont(name);
+        ClientSettings.ButtonFont = name;
+        ClientSettings.Save();
+    }
+
     /// <summary>The switch of every toast (BRIG-162); a toast that is off goes to the System chat tab.</summary>
     public static void SetShowToasts(bool show)
     {

@@ -111,6 +111,8 @@ internal sealed class RetailStatsTab : UIPanel
             var valueBox = new ReliefBox($"value_box_{i}", false);
             var caption = HudText.Label($"caption_{i}", ThemeRoles.TextTitle, HorizontalAlignment.Center);
             var value = HudText.Label($"value_{i}", ThemeRoles.Text, HorizontalAlignment.Right);
+            //the caption box draws the button part, so the caption has the edge of a text on a button
+            caption.OnButton = ButtonFaceState.Normal;
             Rows.Add((captionBox, caption, valueBox, value));
             AddChild(captionBox);
             AddChild(caption);

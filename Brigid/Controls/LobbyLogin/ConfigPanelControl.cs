@@ -11,7 +11,7 @@ namespace Brigid.Controls.LobbyLogin;
 
 /// <summary>
 ///     The Config panel of the main menu (BRIG-218): the client's own settings, in a framed panel at the left of the menu.
-///     The sections are Look (the theme, the font with its preview, the toasts), Sound (three volumes), Window (the window size) and Start
+///     The sections are Look (the theme, the font of the buttons, the font with its preview, the toasts), Sound (three volumes), Window (the window size) and Start
 ///     (whether the launcher shows at each start). The data folder is only on the launcher, and the server-backed settings
 ///     stay in the world's Options, as they need a world connection.
 ///     <para>
@@ -44,6 +44,7 @@ public sealed class ConfigPanelControl : FramePanel
     private readonly Stepper WindowSize;
 
     public event Action<string?>? ThemeChosen;
+    public event Action<string?>? ButtonFontChosen;
     public event Action? FontRequested;
     public event Action<bool>? ShowToastsChanged;
     public event Action<int>? SoundVolumeChanged;
@@ -57,6 +58,9 @@ public sealed class ConfigPanelControl : FramePanel
 
     /// <summary>The theme row. Internal for the tests.</summary>
     internal ThemePicker Theme { get; }
+
+    /// <summary>The row of the button font. Internal for the tests.</summary>
+    internal ButtonFontPicker ButtonFont { get; }
 
     internal LabeledCheckBox ShowToasts { get; }
     internal LabeledCheckBox ShowLauncherAtStart { get; }
@@ -86,6 +90,7 @@ public sealed class ConfigPanelControl : FramePanel
 
         //the title keeps the place of two buttons clear at each end, as the title row of the new HUD does
         var title = ThemedText.Label("title", ThemeRoles.TextTitle, HorizontalAlignment.Center);
+        ThemedText.AsWindowTitle(title);
         title.Text = "Config";
         title.SetBounds(new Rectangle(x + TitleRowSizes.CLEAR, y, width - 2 * TitleRowSizes.CLEAR, TITLE_HEIGHT));
         AddChild(title);
@@ -111,12 +116,24 @@ public sealed class ConfigPanelControl : FramePanel
             Name = "theme",
             X = x,
             Y = y,
-            ZIndex = 1,
+            ZIndex = 2,
             MaxListRows = (Height - PADDING - y) / ROW_H - 1
         };
 
         Theme.ThemeChosen += value => ThemeChosen?.Invoke(value);
         AddChild(Theme);
+        y += ROW_H + ROW_GAP;
+
+        ButtonFont = new ButtonFontPicker(width, null)
+        {
+            Name = "button_font",
+            X = x,
+            Y = y,
+            ZIndex = 1
+        };
+
+        ButtonFont.FontChosen += name => ButtonFontChosen?.Invoke(name);
+        AddChild(ButtonFont);
         y += ROW_H + ROW_GAP;
 
         FontButton = new TextButton(ClientChoices.FontLabel(string.Empty), FONT_W, ButtonTier.Normal) { Name = "font", X = x, Y = y };
@@ -176,6 +193,9 @@ public sealed class ConfigPanelControl : FramePanel
 
     /// <summary>Shows the stored theme in the theme row.</summary>
     public void SetTheme(string? stored) => Theme.ShowStored(stored);
+
+    /// <summary>Shows the stored button font in its row.</summary>
+    public void SetButtonFont(string? stored) => ButtonFont.ShowStored(stored);
 
     /// <summary>Sets the three sliders, with no event.</summary>
     public void SetVolumes(int sound, int music, int ambience) => Volumes.SetVolumes(sound, music, ambience);

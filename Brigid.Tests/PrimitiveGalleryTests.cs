@@ -159,6 +159,7 @@ public sealed class PrimitiveGalleryTests : IDisposable
                     .Where(field => field.IsLiteral)
                     .Select(field => (string)field.GetRawConstantValue()!)
                     .Except(ThemeRoles.StatusIcons)
+                    .Except(ThemeRoles.ButtonColours)
                     //the new HUD shows its surfaces, bars and icons (MainHudControlTests, HudTopBarTests, HudMeterTests)
                     .Except(ThemeRoles.HudSurfaces)
                     .Except(ThemeRoles.HudMeters)

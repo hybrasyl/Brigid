@@ -59,7 +59,7 @@ public sealed class MarkdownView : FramePanel
             ShadowStyle = ShadowStyle.BottomRight,
             IsHitTestVisible = false
         };
-        TitleLabel.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(TitleLabel);
         AddChild(TitleLabel);
 
         CloseButton = new TextButton("×", TITLE_BUTTON_SIZE, ButtonTier.Small) { Name = "close" };

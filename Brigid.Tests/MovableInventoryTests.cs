@@ -204,7 +204,7 @@ public class MovableInventoryTests : IDisposable
         var size = MainHudLayout.MovableInventorySize;
         var layout = MainHudLayout.MovableInventoryIn(size.X, size.Y);
         Rectangle[] titleRow = [layout.QuestItems, layout.Currency, layout.View, layout.Compact, layout.Home, layout.End];
-        Rectangle[] bottomLine = [layout.WeightIcon, layout.Weight, layout.Gold, layout.GoldBag];
+        Rectangle[] bottomLine = [layout.Line.WeightIcon, layout.Line.WeightBox, layout.Line.GoldBox, layout.GoldBag];
 
         Assert.True(layout.QuestItems.X >= 2 * HudFloatingWindow.TITLE_BUTTON_SIZE, "Q is over the window's X or dock button");
         Assert.Equal(size.X, layout.End.Right);
@@ -218,8 +218,8 @@ public class MovableInventoryTests : IDisposable
         var lastShown = layout.SlotAt(MainHudLayout.MOVABLE_INVENTORY_ROWS_SHOWN * MainHudLayout.INVENTORY_COLUMNS - 1);
         Assert.True(lastShown.Right < layout.ScrollBar.X);
         Assert.True(layout.ScrollBar.Right <= size.X);
-        Assert.True(lastShown.Bottom <= layout.Weight.Y);
-        Assert.Equal(size.Y, layout.Weight.Bottom);
+        Assert.True(lastShown.Bottom <= layout.Line.WeightBox.Y);
+        Assert.Equal(size.Y, layout.Line.WeightBox.Bottom);
         Assert.Equal(MainHudLayout.MOVABLE_INVENTORY_ROWS_SHOWN, layout.RowsShown);
     }
 
@@ -234,7 +234,7 @@ public class MovableInventoryTests : IDisposable
         var left = window.ContentBounds.X + content.CurrencyButton.X + content.CurrencyButton.Width;
         var right = window.ContentBounds.X + content.ViewButton!.X;
 
-        Assert.True(title.X >= left, "the title reaches the coin button");
+        Assert.True(title.X >= left, "the title reaches the currency button");
         Assert.True(title.X + title.Width <= right, "the title reaches the view button");
         Assert.Equal(window.Width - title.X - title.Width, title.X);
     }

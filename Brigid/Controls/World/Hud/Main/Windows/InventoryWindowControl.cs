@@ -8,19 +8,20 @@ using Brigid.Rendering;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The content of the Inventory window of the new HUD (BRIG-150, BRIG-186, BRIG-127 D32, D33): one row with Q and
-///     the coin button, the weight icon and the weight, the full gold amount and the gold bag, and C, H and E at the
+///     the currency button, the weight icon and the weight, the full gold amount and the gold bag, and C, H and E at the
 ///     right; then a grid of 8 by 8 slots, slot 1 at the top left and the numbers across each row. The slots past the inventory size of today
 ///     (<see cref="Inventory.MAX_SLOTS" />) show dimmed. C compacts the items to the first slots, and a right click to
 ///     the last slots, with one swap for each move (<see cref="InventoryCompact" />). The swaps go out together, and the
 ///     inventory locks until the server answers them: the slots show dimmed and take no use, drag or drop, and C is
 ///     disabled. H and E go to the first and the last row or page; the grid
-///     shows every slot of today, so they stay disabled until the inventory grows past 64. Q and the coin button ask
+///     shows every slot of today, so they stay disabled until the inventory grows past 64. Q and the currency button ask
 ///     for the Quest Items and the Currency lists (<see cref="InventoryListModal" />). The window lays out from the size of its
 ///     content (<see cref="MainHudLayout.InventoryIn" />). A slot shows again when the
 ///     inventory changes it, and every slot when the inventory clears. The same content in the
@@ -39,7 +40,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly PlayerAttributes Attributes;
     private readonly Func<ushort, DisplayColor, IconTexture?> IconSource;
     private readonly InventorySlotControl[] Slots = new InventorySlotControl[SLOTS];
-    private readonly RoleIcon WeightIcon = new() { Name = "weight_icon", Role = ThemeRoles.IconHudWeight };
+    private readonly IconTile WeightIcon = new(ThemeRoles.IconHudWeight) { Name = "weight_icon" };
     private readonly UILabel WeightText;
     private readonly UILabel GoldText;
     private readonly Func<bool> IsLocked;
@@ -106,9 +107,13 @@ internal sealed class InventoryWindowControl : HudWindowContent
         }
 
         AddChild(WeightIcon);
-        WeightText = HudText.Label("weight", ThemeRoles.Text);
+        WeightText = HudText.Label("weight", ThemeRoles.Text, HorizontalAlignment.Center);
+        WeightText.CentersCapitals = true;
+        WeightText.NoDescenders = true;
         AddChild(WeightText);
         GoldText = HudText.Label("gold", ThemeRoles.Text, HorizontalAlignment.Right);
+        GoldText.CentersCapitals = true;
+        GoldText.NoDescenders = true;
         AddChild(GoldText);
         AddChild(GoldBag);
 
@@ -127,7 +132,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
         QuestItemsButton.Clicked += () => ListRequested?.Invoke(InventoryListKind.QuestItems);
 
         CurrencyButton = new IconButton(
-            ThemeRoles.IconHudGold,
+            ThemeRoles.IconInventoryCurrency,
             new Rectangle(0, 0, MainHudLayout.INVENTORY_BUTTON_WIDTH, MainHudLayout.INVENTORY_BUTTON_HEIGHT))
         {
             Name = "currency",
@@ -183,7 +188,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
     /// <summary>The pointer is on the item of a slot, or on no item (null): the world screen shows or hides the item tooltip.</summary>
     public event Action<byte?>? HoverChanged;
 
-    /// <summary>Q or the coin button: the world screen opens the list over the window.</summary>
+    /// <summary>Q or the currency button: the world screen opens the list over the window.</summary>
     public event Action<InventoryListKind>? ListRequested;
 
     /// <summary>An item of the Equipment window dropped on the window (BRIG-151): the world screen takes it off.</summary>
@@ -409,15 +414,33 @@ internal sealed class InventoryWindowControl : HudWindowContent
         if ((Form == InventoryForm.Window) && ViewButton is { } view)
             Place(view, layout.View);
 
-        WeightIcon.SetBounds(layout.WeightIcon);
-        WeightText.SetBounds(layout.Weight);
-        GoldText.SetBounds(layout.Gold);
+        WeightIcon.SetBounds(layout.Line.WeightIcon);
+        WeightText.SetBounds(layout.Line.Weight);
+        GoldText.SetBounds(layout.Line.Gold);
         GoldBag.SetBounds(layout.GoldBag);
         Place(CompactButton, layout.Compact);
         Place(HomeButton, layout.Home);
         Place(EndButton, layout.End);
         Place(QuestItemsButton, layout.QuestItems);
         Place(CurrencyButton, layout.Currency);
+    }
+
+    //the boxes of the weight and the gold
+    protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
+    {
+        base.DrawChrome(spriteBatch, bounds);
+
+        if (Layout is not { Line: var line })
+            return;
+
+        DrawBox(line.WeightBox);
+        DrawBox(line.GoldBox);
+
+        void DrawBox(Rectangle box)
+        {
+            box.Offset(bounds.Location);
+            DrawSlotBox(spriteBatch, box, ThemeRoles.HudInventoryBox, ThemeRoles.HudBox);
+        }
     }
 
     //the slots of the rows that show, from the first row that shows; the other slots hide. A hidden slot under the pointer

@@ -77,7 +77,7 @@ public class PopupMenu : FramePanel
             ShrinkToFit = false,
             IsHitTestVisible = false
         };
-        TitleLabel.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(TitleLabel);
         AddChild(TitleLabel);
 
         EntryLabels = new UILabel[maxEntries];
@@ -171,7 +171,7 @@ public class PopupMenu : FramePanel
     //fits the width to the widest text at the current face, and places the rows
     private void Layout()
     {
-        var widest = TextRenderer.MeasureWidth(TitleLabel.Text);
+        var widest = TitleLabel.MeasureText(TitleLabel.Text);
 
         for (var i = 0; i < EntryCount; i++)
             widest = Math.Max(widest, TextRenderer.MeasureWidth(EntryLabels[i].Text));
