@@ -1,6 +1,7 @@
 #region
 using Brigid.Controls.Components;
 using Brigid.Definitions;
+using Brigid.Rendering;
 #endregion
 
 namespace Brigid.Controls.Generic;
@@ -27,5 +28,17 @@ public static class ThemedText
         label.SetForegroundRole(role);
 
         return label;
+    }
+
+    /// <summary>
+    ///     Gives <paramref name="label" /> the look of the title of a window or a menu (BRIG-251): the title colour, and the
+    ///     button font with its capitals in the middle of the row. A title that is too wide draws smaller.
+    /// </summary>
+    public static void AsWindowTitle(UILabel label)
+    {
+        label.SetForegroundRole(ThemeRoles.TextTitle);
+        label.FontStyle = FontStyle.Button;
+        label.CentersCapitals = true;
+        label.FitMargin = 0;
     }
 }

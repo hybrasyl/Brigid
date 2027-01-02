@@ -27,8 +27,10 @@ public static class KeybindCatalog
         Movement,
         Panels,
         HudTabs,
+        Slots,
         Chat,
         Actions,
+        Emotes,
         TextEditing
     }
 
@@ -41,8 +43,10 @@ public static class KeybindCatalog
         KeybindSection.Movement,
         KeybindSection.Panels,
         KeybindSection.HudTabs,
+        KeybindSection.Slots,
         KeybindSection.Chat,
         KeybindSection.Actions,
+        KeybindSection.Emotes,
         KeybindSection.TextEditing
     ];
 
@@ -85,6 +89,8 @@ public static class KeybindCatalog
         new(CommandId.World_TabStatsExtended, "Equipment / Ext Stats", KeybindSection.HudTabs),
         new(CommandId.World_TabTools, "Tools (retail)", KeybindSection.HudTabs),
 
+        .. Keybinds.SlotCommands.Select(static (id, index) => new KeybindEntry(id, $"Slot {index + 1}", KeybindSection.Slots)),
+
         new(CommandId.World_ChatFocus, "Chat", KeybindSection.Chat),
         new(CommandId.World_Shout, "Shout", KeybindSection.Chat),
         new(CommandId.World_Whisper, "Whisper", KeybindSection.Chat),
@@ -100,6 +106,8 @@ public static class KeybindCatalog
         new(CommandId.World_CycleWindowSize, "Cycle Window Size", KeybindSection.Actions),
         new(CommandId.World_TabMapZoomIn, "Map Zoom In", KeybindSection.Actions),
         new(CommandId.World_TabMapZoomOut, "Map Zoom Out", KeybindSection.Actions),
+
+        .. EmoteKeys.All.Select(static emote => new KeybindEntry(emote.Id, emote.Name, KeybindSection.Emotes)),
 
         new(CommandId.Editor_SelectAll, "Select All", KeybindSection.TextEditing),
         new(CommandId.Editor_Copy, "Copy", KeybindSection.TextEditing),
@@ -123,8 +131,10 @@ public static class KeybindCatalog
         KeybindSection.Movement     => "Movement",
         KeybindSection.Panels       => "Panels & Windows",
         KeybindSection.HudTabs      => "Windows / Retail Tabs",
+        KeybindSection.Slots        => "Hotbar / Retail Slots",
         KeybindSection.Chat         => "Chat",
         KeybindSection.Actions      => "Actions",
+        KeybindSection.Emotes       => "Emotes",
         KeybindSection.TextEditing  => "Text Editing",
         _                           => section.ToString()
     };
@@ -149,10 +159,26 @@ public static class KeybindCatalog
     }
 
     /// <summary>
-    ///     The label of the number key of slot <paramref name="index" />, from the left: the name of its key of
-    ///     <see cref="Keybinds.NumberRowKeys" /> on the layout that is active now (BRIG-83).
+    ///     The key of <paramref name="command" /> in the short form that fits a slot: the first letter of each modifier before
+    ///     the key (<c>C-1</c> for Ctrl+1, <c>SA-F</c> for Shift+Alt+F; <c>M-1</c> for Cmd+1 on macOS, because Ctrl is another
+    ///     key there), and at most three letters for a key with a longer
+    ///     name (<c>PgU</c>, <c>N2</c>). It is the primary chord, or the alternate one when the primary has no key, and an
+    ///     empty string for a command with no key.
     /// </summary>
-    public static string NumberKeyLabelOf(int index) => Format(new KeyChord(Keybinds.NumberRowKeys[index]), KeyMatch.Position);
+    public static string ShortKeyText(CommandId command) => ShortKeyText(command, MetaName);
+
+    internal static string ShortKeyText(CommandId command, string metaName)
+    {
+        var binding = Keybinds.Effective(command);
+
+        if ((binding.Primary.IsBound ? binding.Primary : binding.Secondary) is not { IsBound: true } chord)
+            return string.Empty;
+
+        var mods = string.Concat(ModNames(chord, metaName).Select(static name => name == CMD ? 'M' : name[0]));
+        var key = ShortKeyName(chord.Key) ?? NameOf(chord.Key, Keybinds.MatchOf(command));
+
+        return mods.Length > 0 ? $"{mods}-{key}" : key;
+    }
 
     /// <summary>
     ///     Formats one chord, e.g. <c>Ctrl+Shift+Z</c>, <c>Shift+1</c>, <c>Alt+Enter</c>, <c>Up</c>. A chord that matches the
@@ -160,31 +186,60 @@ public static class KeybindCatalog
     ///     AZERTY (BRIG-83); a chord that matches the label names its key, or the key at its place when no key of the layout
     ///     has that label.
     /// </summary>
-    public static string Format(KeyChord chord, KeyMatch match)
-    {
-        //modifier order matches the platform convention (Ctrl, Shift, Alt); Meta renders as the primary
-        //modifier's OS name so a rebind reads the way the user pressed it.
-        var parts = new List<string>(4);
+    public static string Format(KeyChord chord, KeyMatch match) => string.Join("+", ModNames(chord, MetaName).Append(NameOf(chord.Key, match)));
 
+    //the modifiers in the order of the platform convention (Ctrl, Shift, Alt); Meta has the primary modifier's OS name, so a
+    //rebind reads the way the user pressed it
+    private static IEnumerable<string> ModNames(KeyChord chord, string metaName)
+    {
         if (chord.HasMeta)
-            parts.Add(MetaName);
+            yield return metaName;
 
         if (chord.HasCtrl)
-            parts.Add("Ctrl");
+            yield return "Ctrl";
 
         if (chord.HasShift)
-            parts.Add("Shift");
+            yield return "Shift";
 
         if (chord.HasAlt)
-            parts.Add("Alt");
-
-        parts.Add((match == KeyMatch.Position ? KeyLabels.NameOnLayout(chord.Key) : KeyLabels.NameOfLabel(chord.Key)) ?? KeyName(chord.Key));
-
-        return string.Join("+", parts);
+            yield return "Alt";
     }
 
+    private static string NameOf(Keys key, KeyMatch match)
+        => (match == KeyMatch.Position ? KeyLabels.NameOnLayout(key) : KeyLabels.NameOfLabel(key)) ?? KeyName(key);
+
+    //the short name of a key whose name does not fit a slot, or null; a slot shows the key of the number pad as N and its sign
+    private static string? ShortKeyName(Keys key) => key switch
+    {
+        >= Keys.NumPad0 and <= Keys.NumPad9 => $"N{key - Keys.NumPad0}",
+        Keys.Add                            => "N+",
+        Keys.Subtract                       => "N-",
+        Keys.Multiply                       => "N*",
+        Keys.Divide                         => "N/",
+        Keys.Decimal                        => "N.",
+        Keys.PageUp                         => "PgU",
+        Keys.PageDown                       => "PgD",
+        Keys.Down                           => "Dn",
+        Keys.Left                           => "Lt",
+        Keys.Right                          => "Rt",
+        Keys.Space                          => "Spc",
+        Keys.Enter                          => "Ent",
+        Keys.Back                           => "Bks",
+        Keys.Insert                         => "Ins",
+        Keys.Delete                         => "Del",
+        Keys.Home                           => "Hom",
+        Keys.CapsLock                       => "Cap",
+        Keys.NumLock                        => "NLk",
+        Keys.Scroll                         => "SLk",
+        Keys.Pause                          => "Pau",
+        Keys.PrintScreen                    => "Prt",
+        _                                   => null
+    };
+
     //Meta is the platform primary modifier: Cmd on macOS, Ctrl elsewhere (matches ChordMods.Meta resolution).
-    private static string MetaName => OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
+    private static string MetaName => OperatingSystem.IsMacOS() ? CMD : "Ctrl";
+
+    internal const string CMD = "Cmd";
 
     /// <summary>A readable name for a physical key. Falls back to the enum name for anything unmapped.</summary>
     public static string KeyName(Keys key) => key switch

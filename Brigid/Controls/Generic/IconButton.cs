@@ -9,8 +9,7 @@ namespace Brigid.Controls.Generic;
 /// <summary>
 ///     A primitive button that shows an icon role (<see cref="RoleIcon" />) on the button parts of the theme, else on the
 ///     flat button look of <see cref="TextButton" />. A selected button (its window is open) shows the pressed part, and a
-///     disabled button dims its icon. It
-///     raises a left click and a right click, and shows its <see cref="ButtonBase.TooltipLines" /> through its host. It
+///     disabled button dims its icon. It raises a left click and a right click, and shows its <see cref="ButtonBase.TooltipLines" /> through its host. It
 ///     takes every press and every click, so none goes on to the world under it.
 /// </summary>
 public sealed class IconButton : ButtonBase
@@ -33,7 +32,7 @@ public sealed class IconButton : ButtonBase
     public override void SetBounds(Rectangle bounds)
     {
         base.SetBounds(bounds);
-        Icon.SetBounds(new Rectangle(ICON_INSET, ICON_INSET, Math.Max(0, bounds.Width - 2 * ICON_INSET), Math.Max(0, bounds.Height - 2 * ICON_INSET)));
+        Icon.PlaceIn(bounds, ICON_INSET);
     }
 
     /// <summary>The icon role that the button shows.</summary>
@@ -74,15 +73,11 @@ public sealed class IconButton : ButtonBase
             DrawBorderClipped(spriteBatch, bounds, DialogPalette.Unread);
     }
 
-    //a disabled button dims its icon, as a disabled text button greys its text: the art alone is white in both states
     public override void Draw(SpriteBatch spriteBatch)
     {
-        Icon.Tint = IconTint;
+        Icon.OnButton = State;
         base.Draw(spriteBatch);
     }
-
-    /// <summary>The tint of the icon: none while enabled, the disabled text colour while disabled.</summary>
-    internal Color? IconTint => Enabled ? null : ThemeColor(ThemeRoles.TextDisabled);
 
     public override void OnClick(ClickEvent e)
     {
@@ -91,7 +86,7 @@ public sealed class IconButton : ButtonBase
         if (!Enabled)
             return;
 
-        if (e.Button == MouseButton.Left)
+        if ((e.Button == MouseButton.Left) && !e.IsRebound)
             PerformClick();
         else if (e.Button == MouseButton.Right)
             RightClicked?.Invoke();

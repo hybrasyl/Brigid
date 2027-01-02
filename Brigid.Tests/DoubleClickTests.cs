@@ -112,8 +112,8 @@ public class DoubleClickTests : IDisposable
             dispatcher.DispatchMouseButton(list, 5, 5, ms, KeyModifiers.None, MouseButton.Left, isPress: false);
         }
 
-        //no draw between the scroll and the click: a wheel turn and a click can come in one frame. The draw after that frame
-        //binds the rows that the scroll marked, and must not mark the list again, or the next click does not pair
+        //no draw between the scroll and the click: a wheel turn and a click can come in one frame. The screen still shows the
+        //old entry at that click, so it is not the first click on the new one
         ClickList(0);
         list.ScrollTo(1);
         ClickList(100);
@@ -121,6 +121,8 @@ public class DoubleClickTests : IDisposable
 
         list.BindRowsNow();
         ClickList(200);
+        Assert.Empty(activated);
+        ClickList(300);
         Assert.Equal([1], activated);
     }
 

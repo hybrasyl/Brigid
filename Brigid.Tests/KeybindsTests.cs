@@ -696,24 +696,6 @@ public sealed class KeybindsTests
         Assert.False(Keybinds.SupportsSecondary(CommandId.World_Refresh));
     }
 
-    [Theory]
-    [InlineData(Keys.D1)]
-    [InlineData(Keys.D0)]
-    [InlineData(Keys.OemMinus)]
-    [InlineData(Keys.OemPlus)]
-    public void UsesContestedNumberRow_FlagsNumberRowInWorldHud(Keys key)
-    {
-        //number-row keys are scanned by the slot/emote handlers before the movement/chat-scroll resolver, so a
-        //rebind onto one is flagged (soft warning, not a hard reserve). Modifiers don't matter — the slot
-        //handler of the retail layouts has no modifier guard.
-        Assert.True(Keybinds.UsesContestedNumberRow(KeybindContext.WorldHud, new KeyChord(key)));
-        Assert.True(Keybinds.UsesContestedNumberRow(KeybindContext.WorldHud, new KeyChord(key, ChordMods.Shift)));
-
-        //non-number keys and non-WorldHud contexts are never contested.
-        Assert.False(Keybinds.UsesContestedNumberRow(KeybindContext.WorldHud, new KeyChord(Keys.Up)));
-        Assert.False(Keybinds.UsesContestedNumberRow(KeybindContext.TextEditing, new KeyChord(key)));
-    }
-
     [Fact]
     public void WorldHud_TabKeys_ResolveBaseAndAltPanel()
     {
@@ -748,13 +730,12 @@ public sealed class KeybindsTests
     }
 
     [Fact]
-    public void WorldHud_Shout_IsShiftOne_NotBareOne()
+    public void WorldHud_Shout_IsShiftOne_AndBareOneIsASlot()
     {
         Keybinds.ResetAll();
 
-        //shout is Shift+1; bare 1 is a slot hotkey handled literally (never entered the resolver catalog).
         Assert.Equal(CommandId.World_Shout, Keybinds.Resolve(WinKey(Keys.D1, shift: true), KeybindContext.WorldHud));
-        Assert.Null(Keybinds.Resolve(WinKey(Keys.D1), KeybindContext.WorldHud));
+        Assert.Equal(CommandId.World_Slot1, Keybinds.Resolve(WinKey(Keys.D1), KeybindContext.WorldHud));
     }
 
     [Fact]

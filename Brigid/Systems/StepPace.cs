@@ -75,10 +75,13 @@ internal sealed class StepPace(TimeProvider? clock = null)
         HeldModifiers = e.IsRepeat ? e.Modifiers : KeyModifiers.None;
     }
 
-    /// <summary>The player released <paramref name="key" />.</summary>
-    public void KeyReleased(Keys key)
+    /// <summary>
+    ///     The player released a key. The release of one Shift changes nothing while the other one is down: the modifiers of
+    ///     the event are those that are still down.
+    /// </summary>
+    public void KeyReleased(KeyUpEvent e)
     {
-        if ((HeldKey == key) || ((HeldModifiers & ModifierOf(key)) != 0))
+        if ((HeldKey == e.Key) || ((HeldModifiers & ModifierOf(e.Key) & ~e.Modifiers) != 0))
             DropQueued();
     }
 

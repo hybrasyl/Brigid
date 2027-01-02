@@ -15,12 +15,12 @@ public sealed class HelpTopicsTests
     private static HelpTopic Topic(string category, string title, string text) => new(category, title, () => text);
 
     [Fact]
-    public void TheBuiltInTopicsAreTheKeysTheHudWindowsAndChat()
+    public void TheBuiltInTopicsAreTheKeysAndTheFiles()
     {
         var topics = HelpTopics.All();
 
         Assert.Equal(
-            [("Controls", "Keys"), ("Interface", "Chat"), ("Interface", "HUD windows")],
+            [("Controls", "Keys"), ("Interface", "Chat"), ("Interface", "HUD windows"), ("Interface", "Themes")],
             topics.Select(topic => (topic.Category, topic.Title)));
         Assert.All(topics, topic => Assert.False(string.IsNullOrWhiteSpace(topic.Text())));
         Assert.DoesNotContain("title:", topics.Single(topic => topic.Title == "Chat").Text());

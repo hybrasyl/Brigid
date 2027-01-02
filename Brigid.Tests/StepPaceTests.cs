@@ -174,6 +174,22 @@ public sealed class StepPaceTests
 
     private static KeyDownEvent RightKey(bool repeat) => new() { Key = Keys.Right, IsRepeat = repeat };
 
+    private void Release(Keys key, KeyModifiers stillDown = KeyModifiers.None)
+        => Pace.KeyReleased(new KeyUpEvent { Key = key, Modifiers = stillDown });
+
+    [Fact]
+    public void ARelease_OfOneShift_KeepsTheStepWhileTheOtherIsDown()
+    {
+        RestEarly();
+        Pace.Queue(Direction.Right, new KeyDownEvent { Key = Keys.D, Modifiers = KeyModifiers.Shift, IsRepeat = true });
+
+        Release(Keys.LeftShift, stillDown: KeyModifiers.Shift);
+        Assert.Equal(Direction.Right, Pace.Queued);
+
+        Release(Keys.RightShift);
+        Assert.Null(Pace.Queued);
+    }
+
     //the player held the key and stopped; the tap is a step that the player asked for
     [Theory]
     [InlineData(true)]
@@ -184,10 +200,10 @@ public sealed class StepPaceTests
         Pace.Queue(Direction.Right, RightKey(repeat));
         Assert.Equal(StepKeyAction.None, Pace.TakeQueued(Player, hasRoute: false, out _));
 
-        Pace.KeyReleased(Keys.Left);
+        Release(Keys.Left);
         Assert.Equal(Direction.Right, Pace.Queued);
 
-        Pace.KeyReleased(Keys.Right);
+        Release(Keys.Right);
         Clock.Ms = 456;
         Assert.Equal(repeat ? StepKeyAction.None : StepKeyAction.Walk, Pace.TakeQueued(Player, hasRoute: false, out _));
     }
@@ -203,7 +219,7 @@ public sealed class StepPaceTests
         RestEarly();
         Pace.Queue(Direction.Right, new KeyDownEvent { Key = Keys.D, Modifiers = KeyModifiers.Shift, IsRepeat = repeat });
 
-        Pace.KeyReleased(released);
+        Release(released);
 
         Assert.Equal(drops ? null : Direction.Right, Pace.Queued);
     }
@@ -218,7 +234,7 @@ public sealed class StepPaceTests
         Assert.Equal(StepKeyAction.Queue, Pace.KeyActionFor(Player, Direction.Right));
         Pace.Queue(Direction.Right, RightKey(repeat: true));
 
-        Pace.KeyReleased(Keys.Right);
+        Release(Keys.Right);
         Assert.Null(Pace.Queued);
     }
 

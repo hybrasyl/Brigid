@@ -31,8 +31,8 @@ public static class SpellArgs
         };
 
     /// <summary>
-    ///     The bytes for <paramref name="typed" />, or null when the spell does not take it: an empty text, a text with a
-    ///     letter that the wire cannot send, or numbers that are not the count of the type, from 0 to 65535, with a comma
+    ///     The bytes for <paramref name="typed" />, or null when the spell does not take it: an empty text, a text that is too
+    ///     long or has a letter that the wire cannot send, or numbers that are not the count of the type, from 0 to 65535, with a comma
     ///     between them.
     /// </summary>
     public static byte[]? Of(SpellType type, string typed)
@@ -40,9 +40,9 @@ public static class SpellArgs
         if (NumbersOf(type) is var count and > 0)
             return NumbersFrom(typed, count);
 
-        return (typed.Length == 0) || (WireText.Unsendable(typed).Count > 0)
+        return (typed.Length == 0) || (WireText.Unsendable(typed).Count > 0) || (WireText.ExcessOf(typed, MAX_TEXT) > 0)
             ? null
-            : Encoding.Latin1.GetBytes(WireText.ToWire(typed, MAX_TEXT));
+            : Encoding.Latin1.GetBytes(WireText.ToWire(typed)!);
     }
 
     private static byte[]? NumbersFrom(string typed, int count)

@@ -50,8 +50,8 @@ public sealed class DropDown : UIPanel
     //the width of the bar of a list that scrolls, inside the list border
     private const int SCROLL_BAR_W = 3;
 
-    private readonly string[] Items;
-    private readonly bool[] DisabledItems;
+    private string[] Items;
+    private bool[] DisabledItems;
     private readonly int RowHeight;
     private readonly ScrollModel ListScroll = new();
 
@@ -106,6 +106,18 @@ public sealed class DropDown : UIPanel
         RowHeight = rowHeight;
         Width = width;
         Height = rowHeight;
+        SelectedIndex = Items.Length > 0 ? 0 : -1;
+    }
+
+    /// <summary>
+    ///     Replaces the entries: the list closes, every entry is enabled, and the first one is selected. Raises no
+    ///     <see cref="SelectionChanged" />.
+    /// </summary>
+    public void SetItems(IReadOnlyList<string> items)
+    {
+        Close();
+        Items = [.. items];
+        DisabledItems = new bool[Items.Length];
         SelectedIndex = Items.Length > 0 ? 0 : -1;
     }
 
@@ -195,11 +207,9 @@ public sealed class DropDown : UIPanel
 
     private void DrawBox(SpriteBatch spriteBatch, Rectangle box)
     {
-        var role = !Enabled ? ThemeRoles.ButtonDisabled
-            : IsOpen ? ThemeRoles.ButtonPressed
-            : BoxHovered ? ThemeRoles.ButtonHover : ThemeRoles.ButtonNormal;
+        var state = ButtonFaceStates.Of(Enabled, IsOpen, BoxHovered);
 
-        if (!TryDrawThemePart(spriteBatch, role, box, ThemeRoles.ButtonNormal))
+        if (!TryDrawThemePart(spriteBatch, state.PartRole, box, ThemeRoles.ButtonNormal))
         {
             DrawRectClipped(spriteBatch, box, DialogPalette.ButtonFill(Enabled && IsOpen, Enabled && BoxHovered));
             DrawBorderClipped(
@@ -208,12 +218,12 @@ public sealed class DropDown : UIPanel
                 Enabled ? ThemeColor(ThemeRoles.Border) : ThemeColor(ThemeRoles.Divider));
         }
 
-        var textColor = Enabled
-            ? ThemeColor(ThemeRoles.Text)
-            : ThemeColor(ThemeRoles.TextDisabled);
-
+        var role = Enabled ? ThemeRoles.Text : ThemeRoles.TextDisabled;
+        var textColor = ThemeColor(ButtonLook.TextRole(this, state, role), DialogPalette.ForRole(role));
         var inset = ContentInset(ThemeRoles.ButtonNormal);
-        DrawRow(spriteBatch, box, SelectedText, IconOf(SelectedIndex), textColor, inset, FontStyle.Regular);
+        var press = ButtonLook.PressOffset(this, state);
+        box.Offset(press, press);
+        DrawRow(spriteBatch, box, SelectedText, IconOf(SelectedIndex), textColor, inset, FontStyle.Regular, state);
         DrawArrow(spriteBatch, box, textColor, inset);
     }
 
@@ -284,7 +294,7 @@ public sealed class DropDown : UIPanel
     private string? IconOf(int index) => (IconRoles is { } roles) && (index >= 0) && (index < roles.Count) ? roles[index] : null;
 
     //an entry with an icon draws it in a square at the left, 2 px inside the row, and its text after it
-    private void DrawRow(SpriteBatch spriteBatch, Rectangle row, string text, string? iconRole, Color color, int inset, FontStyle style)
+    private void DrawRow(SpriteBatch spriteBatch, Rectangle row, string text, string? iconRole, Color color, int inset, FontStyle style, ButtonFaceState? onButton = null)
     {
         var textX = row.X + inset;
 
@@ -292,14 +302,25 @@ public sealed class DropDown : UIPanel
         {
             var size = Math.Max(0, row.Height - 2 * ICON_INSET);
             var icon = new Rectangle(textX, row.Y + ICON_INSET, size, size);
-            IconArt.TryDraw(spriteBatch, iconRole, icon, ClipRect);
+
+            //the box moved with its press already
+            if (onButton is { } state)
+                IconArt.TryDraw(spriteBatch, iconRole, icon, ClipRect, ButtonLook.PaintOf(this, iconRole, state));
+            else
+                IconArt.TryDraw(spriteBatch, iconRole, icon, ClipRect);
+
             textX += size + TEXT_INSET;
         }
+
+        var position = new Vector2(textX, row.Y + (row.Height - TextRenderer.CHAR_HEIGHT) / 2);
+
+        if (onButton is { } face && ButtonLook.TextEdge(this, face, null) is { } edge)
+            TextRenderer.DrawInsetEdge(spriteBatch, position, text, edge, ClipRect, false, 1f, 0f, FontEngine.Instance.UiSize, style);
 
         FontEngine.Instance.DrawLine(
             spriteBatch,
             text,
-            new Vector2(textX, row.Y + (row.Height - TextRenderer.CHAR_HEIGHT) / 2),
+            position,
             color,
             ClipRect,
             style: style);

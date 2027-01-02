@@ -24,7 +24,7 @@ public sealed class EmoteMenu : PopupMenu
     private readonly KeyLabelStamp KeysNamed = new();
 
     public EmoteMenu()
-        : base(EmoteKeys.NumberKeys.Length) => Name = "emote_menu";
+        : base(EmoteKeys.Groups.Max(static group => group.Emotes.Count)) => Name = "emote_menu";
 
     /// <summary>Shows the groups above <paramref name="anchor" />; a pick of an emote calls <paramref name="play" />.</summary>
     public void ShowGroups(UIElement anchor, Action<BodyAnimation> play)
@@ -43,12 +43,15 @@ public sealed class EmoteMenu : PopupMenu
 
         ShowAbove(
             group.Name,
-            group.Emotes.Select((emote, index) => ($"{EmoteKeys.NameOf(emote)}   {EmoteKeys.KeyTextOf(group, index)}", (Action)(() => Play?.Invoke(emote)))).ToList());
+            group.Emotes.Select(emote => (LabelOf(emote), (Action)(() => Play?.Invoke(emote.Emote)))).ToList());
     }
+
+    //the name and the key; an emote with no key shows its name
+    private static string LabelOf(EmoteCommand emote) => KeybindCatalog.KeyText(emote.Id) is { } key ? $"{emote.Name}   {key}" : emote.Name;
 
     public override void Update(GameTime gameTime)
     {
-        //a change of the keyboard layout names the keys of the open menu again
+        //a change of the keyboard layout or of a key names the keys of the open menu again
         if (Visible && GroupShown is { } group && KeysNamed.Changed)
         {
             var selected = SelectedIndex;

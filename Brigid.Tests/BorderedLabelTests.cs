@@ -52,15 +52,15 @@ public sealed class BorderedLabelTests
     {
         var label = new BorderedLabel(ButtonTier.Normal);
 
-        Assert.Equal(ThemeRoles.ButtonNormal, label.StateRole);
+        Assert.Equal(ButtonFaceState.Normal, label.State);
         Assert.Equal(DialogPalette.ButtonIdleFill, label.DrawnBackgroundColor);
 
         label.OnMouseEnter();
-        Assert.Equal(ThemeRoles.ButtonHover, label.StateRole);
+        Assert.Equal(ButtonFaceState.Hover, label.State);
         Assert.Equal(DialogPalette.ButtonHoverFill, label.DrawnBackgroundColor);
 
         label.Selected = true;
-        Assert.Equal(ThemeRoles.ButtonPressed, label.StateRole);
+        Assert.Equal(ButtonFaceState.Pressed, label.State);
         Assert.Equal(DialogPalette.ButtonPressFill, label.DrawnBackgroundColor);
 
         label.ResetInteractionState();
@@ -75,7 +75,7 @@ public sealed class BorderedLabelTests
         label.SetEnabled(false);
         label.ApplyForegroundRole();
 
-        Assert.Equal(ThemeRoles.ButtonDisabled, label.StateRole);
+        Assert.Equal(ButtonFaceState.Disabled, label.State);
         Assert.Equal(DialogPalette.ButtonIdleFill, label.DrawnBackgroundColor);
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.Divider), label.DrawnBorderColor);
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextDisabled), label.DrawnForegroundColor);

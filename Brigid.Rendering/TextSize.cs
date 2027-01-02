@@ -10,5 +10,8 @@ public enum TextSize
     Normal,
 
     /// <summary>The size of the text in a small button or tab, <see cref="FontEngine.SmallSize" />.</summary>
-    Small
+    Small,
+
+    /// <summary>The size of a second line under a name, <see cref="FontEngine.TINY_INK_HEIGHT" /> px of ink.</summary>
+    Tiny
 }

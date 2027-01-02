@@ -93,7 +93,7 @@ public static class ThroughTemp
 
     //a program that opens the new file just after the write (a virus scanner, the search indexer) makes the move fail
     //for a moment; the last failure goes on to the caller
-    private static void MoveOver(string temp, string target, Action<string, string> move)
+    internal static void MoveOver(string temp, string target, Action<string, string> move)
     {
         for (var tries = 1; ; tries++)
             try

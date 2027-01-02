@@ -15,6 +15,7 @@ public sealed class MovableInventorySettingsTests : IDisposable
     private readonly bool SavedVaultView = ClientSettings.VaultIconView;
     private readonly bool SavedInventoryView = ClientSettings.InventoryListView;
     private readonly bool SavedFramesFolded = ClientSettings.GroupFramesFolded;
+    private readonly string? SavedButtonFont = ClientSettings.ButtonFont;
 
     public MovableInventorySettingsTests() => Directory.CreateDirectory(Root);
 
@@ -25,7 +26,24 @@ public sealed class MovableInventorySettingsTests : IDisposable
         ClientSettings.VaultIconView = SavedVaultView;
         ClientSettings.InventoryListView = SavedInventoryView;
         ClientSettings.GroupFramesFolded = SavedFramesFolded;
+        ClientSettings.ButtonFont = SavedButtonFont;
         Directory.Delete(Root, true);
+    }
+
+    //BRIG-251: the font of the buttons comes back by its name, and the theme's font as no name
+    [Theory]
+    [InlineData("Laila Bold")]
+    [InlineData(null)]
+    public void TheButtonFontComesBackFromTheFile(string? font)
+    {
+        var path = Path.Combine(Root, "brigid.cfg");
+        ClientSettings.ButtonFont = font;
+        ClientSettings.Save(path);
+        ClientSettings.ButtonFont = "Salsa";
+
+        ClientSettings.Load(path);
+
+        Assert.Equal(font, ClientSettings.ButtonFont);
     }
 
     //BRIG-198: the view of the Vault window comes back as the player left it

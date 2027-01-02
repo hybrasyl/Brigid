@@ -157,16 +157,10 @@ public sealed class HotkeyHelpControl : CenteredModalPanel
         for (var column = 0; column < COMMAND_COLUMNS; column++)
             ShowColumn([.. lines.Skip(column * rows).Take(rows)], column, COMMAND_COLUMNS, top);
 
-        if (keys.Any(key => key.Group == KeyBoardHelp.NUMBER_GROUP))
-            for (var column = 0; column < EmoteKeys.Groups.Length; column++)
-            {
-                var group = EmoteKeys.Groups[column];
-                ShowColumn(
-                    [.. group.Emotes.Select((emote, index) => new KeyHelpLine(EmoteKeys.KeyTextOf(group, index), EmoteKeys.NameOf(emote)))],
-                    column,
-                    EmoteKeys.Groups.Length,
-                    top + rows * LINE_H + LINE_H / 2);
-            }
+        var emotes = KeyBoardHelp.EmoteLines(keys);
+
+        for (var column = 0; column < emotes.Count; column++)
+            ShowColumn(emotes[column], column, emotes.Count, top + rows * LINE_H + LINE_H / 2);
 
         for (var i = LinesShown; i < Lines.Count; i++)
             Lines[i].Keys.Visible = Lines[i].Text.Visible = false;

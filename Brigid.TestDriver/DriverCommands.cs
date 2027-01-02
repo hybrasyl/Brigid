@@ -53,6 +53,7 @@ internal static class DriverCommands
             "text"       => Text(RequiredString(request, "text"), context),
             "screenshot" => Screenshot(context),
             "stall"      => Stall(RequiredInt(request, "walkMs"), RequiredInt(request, "ms")),
+            "drop"       => Drop(RequiredString(request, "path"), context),
             "quit"       => Quit(context),
             _            => throw new DriverException($"unknown command \"{command}\"")
         };
@@ -61,6 +62,14 @@ internal static class DriverCommands
     private static IEnumerator<JsonObject?> Result(JsonObject result)
     {
         yield return result;
+    }
+
+    //drops a file on the window: SDL gives a drop only from the desktop, so the driver starts where the window event ends
+    private static IEnumerator<JsonObject?> Drop(string path, DriverContext context)
+    {
+        context.Host.Game.DropFiles([path]);
+
+        yield return new JsonObject();
     }
 
     //the screen and the connection; in the world, also the map, the player's name and the player's tile

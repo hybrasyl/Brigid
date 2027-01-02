@@ -93,7 +93,7 @@ public class OptionsModalTabsTests
 
         Assert.Equal(UserOptions.SETTING_COUNT, gameplay.Children.Count);
         Assert.All(gameplay.Children, child => Assert.StartsWith("setting_", child.Name));
-        Assert.Equal(["show_toasts", "theme", "font_label", "font", "font_preview"], display.Children.Select(child => child.Name));
+        Assert.Equal(["show_toasts", "theme", "button_font", "font_label", "font", "font_preview"], display.Children.Select(child => child.Name));
 
         foreach (var tab in Enum.GetValues<OptionsModalControl.OptionsTab>())
         {
@@ -187,12 +187,84 @@ public class OptionsModalTabsTests
         var movement = KeybindCatalog.Entries.Count(entry => entry.Section == KeybindCatalog.KeybindSection.Movement);
         var header = keys.FindChild<UIPanel>("KeybindRow0")!;
 
-        header.OnClick(new ClickEvent { Button = MouseButton.Left });
+        Press(header);
+        Release(header);
         Assert.Equal(all - movement, keys.RowCount);
 
         keys.BindRowsNow();
-        header.OnClick(new ClickEvent { Button = MouseButton.Left });
+        Press(header);
+        Release(header);
         Assert.Equal(all, keys.RowCount);
+    }
+
+    private static void Press(UIElement element) => element.OnMouseDown(new MouseDownEvent { Button = MouseButton.Left });
+
+    private static void Release(UIElement element)
+    {
+        element.OnMouseUp(new MouseUpEvent { Button = MouseButton.Left });
+        element.OnClick(new ClickEvent { Button = MouseButton.Left });
+    }
+
+    private static void Mouse(InputDispatcher dispatcher, UIPanel root, UIElement target, bool isPress)
+        => dispatcher.DispatchMouseButton(root, target.ScreenX + 2, target.ScreenY + 2, 0, KeyModifiers.None, MouseButton.Left, isPress);
+
+    //a scroll puts another command in the row during a press: the release clicked the button of that command, and a reset
+    //has no undo
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AClickOnARowThatShowsAnotherCommandAtTheRelease_DoesNothing(int index)
+    {
+        using var dispatcher = new InputDispatcher();
+        var keys = new KeybindsTabControl(new Rectangle(0, 0, 394, 292));
+        keys.BindRowsNow();
+        UiClips.Lay(keys);
+        var acted = 0;
+        keys.ResetActivated += _ => acted++;
+        keys.ChordActivated += (_, _) => acted++;
+        var list = keys.Children.Single(child => child.Name == "list");
+        var button = keys.FindChild<UIPanel>("KeybindRow1")!.Children.OfType<TextButton>().ElementAt(index);
+
+        Mouse(dispatcher, keys, button, true);
+        list.OnMouseScroll(new MouseScrollEvent { Delta = -1 });
+        keys.BindRowsNow();
+        Mouse(dispatcher, keys, button, false);
+        Assert.Equal(0, acted);
+
+        //the next click is whole again
+        Mouse(dispatcher, keys, button, true);
+        Mouse(dispatcher, keys, button, false);
+        Assert.Equal(1, acted);
+    }
+
+    //the row took its section at the release, so a scroll during the press folded another one
+    [Fact]
+    public void AScrollDuringAPressFoldsNoSection()
+    {
+        using var dispatcher = new InputDispatcher();
+        var keys = new KeybindsTabControl(new Rectangle(0, 0, 394, 292));
+        keys.BindRowsNow();
+        UiClips.Lay(keys);
+        var all = keys.RowCount;
+        var row = keys.FindChild<UIPanel>("KeybindRow0")!;
+        var list = keys.Children.Single(child => child.Name == "list");
+        var next = KeybindCatalog.Entries.Count(entry => entry.Section == KeybindCatalog.SectionOrder[0]) + 1;
+
+        Mouse(dispatcher, keys, row, true);
+
+        //until the header of the second section is in the first row
+        for (var i = 0; i < next; i++)
+            list.OnMouseScroll(new MouseScrollEvent { Delta = -1 });
+
+        keys.BindRowsNow();
+        Mouse(dispatcher, keys, row, false);
+        Assert.Equal(all, keys.RowCount);
+
+        //the header that shows now takes the next click
+        Mouse(dispatcher, keys, row, true);
+        Mouse(dispatcher, keys, row, false);
+        Assert.NotEqual(all, keys.RowCount);
     }
 
     private static IEnumerable<UIPanel> Panes(OptionsModalControl modal)

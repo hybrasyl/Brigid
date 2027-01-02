@@ -22,15 +22,9 @@ public sealed class LauncherThemeTests : IDisposable
     public void Dispose() => Directory.Delete(Root, true);
 
     private void WritePack(string fileName, string? manifestJson)
-    {
-        using var zip = ZipFile.Open(Path.Combine(Root, fileName), ZipArchiveMode.Create);
-
-        if (manifestJson is null)
-            return;
-
-        using var stream = zip.CreateEntry("_manifest.json").Open();
-        stream.Write(Encoding.UTF8.GetBytes(manifestJson));
-    }
+        => TestPacks.WriteFile(
+            Path.Combine(Root, fileName),
+            manifestJson is null ? [] : new Dictionary<string, byte[]> { ["_manifest.json"] = Encoding.UTF8.GetBytes(manifestJson) });
 
     private static string Manifest(string contentType, string packId, int priority = 100, string? name = null)
         => $$"""{"schema_version": 1, "pack_id": "{{packId}}", "content_type": "{{contentType}}", "priority": {{priority}}{{(name is null ? "" : $", \"name\": \"{name}\"")}}}""";
