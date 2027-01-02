@@ -587,7 +587,7 @@ public sealed partial class WorldScreen
         };
         MainHud.ChatBox.Moved += place =>
         {
-            ClientSettings.ChatBoxPlace = (place.X, place.Y);
+            ClientSettings.ChatBoxPlace = place is { } moved ? (moved.X, moved.Y) : null;
             ClientSettings.Save();
         };
         MainHud.ChatBox.EmotesRequested += anchor => EmoteMenu.ShowGroups(anchor, PlayEmote);

@@ -236,8 +236,11 @@ public sealed class ChatBoxControl : UIPanel
         set => FocusedButtons[1].IsSelected = value;
     }
 
-    /// <summary>A drag moved the windowed box to a new place on the screen; the world screen saves it.</summary>
-    public event Action<Point>? Moved;
+    /// <summary>
+    ///     A drag moved the windowed box to a new place on the screen, or <see cref="ResetPlace" /> put it back (null: the
+    ///     default place); the world screen saves it.
+    /// </summary>
+    public event Action<Point?>? Moved;
 
     /// <summary>Raised on a click on the <c>+</c> button: the world screen opens the editor for a new tab.</summary>
     public event Action? AddTabRequested;
@@ -405,7 +408,8 @@ public sealed class ChatBoxControl : UIPanel
 
     /// <summary>
     ///     A right click on the hide button or the max button: the windowed box goes back to its default place, and
-    ///     <see cref="Moved" /> saves it. A drag that runs ends first.
+    ///     <see cref="Moved" /> saves no place, so the box follows a default that a later version changes. A drag that runs
+    ///     ends first.
     /// </summary>
     public void ResetPlace()
     {
@@ -415,7 +419,7 @@ public sealed class ChatBoxControl : UIPanel
             return;
 
         MoveTo(MainHudLayout.ChatBox.Location);
-        Moved?.Invoke(Place);
+        Moved?.Invoke(null);
     }
 
     /// <summary>Hides the box to its bar at the bottom of the world, or shows it at its place.</summary>
