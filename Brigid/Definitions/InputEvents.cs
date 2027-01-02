@@ -60,7 +60,21 @@ public sealed class MouseDownEvent : MouseEvent;
 
 public sealed class MouseUpEvent : MouseEvent;
 
-public sealed class ClickEvent : MouseEvent;
+public sealed class ClickEvent : MouseEvent
+{
+    /// <summary>
+    ///     True when the element, or a parent of it, bound again between the press and the release, or when the release is on
+    ///     another row of a list: the entry is not the one that the player pressed. A control whose click has no undo does
+    ///     nothing.
+    /// </summary>
+    public bool IsRebound { get; set; }
+
+    public override void Reset()
+    {
+        base.Reset();
+        IsRebound = false;
+    }
+}
 
 public sealed class DoubleClickEvent : MouseEvent;
 

@@ -17,6 +17,9 @@ namespace Brigid.Controls.Generic;
 /// </summary>
 public sealed class TextButton : ButtonBase
 {
+    //the px of the width that a text leaves free: the rim of a theme part, at most 1.5 px on each side
+    private const int LABEL_MARGIN = 3;
+
     private readonly UILabel Label;
 
     //optional accent for the label (e.g. a conflict warning); null = the default white/disabled behavior.
@@ -43,16 +46,17 @@ public sealed class TextButton : ButtonBase
         Label = new UILabel
         {
             Name = "label",
-            Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             CentersCapitals = true,
+            FitMargin = LABEL_MARGIN,
             ForegroundColor = LegendColors.White,
             ShrinkToFit = false,
             TextSize = textSize,
             IsHitTestVisible = false
         };
 
+        SetText(text);
         PlaceLabel();
         AddChild(Label);
         RefreshVisual();
@@ -106,7 +110,13 @@ public sealed class TextButton : ButtonBase
         RefreshVisual();
     }
 
-    public void SetText(string text) => Label.Text = text;
+    //a symbol (an arrow, a check, a plus) draws in the active face: the button fonts are for words, and most lack the
+    //symbols, which then come from a fallback at the larger size of a button font
+    public void SetText(string text)
+    {
+        Label.FontStyle = text.Any(char.IsLetterOrDigit) ? FontStyle.Button : FontStyle.Regular;
+        Label.Text = text;
+    }
 
     /// <summary>The text of the button.</summary>
     public string Text => Label.Text;
@@ -124,6 +134,10 @@ public sealed class TextButton : ButtonBase
     /// <summary>True while the text shows in the disabled text colour (<see cref="SetDimmed" />).</summary>
     public bool Dimmed { get; private set; }
 
+    //a dimmed button draws the face that the disabled text colour of the theme is for
+    internal override ButtonFaceState State
+        => Dimmed && ButtonLook.FadesDisabled(this) ? ButtonFaceState.Disabled : base.State;
+
     /// <summary>Tints the label (null restores the default white / disabled-grey behavior).</summary>
     public void SetTextColor(Color? color)
     {
@@ -134,6 +148,8 @@ public sealed class TextButton : ButtonBase
     private void RefreshVisual()
     {
         BackgroundColor = DialogPalette.ButtonFill(Enabled && Pressed, Enabled && Hovered);
+        Label.OnButton = State;
+
         if (!Enabled || Dimmed)
             Label.SetForegroundRole(ThemeRoles.TextDisabled);
         else if (TextColorOverride is { } overrideColor)
@@ -162,7 +178,9 @@ public sealed class TextButton : ButtonBase
         if (e.Button != MouseButton.Left)
             return;
 
-        PerformClick();
+        if (!e.IsRebound)
+            PerformClick();
+
         e.Handled = true;
     }
 }

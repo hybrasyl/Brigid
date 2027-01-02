@@ -61,7 +61,7 @@ internal sealed class HudPanel : FramePanel
             IsHitTestVisible = false
         };
 
-        Title.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(Title);
         AddChild(Title);
 
         var close = new TextButton("X", TITLE_BUTTON_SIZE, ButtonTier.Small)

@@ -196,6 +196,12 @@ public static class AppPaths
     /// <summary><c>{AppRoot}/assets</c> — where modern <c>.datf</c> asset packs are discovered.</summary>
     public static string AssetsDir => Path.Combine(AppRoot, "assets");
 
+    /// <summary>
+    ///     <c>{AssetsDir}/themes</c> — the <c>ui_theme</c> packs that the player installed in the client (BRIG-133). A
+    ///     launcher that manages <see cref="AssetsDir" /> leaves this folder alone.
+    /// </summary>
+    public static string ThemesDir => Path.Combine(AssetsDir, "themes");
+
     /// <summary><c>{AppRoot}/config.json</c> — the launcher configuration file.</summary>
     public static string ConfigFile => Path.Combine(AppRoot, "config.json");
 

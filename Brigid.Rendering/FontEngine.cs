@@ -38,6 +38,9 @@ public sealed class FontEngine : ITextMeasurer
     /// <summary>The tallest glyph ink, in px, of <see cref="SmallSize" />.</summary>
     public const int SMALL_INK_HEIGHT = 10;
 
+    /// <summary>The tallest glyph ink, in px, of <see cref="TextSize.Tiny" />.</summary>
+    public const int TINY_INK_HEIGHT = 8;
+
     /// <summary>
     ///     Default letter-spacing (tracking) in virtual px of a face, applied to all its text in both measurement and draw
     ///     so layout stays consistent. Negative tightens. A face can set its own (<see cref="FaceDef.Tracking" />).
@@ -89,12 +92,37 @@ public sealed class FontEngine : ITextMeasurer
         new("Xanh Mono", "XanhMono-Regular.ttf", Italic: "XanhMono-Italic.ttf", Tracking: 0f)
     ];
 
+    //the choices of the button font (FontStyle.Button), by name: the player's setting holds the name (BRIG-251). Noto is a
+    //mono face and keeps the default tracking; the others are proportional and draw at their own advances.
+    private static readonly FaceDef[] ButtonFaceDefs =
+    [
+        new("Noto Bold", "NotoSansMono-Bold.ttf"),
+        new(DEFAULT_BUTTON_FONT, "Overlock-Black.ttf", Tracking: 0f),
+        new("Laila Bold", "Laila-Bold.ttf", Tracking: 0f),
+        new("Salsa", "Salsa-Regular.ttf", Tracking: 0f),
+        new("Uncial Antiqua", DISPLAY_FONT_FILE, Tracking: 0f),
+        new("Almendra Bold", "Almendra-Bold.ttf", Tracking: 0f)
+    ];
+
+    /// <summary>The names of the button fonts that a player can choose, in the order of the setting.</summary>
+    public static IReadOnlyList<string> ButtonFontNames { get; } = [.. ButtonFaceDefs.Select(static def => def.Name)];
+
+    /// <summary>The button font when neither the player nor the theme gives one.</summary>
+    public const string DEFAULT_BUTTON_FONT = "Overlock Black";
+
+    //the largest size of a button face. A proportional face has more space in its line box than a mono face, so its ink
+    //fills the line cell only at a size over RENDER_SIZE
+    private const int MAX_BUTTON_SIZE = 22;
+
     /// <summary>The index of the selectable face named <paramref name="name" />, or -1.</summary>
     internal int IndexOfFont(string name) => Array.FindIndex(Faces, face => face.Name == name);
 
     //every file of every selectable face, the style variants too, for the glyph-coverage test
     internal static IEnumerable<string> FaceFiles =>
-        FaceDefs.SelectMany(static d => new[] { d.File, d.Bold, d.Italic, d.BoldItalic }).OfType<string>();
+        FaceDefs.SelectMany(static d => new[] { d.File, d.Bold, d.Italic, d.BoldItalic })
+                .Concat(ButtonFaceDefs.Select(static d => d.File))
+                .OfType<string>()
+                .Distinct();
 
     //fallback faces for codepoints the primaries lack, added to every face in this order. Loaded if present. Noto Sans
     //Mono and Iosevka ship, and come first: a face can lack a symbol of the client's own text (Comic Shanns has no ·,
@@ -120,14 +148,21 @@ public sealed class FontEngine : ITextMeasurer
     private readonly SharedFontSources Sources;
     private readonly byte[][] FallbackBytes;
 
-    //the shipped display face, and the one in use: the shipped face, or a theme's replacement. Null when the shipped
+    //the display face and the button face of the theme, each empty when the theme has none
+    private readonly ThemeFace ThemeDisplay = new("display", DEFAULT_TRACKING, RENDER_SIZE);
+    private readonly ThemeFace ThemeButton = new("button", 0f, MAX_BUTTON_SIZE);
+
+    //the shipped display face, and the one in use: a theme's replacement, else the shipped face. Null when the shipped
     //file is absent and no theme supplies one; FontStyle.Display then falls back to the active face.
     private readonly Face? ShippedDisplayFace;
-    private Face? DisplayFace;
+    private Face? DisplayFace => ThemeDisplay.Face ?? ShippedDisplayFace;
 
-    //the font system of the theme's display face, and of the one it replaced; see RetireThemeDisplay
-    private FontSystem? ThemeDisplaySystem;
-    private FontSystem? RetiredThemeDisplay;
+    //the button faces that were asked for, by name: each loads at its first use. Null for a file that is absent.
+    private readonly Dictionary<string, Face?> ButtonFaces = [];
+    private readonly Func<string, FontChain?> LoadShipped;
+
+    //the player's choice of the button font (null: the theme's font, else the default)
+    private string? ChosenButtonFont;
     private int ActiveIndex;
 
     //virtual→native scale of the active draw pass. When both are 1 (the default), text is drawn into the 640×480
@@ -179,11 +214,94 @@ public sealed class FontEngine : ITextMeasurer
     /// </summary>
     public int SmallSize => Faces[ActiveIndex].SmallSize;
 
-    /// <summary>The pixel size of <paramref name="size" /> in the active face.</summary>
-    public int SizeOf(TextSize size) => Faces[ActiveIndex].SizeOf(size);
+    /// <summary>
+    ///     The pixel size of <paramref name="size" />: in the button face for <see cref="FontStyle.Button" />, else in the
+    ///     active face.
+    /// </summary>
+    public int SizeOf(TextSize size, FontStyle style = FontStyle.Regular) => SizingFace(style).SizeOf(size);
 
-    /// <summary>Glyph ink height (ascender to descender) of the active face at <paramref name="size" />.</summary>
-    public int InkHeight(int size) => Faces[ActiveIndex].InkHeightFor(size);
+    /// <summary>Glyph ink height (ascender to descender) of the face that gives the size at <paramref name="size" />.</summary>
+    public int InkHeight(int size, FontStyle style = FontStyle.Regular) => SizingFace(style).InkHeightFor(size);
+
+    //the face whose ink gives the size and the place of a line. A bold, mono or display run keeps the size of the active
+    //face; a button has a box of its own, so its face gives them.
+    private Face SizingFace(FontStyle style) => (style & FontStyle.Button) != 0 ? ButtonFace : Faces[ActiveIndex];
+
+    /// <summary>
+    ///     The name of the button font that shows: the player's choice, else "Theme button" for the theme's font, else
+    ///     <see cref="DEFAULT_BUTTON_FONT" />.
+    /// </summary>
+    public string ButtonFontName => ButtonFace.Name;
+
+    private Face ButtonFace
+        => (ChosenButtonFont is { } chosen ? ShippedButtonFace(chosen) : ThemeButton.Face)
+           ?? ShippedButtonFace(DEFAULT_BUTTON_FONT)
+           ?? Faces[ActiveIndex];
+
+    private Face? ShippedButtonFace(string name)
+    {
+        if (ButtonFaces.TryGetValue(name, out var face))
+            return face;
+
+        var def = Array.Find(ButtonFaceDefs, def => def.Name == name);
+        face = (def is not null) && LoadShipped(def.File) is { } chain ? new Face(name, chain, def.Tracking, MAX_BUTTON_SIZE) : null;
+
+        return ButtonFaces[name] = face;
+    }
+
+    /// <summary>The place of a stored name in <see cref="ButtonFontNames" />, in any case, or -1 when it is not a choice.</summary>
+    public static int IndexOfButtonFont(string? name)
+    {
+        for (var i = 0; i < ButtonFontNames.Count; i++)
+            if (ButtonFontNames[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+                return i;
+
+        return -1;
+    }
+
+    /// <summary>
+    ///     Sets the player's choice of the button font (<see cref="ButtonFontNames" />). Null, or a name that is not a
+    ///     choice, gives the theme's button font, else <see cref="DEFAULT_BUTTON_FONT" />. Bumps <see cref="Generation" />
+    ///     when the choice changes.
+    /// </summary>
+    public void SetButtonFont(string? name)
+    {
+        var index = IndexOfButtonFont(name);
+        var chosen = index < 0 ? null : ButtonFontNames[index];
+
+        if (chosen == ChosenButtonFont)
+            return;
+
+        ChosenButtonFont = chosen;
+        Generation++;
+    }
+
+    /// <summary>
+    ///     Sets the theme's button font, or none when <paramref name="fontBytes" /> is null. Returns false, and keeps the
+    ///     current font, when the bytes are not a font that can draw. Bumps <see cref="Generation" /> when the font changes.
+    /// </summary>
+    public bool SetThemeButtonFont(byte[]? fontBytes) => SetThemeFont(ThemeButton, fontBytes);
+
+    private bool SetThemeFont(ThemeFace target, byte[]? fontBytes)
+    {
+        if (fontBytes is null)
+        {
+            if (target.Face is null)
+                return true;
+
+            target.Replace(null);
+        } else
+        {
+            if (LoadThemeFont(fontBytes, target.Use) is not { } chain)
+                return false;
+
+            target.Replace(chain);
+        }
+
+        Generation++;
+
+        return true;
+    }
 
     /// <summary>The active face's line height in pixels at <see cref="RENDER_SIZE" /> (virtual space).</summary>
     public int LineHeight => (int)MathF.Round(GetFont(RENDER_SIZE).LineHeight);
@@ -265,8 +383,8 @@ public sealed class FontEngine : ITextMeasurer
         Sources = sources;
         FallbackBytes = [.. fallbacks.Select(static fallback => fallback.Bytes)];
 
+        LoadShipped = TryLoadSystem;
         ShippedDisplayFace = TryLoadSystem(DISPLAY_FONT_FILE) is { } display ? new Face("Display", display) : null;
-        DisplayFace = ShippedDisplayFace;
     }
 
     /// <summary>
@@ -274,34 +392,19 @@ public sealed class FontEngine : ITextMeasurer
     ///     shipped face when <paramref name="fontBytes" /> is null. Returns false, and keeps the current face, when the
     ///     bytes are not a font that can draw. Bumps <see cref="Generation" /> when the face changes.
     /// </summary>
-    public bool SetDisplayFont(byte[]? fontBytes)
+    public bool SetDisplayFont(byte[]? fontBytes) => SetThemeFont(ThemeDisplay, fontBytes);
+
+    //a font of a theme pack with the fallback fonts after it, or null when the bytes are not a font that can draw; use
+    //names the font in the log
+    private FontChain? LoadThemeFont(byte[] fontBytes, string use)
     {
-        if (fontBytes is null)
-        {
-            if (ReferenceEquals(DisplayFace, ShippedDisplayFace))
-                return true;
-
-            DisplayFace = ShippedDisplayFace;
-            RetireThemeDisplay(null);
-            Generation++;
-
-            return true;
-        }
-
-        if (!HasFontSignature(fontBytes))
-        {
-            DataDiagnostics.Log?.Invoke("[font] theme display font refused: the file has no TrueType or OpenType signature");
-
-            return false;
-        }
-
         //the parser reads the table directory through unsafe pointers, so a damaged file could read past the buffer and end
         //the process; the managed check refuses it first
         if (!FontFileCheck.TryValidate(fontBytes, out var problem))
         {
-            DataDiagnostics.Log?.Invoke($"[font] theme display font refused: {problem}");
+            DataDiagnostics.Log?.Invoke($"[font] theme {use} font refused: {problem}");
 
-            return false;
+            return null;
         }
 
         var chain = new FontChain(Settings, Sources);
@@ -315,49 +418,46 @@ public sealed class FontEngine : ITextMeasurer
         } catch (Exception ex)
         {
             system.Dispose();
-            DataDiagnostics.Log?.Invoke($"[font] theme display font refused: {ex.Message}");
+            DataDiagnostics.Log?.Invoke($"[font] theme {use} font refused: {ex.Message}");
 
-            return false;
+            return null;
         }
 
         //measured before the fallback faces are added, so the probe uses the theme font's own glyphs
         if (system.GetFont(RENDER_SIZE).MeasureString("Hy").X <= 0)
         {
             system.Dispose();
-            DataDiagnostics.Log?.Invoke("[font] theme display font refused: it has no width for Latin text");
+            DataDiagnostics.Log?.Invoke($"[font] theme {use} font refused: it has no width for Latin text");
 
-            return false;
+            return null;
         }
 
         foreach (var bytes in FallbackBytes)
             chain.AddFont(bytes);
 
-        DisplayFace = new Face("Theme display", chain);
-        RetireThemeDisplay(system);
-        Generation++;
-
-        return true;
+        return chain;
     }
 
-    //a replaced theme face keeps its glyph atlas until the next replacement, because a deferred sprite batch in this
-    //frame can still draw from it. Themes change rarely, so at most one old face waits.
-    private void RetireThemeDisplay(FontSystem? current)
+    //one face of the theme and its font system. A replaced system keeps its glyph atlas until the next replacement, because a
+    //deferred sprite batch in this frame can still draw from it. Themes change rarely, so at most one old system waits.
+    private sealed class ThemeFace(string use, float tracking, int maxSize)
     {
-        RetiredThemeDisplay?.Dispose();
-        RetiredThemeDisplay = ThemeDisplaySystem;
-        ThemeDisplaySystem = current;
-    }
+        private FontSystem? Current;
+        private FontSystem? Retired;
 
-    /// <summary>
-    ///     True when <paramref name="bytes" /> start with a TrueType, OpenType or font-collection signature. A cheap check
-    ///     before the parser, so a pack entry that is plainly not a font is refused without an exception.
-    /// </summary>
-    internal static bool HasFontSignature(ReadOnlySpan<byte> bytes)
-        => (bytes.Length >= 4)
-           && (bytes[..4].SequenceEqual((ReadOnlySpan<byte>)[0x00, 0x01, 0x00, 0x00])
-               || bytes[..4].SequenceEqual("true"u8)
-               || bytes[..4].SequenceEqual("OTTO"u8)
-               || bytes[..4].SequenceEqual("ttcf"u8));
+        /// <summary>What the face is for, as the log and its name say it.</summary>
+        public string Use => use;
+
+        public Face? Face { get; private set; }
+
+        public void Replace(FontChain? chain)
+        {
+            Retired?.Dispose();
+            Retired = Current;
+            Current = chain?.System;
+            Face = chain is null ? null : new Face($"Theme {use}", chain, tracking, maxSize);
+        }
+    }
 
     public static void Initialize(int initialFontIndex = 0) => Instance = new FontEngine(initialFontIndex);
 
@@ -497,10 +597,30 @@ public sealed class FontEngine : ITextMeasurer
         //active face's variant while keeping that band centering, so styled and regular runs on the same baseline
         //align vertically. style defaults to Regular and size to RENDER_SIZE, so untyped callers are unchanged.
         var (face, faceStyle) = Resolve(style);
-        var px = size ?? UiSize;
+        var px = size ?? SizeOf(TextSize.Normal, style);
         var pos = new Vector2(position.X, position.Y + CellOffsetOf(face, px, NativeScaleY));
 
         DrawLineCore(spriteBatch, SanitizeSurrogates(text), pos, color, clip, face, faceStyle, px, characterSpacing);
+    }
+
+    /// <summary>
+    ///     Draws one line of text one time for each of <paramref name="passes" />, with one layout of the text: each glyph
+    ///     draws all its passes, then the next glyph. The passes must have one colour in different opacities, because the
+    ///     order of the draws then does not change the result.
+    /// </summary>
+    internal void DrawLinePasses(
+        SpriteBatch spriteBatch,
+        string text,
+        Vector2 position,
+        ReadOnlySpan<GlyphPass> passes,
+        Rectangle? clip,
+        float characterSpacing,
+        FontStyle style,
+        int size)
+    {
+        Renderer.SetPasses(passes);
+        DrawLine(spriteBatch, text, position, Color.White, clip, characterSpacing, style, size);
+        Renderer.SetPasses([]);
     }
 
     /// <summary>
@@ -593,11 +713,11 @@ public sealed class FontEngine : ITextMeasurer
             (characterSpacing + face.Tracking) * scaleX);
     }
 
-    //the top and the bottom of the ink of text in the active face at size, in virtual px from the top of its line cell, as
-    //the draw at a pass scale places it; for the tests
-    internal (float Top, float Bottom) InkAsDrawn(string text, int size, float scale)
+    //the top and the bottom of the ink of text in the active face, or the button face, at size, in virtual px from the
+    //top of its line cell, as the draw at a pass scale places it; for the tests
+    internal (float Top, float Bottom) InkAsDrawn(string text, int size, float scale, FontStyle style = FontStyle.Regular)
     {
-        var face = Faces[ActiveIndex];
+        var face = SizingFace(style);
 
         return LineOf(face, FontStyle.Regular, size, text, new Vector2(0, CellOffsetOf(face, size, scale)), 0f, scale, scale).Ink;
     }
@@ -629,15 +749,19 @@ public sealed class FontEngine : ITextMeasurer
     /// <param name="size">The virtual size of the text.</param>
     /// <param name="cellTop">The top of the line cell in the box.</param>
     /// <param name="boxHeight">The height of the box.</param>
-    public float CapitalShift(int size, int cellTop, int boxHeight) => CapitalShift(size, cellTop, boxHeight, NativeScaleY);
+    /// <param name="style">The style of the text.</param>
+    /// <param name="hasDescenders">False for a text of digits only, which goes to the middle of a box with less room too.</param>
+    public float CapitalShift(int size, int cellTop, int boxHeight, FontStyle style = FontStyle.Regular, bool hasDescenders = true)
+        => CapitalShift(size, cellTop, boxHeight, NativeScaleY, style, hasDescenders);
 
-    internal float CapitalShift(int size, int cellTop, int boxHeight, float scale)
-        => Faces[ActiveIndex].CapitalShiftFor(NativeSizeOf(size, scale), cellTop, boxHeight, scale);
+    internal float CapitalShift(int size, int cellTop, int boxHeight, float scale, FontStyle style = FontStyle.Regular, bool hasDescenders = true)
+        => SizingFace(style).CapitalShiftFor(NativeSizeOf(size, scale), cellTop, boxHeight, scale, hasDescenders);
 
     /// <summary>
     ///     Resolves a style to the face and face-local style to render with: <see cref="FontStyle.Display" /> selects the
     ///     display face and <see cref="FontStyle.Mono" /> the dedicated monospace face (each falling back to the active
-    ///     face when its face isn't loaded); everything else selects the active face. The Mono/Display flags are masked
+    ///     face when its face isn't loaded); <see cref="FontStyle.Button" /> selects the button face; everything else
+    ///     selects the active face. The Mono/Display/Button flags are masked
     ///     off the returned style, so <see cref="Face" /> only ever sees Regular/Bold/Italic/BoldItalic — missing
     ///     variants there fall back to the face's regular file.
     /// </summary>
@@ -647,12 +771,14 @@ public sealed class FontEngine : ITextMeasurer
 
         if (((style & FontStyle.Display) != 0) && DisplayFace is not null)
             face = DisplayFace;
+        else if ((style & FontStyle.Button) != 0)
+            face = ButtonFace;
         else if (((style & FontStyle.Mono) != 0) && (MonoIndex >= 0))
             face = Faces[MonoIndex];
         else
             face = Faces[ActiveIndex];
 
-        return (face, style & ~(FontStyle.Mono | FontStyle.Display));
+        return (face, style & ~(FontStyle.Mono | FontStyle.Display | FontStyle.Button));
     }
 
     /// <summary>
@@ -749,6 +875,9 @@ public sealed class FontEngine : ITextMeasurer
         //the letter-spacing in virtual px of every draw and measurement of this face, under the per-call spacing
         public readonly float Tracking;
 
+        //the largest size that UiSize and SmallSize can give
+        private readonly int MaxSize;
+
         private readonly Dictionary<int, (float Top, float Height)> InkExtents = [];
         private readonly Dictionary<int, (float Top, float Height)> CapitalExtents = [];
 
@@ -774,17 +903,26 @@ public sealed class FontEngine : ITextMeasurer
         //and never invalidated.
         private int? CachedUiSize;
         private int? CachedSmallSize;
+        private int? CachedTinySize;
 
         public int UiSize => CachedUiSize ??= LargestSizeInking(TextRenderer.CHAR_HEIGHT);
 
         public int SmallSize => CachedSmallSize ??= LargestSizeInking(SMALL_INK_HEIGHT);
 
-        public int SizeOf(TextSize size) => size == TextSize.Small ? SmallSize : UiSize;
+        private int TinySize => CachedTinySize ??= LargestSizeInking(TINY_INK_HEIGHT);
 
-        //the largest size at or below RENDER_SIZE whose ink is at most height tall
+        public int SizeOf(TextSize size)
+            => size switch
+            {
+                TextSize.Small => SmallSize,
+                TextSize.Tiny  => TinySize,
+                _              => UiSize
+            };
+
+        //the largest size at or below the largest size of the face whose ink is at most height tall
         private int LargestSizeInking(int height)
         {
-            var size = RENDER_SIZE;
+            var size = MaxSize;
 
             while ((size > MIN_UI_SIZE) && (InkHeightFor(size) > height))
                 size--;
@@ -815,21 +953,26 @@ public sealed class FontEngine : ITextMeasurer
         }
 
         /// <summary>The shift of <see cref="FontEngine.CapitalShift(int, int, int)" />, a whole number of native px.</summary>
-        public float CapitalShiftFor(int fontSize, int cellTop, int boxHeight, float scaleY)
+        public float CapitalShiftFor(int fontSize, int cellTop, int boxHeight, float scaleY, bool hasDescenders)
         {
             var pen = (cellTop + VerticalOffsetFor(fontSize, scaleY)) * scaleY;
             var ink = InkExtentsFor(fontSize);
             var capitals = ExtentsOf(CapitalExtents, CAPITAL_PROBE, fontSize);
 
             var toMiddle = MathF.Round((boxHeight * scaleY / 2f) - (pen + capitals.Top + (capitals.Height / 2f)));
+
+            if (!hasDescenders)
+                return MathF.Max(0f, toMiddle) / scaleY;
+
             var room = MathF.Floor(((boxHeight - DESCENDER_CLEARANCE) * scaleY) - (pen + ink.Top + ink.Height));
 
             return MathF.Max(0f, MathF.Min(toMiddle, room)) / scaleY;
         }
 
-        public Face(string name, FontChain regular, float tracking = DEFAULT_TRACKING)
+        public Face(string name, FontChain regular, float tracking = DEFAULT_TRACKING, int maxSize = RENDER_SIZE)
         {
             Name = name;
+            MaxSize = maxSize;
             Tracking = tracking;
             Variants[(int)FontStyle.Regular] = regular;
         }
@@ -924,6 +1067,19 @@ public sealed class FontEngine : ITextMeasurer
         public Rectangle? Clip;
         public SpriteBatch SpriteBatch = null!;
 
+        //the passes of each glyph, in place of the colour of the line; none for a plain line
+        private GlyphPass[] Passes = [];
+        private int PassCount;
+
+        public void SetPasses(ReadOnlySpan<GlyphPass> passes)
+        {
+            if (Passes.Length < passes.Length)
+                Passes = new GlyphPass[passes.Length];
+
+            passes.CopyTo(Passes);
+            PassCount = passes.Length;
+        }
+
         public GraphicsDevice GraphicsDevice => SpriteBatch.GraphicsDevice;
 
         public void Draw(
@@ -935,11 +1091,18 @@ public sealed class FontEngine : ITextMeasurer
             Vector2 scale,
             float depth)
         {
-            if (src is null)
+            if (src is not { } rect)
                 return;
 
-            var rect = src.Value;
+            if (PassCount == 0)
+                DrawGlyph(texture, pos, rect, color, rotation, scale, depth);
 
+            foreach (var pass in Passes.AsSpan(0, PassCount))
+                DrawGlyph(texture, pos + pass.Offset, rect, pass.Color, rotation, scale, depth);
+        }
+
+        private void DrawGlyph(Texture2D texture, Vector2 pos, Rectangle rect, Color color, float rotation, Vector2 scale, float depth)
+        {
             if (Clip is { } clip && !ClipGlyph(ref pos, ref rect, scale, in clip))
                 return;
 
@@ -993,3 +1156,6 @@ public sealed class FontEngine : ITextMeasurer
         }
     }
 }
+
+/// <summary>One draw of each glyph of a line: its distance from the place of the glyph, in virtual px, and its colour.</summary>
+internal readonly record struct GlyphPass(Vector2 Offset, Color Color);

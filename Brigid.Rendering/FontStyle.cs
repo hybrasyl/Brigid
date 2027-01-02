@@ -8,6 +8,8 @@ namespace Brigid.Rendering;
 ///     present; it composes with the other flags (e.g. bold code), subject to the same variant fallback.
 ///     <see cref="Display" /> redirects to the display face for titles (Uncial Antiqua, or the font a <c>ui_theme</c> pack
 ///     supplies); it is never one of the selectable faces, and it takes precedence over <see cref="Mono" />.
+///     <see cref="Button" /> redirects to the button font (BRIG-251): the player's choice, else the theme's, else the
+///     default. It takes precedence over <see cref="Mono" /> too.
 /// </summary>
 [Flags]
 public enum FontStyle
@@ -17,5 +19,6 @@ public enum FontStyle
     Italic = 2,
     BoldItalic = Bold | Italic,
     Mono = 4,
-    Display = 16
+    Display = 16,
+    Button = 32
 }

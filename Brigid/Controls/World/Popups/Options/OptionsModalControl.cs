@@ -2,6 +2,7 @@
 using Brigid.Collections;
 using Brigid.Controls.Components;
 using Brigid.Controls.Generic;
+using Brigid.Controls.World.Hud.Main;
 using Brigid.Data;
 using Brigid.Data.Repositories;
 using Brigid.Rendering;
@@ -28,7 +29,7 @@ namespace Brigid.Controls.World.Popups.Options;
 ///     The modal reads and writes no character file, and sends nothing: the host does it on <see cref="SettingsRequested" />,
 ///     <see cref="FriendsCommitted" /> and <see cref="MacrosCommitted" />.
 /// </summary>
-public sealed class OptionsModalControl : CenteredModalPanel
+public sealed class OptionsModalControl : TooltipModal
 {
     public enum OptionsTab
     {
@@ -54,7 +55,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     private const int MACRO_COUNT = LocalPlayerSettingsRepository.MACRO_COUNT;
     private const int MACRO_MAX_LENGTH = 63;
-    private const int MACRO_LABEL_W = 18;
+    private const int MACRO_LABEL_W = 28;
     private const int MACRO_STRIDE = 24;
     private const int FRIEND_ROWS = 10;
     private const int FRIEND_MAX_LENGTH = 12;
@@ -73,6 +74,9 @@ public sealed class OptionsModalControl : CenteredModalPanel
     private readonly LabeledCheckBox[] SettingChecks = new LabeledCheckBox[UserOptions.SETTING_COUNT];
     private readonly string[] SettingBaseNames = new string[UserOptions.SETTING_COUNT];
     private TextButton FontButton = null!;
+
+    /// <summary>The theme row, for the host's <see cref="ThemeInstallFlow" />.</summary>
+    internal ThemePicker Theme { get; private set; } = null!;
 
     private readonly KeyLabelStamp KeysNamed = new();
     private readonly UILabel[] MacroKeys = new UILabel[MACRO_COUNT];
@@ -113,7 +117,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
 
     /// <param name="retailTabs">Shows the Macros and Friends tabs, the legacy lists of the retail client (BRIG-156 D-E4).</param>
     public OptionsModalControl(bool retailTabs)
-        : base("Options", PANEL_W, PANEL_H, ModalFrame.TitleRow)
+        : base("Options", PANEL_W, PANEL_H)
     {
         ShownTabs = retailTabs ? RetailTabs : OtherTabs;
         var content = ContentBounds;
@@ -195,7 +199,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         pane.AddChild(toasts);
 
         //the open list covers the rows below it and stays inside the pane
-        var theme = new ThemePicker(
+        Theme = new ThemePicker(
             bounds.Width,
             ROW_H,
             UiThemeChoices.Installed(),
@@ -203,32 +207,42 @@ public sealed class OptionsModalControl : CenteredModalPanel
         {
             Name = "theme",
             Y = DISPLAY_STRIDE,
-            ZIndex = 1,
+            ZIndex = 2,
             MaxListRows = (bounds.Height - DISPLAY_STRIDE) / ROW_H - 1
         };
 
-        theme.ThemeChosen += UiThemeChoices.Choose;
-        pane.AddChild(theme);
+        Theme.ThemeChosen += UiThemeChoices.Choose;
+        pane.AddChild(Theme);
+
+        var buttonFont = new ButtonFontPicker(bounds.Width, ClientSettings.ButtonFont)
+        {
+            Name = "button_font",
+            Y = 2 * DISPLAY_STRIDE,
+            ZIndex = 1
+        };
+
+        buttonFont.FontChosen += ClientChoices.SetButtonFont;
+        pane.AddChild(buttonFont);
 
         //the font row has the columns of the theme row
         var fontLabel = ThemedText.Label("font_label", ThemeRoles.Text);
         fontLabel.Text = "Font";
         fontLabel.CentersCapitals = true;
-        fontLabel.SetBounds(new Rectangle(0, 2 * DISPLAY_STRIDE, ThemePicker.LABEL_W, ROW_H));
+        fontLabel.SetBounds(new Rectangle(0, 3 * DISPLAY_STRIDE, ThemePicker.LABEL_W, ROW_H));
         pane.AddChild(fontLabel);
 
         FontButton = new TextButton(FontEngine.Instance.ActiveFontName, ThemePicker.CHOICE_W, ButtonTier.Normal)
         {
             Name = "font",
             X = ThemePicker.LABEL_W,
-            Y = 2 * DISPLAY_STRIDE
+            Y = 3 * DISPLAY_STRIDE
         };
 
         FontButton.Clicked += CycleFont;
         pane.AddChild(FontButton);
 
         var preview = FontPreview.Label(bounds.Width);
-        preview.Y = 3 * DISPLAY_STRIDE;
+        preview.Y = 4 * DISPLAY_STRIDE;
         pane.AddChild(preview);
     }
 
@@ -281,7 +295,7 @@ public sealed class OptionsModalControl : CenteredModalPanel
         KeysNamed.Mark();
 
         for (var i = 0; i < MACRO_COUNT; i++)
-            MacroKeys[i].Text = KeybindCatalog.NumberKeyLabelOf(i);
+            HudText.ShowSlotKey(MacroKeys[i], i);
     }
 
     public override void Update(GameTime gameTime)

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Brigid.Controls.Components;
 using Brigid.Controls.World.Hud;
 using Brigid.Controls.World.Hud.Main;
+using Brigid.Data.AssetPacks;
 using Brigid.Definitions;
 using Brigid.Rendering;
 using Brigid.ViewModel;
@@ -230,6 +231,47 @@ public class HudPlayerPlateTests : IDisposable
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextTitle), name.DrawnForegroundColor);
         Assert.Equal(DialogPalette.ForRole(ThemeRoles.Text), detail.DrawnForegroundColor);
     }
+
+    //with the thick border of a theme the second line is tiny, so both lines stay clear of the border. The flat look, and
+    //a theme with a thin border, have two lines of the normal size. The plate follows a change of theme
+    [Fact]
+    public void TheSecondLineIsTinyOnlyInAThickBorder()
+    {
+        var plate = NewHud(new PlayerAttributes()).Plate;
+        var name = plate.FindChild<UILabel>("name")!;
+        var detail = plate.FindChild<UILabel>("detail")!;
+        AssertLines(TextSize.Normal, 0);
+
+        using var thick = PlateTheme(12);
+        using var thin = PlateTheme(4);
+
+        try
+        {
+            AssetPackRegistry.SetUiThemeForTests(thick);
+            plate.PlaceLines();
+            AssertLines(TextSize.Tiny, 1);
+
+            AssetPackRegistry.SetUiThemeForTests(thin);
+            plate.PlaceLines();
+            AssertLines(TextSize.Normal, 0);
+        } finally
+        {
+            AssetPackRegistry.SetUiThemeForTests(null);
+        }
+
+        void AssertLines(TextSize size, int clear)
+        {
+            Assert.Equal(size, detail.TextSize);
+            Assert.Equal(TextSize.Normal, name.TextSize);
+            Assert.True(name.Y >= clear);
+            Assert.True(detail.Y + detail.Height <= plate.Height - clear);
+        }
+    }
+
+    private static UiThemePack PlateTheme(int slice)
+        => UiThemeTests.BuildPack(
+            $$"""{ "density": 4, "parts": { "hud.box": { "file": "box.png", "slice": [{{slice}}, {{slice}}, {{slice}}, {{slice}}] } } }""",
+            ("box.png", UiThemeTests.Png(64, 64)));
 
     [Fact]
     public void ThePlateHasItsPlaceAndTakesTheMouse()

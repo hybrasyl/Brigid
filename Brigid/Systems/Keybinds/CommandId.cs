@@ -63,7 +63,7 @@ public enum CommandId
     Read_SelectAll,
 
     // ── WorldHud (WorldScreen.OnRootKeyDown) ── discrete, single-chord player hotkeys. Contextual keys
-    // (Escape), the emote/slot number-row families, and the debug hotkeys stay literal in the handler — they
+    // (Escape) and the debug hotkeys stay literal in the handler — they
     // don't fit the one-command-one-chord model, so they're not rebindable via this catalog. The HUD tab
     // keys (Inventory/Skills/Spells/Chat/Stats/Tools) ARE rebindable: each has a base command (bare key) and,
     // where it has an alternate page, a separate Shift-variant command. Both route to
@@ -152,6 +152,56 @@ public enum CommandId
 
     World_ChatScrollUp,
     World_ChatScrollDown,
+
+    // The slots of the hotbar, or of the tab that shows on a retail layout, from the left (BRIG-42). The number is the
+    // slot, not the key: slot 10 is on 0 by default.
+    World_Slot1,
+    World_Slot2,
+    World_Slot3,
+    World_Slot4,
+    World_Slot5,
+    World_Slot6,
+    World_Slot7,
+    World_Slot8,
+    World_Slot9,
+    World_Slot10,
+    World_Slot11,
+    World_Slot12,
+
+    // The emotes, by the name of their body animation (BRIG-42). The names are in the saved key files.
+    Emote_Smile,
+    Emote_Cry,
+    Emote_Frown,
+    Emote_Wink,
+    Emote_Surprise,
+    Emote_Tongue,
+    Emote_Pleasant,
+    Emote_Snore,
+    Emote_Mouth,
+    Emote_BlowKiss,
+    Emote_Wave,
+    Emote_RockOn,
+    Emote_Peace,
+    Emote_Stop,
+    Emote_Ouch,
+    Emote_Impatient,
+    Emote_Shock,
+    Emote_Pleasure,
+    Emote_Love,
+    Emote_SweatDrop,
+    Emote_Whistle,
+    Emote_Irritation,
+    Emote_Silly,
+    Emote_Cute,
+    Emote_Yelling,
+    Emote_Mischievous,
+    Emote_Evil,
+    Emote_Horror,
+    Emote_PuppyDog,
+    Emote_StoneFaced,
+    Emote_Tears,
+    Emote_FiredUp,
+    Emote_Confused,
 
     // ── Movement (WorldScreen.OnRootKeyDown direction switch) ── keydown-driven, NOT polled: the handler
     // resolves each keydown to a direction via Matches, then the existing turn / predict-walk / queue logic

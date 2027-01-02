@@ -1,5 +1,6 @@
 #region
 using Brigid.Controls.Components;
+using Brigid.Data.AssetPacks;
 using Brigid.Rendering;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -50,6 +51,9 @@ public class PopupMenu : FramePanel
     private readonly FontGenerationStamp Fitted = new();
     private int RowWidth = MIN_ROW_W;
 
+    //the theme of the last layout
+    private UiThemePack? LaidOutTheme;
+
     /// <param name="maxEntries">The largest number of entries that the menu shows.</param>
     public PopupMenu(int maxEntries)
     {
@@ -73,7 +77,7 @@ public class PopupMenu : FramePanel
             ShrinkToFit = false,
             IsHitTestVisible = false
         };
-        TitleLabel.SetForegroundRole(ThemeRoles.TextTitle);
+        ThemedText.AsWindowTitle(TitleLabel);
         AddChild(TitleLabel);
 
         EntryLabels = new UILabel[maxEntries];
@@ -167,7 +171,7 @@ public class PopupMenu : FramePanel
     //fits the width to the widest text at the current face, and places the rows
     private void Layout()
     {
-        var widest = TextRenderer.MeasureWidth(TitleLabel.Text);
+        var widest = TitleLabel.MeasureText(TitleLabel.Text);
 
         for (var i = 0; i < EntryCount; i++)
             widest = Math.Max(widest, TextRenderer.MeasureWidth(EntryLabels[i].Text));
@@ -175,6 +179,7 @@ public class PopupMenu : FramePanel
         //1 px more than the text, so that a rounding difference does not clip the last glyph
         RowWidth = Math.Max(MIN_ROW_W, widest + 2 * TEXT_PAD + 1);
         Fitted.Mark();
+        LaidOutTheme = AssetPackRegistry.GetUiThemePack();
 
         var inset = TakeInset(PADDING);
 
@@ -218,8 +223,9 @@ public class PopupMenu : FramePanel
 
     public override void Update(GameTime gameTime)
     {
-        //a new face or window size changes the text widths
-        if (Visible && Fitted.Changed)
+        //a new face or window size changes the text widths, and a new theme the frame. A frame part that reads late does not
+        //move the rows of an open menu (BRIG-227)
+        if (Visible && (Fitted.Changed || !ReferenceEquals(LaidOutTheme, AssetPackRegistry.GetUiThemePack())))
         {
             Layout();
             PlaceAt(X, Y);

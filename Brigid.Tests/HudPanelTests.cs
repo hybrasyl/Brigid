@@ -69,11 +69,11 @@ public class HudPanelTests : IDisposable
         var panel = NewPanel(HudWindows.Inventory);
         var added = panel.AddTitleButton("float", ThemeRoles.IconPanelFloat, ButtonTooltip.Text("float"));
 
-        Assert.Null(added.IconTint);
+        Assert.Equal(ButtonFaceState.Normal, added.State);
 
         added.Enabled = false;
 
-        Assert.Equal(DialogPalette.ForRole(ThemeRoles.TextDisabled), added.IconTint);
+        Assert.Equal(ButtonFaceState.Disabled, added.State);
     }
 
     [Fact]

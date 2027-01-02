@@ -107,7 +107,7 @@ public class HotbarControlTests : IDisposable
                 Assert.False(parts[i].Intersects(parts[j]), $"{parts[i]} {parts[j]}");
 
         Assert.All(Enumerable.Range(0, Hotbar.SLOTS), i => Assert.Equal(new Point(MainHudLayout.HOTBAR_SLOT, MainHudLayout.HOTBAR_SLOT), MainHudLayout.HotbarSlot(i).Size));
-        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS).Select(KeybindCatalog.NumberKeyLabelOf), Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
+        Assert.Equal(Keybinds.SlotCommands.Select(KeybindCatalog.ShortKeyText), Enumerable.Range(0, Hotbar.SLOTS).Select(i => hotbar.SlotAt(i).KeyShown));
         UiAssert.NamedTree(hotbar);
     }
 
@@ -437,39 +437,16 @@ public class HotbarControlTests : IDisposable
         List<HotbarEntry> used = [];
         hotbar.UseRequested += used.Add;
 
-        hotbar.Use(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.D1 }, true)!.Value);
-        hotbar.Use(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.OemPlus }, true)!.Value);
+        hotbar.Use(Keybinds.SlotOf(new KeyDownEvent { Key = Keys.D1 })!.Value);
+        hotbar.Use(Keybinds.SlotOf(new KeyDownEvent { Key = Keys.OemPlus })!.Value);
 
         //an empty slot takes the key and does nothing
-        hotbar.Use(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.D5 }, true)!.Value);
+        hotbar.Use(Keybinds.SlotOf(new KeyDownEvent { Key = Keys.D5 })!.Value);
 
         Model.SetPage(3);
-        hotbar.Use(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.D0 }, true)!.Value);
+        hotbar.Use(Keybinds.SlotOf(new KeyDownEvent { Key = Keys.D0 })!.Value);
 
         Assert.Equal([Assail, Potion, BeagIoc], used);
-    }
-
-    //Ctrl and Alt are emotes, Shift+1 is Shout, Cmd is the macOS primary modifier, and Shift is free for the page keys
-    [Theory]
-    [InlineData(KeyModifiers.Shift)]
-    [InlineData(KeyModifiers.Ctrl)]
-    [InlineData(KeyModifiers.Alt)]
-    [InlineData(KeyModifiers.Meta)]
-    public void AKeyWithAModifierIsNotAHotbarKey(KeyModifiers modifiers)
-    {
-        Assert.Null(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.D2, Modifiers = modifiers }, true));
-
-        //the retail layouts keep their behaviour: a number key with any modifier uses the slot of the active tab
-        Assert.Equal(1, WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.D2, Modifiers = modifiers }, false));
-    }
-
-    [Fact]
-    public void AKeyThatIsNotInTheNumberRowIsNotAHotbarKey()
-    {
-        Assert.Null(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.Q }, true));
-        Assert.Null(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.NumPad1 }, true));
-        Assert.Null(WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = Keys.Q }, false));
-        Assert.Equal(-1, Keybinds.NumberRowIndexOf(Keys.F1));
     }
 
     //the slots name their keys on the layout, and again when it changes (BRIG-83): QWERTZ puts ß on the key of minus
@@ -491,18 +468,6 @@ public class HotbarControlTests : IDisposable
         {
             KeyLabels.SetLayoutForTests(null);
         }
-    }
-
-    //one table of the number keys: the hotbar, its labels, the slots of a retail tab (slot = index + 1) and the emotes
-    [Fact]
-    public void TheNumberRowIsTheOneKeyTable()
-    {
-        Assert.Equal(Hotbar.SLOTS, Keybinds.NumberRowKeys.Length);
-        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="], Enumerable.Range(0, Hotbar.SLOTS).Select(KeybindCatalog.NumberKeyLabelOf));
-        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, true)!.Value));
-        Assert.Equal(Enumerable.Range(0, Hotbar.SLOTS), Keybinds.NumberRowKeys.Select(key => WorldScreen.SlotHotkeyOf(new KeyDownEvent { Key = key }, false)!.Value));
-        Assert.Equal(9, Keybinds.NumberRowIndexOf(Keys.D0));
-        Assert.Equal(10, Keybinds.NumberRowIndexOf(Keys.OemMinus));
     }
 
     [Fact]

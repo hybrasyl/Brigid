@@ -1,75 +1,93 @@
 #region
 using System.Text.RegularExpressions;
 using Chaos.DarkAges.Definitions;
-using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Systems.Keybinds;
 
-/// <summary>A group of the emote keys: its name, its modifiers, and the emote of each key of <see cref="EmoteKeys.NumberKeys" />.</summary>
-public sealed record EmoteGroup(string Name, ChordMods Mods, IReadOnlyList<BodyAnimation> Emotes);
+/// <summary>An emote and the command that plays it.</summary>
+public readonly record struct EmoteCommand(CommandId Id, BodyAnimation Emote)
+{
+    /// <summary>The words of the emote's name, for example "Blow Kiss".</summary>
+    public string Name => EmoteKeys.NameOf(Emote);
+}
+
+/// <summary>A group of the emotes, named by the modifiers of its default keys.</summary>
+public sealed record EmoteGroup(string Name, IReadOnlyList<EmoteCommand> Emotes);
 
 /// <summary>
-///     The emotes of the emote keys: Ctrl, Ctrl+Alt and Alt with the number row but = (1 to 0 and −), 11 emotes in each of
-///     the three groups. The world screen plays the emote of a key, and the Emotes menu of focused chat (BRIG-216) lists the
-///     same emotes with their names and keys.
+///     The emotes and their commands: 11 in each of the three groups. The default keys are Ctrl, Ctrl+Alt and Alt with the
+///     number row but = (<see cref="Keybinds.Defaults" />), and the player can change each one (BRIG-42). The world screen
+///     plays the emote of a key, and the Emotes menu of focused chat (BRIG-216) lists the same emotes with their names and
+///     keys.
 /// </summary>
 public static partial class EmoteKeys
 {
-    /// <summary>The number row but =, which has no emote.</summary>
-    public static readonly Keys[] NumberKeys = Keybinds.NumberRowKeys.Take(Keybinds.NumberRowKeys.Length - 1).ToArray();
-
-    //the Ctrl keys: 9-17 then 21-22 (BodyAnimation has no 18-20); the Ctrl+Alt keys are 23-33 and the Alt keys 34-44
-    private const int CTRL_ALT_FIRST = 23;
-    private const int ALT_FIRST = 34;
-
-    /// <summary>The groups of the emote keys, in the order of the Emotes menu.</summary>
+    /// <summary>The groups, in the order of the Emotes menu.</summary>
     public static readonly EmoteGroup[] Groups =
     [
         new(
             "Ctrl",
-            ChordMods.Ctrl,
             [
-                BodyAnimation.Smile,
-                BodyAnimation.Cry,
-                BodyAnimation.Frown,
-                BodyAnimation.Wink,
-                BodyAnimation.Surprise,
-                BodyAnimation.Tongue,
-                BodyAnimation.Pleasant,
-                BodyAnimation.Snore,
-                BodyAnimation.Mouth,
-                BodyAnimation.BlowKiss,
-                BodyAnimation.Wave
+                new EmoteCommand(CommandId.Emote_Smile, BodyAnimation.Smile),
+                new EmoteCommand(CommandId.Emote_Cry, BodyAnimation.Cry),
+                new EmoteCommand(CommandId.Emote_Frown, BodyAnimation.Frown),
+                new EmoteCommand(CommandId.Emote_Wink, BodyAnimation.Wink),
+                new EmoteCommand(CommandId.Emote_Surprise, BodyAnimation.Surprise),
+                new EmoteCommand(CommandId.Emote_Tongue, BodyAnimation.Tongue),
+                new EmoteCommand(CommandId.Emote_Pleasant, BodyAnimation.Pleasant),
+                new EmoteCommand(CommandId.Emote_Snore, BodyAnimation.Snore),
+                new EmoteCommand(CommandId.Emote_Mouth, BodyAnimation.Mouth),
+                new EmoteCommand(CommandId.Emote_BlowKiss, BodyAnimation.BlowKiss),
+                new EmoteCommand(CommandId.Emote_Wave, BodyAnimation.Wave)
             ]),
-        new("Ctrl+Alt", ChordMods.Ctrl | ChordMods.Alt, Run(CTRL_ALT_FIRST)),
-        new("Alt", ChordMods.Alt, Run(ALT_FIRST))
+        new(
+            "Ctrl+Alt",
+            [
+                new EmoteCommand(CommandId.Emote_RockOn, BodyAnimation.RockOn),
+                new EmoteCommand(CommandId.Emote_Peace, BodyAnimation.Peace),
+                new EmoteCommand(CommandId.Emote_Stop, BodyAnimation.Stop),
+                new EmoteCommand(CommandId.Emote_Ouch, BodyAnimation.Ouch),
+                new EmoteCommand(CommandId.Emote_Impatient, BodyAnimation.Impatient),
+                new EmoteCommand(CommandId.Emote_Shock, BodyAnimation.Shock),
+                new EmoteCommand(CommandId.Emote_Pleasure, BodyAnimation.Pleasure),
+                new EmoteCommand(CommandId.Emote_Love, BodyAnimation.Love),
+                new EmoteCommand(CommandId.Emote_SweatDrop, BodyAnimation.SweatDrop),
+                new EmoteCommand(CommandId.Emote_Whistle, BodyAnimation.Whistle),
+                new EmoteCommand(CommandId.Emote_Irritation, BodyAnimation.Irritation)
+            ]),
+        new(
+            "Alt",
+            [
+                new EmoteCommand(CommandId.Emote_Silly, BodyAnimation.Silly),
+                new EmoteCommand(CommandId.Emote_Cute, BodyAnimation.Cute),
+                new EmoteCommand(CommandId.Emote_Yelling, BodyAnimation.Yelling),
+                new EmoteCommand(CommandId.Emote_Mischievous, BodyAnimation.Mischievous),
+                new EmoteCommand(CommandId.Emote_Evil, BodyAnimation.Evil),
+                new EmoteCommand(CommandId.Emote_Horror, BodyAnimation.Horror),
+                new EmoteCommand(CommandId.Emote_PuppyDog, BodyAnimation.PuppyDog),
+                new EmoteCommand(CommandId.Emote_StoneFaced, BodyAnimation.StoneFaced),
+                new EmoteCommand(CommandId.Emote_Tears, BodyAnimation.Tears),
+                new EmoteCommand(CommandId.Emote_FiredUp, BodyAnimation.FiredUp),
+                new EmoteCommand(CommandId.Emote_Confused, BodyAnimation.Confused)
+            ])
     ];
 
-    /// <summary>
-    ///     The emote of a key with Ctrl, Ctrl+Alt or Alt, or null for a key that is not an emote key. Another modifier (Shift,
-    ///     Cmd) does not change the emote, as before.
-    /// </summary>
-    public static BodyAnimation? Of(Keys key, bool ctrl, bool alt)
+    /// <summary>Every emote, in the order of the groups.</summary>
+    public static readonly EmoteCommand[] All = [.. Groups.SelectMany(static group => group.Emotes)];
+
+    /// <summary>The emote whose key <paramref name="e" /> is, or null.</summary>
+    public static BodyAnimation? Of(KeyEvent e)
     {
-        var index = Array.IndexOf(NumberKeys, key);
+        foreach (var (id, emote) in All)
+            if (Keybinds.Matches(e, id))
+                return emote;
 
-        if ((index < 0) || (!ctrl && !alt))
-            return null;
-
-        var mods = (ctrl ? ChordMods.Ctrl : ChordMods.None) | (alt ? ChordMods.Alt : ChordMods.None);
-
-        return Groups.Single(group => group.Mods == mods).Emotes[index];
+        return null;
     }
-
-    /// <summary>The key of emote <paramref name="index" /> of <paramref name="group" />, for example <c>Ctrl+Alt+3</c>.</summary>
-    public static string KeyTextOf(EmoteGroup group, int index) => KeybindCatalog.Format(new KeyChord(NumberKeys[index], group.Mods), KeyMatch.Position);
 
     /// <summary>The name of an emote: the words of its name, for example "Blow Kiss".</summary>
     public static string NameOf(BodyAnimation emote) => WordStart().Replace(emote.ToString(), " $1");
-
-    //the emotes of a group whose values follow one another
-    private static BodyAnimation[] Run(int first) => Enumerable.Range(first, NumberKeys.Length).Select(value => (BodyAnimation)value).ToArray();
 
     [GeneratedRegex("(?<=[a-z])([A-Z])")]
     private static partial Regex WordStart();

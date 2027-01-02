@@ -8,19 +8,20 @@ using Brigid.Rendering;
 using Brigid.ViewModel;
 using Chaos.DarkAges.Definitions;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 #endregion
 
 namespace Brigid.Controls.World.Hud.Main.Windows;
 
 /// <summary>
 ///     The content of the Inventory window of the new HUD (BRIG-150, BRIG-186, BRIG-127 D32, D33): one row with Q and
-///     the coin button, the weight icon and the weight, the full gold amount and the gold bag, and C, H and E at the
+///     the currency button, the weight icon and the weight, the full gold amount and the gold bag, and C, H and E at the
 ///     right; then a grid of 8 by 8 slots, slot 1 at the top left and the numbers across each row. The slots past the inventory size of today
 ///     (<see cref="Inventory.MAX_SLOTS" />) show dimmed. C compacts the items to the first slots, and a right click to
 ///     the last slots, with one swap for each move (<see cref="InventoryCompact" />). The swaps go out together, and the
 ///     inventory locks until the server answers them: the slots show dimmed and take no use, drag or drop, and C is
 ///     disabled. H and E go to the first and the last row or page; the grid
-///     shows every slot of today, so they stay disabled until the inventory grows past 64. Q and the coin button ask
+///     shows every slot of today, so they stay disabled until the inventory grows past 64. Q and the currency button ask
 ///     for the Quest Items and the Currency lists (<see cref="InventoryListModal" />). The window lays out from the size of its
 ///     content (<see cref="MainHudLayout.InventoryIn" />). A slot shows again when the
 ///     inventory changes it, and every slot when the inventory clears. The same content in the
@@ -39,7 +40,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly PlayerAttributes Attributes;
     private readonly Func<ushort, DisplayColor, IconTexture?> IconSource;
     private readonly InventorySlotControl[] Slots = new InventorySlotControl[SLOTS];
-    private readonly RoleIcon WeightIcon = new() { Name = "weight_icon", Role = ThemeRoles.IconHudWeight };
+    private readonly IconTile WeightIcon = new(ThemeRoles.IconHudWeight) { Name = "weight_icon" };
     private readonly UILabel WeightText;
     private readonly UILabel GoldText;
     private readonly Func<bool> IsLocked;
@@ -52,8 +53,21 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private readonly List<InventorySlotControl> Placed = [];
     private bool PlacedIsStale;
 
-    //the slot of the last double click: its row stays while the pointer is on it, also when its last item went, so the next
-    //clicks of a player who uses a stack fast do not use the item of the row below
+    //the first row that showed before a shorter list moved it, and the row that it moved to
+    private (int Wanted, int Now)? Shortened;
+
+    //the items that went out of a slot, and whether one of them came into a slot since the last update: the second half of a
+    //move. An item that does not come back in MOVE_WAIT_MS is gone (the time that InventorySwaps waits for a swap)
+    private const double MOVE_WAIT_MS = 2000;
+    private readonly List<string> Moving = [];
+    private double MovingMs;
+    private bool MoveEnded;
+
+    //the row that keeps its place now (RowToHold)
+    private byte? HeldSlot;
+
+    //the slot of the last double click: its row keeps its place while the pointer is on it, so the next clicks of a player who
+    //uses a stack fast are on the same item
     private byte? UsedSlot;
     private InventoryLayout? Layout;
     private bool ShownLocked;
@@ -93,9 +107,13 @@ internal sealed class InventoryWindowControl : HudWindowContent
         }
 
         AddChild(WeightIcon);
-        WeightText = HudText.Label("weight", ThemeRoles.Text);
+        WeightText = HudText.Label("weight", ThemeRoles.Text, HorizontalAlignment.Center);
+        WeightText.CentersCapitals = true;
+        WeightText.NoDescenders = true;
         AddChild(WeightText);
         GoldText = HudText.Label("gold", ThemeRoles.Text, HorizontalAlignment.Right);
+        GoldText.CentersCapitals = true;
+        GoldText.NoDescenders = true;
         AddChild(GoldText);
         AddChild(GoldBag);
 
@@ -114,7 +132,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
         QuestItemsButton.Clicked += () => ListRequested?.Invoke(InventoryListKind.QuestItems);
 
         CurrencyButton = new IconButton(
-            ThemeRoles.IconHudGold,
+            ThemeRoles.IconInventoryCurrency,
             new Rectangle(0, 0, MainHudLayout.INVENTORY_BUTTON_WIDTH, MainHudLayout.INVENTORY_BUTTON_HEIGHT))
         {
             Name = "currency",
@@ -170,7 +188,7 @@ internal sealed class InventoryWindowControl : HudWindowContent
     /// <summary>The pointer is on the item of a slot, or on no item (null): the world screen shows or hides the item tooltip.</summary>
     public event Action<byte?>? HoverChanged;
 
-    /// <summary>Q or the coin button: the world screen opens the list over the window.</summary>
+    /// <summary>Q or the currency button: the world screen opens the list over the window.</summary>
     public event Action<InventoryListKind>? ListRequested;
 
     /// <summary>An item of the Equipment window dropped on the window (BRIG-151): the world screen takes it off.</summary>
@@ -261,8 +279,10 @@ internal sealed class InventoryWindowControl : HudWindowContent
             slot.ShowsAsRow = listView;
 
         ShowViewButton();
+        HeldSlot = null;
         BuildPlaced();
         Rows.ScrollToStart();
+        Shortened = null;
     }
 
     private Func<IReadOnlyList<TooltipLine>> ViewTooltip => ButtonTooltip.Text(() => ListView ? "Icon view" : "List view");
@@ -290,11 +310,39 @@ internal sealed class InventoryWindowControl : HudWindowContent
     private void BuildPlaced()
     {
         PlacedIsStale = false;
+        var shown = (ListView ? Slots.Where(slot => (slot.Slot <= Inventory.MAX_SLOTS) && HasRow(slot)) : Slots).ToArray();
+        var isMove = MoveEnded || (shown.Length <= Placed.Count);
         Placed.Clear();
-        Placed.AddRange(ListView ? Slots.Where(slot => (slot.Slot <= Inventory.MAX_SLOTS) && Items.GetSlot(slot.Slot).IsOccupied) : Slots);
-        ApplyMetrics();
+        Placed.AddRange(shown);
+        ApplyMetricsInPlace(isMove);
         PlaceSlots();
     }
+
+    //a move can take the item out in one update and put it back in a later one. At the end of the list the first of them
+    //moves the rows, so the second moves them back, when the player did not scroll between them. Another new item does not
+    private void ApplyMetricsInPlace(bool isMove)
+    {
+        var before = Rows.Offset;
+        var wanted = isMove && Shortened is { } last && (last.Now == before) ? last.Wanted : before;
+        ApplyMetrics();
+        Rows.ScrollTo(wanted);
+        Shortened = Rows.Offset < wanted ? (wanted, Rows.Offset) : null;
+    }
+
+    //while a row is held, no row above it comes or goes, and no row below it goes, so it keeps its place
+    private bool HasRow(InventorySlotControl slot)
+    {
+        var occupied = Items.GetSlot(slot.Slot).IsOccupied;
+
+        return HeldSlot is not { } held ? occupied : Placed.Contains(slot) || (occupied && (slot.Slot > held));
+    }
+
+    //the row under the pointer whose item went, by any way, or that the player used: with it gone, the next click would use
+    //the item of the row below
+    private byte? RowToHold()
+        => ListView && HoveredSlot is { } hovered && Placed.Contains(Slots[hovered - 1]) && ((hovered == UsedSlot) || !Items.GetSlot(hovered).IsOccupied)
+            ? hovered
+            : null;
 
     private void ApplyMetrics()
     {
@@ -366,15 +414,33 @@ internal sealed class InventoryWindowControl : HudWindowContent
         if ((Form == InventoryForm.Window) && ViewButton is { } view)
             Place(view, layout.View);
 
-        WeightIcon.SetBounds(layout.WeightIcon);
-        WeightText.SetBounds(layout.Weight);
-        GoldText.SetBounds(layout.Gold);
+        WeightIcon.SetBounds(layout.Line.WeightIcon);
+        WeightText.SetBounds(layout.Line.Weight);
+        GoldText.SetBounds(layout.Line.Gold);
         GoldBag.SetBounds(layout.GoldBag);
         Place(CompactButton, layout.Compact);
         Place(HomeButton, layout.Home);
         Place(EndButton, layout.End);
         Place(QuestItemsButton, layout.QuestItems);
         Place(CurrencyButton, layout.Currency);
+    }
+
+    //the boxes of the weight and the gold
+    protected override void DrawChrome(SpriteBatch spriteBatch, Rectangle bounds)
+    {
+        base.DrawChrome(spriteBatch, bounds);
+
+        if (Layout is not { Line: var line })
+            return;
+
+        DrawBox(line.WeightBox);
+        DrawBox(line.GoldBox);
+
+        void DrawBox(Rectangle box)
+        {
+            box.Offset(bounds.Location);
+            DrawSlotBox(spriteBatch, box, ThemeRoles.HudInventoryBox, ThemeRoles.HudBox);
+        }
     }
 
     //the slots of the rows that show, from the first row that shows; the other slots hide. A hidden slot under the pointer
@@ -451,12 +517,28 @@ internal sealed class InventoryWindowControl : HudWindowContent
         if (slot is 0 or > Inventory.MAX_SLOTS)
             return;
 
+        var before = Slots[slot - 1].ItemName;
         ShowSlot(slot);
+        NoteMove(before, Slots[slot - 1].ItemName);
         PlacedIsStale |= ListView && (Placed.Contains(Slots[slot - 1]) != Items.GetSlot(slot).IsOccupied);
 
         //the tooltip follows the item under the pointer: a used or a new item changes it
         if (slot == HoveredSlot)
             RaiseHover();
+    }
+
+    private void NoteMove(string before, string now)
+    {
+        if (before == now)
+            return;
+
+        if (before.Length > 0)
+        {
+            Moving.Add(before);
+            MovingMs = 0;
+        }
+
+        MoveEnded |= Moving.Remove(now);
     }
 
     private void OnCleared()
@@ -477,9 +559,22 @@ internal sealed class InventoryWindowControl : HudWindowContent
         if (UsedSlot != HoveredSlot)
             UsedSlot = null;
 
-        if (PlacedIsStale && UsedSlot is null)
+        if (RowToHold() is var held && (held != HeldSlot))
+        {
+            HeldSlot = held;
+            PlacedIsStale = true;
+        }
+
+        MovingMs += gameTime.ElapsedGameTime.TotalMilliseconds;
+
+        if (MovingMs > MOVE_WAIT_MS)
+            Moving.Clear();
+
+        if (PlacedIsStale)
             BuildPlaced();
 
+        //a swap of two items ends a move with no build
+        MoveEnded = false;
         base.Update(gameTime);
     }
 

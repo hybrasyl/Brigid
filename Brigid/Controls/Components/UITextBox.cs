@@ -195,6 +195,21 @@ public class UITextBox : UIElement
     public int MaxLength { get; set; } = 12;
 
     /// <summary>
+    ///     The most characters that a paste makes the text, for a host that checks the length itself and tells the player;
+    ///     null for <see cref="MaxLength" />, which cuts the paste. The keys never type past <see cref="MaxLength" />.
+    /// </summary>
+    public int? PasteMaxLength { get; set; }
+
+    /// <summary>
+    ///     A <see cref="PasteMaxLength" /> for a short text: a paste goes in whole, and the host says how much is too long. A
+    ///     longer paste is cut here, and <see cref="IsPasteFull" /> tells it.
+    /// </summary>
+    public const int WHOLE_PASTE = 2000;
+
+    /// <summary>True when the text has the length at which a paste is cut, so more of the paste can be gone.</summary>
+    public bool IsPasteFull => PasteMaxLength is { } max && (Text.Length >= max - 1);
+
+    /// <summary>
     ///     When true, the box takes only the digits 0 to 9: a typed character that is not a digit does nothing, and a paste
     ///     keeps only its digits. Text that code sets is not filtered.
     /// </summary>
@@ -1004,6 +1019,12 @@ public class UITextBox : UIElement
     public event TextBoxFocusHandler? OnFocused;
 
     /// <summary>
+    ///     A press of Up (1) or Down (-1) in a box of one line, after the caret moved to the start or the end. Not a repeat:
+    ///     the press of a held key can be the one that gave the box its focus.
+    /// </summary>
+    public event Action<int>? LineKeyPressed;
+
+    /// <summary>
     ///     Removes the line breaks from pasted text for a single-line box. For a multi-line box, changes each \r\n and each
     ///     lone \r to the one \n that Enter inserts.
     /// </summary>
@@ -1033,7 +1054,7 @@ public class UITextBox : UIElement
 
         //truncate to maxlength with the room of the selection; the cut keeps a surrogate pair whole. A paste that inserts
         //nothing (an emoji with room for one char) keeps the selection
-        clipText = TextCut.To(clipText, Math.Max(MaxLength - Text.Length + SelectionLength, 0));
+        clipText = TextCut.To(clipText, Math.Max((PasteMaxLength ?? MaxLength) - Text.Length + SelectionLength, 0));
 
         if (clipText.Length == 0)
             return;
@@ -1341,7 +1362,12 @@ public class UITextBox : UIElement
                     } else
                         MoveCursor(0, shift);
                 } else
+                {
                     MoveCursor(0, shift);
+
+                    if (!e.IsRepeat)
+                        LineKeyPressed?.Invoke(1);
+                }
 
                 e.Handled = true;
 
@@ -1364,7 +1390,12 @@ public class UITextBox : UIElement
                     } else
                         MoveCursor(Text.Length, shift);
                 } else
+                {
                     MoveCursor(Text.Length, shift);
+
+                    if (!e.IsRepeat)
+                        LineKeyPressed?.Invoke(-1);
+                }
 
                 e.Handled = true;
 

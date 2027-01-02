@@ -1,6 +1,9 @@
 #region
 using System.Runtime.CompilerServices;
+using Brigid.Controls.Components;
+using Brigid.Definitions;
 using Brigid.Utilities;
+using Microsoft.Xna.Framework.Input;
 #endregion
 
 namespace Brigid.Tests;
@@ -28,6 +31,21 @@ internal sealed class TestClipboard : IClipboardBackend
         Text = text;
 
         return true;
+    }
+
+    /// <summary>Pastes <paramref name="text" /> into <paramref name="box" /> with the paste key, and puts the clipboard back.</summary>
+    public static void PasteInto(UITextBox box, string text)
+    {
+        var before = Instance.Text;
+        Instance.Text = text;
+
+        try
+        {
+            box.OnKeyDown(new KeyDownEvent { Key = Keys.V, Modifiers = KeyModifiers.Ctrl | KeyModifiers.Meta });
+        } finally
+        {
+            Instance.Text = before;
+        }
     }
 
     [ModuleInitializer]

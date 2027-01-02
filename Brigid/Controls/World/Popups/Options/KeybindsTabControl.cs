@@ -251,7 +251,7 @@ internal sealed class KeybindsTabControl : UIPanel
             PrimaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Primary);
             AddChild(PrimaryButton);
 
-            SecondaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal) { Name = "secondary" };
+            SecondaryButton = new TextButton(string.Empty, CHORD_W, ButtonTier.Normal) { Name = "alternate" };
             SecondaryButton.X = secondaryX;
             SecondaryButton.Y = buttonY;
             SecondaryButton.Clicked += () => ChordClicked?.Invoke(Bound, ChordSlot.Secondary);
@@ -267,7 +267,7 @@ internal sealed class KeybindsTabControl : UIPanel
         //a command row has its own buttons, so only a click on a header is the row's
         public override void OnClick(ClickEvent e)
         {
-            if ((e.Button != MouseButton.Left) || (Section is not { } section))
+            if ((e.Button != MouseButton.Left) || (Section is not { } section) || e.IsRebound)
                 return;
 
             HeaderClicked?.Invoke(section);

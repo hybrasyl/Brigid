@@ -288,7 +288,7 @@ public sealed class MainMenuControl : UIPanel, ITooltipHost
             Height = TextRenderer.CHAR_HEIGHT,
             ForegroundColor = DialogPalette.UpdateLink,
             HoverColor = DialogPalette.UpdateLinkHover,
-            TextStyle = FontStyle.Bold,
+            FontStyle = FontStyle.Bold,
             Visible = false
         };
 

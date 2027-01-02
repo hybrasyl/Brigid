@@ -64,6 +64,9 @@ public abstract class UIElement : IDisposable
     /// <summary>Records that the element shows another entry now. See <see cref="BindVersion" />.</summary>
     public void MarkRebound() => BindVersion++;
 
+    /// <summary>The element that a click at a point is on: a list whose rows pass their clicks to it gives the row there.</summary>
+    internal virtual UIElement ClickedAt(int screenX, int screenY) => this;
+
     /// <summary>
     ///     Whether this element draws the art and colours of the installed <c>ui_theme</c> pack. Null (the default) takes
     ///     the value from the parent, so one switch on a panel themes everything in it; true or false here overrides the
@@ -129,6 +132,9 @@ public abstract class UIElement : IDisposable
     ///     Parent.ClipRect. Recomputed at the start of each Draw call.
     /// </summary>
     protected Rectangle ClipRect;
+
+    /// <summary>The clip of the parent, for a draw that can leave the bounds of this element, such as an icon on a pressed button.</summary>
+    protected Rectangle ParentClip => Parent?.ClipRect ?? ClipRect;
 
     public Rectangle Bounds
         => new(
@@ -484,7 +490,7 @@ public abstract class UIElement : IDisposable
     protected Color ThemeColor(string role) => ThemeColor(role, DialogPalette.ForRole(role));
 
     /// <summary>Gets the theme colour for <paramref name="role" />. False when the element is not themed or the theme has none.</summary>
-    protected bool TryGetThemeColor(string role, out Color color)
+    protected internal bool TryGetThemeColor(string role, out Color color)
     {
         color = default;
 

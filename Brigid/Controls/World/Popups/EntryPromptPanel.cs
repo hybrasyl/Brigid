@@ -242,7 +242,10 @@ public abstract class EntryPromptPanel : CenteredModalPanel
         //Alt+Enter changes the window size; it must not confirm the prompt
         if ((e.Key == Keys.Enter) && !e.Alt)
         {
-            TryConfirm();
+            //a held Enter acts once: a repeat would cast a refused spell when its cooldown ends
+            if (!e.IsRepeat)
+                TryConfirm();
+
             e.Handled = true;
 
             return;

@@ -38,6 +38,9 @@ public sealed class ButtonTierWindowTests : IDisposable
 {
     private const string DIARY_MODE = "diary_mode";
 
+    //the smallest size of a text that is too wide for its button, as a part of the size of the tier
+    private const float MIN_FIT = 0.75f;
+
     //the widest rim of a theme part, on each side
     private const float RIM = FontEngine.DESCENDER_CLEARANCE;
 
@@ -62,6 +65,7 @@ public sealed class ButtonTierWindowTests : IDisposable
     public void Dispose()
     {
         FontEngine.Instance.SetActiveFont(0);
+        FontEngine.Instance.SetButtonFont(null);
         FontEngine.Instance.SetLayoutScale(1f, 1f);
 
         foreach (var window in Windows)
@@ -100,17 +104,20 @@ public sealed class ButtonTierWindowTests : IDisposable
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
+    //a text that is too wide in a font draws smaller (BRIG-251); it stays large enough to read, and most texts keep their size
     [Fact]
-    public void EachButtonAndTab_HoldsItsLabelInEachFace()
+    public void EachButtonAndTab_HoldsItsLabelInEachButtonFont()
     {
         var engine = FontEngine.Instance;
         var boxes = Boxes().ToList();
         var wrong = new List<string>();
         Assert.True(boxes.Count > 150, $"{boxes.Count} boxes");
 
-        for (var face = 0; face < engine.FontCount; face++)
+        var smaller = new HashSet<string>();
+
+        foreach (var font in FontEngine.ButtonFontNames)
         {
-            engine.SetActiveFont(face);
+            engine.SetButtonFont(font);
 
             foreach (var scale in Scales)
             {
@@ -118,13 +125,28 @@ public sealed class ButtonTierWindowTests : IDisposable
 
                 foreach (var (path, box, label) in boxes)
                     foreach (var text in TextsOf(box, label))
-                        //the label of a tab is narrower than the tab, and does not shrink its text
-                        if (label.MeasureText(text) > MathF.Min(label.Width, box.Width - 2 * RIM))
-                            wrong.Add($"{path} '{text}': {label.MeasureText(text)} in {box.Width}, {engine.ActiveFontName}, scale {scale}");
+                    {
+                        var shown = label.Text;
+                        label.Text = text;
+                        label.FitToWidth();
+                        var (width, size) = label.FittedLine;
+                        label.Text = shown;
+                        var full = engine.SizeOf(label.TextSize, label.FontStyle);
+
+                        if (width > MathF.Min(label.Width, box.Width - 2 * RIM))
+                            wrong.Add($"{path} '{text}': {width} in {box.Width}, {font}, scale {scale}");
+
+                        if (size < full * MIN_FIT)
+                            wrong.Add($"{path} '{text}': size {size} of {full}, {font}, scale {scale}");
+
+                        if (size < full)
+                            smaller.Add($"{path} '{text}' {font}");
+                    }
             }
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+        Assert.True(smaller.Count < boxes.Count * FontEngine.ButtonFontNames.Count / 20, string.Join('\n', smaller));
     }
 
     [Fact]
@@ -170,13 +192,32 @@ public sealed class ButtonTierWindowTests : IDisposable
     //the font buttons name the active face, and the mode button of the Diary has two texts
     private static IEnumerable<string> TextsOf(UIElement box, UILabel label)
         => label.Text.StartsWith(ClientChoices.FontLabel(string.Empty), StringComparison.Ordinal)
-            ? [ClientChoices.FontLabel(FontEngine.Instance.ActiveFontName)]
+            ? ActiveFaceNames.Select(ClientChoices.FontLabel)
             : box.Name switch
             {
-                "font"     => [FontEngine.Instance.ActiveFontName],
+                "font"     => ActiveFaceNames,
                 DIARY_MODE => ["Note", "Journal"],
                 _          => [label.Text]
             };
+
+    private static readonly string[] ActiveFaceNames = NamesOfActiveFaces();
+
+    private static string[] NamesOfActiveFaces()
+    {
+        FontEngine.Initialize(0);
+        var engine = FontEngine.Instance;
+        var names = new string[engine.FontCount];
+
+        for (var face = 0; face < names.Length; face++)
+        {
+            engine.SetActiveFont(face);
+            names[face] = engine.ActiveFontName;
+        }
+
+        engine.SetActiveFont(0);
+
+        return names;
+    }
 
     private static bool HasFreeHeight(UIElement box) => box is SelectableTab { IconRole: not null, Parent: RetailHudControl };
 
@@ -333,7 +374,7 @@ public sealed class ButtonTierWindowTests : IDisposable
         yield return new MarkdownView(Viewport);
         yield return new GoldAmountControl();
         yield return new ItemAmountControl();
-        yield return new SpellPromptControl();
+        yield return new SpellPromptControl(static _ => CastBlock.None);
         yield return new BoardsModalControl();
         yield return new CastablePopupControl();
         yield return new ChatTabEditorControl((_, _) => true);

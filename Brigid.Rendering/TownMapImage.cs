@@ -62,7 +62,7 @@ public sealed class TownMapImage : IDisposable
         if (TownMapCoords.Find(mapId) is not { } entry)
             return null;
 
-        using var town = DataContext.UserControls.GetNationalSpfImage($"_t{mapId}.spf");
+        using var town = LoadLayer($"_t{mapId}.spf");
 
         if (town is null)
             return null;
@@ -84,9 +84,11 @@ public sealed class TownMapImage : IDisposable
 
     private static int Centred(int width) => (TownMapCoords.FRAME_WIDTH - width) / 2;
 
+    private static SKImage? LoadLayer(string fileName) => UiRenderer.LoadLegacy(fileName, static file => DataContext.UserControls.GetNationalSpfImage(file));
+
     private static void DrawLayer(SKCanvas canvas, string fileName, Func<int, int> x, int y)
     {
-        using var layer = DataContext.UserControls.GetNationalSpfImage(fileName);
+        using var layer = LoadLayer(fileName);
 
         if (layer is not null)
             canvas.DrawImage(layer, x(layer.Width), y);
