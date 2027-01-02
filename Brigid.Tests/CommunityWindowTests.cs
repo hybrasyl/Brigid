@@ -86,6 +86,22 @@ public sealed class CommunityWindowTests : IDisposable
         Assert.Equal(298, tabs.Width);
     }
 
+    //BRIG-253: Friends under Social, Family under Guild and Ignore under Nation
+    [Theory]
+    [InlineData("friends", "tab_0")]
+    [InlineData("family", "tab_1")]
+    [InlineData("ignore", "tab_2")]
+    public void EachButtonOfTheSocialTab_IsInTheColumnOfTheTabAboveIt(string buttonName, string tabName)
+    {
+        var window = NewWindow();
+        var social = window.FindChild<UIPanel>("social")!;
+        var button = social.FindChild<TextButton>(buttonName)!;
+        var tabs = window.FindChild<TabStrip>("tabs")!;
+        var tab = tabs.FindChild<SelectableTab>(tabName)!;
+
+        Assert.Equal((tabs.X + tab.X, tab.Width), (social.X + button.X, button.Width));
+    }
+
     //the tab shows the nation alone, and asks for the profile, which can be old
     [Fact]
     public void TheNationTabShowsTheNationOfTheProfile_AndAsksForIt()

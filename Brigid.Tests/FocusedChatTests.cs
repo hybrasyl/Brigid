@@ -140,7 +140,7 @@ public sealed class FocusedChatTests : IDisposable
     public void ADragOnTheTabRowMovesTheBoxInTheWorld()
     {
         var box = NewBox();
-        var moves = new List<Point>();
+        var moves = new List<Point?>();
         box.Moved += moves.Add;
 
         DragRow(box, new Point(40, -100));
@@ -171,7 +171,7 @@ public sealed class FocusedChatTests : IDisposable
         Assert.True(children.IndexOf(hud.ChatBox) < children.IndexOf(hud.Windows.Panels.First()));
     }
 
-    //a right click on the hide button or the max button puts the box back at its default place and saves it; at the
+    //a right click on the hide button or the max button puts the box back at its default place and saves no place; at the
     //default place it saves nothing
     [Theory]
     [InlineData("hide_button")]
@@ -179,7 +179,7 @@ public sealed class FocusedChatTests : IDisposable
     public void ARightClickOnHideOrMaxResetsThePlace(string button)
     {
         var box = NewBox(new Point(200, 300));
-        var moves = new List<Point>();
+        var moves = new List<Point?>();
         box.Moved += moves.Add;
 
         var control = box.FindChild<Brigid.Controls.Generic.IconButton>(button)!;
@@ -189,7 +189,7 @@ public sealed class FocusedChatTests : IDisposable
 
         Assert.Equal(MainHudLayout.ChatBox.Location, box.Place);
         Assert.Equal(MainHudLayout.ChatBox.Location, new Point(box.X, box.Y));
-        Assert.Equal([MainHudLayout.ChatBox.Location], moves);
+        Assert.Equal([null], moves);
 
         RightClick(box.FindChild<Brigid.Controls.Generic.IconButton>(button)!);
         Assert.Single(moves);
@@ -200,7 +200,7 @@ public sealed class FocusedChatTests : IDisposable
     public void AStoppedDragSavesThePlaceThatItReached()
     {
         var box = NewBox();
-        var moves = new List<Point>();
+        var moves = new List<Point?>();
         box.Moved += moves.Add;
         var row = box.TabRow;
         var start = new Point(row.ScreenX + 1, row.ScreenY + 1);
@@ -250,7 +250,7 @@ public sealed class FocusedChatTests : IDisposable
     public void AHideDuringADragSavesThePlaceThatItReached()
     {
         var box = NewBox();
-        var moves = new List<Point>();
+        var moves = new List<Point?>();
         box.Moved += moves.Add;
         var row = box.TabRow;
         var start = new Point(row.ScreenX + 1, row.ScreenY + 1);

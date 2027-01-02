@@ -139,18 +139,22 @@ public class MainHudLayoutTests
     public void TheChatBoxAndTheToastAreOverTheWorld()
     {
         Assert.True(MainHudLayout.World.Contains(MainHudLayout.ChatBox));
+
+        //an open panel leaves no line of the box at its edge (BRIG-253)
+        Assert.True(MainHudLayout.CompactLeft.Contains(MainHudLayout.ChatBox));
+        Assert.True(MainHudLayout.LargePanel.Contains(MainHudLayout.ChatBox));
         Assert.True(MainHudLayout.World.Contains(MainHudLayout.Toast));
         Assert.False(MainHudLayout.ChatBox.Intersects(MainHudLayout.Toast));
     }
 
-    //BRIG-230: 3 px from the left and the bottom of the world; the hidden box is a bar on the bottom of the world, and the
+    //BRIG-230: 4 px from the left and the bottom of the world (BRIG-253); the hidden box is a bar on the bottom of the world, and the
     //toasts then rise from the top of the bar
     [Fact]
     public void TheChatBoxItsBarAndTheToastsOverTheBarHaveTheirPlaces()
     {
         var world = MainHudLayout.World;
 
-        Assert.Equal(new Rectangle(7, world.Bottom - 124, 251, 121), MainHudLayout.ChatBox);
+        Assert.Equal(new Rectangle(8, world.Bottom - 125, 251, 121), MainHudLayout.ChatBox);
         Assert.Equal(new Rectangle(world.X, world.Bottom - 19, 632, 19), MainHudLayout.ChatBar);
         Assert.Equal(MainHudLayout.ChatBar.Top, MainHudLayout.ChatBarToastStack.Bottom);
         Assert.Equal(MainHudLayout.ToastStack.Size, MainHudLayout.ChatBarToastStack.Size);

@@ -293,12 +293,11 @@ internal static class MainHudLayout
     public const int WIDE_TAB_GAP = 4;
 
     //the Community window (BRIG-154), from the layer "(A/B) Quest Log and Social": the tabs, the row of the Friends, Family
-    //and Ignore buttons, the status drop-down, the filter row, and the world list down to the bottom
+    //and Ignore buttons in the columns of the tabs, the status drop-down, the filter row, and the world list down to the bottom
     public const int COMMUNITY_TAB_WIDTH = 73;
     public const int COMMUNITY_TAB_GAP = 2;
     private const int COMMUNITY_TAB_HEIGHT = ButtonTiers.NORMAL;
     public const int COMMUNITY_GAP = 4;
-    public const int COMMUNITY_BUTTON_WIDTH = 74;
     private const int COMMUNITY_BUTTON_ROW = ButtonTiers.NORMAL;
     public const int COMMUNITY_STATUS_ROW = 16;
     public const int COMMUNITY_FILTER_ROW = ButtonTiers.NORMAL;
@@ -316,7 +315,7 @@ internal static class MainHudLayout
         var page = new Rectangle(0, tabs.Bottom + COMMUNITY_GAP, width, height - tabs.Bottom - COMMUNITY_GAP);
 
         var buttonsY = page.Y;
-        Rectangle Button(int index) => new(index * (COMMUNITY_BUTTON_WIDTH + COMMUNITY_GAP), buttonsY, COMMUNITY_BUTTON_WIDTH, COMMUNITY_BUTTON_ROW);
+        Rectangle Button(int index) => new(index * (COMMUNITY_TAB_WIDTH + COMMUNITY_TAB_GAP), buttonsY, COMMUNITY_TAB_WIDTH, COMMUNITY_BUTTON_ROW);
 
         var status = new Rectangle(0, buttonsY + COMMUNITY_BUTTON_ROW + COMMUNITY_GAP, COMMUNITY_STATUS_WIDTH, COMMUNITY_STATUS_ROW);
 
@@ -798,11 +797,9 @@ internal static class MainHudLayout
             cancel);
     }
 
-    //the gap between the chat box and the left and bottom edges of the world (BRIG-230)
-    private const int CHAT_MARGIN = 3;
-
-    //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right
-    public static readonly Rectangle ChatBox = new(World.X + CHAT_MARGIN, World.Bottom - CHAT_MARGIN - 121, 251, 121);
+    //over the world: the chat box (BRIG-145) at the bottom left, the toast (BRIG-162) at the bottom right. The box has the
+    //inset of the panels, so the left compact panel covers all of it (BRIG-253)
+    public static readonly Rectangle ChatBox = new(World.X + PANEL_INSET, World.Bottom - PANEL_INSET - 121, 251, 121);
 
     /// <summary>
     ///     The hidden chat box (BRIG-230): a bar over the bottom of the world, with one line for the newest message and the

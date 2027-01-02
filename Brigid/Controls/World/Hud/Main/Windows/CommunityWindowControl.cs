@@ -270,7 +270,7 @@ internal sealed class CommunityWindowControl : HudWindowContent
 
     private TextButton PageButton(string name, string text, Action onClick)
     {
-        var button = new TextButton(text, MainHudLayout.COMMUNITY_BUTTON_WIDTH, ButtonTier.Normal) { Name = name };
+        var button = new TextButton(text, MainHudLayout.COMMUNITY_TAB_WIDTH, ButtonTier.Normal) { Name = name };
         button.Clicked += () => onClick();
         SocialPage.AddChild(button);
 
